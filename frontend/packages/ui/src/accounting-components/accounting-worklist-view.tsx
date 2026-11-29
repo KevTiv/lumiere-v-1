@@ -673,7 +673,7 @@ function AccountingWorklistTable({
                   </TableRow>
                 </TableHeader>
                 <TableBody className={cn(
-                  "[&_td]:align-middle",
+                  "[--table-cell-align:middle]",
                   density === "compact"
                     ? "[--finance-row-target:2rem] [--table-cell-y:0.25rem]"
                     : "[--finance-row-target:2.5rem] [--table-cell-y:0.75rem]",

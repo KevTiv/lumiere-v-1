@@ -1,7 +1,7 @@
 /* Quiet precision: a small renderer vocabulary, never per-module brand CSS. */
 /* Custom and shared tables use the same cell-content alignment. */
 td {
-  vertical-align: top;
+  vertical-align: var(--table-cell-align, top);
 }
 
 .ui-page-header {
