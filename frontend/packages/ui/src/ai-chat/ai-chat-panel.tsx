@@ -717,7 +717,7 @@ function AIChatConversation({
 
         const handlers = {
           turnId,
-          retryOfTurnId: retry?.turnId,
+          ...(retry && { retryOfTurnId: retry.turnId }),
           onDelta: (delta: string) => {
             if (!isCurrentSubmission()) return
             streamedContent += delta
@@ -790,12 +790,11 @@ function AIChatConversation({
         )
         return
       } else if (onSendMessage) {
-        const reply = await onSendMessage(
-          userMessage.content,
-          conversationKey || retry || submittedFiles.length ? turnId : undefined,
-          submittedFiles.length ? submittedFiles : undefined,
-          retry?.turnId,
-        )
+        const sendArgs: Parameters<typeof onSendMessage> = [userMessage.content]
+        if (conversationKey || submittedFiles.length || retry) sendArgs.push(turnId)
+        if (submittedFiles.length || retry) sendArgs.push(submittedFiles)
+        if (retry) sendArgs.push(retry.turnId)
+        const reply = await onSendMessage(...sendArgs)
         if (!isCurrentSubmission()) return
         finishAttachments(reply)
         setEarlierContextUnavailable(Boolean(reply.earlierContextUnavailable))
