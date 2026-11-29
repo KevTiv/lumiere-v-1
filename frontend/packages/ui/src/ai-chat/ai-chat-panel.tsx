@@ -71,6 +71,7 @@ interface ChatReply {
   attachmentsConsumed?: boolean
   stopped?: boolean
   recoveryPath?: ChatMessage["recoveryPath"]
+  contextRecovery?: ChatMessage["contextRecovery"]
   runId?: number
   sources?: ChatMessageSourceRef[]
   actions?: ChatAction[]
@@ -105,6 +106,7 @@ function projectedMessages(turn: ChatTurnProjection, companyId?: number): LocalC
       actions: final?.actions,
       guides: final?.guides,
       recoveryPath: final?.recoveryPath,
+      contextRecovery: final?.contextRecovery,
       importTasks: final?.importTasks,
       importTaskIds: final?.importTaskIds,
       stopped: reply?.stopped,
@@ -170,11 +172,12 @@ interface AIChatPanelProps {
   /** History persistence is separate from obtaining an answer or executing an action. */
   historySaveFailed?: boolean
   /** When set, user messages are answered via this hook (e.g. BFF → ai-gateway RAG). */
-  onSendMessage?: (userText: string, turnId?: string, files?: readonly File[]) => Promise<ChatReply>
+  onSendMessage?: (userText: string, turnId?: string, files?: readonly File[], retryOfTurnId?: string) => Promise<ChatReply>
   /** Opt in only when the host sends text-file contents to the answer route. */
   enableChatAttachments?: boolean
   /** File intake can use an explicit draft instruction without sending or replacing it. */
   onImportFiles?: (files: File[], initialMode?: ChatImportInitialMode) => Promise<void>
+  onOpenSavedImports?: () => void
   /** Server-backed task cards are owned by the host, separately from text replies. */
   importTaskContent?: React.ReactNode
   renderImportTask?: (taskId: string) => React.ReactNode
@@ -190,6 +193,7 @@ interface AIChatPanelProps {
     handlers: {
       onDelta: (delta: string) => void
       turnId: string
+      retryOfTurnId?: string
       onSources: (sources: ChatMessageSourceRef[]) => void
       onActions?: (actions: ChatAction[]) => void
     },
@@ -287,6 +291,7 @@ function AIChatConversation({
   onSendMessage,
   enableChatAttachments = false,
   onImportFiles,
+  onOpenSavedImports,
   importTaskContent,
   renderImportTask,
   importCompanyLabel,
@@ -651,9 +656,10 @@ function AIChatConversation({
     }
   }
 
-  const handleSend = async () => {
-    if (readOnly || history?.loading || (!input.trim() && selectedSkills.length === 0) || isLoading || sendPending || sendAttempt.current || slash) return
-    const submittedInput = input
+  const handleSend = async (retry?: { turnId: string; question: string }) => {
+    const submittedInput = retry?.question ?? input
+    const hasContent = Boolean(submittedInput.trim()) || (!retry && selectedSkills.length > 0)
+    if (readOnly || history?.loading || !hasContent || isLoading || sendPending || sendAttempt.current || (!retry && slash)) return
     const turnId = crypto.randomUUID()
     const submittedFiles = attachmentFiles
     const submittedScope = fileScope
@@ -663,7 +669,7 @@ function AIChatConversation({
     const finishAttachments = (reply: ChatReply) => {
       if (!isCurrentSubmission()) return
       if (reply.attachmentsConsumed === false || reply.stopped) {
-        setInput(current => current === "" ? submittedInput : current)
+        if (!retry) setInput(current => current === "" ? submittedInput : current)
       } else {
         setAttachmentDraft({ scope: submittedScope, files: [] })
       }
@@ -673,7 +679,7 @@ function AIChatConversation({
       id: `${turnId}:user`,
       metadata: { turnId },
       role: "user",
-      content: [input.trim(), ...selectedSkills.map(skill => skill.prompt)].filter(Boolean).join("\n\n"),
+      content: retry?.question ?? [input.trim(), ...selectedSkills.map(skill => skill.prompt)].filter(Boolean).join("\n\n"),
       attachmentNames: submittedFiles.length ? submittedFiles.map(file => file.name) : undefined,
       timestamp: new Date(),
     }
@@ -683,7 +689,7 @@ function AIChatConversation({
     setEarlierContextUnavailable(false)
     atBottom.current = true
     setShowJumpToLatest(false)
-    setInput("")
+    if (!retry) setInput("")
     setIsLoading(true)
 
     const t0 = typeof performance !== "undefined" ? performance.now() : Date.now()
@@ -711,6 +717,7 @@ function AIChatConversation({
 
         const handlers = {
           turnId,
+          retryOfTurnId: retry?.turnId,
           onDelta: (delta: string) => {
             if (!isCurrentSubmission()) return
             streamedContent += delta
@@ -739,7 +746,7 @@ function AIChatConversation({
         if (!isCurrentSubmission()) return
         finishAttachments(reply)
         if (reply.stopped) {
-          if (active.current || draft) setInput((current) => current === "" ? submittedInput : current)
+          if (!retry && (active.current || draft)) setInput((current) => current === "" ? submittedInput : current)
           if (active.current) {
             setMessages((prev) => prev.map((message) =>
               message.id === assistantId ? { ...message, content: streamedContent, stopped: true } : message,
@@ -768,6 +775,7 @@ function AIChatConversation({
                 : undefined,
           guides: reply.guides,
           recoveryPath: reply.recoveryPath,
+          contextRecovery: reply.contextRecovery,
           importTasks: reply.importTasks,
           importTaskIds: reply.importTaskIds,
           metadata: {
@@ -782,11 +790,12 @@ function AIChatConversation({
         )
         return
       } else if (onSendMessage) {
-        const reply = submittedFiles.length
-          ? await onSendMessage(userMessage.content, turnId, submittedFiles)
-          : await (conversationKey
-            ? onSendMessage(userMessage.content, turnId)
-            : onSendMessage(userMessage.content))
+        const reply = await onSendMessage(
+          userMessage.content,
+          conversationKey || retry || submittedFiles.length ? turnId : undefined,
+          submittedFiles.length ? submittedFiles : undefined,
+          retry?.turnId,
+        )
         if (!isCurrentSubmission()) return
         finishAttachments(reply)
         setEarlierContextUnavailable(Boolean(reply.earlierContextUnavailable))
@@ -800,6 +809,7 @@ function AIChatConversation({
           actions: reply.actions && reply.actions.length > 0 ? reply.actions : undefined,
           guides: reply.guides,
           recoveryPath: reply.recoveryPath,
+          contextRecovery: reply.contextRecovery,
           importTasks: reply.importTasks,
           importTaskIds: reply.importTaskIds,
           metadata: {
@@ -821,7 +831,7 @@ function AIChatConversation({
       if (!isCurrentSubmission()) return
       setMessages((prev) => [...prev, assistantMessage])
     } catch (err) {
-      if (active.current || draft) setInput((current) => current === "" ? submittedInput : current)
+      if (!retry && (active.current || draft)) setInput((current) => current === "" ? submittedInput : current)
       if (!isCurrentSubmission()) return
       const msg = err instanceof Error ? err.message : String(err)
       setSendError(msg)
@@ -1160,6 +1170,10 @@ function AIChatConversation({
                   const streaming = message.role === "assistant" && inFlightId !== null
                     && message.id === `${inFlightId}:assistant`
                   const provisional = streaming || message.stopped === true
+                  const turnId = message.metadata?.turnId
+                  const originalQuestion = message.contextRecovery && turnId
+                    ? messages.find(entry => entry.role === "user" && entry.metadata?.turnId === turnId && !entry.metadata.historyTruncated)?.content
+                    : undefined
                   return (
                   <div
                     key={message.id}
@@ -1201,6 +1215,31 @@ function AIChatConversation({
                           })}</p>
                         ) : null}
                       </div>
+                      {message.role === "assistant" && !provisional && !readOnly && message.contextRecovery === "saved_import" && onOpenSavedImports && (
+                        <Button type="button" size="sm" variant="outline" onClick={onOpenSavedImports}>
+                          {t("settings.importTask.continueShortcut", { defaultValue: "Continue saved import" })}
+                        </Button>
+                      )}
+                      {message.role === "assistant" && !provisional && !readOnly && message.contextRecovery && message.contextRecovery !== "saved_import" && (
+                        <div className="flex flex-wrap gap-2">
+                          {enableChatAttachments && (
+                            <Button type="button" size="sm" variant="outline" aria-controls={filesId} disabled={isLoading || sendPending} onClick={() => {
+                              if (slash) setDismissedSlash(slashSignature)
+                              setOpenTools("files")
+                              inputRef.current?.focus()
+                            }}>
+                              {t("aiChat.recovery.attachSource", { defaultValue: "Attach source" })}
+                            </Button>
+                          )}
+                          {originalQuestion && turnId && (onStreamMessage || onSendMessage) && (
+                            <Button type="button" size="sm" variant="outline" disabled={isLoading || sendPending || history?.loading} onClick={() => void handleSend({ turnId, question: originalQuestion })}>
+                              {attachmentFiles.length
+                                ? t("aiChat.recovery.retryAttached", { defaultValue: "Retry with attached source" })
+                                : t("aiChat.recovery.retryQuestion", { defaultValue: "Retry question" })}
+                            </Button>
+                          )}
+                        </div>
+                      )}
                       {message.role === "assistant" && !provisional && message.recoveryPath === "/ai-skills" && (
                         canOpenSkillSetup ? (
                           <a className="text-sm font-medium text-primary underline underline-offset-4" href={message.recoveryPath}>
@@ -1647,7 +1686,7 @@ function AIChatConversation({
                   type="button"
                   size="icon"
                   data-testid="erp-ai-chat-send"
-                  onClick={handleSend}
+                  onClick={() => void handleSend()}
                   disabled={(!input.trim() && selectedSkills.length === 0) || pending || history?.loading || slash !== null}
                   className="size-9 shrink-0 rounded-xl pointer-coarse:size-11"
                   aria-label="Send message"

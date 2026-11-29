@@ -139,6 +139,37 @@ fn code(value: &Value) -> Option<&str> {
         .filter(|code| code.len() == 3 && code.bytes().all(|b| b.is_ascii_uppercase()))
 }
 
+pub(super) fn invoice_balance_facts(snapshot: &LiveSnapshot, query: &str) -> Option<RecordFacts> {
+    let query = query.to_ascii_lowercase();
+    if snapshot.entity_type != "account_move"
+        || !["outstanding", "remaining balance", "still owed", "left to pay"]
+            .iter()
+            .any(|phrase| query.contains(phrase))
+    {
+        return None;
+    }
+    let row = &snapshot.row;
+    let move_type = scalar(&row["moveType"]).map(|kind| kind.to_ascii_lowercase());
+    let is_invoice = matches!(
+        move_type.as_deref(),
+        Some("outinvoice" | "outrefund" | "ininvoice" | "inrefund" | "outreceipt" | "inreceipt")
+    );
+    if let (true, Some(balance), Some(currency)) = (
+        is_invoice,
+        decimal_units(&row["amountResidual"]),
+        code(&row["currencyCode"]),
+    ) {
+        return Some(RecordFacts {
+            facts: vec![format!("Outstanding balance: {}", money(balance, Some(currency)))],
+            limitations: Vec::new(),
+        });
+    }
+    Some(RecordFacts {
+        facts: Vec::new(),
+        limitations: vec!["The outstanding balance and currency could not be verified from the available record.".into()],
+    })
+}
+
 fn decimal_units(value: &Value) -> Option<i128> {
     let (units, scale) = decimal(value).ok()?;
     units.checked_mul(10_i128.pow(DECIMAL_SCALE.checked_sub(scale)?))
@@ -415,6 +446,30 @@ mod tests {
             .facts
             .contains(&"Debit account: Electricity expense · RWF 600".into()));
         assert!(facts.limitations.is_empty());
+    }
+
+    #[test]
+    fn outstanding_balance_requires_the_residual_and_its_invoice_currency() {
+        let mut invoice = entry();
+        invoice.row = json!({
+            "moveType": {"OutInvoice": []},
+            "amountTotal": 600,
+            "amountResidual": "123.45",
+            "currencyCode": "EUR",
+            "companyCurrencyCode": "RWF",
+        });
+        let question = "What's outstanding on invoice INV/2026/104?";
+        let result = invoice_balance_facts(&invoice, question).unwrap();
+        assert_eq!(result.facts, ["Outstanding balance: EUR 123.45"]);
+        assert!(result.limitations.is_empty());
+
+        invoice.row["currencyCode"] = Value::Null;
+        assert!(invoice_balance_facts(&invoice, question).unwrap().facts.is_empty());
+        invoice.row["currencyCode"] = json!("EUR");
+        invoice.row["amountResidual"] = Value::Null;
+        let result = invoice_balance_facts(&invoice, question).unwrap();
+        assert!(result.facts.is_empty());
+        assert!(!result.limitations.is_empty());
     }
 
     #[test]

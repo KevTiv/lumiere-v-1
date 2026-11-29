@@ -70,9 +70,9 @@ pub async fn execute(ctx: &ToolContext, input: &Value) -> ToolResult {
             .await?;
             return Ok(build_authorized_output(snapshots, false));
         }
-        result @ (RecordLookup::NotFound | RecordLookup::Ambiguous) => {
+        result @ (RecordLookup::NotFound(_) | RecordLookup::Ambiguous(_)) => {
             let mut output = build_authorized_output(Vec::new(), false);
-            output.summary = if matches!(result, RecordLookup::Ambiguous) {
+            output.summary = if matches!(result, RecordLookup::Ambiguous(_)) {
                 "More than one record matches. Use the exact record reference.".into()
             } else {
                 "No matching record was available in this company.".into()

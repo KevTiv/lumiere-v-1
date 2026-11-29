@@ -1,4 +1,9 @@
 {
+  "aiChat": {
+    "recovery": {
+      "chooseSavedImport": "Hitamo file yabitswe yo kwinjiza amakuru y’iyi sosiyete kugira ngo ukomeze ku ntambwe ikurikira."
+    }
+  },
   "moduleInsights": {
     "workspaces": {
       "lines": "Imirongo ya order",

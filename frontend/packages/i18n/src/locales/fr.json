@@ -37,6 +37,13 @@
     }
   },
   "aiChat": {
+    "recovery": {
+      "attachSource": "Joindre une source",
+      "retryQuestion": "Relancer la question",
+      "retryAttached": "Relancer avec la source jointe",
+      "managedAgent": "Choisissez un assistant géré pour relancer cette question.",
+      "chooseSavedImport": "Choisissez un import enregistré pour cette société afin de reprendre à la prochaine étape."
+    },
     "followUp": {
       "using": "Utilise : {{label}} de votre dernière question",
       "usingMore": "Utilise : {{label}} et {{more}} autre(s) de votre dernière question",

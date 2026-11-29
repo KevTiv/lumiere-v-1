@@ -43,11 +43,14 @@ export interface ChatMessageSourceRef {
   fetched_at?: string
 }
 
+export type ChatContextRecovery = "missing_context" | "record_unavailable" | "ambiguous_record" | "saved_import"
+
 export interface ChatMessage {
   id: string
   role: "user" | "assistant" | "system"
   content: string
   recoveryPath?: "/ai-skills"
+  contextRecovery?: ChatContextRecovery
   timestamp: Date
   actions?: ChatAction[]
   /** Retrieved memory / RAG citations (assistant messages) */

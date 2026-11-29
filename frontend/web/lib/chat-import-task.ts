@@ -2,6 +2,12 @@ import { z } from "zod"
 import { CHAT_IMPORT_INITIAL_MODES, type ChatImportInitialMode } from "@lumiere/ui/lib/chat-import-files"
 import { importCoverageSchema, importPreparationIdentity, importPreparationReceiptSchema, importPreparationSchema, type ImportPreparation } from "./import-preparation"
 
+export function asksToContinueSavedImport(question: string): boolean {
+  const text = question.trim()
+  return /^(?:please\s+)?(?:continue|resume|reopen|pick up)\b/i.test(text)
+    && /\b(?:import|csv|xlsx)\b/i.test(text)
+}
+
 const requestId = z.string().regex(/^[0-9a-f]{32}$/)
 const positiveId = z.string().regex(/^[1-9]\d*$/)
 const taskConversationKey = /^(?:[a-zA-Z0-9_-]{1,150}|managed-document-v1:[1-9]\d{0,19}:[1-9]\d{0,19})$/

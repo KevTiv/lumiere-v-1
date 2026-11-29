@@ -37,6 +37,13 @@
     }
   },
   "aiChat": {
+    "recovery": {
+      "attachSource": "Ambatisha chanzo",
+      "retryQuestion": "Uliza swali tena",
+      "retryAttached": "Uliza tena ukitumia chanzo kilichoambatishwa",
+      "managedAgent": "Chagua msaidizi anayesimamiwa ili kuuliza swali hili tena.",
+      "chooseSavedImport": "Chagua uingizaji uliohifadhiwa wa kampuni hii ili kuendelea na hatua inayofuata."
+    },
     "followUp": {
       "using": "Inatumia: {{label}} kutoka swali lako la mwisho",
       "usingMore": "Inatumia: {{label}} na {{more}} zaidi kutoka swali lako la mwisho",

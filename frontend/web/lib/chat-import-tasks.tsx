@@ -396,6 +396,9 @@ export function useChatImportTasks(args: {
 
   return {
     onImportFiles: visible?.available && !args.readonly ? importFiles : undefined,
+    openSavedImports: visible?.available && !visible.busy && !args.readonly
+      ? () => openSavedTask(null)
+      : undefined,
     fileNames: visible?.tasks.flatMap(task => task.files.map(file => file.fileName)),
     focusedTask: args.readonly ? undefined : focusedTask,
     focusedFileNames: args.readonly ? undefined : focusedTask?.files.map(file => file.fileName),
