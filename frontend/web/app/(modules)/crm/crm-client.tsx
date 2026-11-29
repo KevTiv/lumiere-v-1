@@ -1650,6 +1650,7 @@ function CrmClientLoaded({
               if (!row) return
               const values = await askForm({
                 title: t("crm.actions.removeContactCategory", { defaultValue: "Remove category" }),
+                size: "sm",
                 fields: [
                   {
                     id: "categoryId",

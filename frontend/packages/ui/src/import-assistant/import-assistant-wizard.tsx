@@ -46,7 +46,7 @@ import {
   useSaveImportMappingTemplate,
   type ImportMappingTemplateRow,
 } from "@lumiere/query-hooks/hooks/import-mapping-templates"
-import { AlertCircle, CheckCircle2, Loader2, Upload } from "lucide-react"
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
 
 import { Badge } from "../components/badge"
 import { Button } from "../components/button"
@@ -60,7 +60,7 @@ import {
   DialogSkeleton,
   DialogTitle,
 } from "../components/dialog"
-import { Input } from "../components/input"
+import { FileUploadField } from "../components/file-upload-field"
 import { Label } from "../components/label"
 import { ImportJobHistoryPanel } from "./import-job-history-panel"
 import { ImportJobStatusPanel } from "./import-job-status-panel"
@@ -134,6 +134,7 @@ export function ImportAssistantWizard({
   const jobTable = importJobTableName ?? targetEntity
 
   const [step, setStep] = useState<WizardStep>("upload")
+  const [isReading, setIsReading] = useState(false)
   const [fileName, setFileName] = useState("")
   const [csvText, setCsvText] = useState("")
   const [headers, setHeaders] = useState<string[]>([])
@@ -278,12 +279,12 @@ export function ImportAssistantWizard({
   )
 
   const handleFileChange = async (file: File | undefined) => {
-    if (!sourceReadyRef.current || importBusy || submissionStartedRef.current) return
+    if (!file || !sourceReadyRef.current || importBusy || isReading || analyze.isPending || submissionStartedRef.current) return
     const sourceEpoch = sourceEpochRef.current
     setError(null)
     setPreviewResult(null)
     setAnalysis(null)
-    if (!file) return
+    setIsReading(true)
 
     try {
       const text = await file.text()
@@ -296,12 +297,15 @@ export function ImportAssistantWizard({
       setRows(parsed.rows)
       setSafety(report)
     } catch (e) {
+      if (!sourceReadyRef.current || sourceEpoch !== sourceEpochRef.current) return
       setError(e instanceof Error ? e.message : String(e))
       setFileName("")
       setCsvText("")
       setHeaders([])
       setRows([])
       setSafety(null)
+    } finally {
+      setIsReading(false)
     }
   }
 
@@ -355,7 +359,7 @@ export function ImportAssistantWizard({
   }, [open, initialRetry, importBundle?.key, importBundle?.lineEntity, targetEntity])
 
   const runAnalyze = async () => {
-    if (!sourceReadyRef.current || importBusy || submissionStartedRef.current || analyze.isPending) return
+    if (!sourceReadyRef.current || importBusy || isReading || submissionStartedRef.current || analyze.isPending) return
     const sourceEpoch = sourceEpochRef.current
     setError(null)
     setPreviewResult(null)
@@ -542,7 +546,7 @@ export function ImportAssistantWizard({
     !preview.isPending
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!importBusy) onOpenChange(next) }}>
+    <Dialog open={open} onOpenChange={(next) => { if (!importBusy && !isReading) onOpenChange(next) }}>
       <DialogContent size="review" layout="bounded">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -570,8 +574,8 @@ export function ImportAssistantWizard({
             </Badge>
           </div>
 
-          {error ? (
-            <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+          {error && (step !== "upload" || !sourceReady) ? (
+            <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -587,16 +591,21 @@ export function ImportAssistantWizard({
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="import-assistant-file">{t("common.csvImport.fileLabel")}</Label>
-                <Input
+                <FileUploadField
                   id="import-assistant-file"
-                  type="file"
                   accept=".csv,text/csv,text/plain"
-                  onChange={(e) => void handleFileChange(e.target.files?.[0])}
+                  aria-label={t("common.csvImport.fileLabel")}
+                  chooseLabel={t("common.form.file.choose", { defaultValue: "Choose file" })}
+                  hint={t("common.importAssistant.uploadHint")}
+                  onSelect={([file]) => void handleFileChange(file)}
+                  files={fileName ? [{ id: "source", name: fileName }] : undefined}
+                  disabled={isReading || analyze.isPending || importBusy}
+                  status={isReading ? t("common.loading", { defaultValue: "Loading…" }) : undefined}
+                  error={error ?? undefined}
                 />
               </div>
               {fileName ? (
-                <div className="rounded-md border border-border p-3 text-sm">
-                  <p className="font-medium">{fileName}</p>
+                <div className="text-sm">
                   <p className="text-muted-foreground">
                     {t("common.importAssistant.structureSummary", {
                       columns: headers.length,
@@ -610,12 +619,7 @@ export function ImportAssistantWizard({
                     </p>
                   ) : null}
                 </div>
-              ) : (
-                <div className="flex items-center gap-2 rounded-md border border-dashed p-6 text-sm text-muted-foreground">
-                  <Upload className="h-4 w-4" />
-                  {t("common.importAssistant.uploadHint")}
-                </div>
-              )}
+              ) : null}
               {entityTemplates.length > 0 || templatesQuery.isLoading ? (
                 <ImportTemplateControls
                   templates={entityTemplates}
@@ -739,7 +743,7 @@ export function ImportAssistantWizard({
               <Button
                 type="button"
                 onClick={() => void runAnalyze()}
-                disabled={!sourceReady || importBusy || !csvText || analyze.isPending || !!error}
+                disabled={!sourceReady || importBusy || isReading || !csvText || analyze.isPending || !!error}
               >
                 {analyze.isPending ? (
                   <>

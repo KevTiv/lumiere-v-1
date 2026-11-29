@@ -69,6 +69,20 @@ describe("calendar working views", () => {
     expect(screen.queryByRole("button", { name: "calendar.view.edit" })).toBeNull()
   })
 
+  it("keeps the selected-day agenda outside the month grid's horizontal scroll region", () => {
+    const friday = new Date("2026-10-30T12:00:00Z")
+    const input = { ...props(), timeZone: "UTC", viewMode: "month" as const }
+    const { rerender } = render(<CalendarView {...input} />)
+    const grid = screen.getByTestId("calendar-month-grid-scroll")
+    const trailingDay = screen.getByRole("button", { name: "Friday, October 30" })
+    expect(grid.contains(trailingDay)).toBe(true)
+    fireEvent.click(trailingDay)
+    expect(input.onSelectDate).toHaveBeenCalledOnce()
+    rerender(<CalendarView {...input} selectedDate={friday} />)
+    expect(trailingDay.getAttribute("aria-pressed")).toBe("true")
+    expect(grid.contains(screen.getByRole("region", { name: "Friday, October 30" }))).toBe(false)
+  })
+
   it("keeps month date and event controls independent and ignores missing selected rows", () => {
     const input = props()
     const { container } = render(<CalendarView {...input} viewMode="month" selectedEventId="unavailable" />)

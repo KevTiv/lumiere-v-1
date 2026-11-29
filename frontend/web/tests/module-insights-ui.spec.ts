@@ -185,3 +185,37 @@ test("empty CRM sources keep the dashboard available and recover when data retur
   await expect(page.getByTestId("crm-insights-trend").locator(".recharts-area").first()).toBeVisible()
   expect(runtimeErrors).toEqual([])
 })
+
+
+for (const width of [1024, 1280, 1440]) {
+  test(`uses the dashboard content width with the assistant closed and docked at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await page.goto("/module-insights?workspace=1")
+    await expect(page.getByTestId("module-insights-disclosure")).toHaveAttribute("data-hydrated", "true")
+    const dashboard = page.getByTestId("module-insights-sales")
+    const trend = dashboard.getByTestId("sales-insights-trend")
+    const breakdown = dashboard.getByTestId("sales-insights-states")
+    await expect(trend.locator(".recharts-area")).toBeVisible()
+    await expect(breakdown.locator(".recharts-bar")).toBeVisible()
+    await page.getByRole("button", { name: "Toggle synthetic long names" }).click()
+    const firstMetric = dashboard.getByTestId("sales-insights-currentValue")
+    const firstQueue = dashboard.getByTestId("sales-insights-queue-draft")
+    const gridColumns = (node: Element) => getComputedStyle(node.parentElement!).gridTemplateColumns.split(" ").length
+    const expectLayout = async () => {
+      const contentWidth = (await dashboard.boundingBox())!.width
+      const rootRem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))
+      const rems = contentWidth / rootRem
+      expect(await firstMetric.evaluate(gridColumns)).toBe(rems >= 64 ? 4 : rems >= 34 ? 2 : 1)
+      expect(await trend.evaluate(gridColumns)).toBe(rems >= 60 ? 2 : 1)
+      expect(await firstQueue.evaluate(gridColumns)).toBe(rems >= 48 ? 3 : rems >= 32 ? 2 : 1)
+      expect(await dashboard.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+      return contentWidth
+    }
+    const closedWidth = await expectLayout()
+    await page.getByRole("button", { name: "Open dashboard assistant" }).click()
+    await expect(page.getByTestId("erp-ai-chat-panel")).toHaveAttribute("data-mode", "side")
+    expect(await expectLayout()).toBeLessThan(closedWidth)
+    await expect(trend.locator(".recharts-area")).toBeVisible()
+    await expect(breakdown.locator(".recharts-bar")).toBeVisible()
+  })
+}

@@ -113,6 +113,7 @@ import {
   intercompanyRulesTableConfig,
   intercompanyTransactionsTableConfig,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -5651,6 +5652,7 @@ function AccountingClientReady({
     [paymentsLoading, bankStatementsLoading, movesLoading],
   )
 
+  const quickActionConfig = quickActionForm?.form ?? journalEntryFormConfig
   const renderAccountingAuthoringPreview = (values: FormValues, form: FormConfig) => {
     if (!hasAccountingAuthoringPreview(form.id)) return null
     const selectedJournal = journals.find((journal) => String(journal.id) === String(values.journalId ?? ""))
@@ -5740,6 +5742,7 @@ function AccountingClientReady({
           ? { ...dataState, invoices: invoiceListState }
           : dataState}
         onFormSubmit={handleFormSubmit}
+        hasCreatePreview={(form) => hasAccountingAuthoringPreview(form.id)}
         renderCreatePreview={(_tabId, values, form) => renderAccountingAuthoringPreview(values, form)}
         onRowClick={handleEntityRowClick}
         activeTab={accountingActiveTab}
@@ -6125,10 +6128,12 @@ function AccountingClientReady({
       <RuntimeFormModal
         open={quickActionForm !== null && quickActionUsable}
         onOpenChange={(open) => !open && setQuickActionForm(null)}
-        staticConfig={quickActionForm?.form ?? journalEntryFormConfig}
+        staticConfig={quickActionConfig}
         draftKey={`company:${operatingCompanyId}`}
         aiAssist={assistantFormRequest?.tabId === "journal-entries" ? { companyId: Number(operatingCompanyId), entityType: "account_move", initialPrompt: assistantFormRequest.prompt } : undefined}
-        renderPreview={(values) => renderAccountingAuthoringPreview(values, quickActionForm?.form ?? journalEntryFormConfig)}
+        renderPreview={hasAccountingAuthoringPreview(quickActionConfig.id)
+          ? (values) => renderAccountingAuthoringPreview(values, quickActionConfig)
+          : undefined}
         closeOnSubmit={false}
         showSubmitSuccessToast={false}
         moduleId="accounting"
@@ -6391,7 +6396,7 @@ function AccountingClientReady({
           }
         }}
       >
-        <DialogContent size="review" className="[&_button]:min-h-11 [&_button]:min-w-11">
+        <DialogContent size="review" layout="bounded" className="[&_button]:min-h-11 [&_button]:min-w-11">
           <DialogHeader>
             <DialogTitle>
               {t("accounting.bankStatementDetail.title")}
@@ -6400,226 +6405,228 @@ function AccountingClientReady({
                   : ""}
             </DialogTitle>
           </DialogHeader>
-          {currentBankStatement && bankLinkSource.state.status === "ready" ? (
-            <fieldset disabled={bankLinkLocked} className="min-w-0 space-y-4 text-sm">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                <div>
-                  <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.state")}</span>
-                  <div className="font-medium">{enumTag(currentBankStatement.state)}</div>
+          <DialogBody className="space-y-4 p-1">
+            {currentBankStatement && bankLinkSource.state.status === "ready" ? (
+              <fieldset disabled={bankLinkLocked} className="min-w-0 space-y-4 text-sm">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <div>
+                    <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.state")}</span>
+                    <div className="font-medium">{enumTag(currentBankStatement.state)}</div>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceStart")}</span>
+                    <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceStart)}</div>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceEndReal")}</span>
+                    <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceEndReal)}</div>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceEnd")}</span>
+                    <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceEnd)}</div>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceStart")}</span>
-                  <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceStart)}</div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceEndReal")}</span>
-                  <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceEndReal)}</div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceEnd")}</span>
-                  <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceEnd)}</div>
-                </div>
-              </div>
-              {enumTag(currentBankStatement.state) === "Open" && !statementBalancesMatch ? (
-                <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100">
-                  {t("accounting.bankStatementDetail.balanceMismatch")}
-                </p>
-              ) : null}
-              {enumTag(currentBankStatement.state) === "Posted" ? (
-                <p className="text-muted-foreground">{t("accounting.bankStatementDetail.postedHint")}</p>
-              ) : null}
+                {enumTag(currentBankStatement.state) === "Open" && !statementBalancesMatch ? (
+                  <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100">
+                    {t("accounting.bankStatementDetail.balanceMismatch")}
+                  </p>
+                ) : null}
+                {enumTag(currentBankStatement.state) === "Posted" ? (
+                  <p className="text-muted-foreground">{t("accounting.bankStatementDetail.postedHint")}</p>
+                ) : null}
 
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={
-                    enumTag(currentBankStatement.state) !== "Open" ||
-                    !statementBalancesMatch ||
-                    detailStatementLines.some((line) => Array.isArray(line.paymentIds) && line.paymentIds.length > 0 && !line.isReconciled) ||
-                    postBankStatement.isPending
-                  }
-                  onClick={async () => {
-                    if (!currentBankStatement.id) return
-                    await postBankStatement.mutateAsync(BigInt(String(currentBankStatement.id)))
-                    setBankStatementDetail(null)
-                  }}
-                >
-                  {t("accounting.actions.postStatement")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={enumTag(currentBankStatement.state) === "Posted" || deleteBankStatement.isPending
-                    || detailStatementLines.some((line) => Array.isArray(line.paymentIds) && line.paymentIds.length > 0)}
-                  onClick={async () => {
-                    if (!currentBankStatement.id) return
-                    if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.deleteStatementConfirm") }))) return
-                    void runMutation(() => deleteBankStatement.mutateAsync(BigInt(String(currentBankStatement.id)))).then(
-                      (ok) => {
-                        if (ok) setBankStatementDetail(null)
-                      },
-                    )
-                  }}
-                >
-                  {t("common.delete")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={enumTag(currentBankStatement.state) === "Posted"}
-                  onClick={() => setBankLineCreateOpen(true)}
-                >
-                  {t("accounting.bankStatementDetail.addLineButton")}
-                </Button>
-              </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={
+                      enumTag(currentBankStatement.state) !== "Open" ||
+                      !statementBalancesMatch ||
+                      detailStatementLines.some((line) => Array.isArray(line.paymentIds) && line.paymentIds.length > 0 && !line.isReconciled) ||
+                      postBankStatement.isPending
+                    }
+                    onClick={async () => {
+                      if (!currentBankStatement.id) return
+                      await postBankStatement.mutateAsync(BigInt(String(currentBankStatement.id)))
+                      setBankStatementDetail(null)
+                    }}
+                  >
+                    {t("accounting.actions.postStatement")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={enumTag(currentBankStatement.state) === "Posted" || deleteBankStatement.isPending
+                      || detailStatementLines.some((line) => Array.isArray(line.paymentIds) && line.paymentIds.length > 0)}
+                    onClick={async () => {
+                      if (!currentBankStatement.id) return
+                      if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.deleteStatementConfirm") }))) return
+                      void runMutation(() => deleteBankStatement.mutateAsync(BigInt(String(currentBankStatement.id)))).then(
+                        (ok) => {
+                          if (ok) setBankStatementDetail(null)
+                        },
+                      )
+                    }}
+                  >
+                    {t("common.delete")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={enumTag(currentBankStatement.state) === "Posted"}
+                    onClick={() => setBankLineCreateOpen(true)}
+                  >
+                    {t("accounting.bankStatementDetail.addLineButton")}
+                  </Button>
+                </div>
 
-              <div>
-                <h3 className="mb-2 font-semibold">{t("accounting.bankStatementDetail.linesHeading")}</h3>
-                {detailStatementLines.length === 0 ? (
-                  <p className="text-muted-foreground">{t("accounting.bankStatementDetail.emptyLines")}</p>
-                ) : (
-                  <div className="overflow-x-auto rounded-md border">
-                    <table className="w-full text-left text-xs sm:text-sm">
-                      <thead className="border-b bg-muted/50">
-                        <tr>
-                          <th className="p-2">{t("accounting.forms.bankStatementLine.fields.date")}</th>
-                          <th className="p-2 text-right">{t("accounting.forms.bankStatementLine.fields.amount")}</th>
-                          <th className="p-2">{t("accounting.bankStatementDetail.columnReconciled")}</th>
-                          <th className="p-2 min-w-[9rem]">{t("accounting.reconciliation.title")}</th>
-                          <th className="p-2 w-28" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {statementLinesPager.pageRows.map((line) => {
-                          const lineRow = line as Record<string, unknown>
-                          const linkedPaymentIds = lineRow.paymentIds ?? lineRow.payment_ids
-                          const settlementLinked = Array.isArray(linkedPaymentIds) && linkedPaymentIds.length > 0
-                          const focused =
-                            bankLineMatchFocus?.id != null &&
-                            String(bankLineMatchFocus.id) === String(line.id)
-                          return (
-                            <tr
-                              key={String(line.id)}
-                              className={cn(
-                                "border-b last:border-0",
-                                focused && "bg-muted/40",
-                              )}
-                            >
-                              <td className="p-2 whitespace-nowrap">
-                                {bankStatementTimestampToDateInput(line.date)}
-                              </td>
-                              <td className="p-2 text-right font-mono">
-                                {Number(line.amount ?? 0).toLocaleString()}
-                              </td>
-                              <td className="p-2">
-                                {line.isReconciled ? t("common.yes") : t("common.no")}
-                              </td>
-                              <td className="p-2">
-                                <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant={focused ? "secondary" : "outline"}
-                                    className="h-7 px-2"
-                                    onClick={() =>
-                                      setBankLineMatchFocus((prev) =>
-                                        prev?.id != null && String(prev.id) === String(line.id) ? null : lineRow,
-                                      )
-                                    }
-                                  >
-                                    {t("accounting.bankStatementDetail.focusLineButton")}
-                                  </Button>
-                                  {line.isReconciled && !settlementLinked ? (
+                <div>
+                  <h3 className="mb-2 font-semibold">{t("accounting.bankStatementDetail.linesHeading")}</h3>
+                  {detailStatementLines.length === 0 ? (
+                    <p className="text-muted-foreground">{t("accounting.bankStatementDetail.emptyLines")}</p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-md border">
+                      <table className="w-full text-left text-xs sm:text-sm">
+                        <thead className="border-b bg-muted/50">
+                          <tr>
+                            <th className="p-2">{t("accounting.forms.bankStatementLine.fields.date")}</th>
+                            <th className="p-2 text-right">{t("accounting.forms.bankStatementLine.fields.amount")}</th>
+                            <th className="p-2">{t("accounting.bankStatementDetail.columnReconciled")}</th>
+                            <th className="p-2 min-w-[9rem]">{t("accounting.reconciliation.title")}</th>
+                            <th className="p-2 w-28" />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {statementLinesPager.pageRows.map((line) => {
+                            const lineRow = line as Record<string, unknown>
+                            const linkedPaymentIds = lineRow.paymentIds ?? lineRow.payment_ids
+                            const settlementLinked = Array.isArray(linkedPaymentIds) && linkedPaymentIds.length > 0
+                            const focused =
+                              bankLineMatchFocus?.id != null &&
+                              String(bankLineMatchFocus.id) === String(line.id)
+                            return (
+                              <tr
+                                key={String(line.id)}
+                                className={cn(
+                                  "border-b last:border-0",
+                                  focused && "bg-muted/40",
+                                )}
+                              >
+                                <td className="p-2 whitespace-nowrap">
+                                  {bankStatementTimestampToDateInput(line.date)}
+                                </td>
+                                <td className="p-2 text-right font-mono">
+                                  {Number(line.amount ?? 0).toLocaleString()}
+                                </td>
+                                <td className="p-2">
+                                  {line.isReconciled ? t("common.yes") : t("common.no")}
+                                </td>
+                                <td className="p-2">
+                                  <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant={focused ? "secondary" : "outline"}
+                                      className="h-7 px-2"
+                                      onClick={() =>
+                                        setBankLineMatchFocus((prev) =>
+                                          prev?.id != null && String(prev.id) === String(line.id) ? null : lineRow,
+                                        )
+                                      }
+                                    >
+                                      {t("accounting.bankStatementDetail.focusLineButton")}
+                                    </Button>
+                                    {line.isReconciled && !settlementLinked ? (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        className="h-7 px-2"
+                                        disabled={unreconcileBankLine.isPending}
+                                        onClick={async () => {
+                                          if (!line.id) return
+                                          if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.unreconcileConfirm") })))
+                                            return
+                                          const lid = BigInt(String(line.id))
+                                          const amt = Number(line.amount ?? 0)
+                                          void runMutation(() =>
+                                            unreconcileBankLine.mutateAsync({
+                                              lineId: lid,
+                                              params: bankReconcileParamsToJson([], amt),
+                                            }),
+                                          )
+                                        }}
+                                      >
+                                        {t("accounting.bankStatementDetail.unreconcileLine")}
+                                      </Button>
+                                    ) : null}
+                                  </div>
+                                  {settlementLinked ? <p className="mt-1 max-w-xs text-xs text-muted-foreground">
+                                    {line.isReconciled
+                                      ? t("accounting.bankStatementDetail.settlementLocked", { defaultValue: "Settlement confirmed. Use Focus line to inspect the saved settlement and any permitted recovery actions. Direct editing and unlinking remain locked." })
+                                      : t("accounting.bankStatementDetail.settlementPending", { defaultValue: "Payment awaiting approval or settlement completion. Use Focus line to continue." })}
+                                  </p> : null}
+                                </td>
+                                <td className="p-2">
+                                  <div className="flex flex-wrap gap-1">
                                     <Button
                                       type="button"
                                       size="sm"
                                       variant="ghost"
                                       className="h-7 px-2"
-                                      disabled={unreconcileBankLine.isPending}
+                                      disabled={enumTag(currentBankStatement.state) === "Posted" || settlementLinked}
+                                      onClick={() => setBankLineEdit(lineRow)}
+                                    >
+                                      {t("common.edit")}
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 px-2 text-destructive"
+                                      disabled={
+                                        enumTag(currentBankStatement.state) === "Posted" ||
+                                        settlementLinked ||
+                                        deleteBankStatementLine.isPending
+                                      }
                                       onClick={async () => {
                                         if (!line.id) return
-                                        if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.unreconcileConfirm") })))
+                                        if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.deleteLineConfirm") })))
                                           return
-                                        const lid = BigInt(String(line.id))
-                                        const amt = Number(line.amount ?? 0)
-                                        void runMutation(() =>
-                                          unreconcileBankLine.mutateAsync({
-                                            lineId: lid,
-                                            params: bankReconcileParamsToJson([], amt),
-                                          }),
-                                        )
+                                        void runMutation(() => deleteBankStatementLine.mutateAsync(BigInt(String(line.id))))
                                       }}
                                     >
-                                      {t("accounting.bankStatementDetail.unreconcileLine")}
+                                      {t("common.delete")}
                                     </Button>
-                                  ) : null}
-                                </div>
-                                {settlementLinked ? <p className="mt-1 max-w-xs text-xs text-muted-foreground">
-                                  {line.isReconciled
-                                    ? t("accounting.bankStatementDetail.settlementLocked", { defaultValue: "Settlement confirmed. Use Focus line to inspect the saved settlement and any permitted recovery actions. Direct editing and unlinking remain locked." })
-                                    : t("accounting.bankStatementDetail.settlementPending", { defaultValue: "Payment awaiting approval or settlement completion. Use Focus line to continue." })}
-                                </p> : null}
-                              </td>
-                              <td className="p-2">
-                                <div className="flex flex-wrap gap-1">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-7 px-2"
-                                    disabled={enumTag(currentBankStatement.state) === "Posted" || settlementLinked}
-                                    onClick={() => setBankLineEdit(lineRow)}
-                                  >
-                                    {t("common.edit")}
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-7 px-2 text-destructive"
-                                    disabled={
-                                      enumTag(currentBankStatement.state) === "Posted" ||
-                                      settlementLinked ||
-                                      deleteBankStatementLine.isPending
-                                    }
-                                    onClick={async () => {
-                                      if (!line.id) return
-                                      if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.deleteLineConfirm") })))
-                                        return
-                                      void runMutation(() => deleteBankStatementLine.mutateAsync(BigInt(String(line.id))))
-                                    }}
-                                  >
-                                    {t("common.delete")}
-                                  </Button>
-                                </div>
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                    <TablePager {...statementLinesPager} />
-                  </div>
-                )}
-              </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                      <TablePager {...statementLinesPager} />
+                    </div>
+                  )}
+                </div>
 
-            </fieldset>
-          ) : null}
-          <ReconciliationWorkbench
-            actorKey={currentUser?.id ?? null}
-            source={bankLinkSource}
-            canReconcile={canLinkBankRecords}
-            canApplyExistingPayment={companyAvailable && checkPermission("account_move", "write").allowed
-              && checkPermission("account_payment", "write").allowed && checkPermission("payment", "reconcile").allowed}
-            canRecover={(action: BankSettlementRecoveryAction) => bankRecoveryPermissions[action]}
-            onConfirm={confirmBankLink}
-            onRecover={recoverReviewedBankSettlement}
-            onCheckStatus={checkBankLink}
-            onOperationLockChange={handleBankLinkLock}
-          />
+              </fieldset>
+            ) : null}
+            <ReconciliationWorkbench
+              actorKey={currentUser?.id ?? null}
+              source={bankLinkSource}
+              canReconcile={canLinkBankRecords}
+              canApplyExistingPayment={companyAvailable && checkPermission("account_move", "write").allowed
+                && checkPermission("account_payment", "write").allowed && checkPermission("payment", "reconcile").allowed}
+              canRecover={(action: BankSettlementRecoveryAction) => bankRecoveryPermissions[action]}
+              onConfirm={confirmBankLink}
+              onRecover={recoverReviewedBankSettlement}
+              onCheckStatus={checkBankLink}
+              onOperationLockChange={handleBankLinkLock}
+            />
+          </DialogBody>
           <DialogFooter className="sm:justify-end">
             <Button type="button" variant="outline" disabled={bankLinkLocked} onClick={() => { if (!bankLinkLockRef.current) setBankStatementDetail(null) }}>
               {t("common.close")}

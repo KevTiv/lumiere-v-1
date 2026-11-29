@@ -27,7 +27,7 @@ export function FinanceReviewWorkspace({ editor, preview, context, editorLabel, 
         <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-muted-foreground">{t("financeReview.layout", { defaultValue: "Layout" })}</span>
         <TabsList aria-label={t("financeReview.view", { defaultValue: "Review view" })} className="h-auto min-h-10 max-w-full flex-wrap">
-          <TabsTrigger value="review">{t("financeReview.sideBySide", { defaultValue: "Side by side" })}</TabsTrigger>
+          <TabsTrigger value="review">{t("financeReview.compare", { defaultValue: "Compare" })}</TabsTrigger>
           <TabsTrigger value="edit">{editorLabel ?? t("accounting.authoring.editDocument", { defaultValue: "Edit document" })}</TabsTrigger>
           <TabsTrigger value="document" data-testid={previewTabTestId}>{previewLabel ?? t("accounting.authoring.documentPreview", { defaultValue: "Document preview" })}</TabsTrigger>
         </TabsList>

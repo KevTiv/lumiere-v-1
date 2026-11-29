@@ -59,7 +59,7 @@ export function ImportMappingTable({
   const targetFieldOptions = targetOptions(analysis)
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-3">
       {analysis.warnings.length > 0 ? (
         <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
           {analysis.warnings.map((warning) => (
@@ -67,12 +67,15 @@ export function ImportMappingTable({
           ))}
         </ul>
       ) : null}
-      <Table viewportLabel={viewportLabel ?? t("common.importAssistant.stepMap")}>
+      <Table
+        className="min-w-[19rem] table-fixed"
+        viewportLabel={viewportLabel ?? t("common.importAssistant.stepMap")}
+      >
         <TableHeader>
           <TableRow>
-            <TableHead>{t("common.importAssistant.sourceColumn")}</TableHead>
-            <TableHead>{t("common.importAssistant.targetField")}</TableHead>
-            <TableHead>{t("common.importAssistant.confidence")}</TableHead>
+            <TableHead className="w-[38%] whitespace-normal">{t("common.importAssistant.sourceColumn")}</TableHead>
+            <TableHead className="w-[42%] whitespace-normal">{t("common.importAssistant.targetField")}</TableHead>
+            <TableHead className="w-[20%] whitespace-normal [overflow-wrap:anywhere]">{t("common.importAssistant.confidence")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -80,7 +83,7 @@ export function ImportMappingTable({
             const suggested = analysis.mappings.find((item) => item.source_column === header)
             return (
               <TableRow key={header}>
-                <TableCell className="font-medium">{header}</TableCell>
+                <TableCell className="whitespace-normal font-medium [overflow-wrap:anywhere]">{header}</TableCell>
                 <TableCell>
                   <Select
                     value={mapping[header] ?? SKIP_VALUE}
@@ -88,7 +91,7 @@ export function ImportMappingTable({
                       onMappingChange({ ...mapping, [header]: value })
                     }
                   >
-                    <SelectTrigger className="h-9">
+                    <SelectTrigger aria-label={header} className="h-auto min-h-9 [&>span]:min-w-0 [&>svg]:shrink-0">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -108,7 +111,7 @@ export function ImportMappingTable({
         </TableBody>
       </Table>
       {analysis.unmapped_target_fields.length > 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
           {t("common.importAssistant.unmappedTargets", {
             fields: analysis.unmapped_target_fields.join(", "),
           })}

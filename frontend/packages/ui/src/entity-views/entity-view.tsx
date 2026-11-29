@@ -440,7 +440,7 @@ export function EntityView({
                   onChange={(event) => setBoardSearch(event.target.value)}
                   placeholder={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder}
                   aria-label={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder ?? "Search"}
-                  className="min-h-11 min-w-0 w-full"
+                  className="min-w-0 w-full"
                   data-testid="entity-board-search"
                 />
                 </ListToolbarField>
@@ -449,7 +449,6 @@ export function EntityView({
                 <ListToolbarField key={filter.key} label={filter.label}>
                 <Select value={boardFilters[filter.key] ?? ALL_FILTER_VALUE} onValueChange={(value) => setBoardFilters((prev) => ({ ...prev, [filter.key]: value }))}>
                   <SelectTrigger
-                    className="min-h-11 w-full min-w-0"
                     aria-label={filter.label}
                     data-testid={`entity-board-filter-${filter.key}`}
                   >

@@ -53,6 +53,34 @@ describe("AI chat workspace", () => {
     expect(onImportFiles).not.toHaveBeenCalled()
   })
 
+  it("scopes Files tray empty states and import feedback to their own choosers", async () => {
+    let reject!: (error: Error) => void
+    const onImportFiles = vi.fn(() => new Promise<void>((_resolve, fail) => { reject = fail }))
+    render(<AIChatPanel open onClose={vi.fn()} enableChatAttachments config={{ enableFileUpload: true }} onImportFiles={onImportFiles} />)
+    fireEvent.click(screen.getByRole("button", { name: /^aiChat\.workspace\.files/ }))
+    const attachments = within(screen.getByRole("region", { name: "aiChat.attachments.title" }))
+    const imports = within(screen.getByRole("region", { name: "aiChat.import.filesTitle" }))
+    expect(attachments.getByText("aiChat.attachments.empty")).toBeTruthy()
+    expect(imports.getByText("aiChat.import.noFiles")).toBeTruthy()
+
+    fireEvent.change(attachments.getByTestId("erp-ai-chat-context-file-input"), {
+      target: { files: [new File(["question notes"], "context.txt")] },
+    })
+    expect(attachments.getByRole("listitem").textContent).toContain("context.txt")
+    expect(attachments.queryByText("aiChat.attachments.empty")).toBeNull()
+    expect(imports.getByText("aiChat.import.noFiles")).toBeTruthy()
+
+    fireEvent.change(imports.getByTestId("erp-ai-chat-file-input"), {
+      target: { files: [new File(["name\nEggs"], "products.csv")] },
+    })
+    const trigger = imports.getByTestId("erp-ai-chat-attach")
+    expect(trigger.getAttribute("aria-describedby")).toContain(imports.getByRole("status").id)
+    expect(attachments.queryByRole("status")).toBeNull()
+    await act(async () => reject(new Error("Unable to save products.csv")))
+    expect(trigger.getAttribute("aria-describedby")).toContain(imports.getByRole("alert").id)
+    expect(attachments.queryByRole("alert")).toBeNull()
+  })
+
   it("passes staged text files to the streaming transport without falling back", async () => {
     const onStreamMessage = vi.fn(async () => ({ content: "File summarized." }))
     const onSendMessage = vi.fn()
@@ -384,10 +412,11 @@ describe("AI chat workspace", () => {
     fireEvent.drop(screen.getByTestId("erp-ai-chat-panel"), transfer)
     fireEvent.drop(screen.getByTestId("erp-ai-chat-panel"), transfer)
     expect(onImportFiles).toHaveBeenCalledOnce()
-    expect(screen.getByRole("status").textContent).toBe("aiChat.import.savingAttachments")
+    const imports = within(screen.getByRole("region", { name: "aiChat.import.filesTitle" }))
+    expect(imports.getByRole("status").textContent).toBe("aiChat.import.savingAttachments")
     expect((screen.getByTestId("erp-ai-chat-attach") as HTMLButtonElement).disabled).toBe(true)
     await act(async () => reject(new Error("Check the saved task before retrying.")))
-    expect(screen.getByRole("alert").textContent).toBe("Check the saved task before retrying.")
+    expect(imports.getByRole("alert").textContent).toBe("Check the saved task before retrying.")
     expect((screen.getByTestId("erp-ai-chat-attach") as HTMLButtonElement).disabled).toBe(false)
   })
 

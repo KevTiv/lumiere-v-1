@@ -201,7 +201,8 @@ test.describe("Accounting module e2e", () => {
 
     await page.getByRole("button", { name: /new account/i }).first().click()
     const dlg = page.getByRole("dialog", { name: /create new account/i })
-    await expect(dlg).toBeVisible()
+    await expect(dlg).toHaveAttribute("data-size", "form")
+    await expect(dlg.locator("[data-form-preview]")).toHaveCount(0)
     await dlg.getByLabel(/account code/i).fill(code)
     await dlg.getByLabel(/account name/i).fill(name)
     await dlg.getByRole("button", { name: /create account/i }).click()
@@ -331,7 +332,8 @@ test.describe("Accounting module e2e", () => {
 
     await page.getByTestId("quick-action-journal_entry").click()
     const jeModal = page.getByTestId("form-modal-new-journal-entry")
-    await expect(jeModal).toBeVisible()
+    await expect(jeModal).toHaveAttribute("data-size", "review")
+    await expect(jeModal.locator("[data-form-preview]")).toBeVisible()
     await jeModal.getByRole("button", { name: /^cancel$/i }).click()
     await expect(jeModal).toBeHidden()
 
@@ -347,7 +349,8 @@ test.describe("Accounting module e2e", () => {
     await expect(page.getByTestId("module-tab-accounting-taxes")).toHaveAttribute("aria-selected", "true")
     await page.getByTestId("module-create-accounting-taxes").click()
     const taxModal = page.getByTestId("form-modal-new-tax")
-    await expect(taxModal).toBeVisible()
+    await expect(taxModal).toHaveAttribute("data-size", "review")
+    await expect(taxModal.locator("[data-form-preview]")).toBeVisible()
     await taxModal.getByRole("button", { name: /^cancel$/i }).click()
     await expect(taxModal).toBeHidden()
     await expectNoAppError(page)

@@ -1,8 +1,9 @@
 "use client"
 
 import { useTranslation } from "@lumiere/i18n"
-import { useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Button } from "@lumiere/ui/components/button"
+import { DatePicker } from "@lumiere/ui/components/date-picker"
 import {
   Dialog,
   DialogBody,
@@ -59,6 +60,45 @@ export function FarmField({
     <div className="min-w-0 space-y-2">
       <Label htmlFor={id}>{label}</Label>
       <Input id={id} name={name} required={required} {...props} />
+    </div>
+  )
+}
+
+const FarmFormChangeContext = createContext<(() => void) | null>(null)
+
+function FarmDateField({
+  label,
+  name,
+  defaultValue = "",
+  min,
+}: {
+  label: string
+  name: string
+  defaultValue?: string
+  min?: string
+}) {
+  const id = useId()
+  const markChanged = useContext(FarmFormChangeContext)
+  const [value, setValue] = useState(defaultValue)
+
+  return (
+    <div className="min-w-0 space-y-2">
+      <Label htmlFor={id}>{label}</Label>
+      <DatePicker
+        id={id}
+        value={value}
+        min={min}
+        required
+        onChange={(next) => {
+          setValue(next)
+          markChanged?.()
+        }}
+        onKeyDown={(event) => {
+          // Enter confirms the typed date before the form can submit its ISO value.
+          if (event.key === "Enter") event.preventDefault()
+        }}
+      />
+      <input type="hidden" name={name} value={value} />
     </div>
   )
 }
@@ -189,7 +229,7 @@ export function FarmForm<T>({
         if (!open) close()
       }}
     >
-      <DialogContent layout="bounded" className="sm:max-w-lg">
+      <DialogContent size="form" layout="bounded">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
@@ -199,7 +239,7 @@ export function FarmForm<T>({
             <fieldset disabled={pending} className="min-w-0 space-y-4">
               {/* A lost response keeps the original inputs enabled for submission and inert for edits. */}
               <div inert={uncertain} className="space-y-4">
-                {children}
+                <FarmFormChangeContext.Provider value={change}>{children}</FarmFormChangeContext.Provider>
               </div>
             </fieldset>
             {error && (
@@ -254,7 +294,7 @@ export function CreateFarmBatchForm({
     >
       <FarmField label={t("farmBatches.batchReference")} name="reference" maxLength={120} />
       <FarmField label={t("farmBatches.species")} name="species" defaultValue="poultry" maxLength={80} />
-      <FarmField label={t("farmBatches.startDate")} name="startDate" type="date" />
+      <FarmDateField label={t("farmBatches.startDate")} name="startDate" />
       <FarmField label={t("farmBatches.farmOrHouse")} name="location" maxLength={160} />
     </FarmForm>
   )
@@ -349,10 +389,9 @@ export function FarmEventForm({
           onChange={(value) => setKind(selectedFarmEventKind(value))}
         />
       )}
-      <FarmField
+      <FarmDateField
         label={kind === "feedCoverage" ? t("farmBatches.completeThrough") : t("farmBatches.businessDate")}
         name="businessDate"
-        type="date"
         min={batch.startDate}
         defaultValue={existing?.businessDate ?? prefill?.businessDate}
       />
@@ -395,10 +434,9 @@ export function FarmEventForm({
         </>
       )}
       {kind === "feedCoverage" && (
-        <FarmField
+        <FarmDateField
           label={t("farmBatches.completeAfterExclusive")}
           name="fromExclusive"
-          type="date"
           defaultValue={selected?.kind === kind ? selected.fromExclusive : undefined}
         />
       )}

@@ -163,3 +163,36 @@ for (const width of [320, 390, 768, 1440]) {
     })
   })
 }
+
+
+test("keeps Settings navigation and its first focus target below the sticky shell header", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 760 })
+  await page.goto("/style-templates?layout=settings&section=synthetic-settings-1")
+  const settings = page.getByTestId("settings-module")
+  await expect(settings.getByRole("heading", { name: "Settings example 1" })).toBeVisible()
+  const canvas = page.locator('[data-slot="sidebar-inset"]')
+  const header = page.getByTestId("workspace-header")
+  const nav = settings.getByRole("navigation")
+  const firstControl = nav.getByRole("button").first()
+  await canvas.evaluate(node => node.scrollTo({ top: 360, behavior: "instant" }))
+  const headerBox = (await header.boundingBox())!
+  const navBox = (await nav.boundingBox())!
+  expect(navBox.y).toBeGreaterThan(headerBox.y + headerBox.height)
+  expect(navBox.y + navBox.height).toBeLessThanOrEqual(760)
+  expect(await nav.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(0)
+  await firstControl.focus()
+  await expect(firstControl).toBeFocused()
+  await expect(firstControl).toBeInViewport()
+})
+
+test("uses the mobile header action row only when it contains a rendered action", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 })
+  await page.goto("/style-templates?layout=settings&section=synthetic-settings-1")
+  const actions = page.locator('[data-ui="page-header-actions"]')
+  await expect(actions).toHaveCSS("display", "none")
+  await page.goto("/style-templates")
+  await expect(page.getByTestId("style-fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
+  await expect(page.locator('[aria-label="Responsive action label example"]').locator(actions)).toHaveCSS("display", "flex")
+  await page.getByRole("tab", { name: "Static form", exact: true }).click()
+  await expect(page.getByTestId("module-view-style-templates").locator(actions)).toHaveCSS("display", "none")
+})

@@ -45,6 +45,7 @@ import {
   mergeFieldDefaultValues,
   Button,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -1214,7 +1215,7 @@ function ExpensesClientLoaded({
       ) : null}
 
       <Dialog open={rowAction !== null && rowActionUsable} onOpenChange={(open) => !open && setRowAction(null)}>
-        <DialogContent size={rowAction?.tabId === "expenses" ? "review" : "record"}>
+        <DialogContent size={rowAction?.tabId === "expenses" ? "review" : "record"} layout="bounded">
           <DialogHeader>
             <DialogTitle>
               {rowAction?.tabId === "expenses"
@@ -1225,11 +1226,13 @@ function ExpensesClientLoaded({
               {rowAction ? String(rowAction.row.name ?? rowAction.row.id ?? "") : ""}
             </DialogDescription>
           </DialogHeader>
-          {rowAction?.tabId === "expenses" ? <FinanceReviewWorkspace
-            editorLabel={t("financeReview.savedDetails", { defaultValue: "Saved details" })}
-            editor={<div className="flex flex-col gap-4"><EntityDetail config={{ mode: "detail", sections: [{ id: "expense", fields: expenseReviewColumns }] }} data={rowAction.row} />{rowReviewActions}</div>}
-            preview={<ExpenseSourcePreview organizationId={orgId} companyId={operatingCompanyId} record={rowAction.row} />}
-          /> : rowReviewActions}
+          <DialogBody className="p-1">
+            {rowAction?.tabId === "expenses" ? <FinanceReviewWorkspace
+              editorLabel={t("financeReview.savedDetails", { defaultValue: "Saved details" })}
+              editor={<div className="flex flex-col gap-4"><EntityDetail config={{ mode: "detail", sections: [{ id: "expense", fields: expenseReviewColumns }] }} data={rowAction.row} />{rowReviewActions}</div>}
+              preview={<ExpenseSourcePreview organizationId={orgId} companyId={operatingCompanyId} record={rowAction.row} />}
+            /> : rowReviewActions}
+          </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRowAction(null)}>
               {t("common.close")}

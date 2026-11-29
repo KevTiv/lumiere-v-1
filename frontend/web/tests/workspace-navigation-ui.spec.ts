@@ -17,6 +17,22 @@ test("domain tab helper selects the module panel alongside nested and independen
   await expect(page.getByTestId("fixture-chart-trend-panel")).toBeVisible()
 })
 
+test("keeps the single overflow destination named after a deep link, reload and Back", async ({ page }) => {
+  await page.goto("/navigation?module=reports&tab=query-builder")
+  const module = page.getByTestId("module-view-reports")
+  await expect(module).toHaveAttribute("data-hydrated", "true")
+  const overflow = module.getByTestId("module-workspace-reports-overflow")
+  await expect(overflow).toHaveAccessibleName(/query-builder/i)
+  await expect(overflow).toHaveAttribute("aria-current", "page")
+  await page.reload()
+  await expect(overflow).toHaveAccessibleName(/query-builder/i)
+  await module.getByTestId("module-workspace-reports-overview").click()
+  await expect(overflow).not.toHaveAttribute("aria-current", "page")
+  await page.goBack()
+  await expect(overflow).toHaveAccessibleName(/query-builder/i)
+  await expect(overflow).toHaveAttribute("aria-current", "page")
+})
+
 for (const width of [320, 390, 768, 1440]) {
   test(`consistent workspaces, history, overflow and touch targets at ${width}px`, async ({ page }) => {
     test.setTimeout(120_000)

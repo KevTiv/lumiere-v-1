@@ -9,6 +9,10 @@ td {
   padding-inline-start: 1rem;
 }
 
+[data-ui="page-header-actions"]:is(:empty, :has(> [data-ui="page-composition-action-slot"]:only-child:empty)) {
+  display: none;
+}
+
 .ui-page-title {
   min-width: 0;
   font-size: clamp(1.5rem, 1.2rem + 0.6vw, 1.875rem);

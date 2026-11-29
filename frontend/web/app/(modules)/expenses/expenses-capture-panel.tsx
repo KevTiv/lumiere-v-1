@@ -409,6 +409,10 @@ export function ExpensesCapturePanel({
     }
   }
 
+  const receiptFileLimits = t("expenses.capture.attachments.fileLimits", {
+    defaultValue: "Choose one PDF up to 16 MiB, or one PNG, JPEG or WebP up to 20 MiB.",
+  })
+
   const reattach = (item: ExpenseCaptureOutboxItem, file: File | undefined) => {
     if (!file || !item.receipt || item.companyId !== String(companyId)) return
     void updateLocalReceipt(item, async saved => {
@@ -550,9 +554,7 @@ export function ExpensesCapturePanel({
                 data-testid="expenses-capture-file"
               />
               <FieldDescription id="capture-file-hint">
-                {t("expenses.capture.attachments.fileLimits", {
-                  defaultValue: "Choose one PDF up to 16 MiB, or one PNG, JPEG or WebP up to 20 MiB.",
-                })}
+                {receiptFileLimits}
               </FieldDescription>
             </Field>
           ) : null}
@@ -852,6 +854,9 @@ export function ExpensesCapturePanel({
               const file = item.receipt?.uploaded ? undefined : localFiles?.get(item.clientRequestId)
               const missing =
                 item.payload.hasReceipt && !item.receipt?.uploaded && !file
+              const companyMismatch = item.companyId !== String(companyId)
+              const canShowRecovery = item.companyId && item.receipt && !item.receipt.uploaded &&
+                (companyMismatch || localFiles?.has(item.clientRequestId))
               const unknown =
                 item.syncState === "unknown" || item.syncState === "submitting"
               return (
@@ -918,8 +923,8 @@ export function ExpensesCapturePanel({
                           "This older capture cannot be resumed safely. Discard it and capture it again.",
                       })}
                     </p>
-                  ) : item.companyId !== String(companyId) ? (
-                    <p className="text-sm text-muted-foreground">
+                  ) : companyMismatch ? (
+                    <p id={`reattach-company-${item.clientRequestId}`} className="text-sm text-muted-foreground">
                       {t("expenses.capture.attachments.companyMismatch", {
                         defaultValue:
                           "Switch to the company saved with this capture before syncing.",
@@ -939,7 +944,7 @@ export function ExpensesCapturePanel({
                       {item.lastError}
                     </p>
                   ) : null}
-                  {missing && !unknown && localFiles?.has(item.clientRequestId) ? (
+                  {missing && !unknown && canShowRecovery ? (
                     <Field className="min-w-0">
                       <FieldLabel htmlFor={`reattach-${item.clientRequestId}`}>
                         {t("expenses.capture.attachments.reattach", {
@@ -948,12 +953,19 @@ export function ExpensesCapturePanel({
                       </FieldLabel>
                       <FileUploadField
                         id={`reattach-${item.clientRequestId}`}
-                        accept="image/*,application/pdf"
-                        disabled={busy || !item.receipt}
+                        accept={EXPENSE_RECEIPT_ACCEPT}
+                        disabled={busy || companyMismatch}
+                        aria-describedby={[
+                          `reattach-hint-${item.clientRequestId}`,
+                          companyMismatch ? `reattach-company-${item.clientRequestId}` : null,
+                        ].filter(Boolean).join(" ")}
                         chooseLabel={t("expenses.capture.attachments.chooseOriginal", { defaultValue: "Choose original receipt" })}
                         onSelect={([file]) => reattach(item, file)}
                         data-testid="expenses-capture-reattach"
                       />
+                      <FieldDescription id={`reattach-hint-${item.clientRequestId}`}>
+                        {receiptFileLimits}
+                      </FieldDescription>
                     </Field>
                   ) : null}
                   {file ? (

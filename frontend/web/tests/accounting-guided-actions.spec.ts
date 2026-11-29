@@ -1,7 +1,7 @@
 import { selectAccountingQueue } from "./accounting-queue-picker"
 import { test, expect } from "@playwright/test"
 
-for (const viewport of [{ width: 390, height: 600 }, { width: 1440, height: 900 }]) {
+for (const viewport of [{ width: 390, height: 600 }, { width: 640, height: 320 }, { width: 1440, height: 900 }]) {
   test.describe(`guided accounting actions ${viewport.width}px`, () => {
     test.use({ viewport })
     test.beforeEach(async ({ page }) => {
@@ -31,7 +31,18 @@ for (const viewport of [{ width: 390, height: 600 }, { width: 1440, height: 900 
         expect(bounds!.y).toBeGreaterThanOrEqual(0)
         expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height)
         await page.screenshot({ path: testInfo.outputPath(`payment-rejection-${isBill ? "bill" : "invoice"}.png`) })
-        await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+        const cancel = dialog.getByRole("button", { name: "Cancel", exact: true })
+        const apply = dialog.getByRole("button", { name: "Apply payment", exact: true })
+        await expect(dialog.locator('[data-slot="dialog-body"]')).toHaveCSS("overflow-y", viewport.height < 384 ? "visible" : "auto")
+        await cancel.focus()
+        await page.keyboard.press("Tab")
+        await expect(apply).toBeFocused()
+        await expect(apply).toBeInViewport()
+        const cancelBounds = (await cancel.boundingBox())!
+        const applyBounds = (await apply.boundingBox())!
+        if (viewport.width < 640) expect(applyBounds.y).toBeGreaterThan(cancelBounds.y)
+        else expect(applyBounds.x).toBeGreaterThan(cancelBounds.x)
+        await cancel.click()
         await page.getByRole("button", { name: "Toggle rejected payment" }).click()
         await page.getByRole("button", { name: "Apply existing payment", exact: true }).click()
         await page.getByRole("combobox", { name: "Posted payment" }).click()
@@ -73,4 +84,41 @@ test("accounting desk puts task queues before charts and preserves exact queue d
   await selectAccountingQueue(page, "bills-due")
   await expect(page.getByRole("region", { name: "Bills due soon", exact: true })).toContainText("next seven days")
   await page.screenshot({ path: testInfo.outputPath("accounting-desk.png"), fullPage: true })
+})
+
+test("Farm editors validate localized dates and submit the ISO values", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 })
+  await page.route("**/api/farm-batches**", async (route) => {
+    await route.fulfill({ json: { data: { id: "2" } } })
+  })
+  await page.goto("/usability-forms")
+  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+  await page.getByRole("button", { name: "New farm batch fixture" }).click()
+  const batch = page.getByRole("dialog", { name: "New farm batch" })
+  await expect(batch).toHaveAttribute("data-size", "form")
+  await batch.getByLabel("Batch reference").fill("Batch A")
+  await batch.getByLabel("Farm or house").fill("House A")
+  const startDate = batch.getByLabel("Start date")
+  await expect(startDate).toHaveAttribute("required", "")
+  await startDate.fill("11/2/2026")
+  await startDate.press("Enter")
+  await expect(startDate).toHaveValue("Nov 2, 2026")
+  const batchRequest = page.waitForRequest((request) => request.method() === "POST" && request.url().includes("/api/farm-batches?"))
+  await batch.getByRole("button", { name: "Create batch" }).click()
+  expect((await batchRequest).postDataJSON()).toMatchObject({ startDate: "2026-11-02" })
+  await expect(batch).toBeHidden()
+
+  await page.getByRole("button", { name: "Record farm event fixture" }).click()
+  const event = page.getByRole("dialog", { name: "Record farm event" })
+  const businessDate = event.getByLabel("Business date")
+  await expect(businessDate).toHaveValue("Nov 9, 2026")
+  await businessDate.fill("10/31/2026")
+  await businessDate.press("Tab")
+  await expect(businessDate).toHaveAttribute("aria-invalid", "true")
+  await expect.poll(() => businessDate.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(false)
+  await businessDate.fill("11/12/2026")
+  const eventRequest = page.waitForRequest((request) => request.method() === "POST" && request.url().includes("/api/farm-batches/2/events"))
+  await event.getByRole("button", { name: "Save event" }).click()
+  expect((await eventRequest).postDataJSON()).toMatchObject({ event: { kind: "mortality", count: 1, businessDate: "2026-11-12" } })
+  await expect(event).toBeHidden()
 })

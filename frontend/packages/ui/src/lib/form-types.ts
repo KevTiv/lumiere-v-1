@@ -255,7 +255,7 @@ export interface FormConfig {
   submitLabel?: string
   cancelLabel?: string
   layout?: "default" | "compact" | "card"
-  size?: "md" | "lg" | "xl"
+  size?: "sm" | "md" | "lg" | "xl"
   icon?: string
   iconColor?: string
   showReset?: boolean
@@ -279,7 +279,7 @@ export interface AiFormAssistConfig {
 export const fieldWidthClasses: Record<FieldWidth, string> = {
   full: "col-span-12",
   "2/3": "col-span-12 @min-[32rem]/form-fields:col-span-8",
-  "1/2": "col-span-12 @min-[32rem]/form-fields:col-span-6",
-  "1/3": "col-span-12 @min-[40rem]/form-fields:col-span-4",
-  "1/4": "col-span-12 @min-[48rem]/form-fields:col-span-3",
+  "1/2": "col-span-12 @min-[24rem]/form-fields:col-span-6",
+  "1/3": "col-span-12 @min-[32rem]/form-fields:col-span-4",
+  "1/4": "col-span-12 @min-[36rem]/form-fields:col-span-3",
 }

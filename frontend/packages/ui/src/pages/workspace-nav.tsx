@@ -62,10 +62,14 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
                 variant={activeOverflow ? "secondary" : "ghost"}
                 size="sm"
                 className="h-auto min-h-11 min-w-0 max-w-full gap-2 whitespace-normal text-left sm:ml-auto"
+                aria-current={activeOverflow ? "page" : undefined}
                 data-testid={`module-workspace-${moduleId}-overflow`}
               >
                 <Settings2 className="size-3.5" aria-hidden />
-                <span className="min-w-0 [overflow-wrap:anywhere]">{config.overflowLabel ?? "Advanced / Configuration"}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {config.overflowLabel ?? "Advanced / Configuration"}
+                  {activeOverflow && selectedTab ? <span className="block font-semibold">{selectedTab.label}</span> : null}
+                </span>
                 <ChevronDown className="size-3.5" aria-hidden />
               </Button>
             </DropdownMenuTrigger>

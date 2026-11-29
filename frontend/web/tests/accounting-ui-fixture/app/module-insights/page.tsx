@@ -1,6 +1,11 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useSearchParams } from "next/navigation"
+import { AIChatPanel } from "../../../../../packages/ui/src/ai-chat/ai-chat-panel"
+import { DashboardWorkspace } from "../../../../../packages/ui/src/pages/dashboard-workspace"
+import { DashboardSidebar } from "../../../../../packages/ui/src/pages/dashboard-sidebar"
+import { TooltipProvider } from "@lumiere/ui/components/tooltip"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ErpSessionProvider } from "@lumiere/erp-session"
 import { I18nProvider } from "@lumiere/i18n"
@@ -28,6 +33,8 @@ function PeriodRemountProbe({ onSwitch }: { onSwitch: () => void }) {
 }
 
 function Preview() {
+  const withWorkspace = useSearchParams().get("workspace") === "1"
+  const [assistantOpen, setAssistantOpen] = useState(false)
   const [hydrated, setHydrated] = useState(false)
   const [module, setModule] = useState<InsightModule>("sales")
   const [companyId, setCompanyId] = useState(1n)
@@ -46,7 +53,7 @@ function Preview() {
     { id: "dashboard", label: "Overview", type: "dashboard", sections: [{ id: "legacy", widgets: [{ id: "legacy-dollar-total", type: "stat-cards", title: "LEGACY FIGURES MUST NOT RENDER", width: "full", data: { stats: [{ label: "Mixed currency total", value: "$999999" }] } }] }] },
     { id: mainTab, label: "Existing records workspace", type: "custom", customContent: <p>Original record workspace remains available.</p> },
   ] }
-  return <main className="mx-auto min-w-0 max-w-7xl space-y-5 p-4 sm:p-6">
+  const content = <main className="mx-auto min-w-0 max-w-7xl space-y-5 p-4 sm:p-6">
     <p data-testid="module-insights-disclosure" data-hydrated={hydrated} className="text-xs text-muted-foreground">Synthetic module dashboard preview — no authentication or ERP API operations.</p>
     <div className="flex flex-wrap gap-3">
       <label className="text-xs">Synthetic module<select aria-label="Synthetic module" value={module} onChange={(event) => { setModule(event.target.value as InsightModule); setTab("dashboard"); setCompanyId(1n); setSourceState("ready"); setCurrencyDenied(false) }} className="ml-2 h-11 rounded-md border bg-background px-2">{["sales", "crm", "purchasing", "expenses", "reports"].map((value) => <option key={value}>{value}</option>)}</select></label>
@@ -54,6 +61,7 @@ function Preview() {
       <Button variant="outline" onClick={() => setCompanyId((value) => value === 1n ? 2n : 1n)}>Switch synthetic company</Button>
       <Button variant="outline" onClick={() => setCurrencyDenied((value) => !value)}>Toggle synthetic currency access</Button>
       <Button variant="outline" onClick={() => setEmptySources((value) => !value)}>Toggle synthetic empty sources</Button>
+      {withWorkspace && <Button onClick={() => setAssistantOpen(true)}>Open dashboard assistant</Button>}
       <Button variant="outline" onClick={() => setLongNames((value) => !value)}>Toggle synthetic long names</Button>
       <Button variant="outline" onClick={() => setTheme("dark")}>Synthetic dark theme</Button>
       <Button variant="outline" onClick={() => setPalette("ocean")}>Synthetic Ocean palette</Button>
@@ -63,6 +71,15 @@ function Preview() {
     <p className="text-xs text-muted-foreground" data-testid="module-insights-period-callback">{periodRange ? Number.isFinite(periodRange.startMs) && Number.isFinite(periodRange.endMs) ? `${new Date(periodRange.startMs).toISOString()} – ${new Date(periodRange.endMs).toISOString()}` : "All history" : "Pending period"}</p>
     <ModuleView config={config} activeTab={tab} onActiveTabChange={setTab} dashboardTimeRange="30d" onDashboardTimeRangeChange={() => {}} dashboardContent={<ModuleInsights input={{ module, organizationId: 1, companyId, records: { rows: emptySources ? [] : moduleInsightRows(module).map((row) => longNames && row.id === "101" ? { ...row, name: `Synthetic international ${"LongReference".repeat(20)}` } : row), state: { status: emptySources ? "denied" : sourceState } }, currencies: { rows: emptySources || currencyDenied ? [] : [{ id: 1, code: "EUR", decimalPlaces: 2 }, { id: 2, code: "USD", decimalPlaces: 2 }], state: { status: emptySources || currencyDenied ? "denied" : "ready" } } }} sections={sections} now={moduleInsightNow} onPeriodRangeChange={setPeriodRange} />} />
   </main>
+  if (!withWorkspace) return content
+  return <TooltipProvider>
+    <DashboardWorkspace onOpenSearch={() => {}} dockRequest={assistantOpen ? "assistant" : null}
+      sidebar={(collapsed) => <DashboardSidebar forceCollapsed={collapsed} />}
+      overlays={({ container, docked }) => <AIChatPanel open={assistantOpen} workspaceHost={container} docked={docked === "assistant"} onClose={() => setAssistantOpen(false)} />}
+    >
+      {content}
+    </DashboardWorkspace>
+  </TooltipProvider>
 }
 export default function Page() {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))

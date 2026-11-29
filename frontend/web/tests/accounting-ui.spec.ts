@@ -516,8 +516,13 @@ for (const width of [390, 1440]) {
         if (entry === "number link") await numberLink.focus()
         else await row.focus()
         const tableScroll = list.locator('[data-slot="table-container"]')
-        await tableScroll.evaluate((element) => { element.scrollLeft = Math.min(100, element.scrollWidth - element.clientWidth) })
+        await tableScroll.evaluate((element) => {
+          element.scrollLeft = Math.min(100, element.scrollWidth - element.clientWidth)
+          element.scrollTop = 80
+        })
         const horizontalBefore = await tableScroll.evaluate((element) => element.scrollLeft)
+        const tableVerticalBefore = await tableScroll.evaluate((element) => element.scrollTop)
+        expect(tableVerticalBefore).toBeGreaterThan(0)
         if (width === 390) expect(horizontalBefore).toBeGreaterThan(0)
         const owner = page.locator('[data-slot="sidebar-inset"]')
         const verticalBefore = await owner.evaluate((element) => element.scrollTop)
@@ -553,6 +558,8 @@ for (const width of [390, 1440]) {
         await expect(list.getByTestId("entity-row-9007199254741300")).toHaveCount(0)
         await expect.poll(() => tableScroll.evaluate((element) => element.scrollLeft)).toBeCloseTo(horizontalBefore, 0)
         await expect.poll(() => owner.evaluate((element) => element.scrollTop)).toBeCloseTo(verticalBefore, 0)
+        await expect.poll(() => tableScroll.evaluate((element) => element.scrollTop)).toBeCloseTo(tableVerticalBefore, 0)
+        await expect.poll(() => row.evaluate((element) => element.getBoundingClientRect().top + 1 >= (element.closest("table")?.tHead?.getBoundingClientRect().bottom ?? 0))).toBe(true)
         await expect.poll(() => row.evaluate((element) => element === document.activeElement || element.contains(document.activeElement))).toBe(true)
         await expectNoHorizontalOverflow(page)
         await page.screenshot({ path: testInfo.outputPath(`worklist-return-${entry.replaceAll(" ", "-")}-${width}.png`) })

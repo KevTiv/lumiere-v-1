@@ -1,6 +1,7 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useState } from "react"
+import { FileUploadField } from "@lumiere/ui/components/file-upload-field"
 import { reconciliationModules } from "./reconciliation-modules"
 import { Button } from "@lumiere/ui/components/button"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
@@ -84,25 +85,28 @@ export function ChatReconciliationPreview({ organizationId, companyId }: {
   const [moduleId, setModuleId] = useState<string>("all")
   const [page, setPage] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const importVersion = useRef(0)
+  const [fileName, setFileName] = useState("")
+  const [reading, setReading] = useState(false)
 
-  async function load(file: File) {
-    const version = ++importVersion.current
+  async function load(file: File | undefined) {
+    if (!file || reading) return
     setError(null)
+    setReading(true)
     try {
       if (file.size > 5_000_000) throw new Error("Preview files must be under 5 MB.")
       const next = parsePreview(JSON.parse(await file.text()), organizationId, companyId)
-      if (version !== importVersion.current) return
+      setFileName(file.name)
       setProposals(next)
       setFeedback({})
       setFilter("all")
       setModuleId("all")
       setPage(0)
     } catch (cause) {
-      if (version !== importVersion.current) return
       setError(cause instanceof Error && cause.message.startsWith("Choose a preview")
         ? cause.message
         : "Could not read this reconciliation preview. Choose a valid export under 5 MB.")
+    } finally {
+      setReading(false)
     }
   }
 
@@ -129,15 +133,16 @@ export function ChatReconciliationPreview({ organizationId, companyId }: {
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4 [&_button]:h-auto [&_button]:min-h-8 [&_button]:max-w-full [&_button]:whitespace-normal">
-          <label className="space-y-1 text-sm">
-            <span className="block">Proposal export</span>
-            <input type="file" className="w-full min-w-0" accept=".json,application/json" onChange={event => {
-              const file = event.currentTarget.files?.[0]
-              event.currentTarget.value = ""
-              if (file) void load(file)
-            }} />
-          </label>
-          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          <FileUploadField
+            accept=".json,application/json"
+            chooseLabel="Choose proposal export"
+            hint="JSON reconciliation preview, up to 5 MB."
+            files={fileName ? [{ id: "preview", name: fileName }] : undefined}
+            onSelect={([file]) => void load(file)}
+            disabled={reading}
+            status={reading ? "Reading reconciliation preview…" : undefined}
+            error={error ?? undefined}
+          />
           <div className="space-y-2">
             <p className="text-sm font-medium">Alpha modules</p>
             <div className="flex flex-wrap gap-2" aria-label="Filter by Alpha module">

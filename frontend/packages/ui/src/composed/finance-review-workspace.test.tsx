@@ -26,7 +26,7 @@ describe("Finance review workspace", () => {
     const file = new File(["receipt"], "receipt.png", { type: "image/png" })
     fireEvent.change(input, { target: { value: "Reviewed bill" } })
     fireEvent.change(upload, { target: { files: [file] } })
-    for (const label of ["Document preview", "Edit document", "Side by side"]) {
+    for (const label of ["Document preview", "Edit document", "Compare"]) {
       fireEvent.click(screen.getByRole("tab", { name: label }))
       expect(document.querySelector('input[aria-label="Description"]')).toBe(input)
       expect(input.value).toBe("Reviewed bill")

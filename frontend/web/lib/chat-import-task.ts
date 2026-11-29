@@ -212,6 +212,8 @@ function base64(bytes: Uint8Array): string {
   return btoa(encoded)
 }
 
+export class ChatImportFileSelectionError extends Error {}
+
 /** Save only receipt fingerprints locally. Original bytes belong to the authorized server task. */
 export async function submitChatImportFiles(args: {
   files: File[]; scope: ChatImportScope; storage: ReceiptStorage; fetcher: ImportTaskFetch;
@@ -225,14 +227,14 @@ export async function submitChatImportFiles(args: {
   if (!args.files.length || args.files.length > 20 || args.files.reduce((sum, file) => sum + file.size, 0) > 20_000_000
     || args.files.some(file => !/\.(csv|xlsx)$/i.test(file.name) || !file.size || file.size > 5_000_000
       || new TextEncoder().encode(file.name).length > 255 || /[\u0000-\u001f\u007f-\u009f/\\]/.test(file.name))) {
-    throw new Error("Choose up to 20 CSV or XLSX files, at most 5 MB each and 20 MB in total.")
+    throw new ChatImportFileSelectionError("Choose up to 20 CSV or XLSX files, at most 5 MB each and 20 MB in total.")
   }
   const encoded: Array<{ fileName: string; contentBase64: string }> = []
   const fingerprints: ChatImportPointer["files"] = []
   for (const file of args.files) {
     const bytes = await file.arrayBuffer()
     assertCurrent()
-    if (bytes.byteLength !== file.size) throw new Error("The selected file changed while being read. Select the original files again.")
+    if (bytes.byteLength !== file.size) throw new ChatImportFileSelectionError("The selected file changed while being read. Select the original files again.")
     const digest = await crypto.subtle.digest("SHA-256", bytes)
     fingerprints.push({ fileName: file.name, size: file.size, sha256: Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("") })
     encoded.push({ fileName: file.name, contentBase64: base64(new Uint8Array(bytes)) })
@@ -240,7 +242,7 @@ export async function submitChatImportFiles(args: {
   assertCurrent()
   const preparation = args.preparation === undefined ? undefined : importPreparationSchema.parse(args.preparation)
   if (preparation?.files.some(rule => fingerprints.filter(file => file.fileName === rule.fileName && file.sha256 === rule.sourceSha256).length !== 1)) {
-    throw new Error("Preparation rules must match the exact selected source files.")
+    throw new ChatImportFileSelectionError("Preparation rules must match the exact selected source files.")
   }
   const preparationSha256 = await preparationHash(preparation)
   assertCurrent()
@@ -257,7 +259,7 @@ export async function submitChatImportFiles(args: {
       return saved
     }
   }
-  if (previous && (JSON.stringify(previous.files) !== JSON.stringify(fingerprints) || previous.preparationSha256 !== preparationSha256)) throw new Error("Check the previous submission before changing files or preparation rules. To retry it, select the same original files in the same order with the same rules.")
+  if (previous && (JSON.stringify(previous.files) !== JSON.stringify(fingerprints) || previous.preparationSha256 !== preparationSha256)) throw new ChatImportFileSelectionError("Check the previous submission before changing files or preparation rules. To retry it, select the same original files in the same order with the same rules.")
   const pointer = previous ?? pointerSchema.parse({
     requestId: args.createRequestId?.() ?? crypto.randomUUID().replaceAll("-", ""),
     files: fingerprints,
@@ -296,7 +298,7 @@ export async function submitChatImportFiles(args: {
     assertCurrent()
     if (!saved) {
       // A definitive input rejection plus exact absence establishes that a new selection is safe.
-      if (rejected) { args.storage.removeItem(key); throw new Error(rejected) }
+      if (rejected) { args.storage.removeItem(key); throw new ChatImportFileSelectionError(rejected) }
       throw new Error("The upload result is uncertain. Check its saved result, or select the same files to retry this submission.", { cause: error })
     }
     task = saved

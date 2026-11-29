@@ -22,7 +22,7 @@ import type { ModuleDataState } from "../lib/module-data-state"
 import { ModuleDataNotice } from "../pages/module-data-notice"
 import { Button } from "./button"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSkeleton, DialogTitle } from "./dialog"
-import { Input } from "./input"
+import { FileUploadField } from "./file-upload-field"
 import { Label } from "./label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table"
 
@@ -172,6 +172,9 @@ export function CsvImportModal({
     }
   }
 
+  const fileLabel = fileReader
+    ? t("common.csvImportDialog.spreadsheetFileLabel", { defaultValue: "CSV or Excel file" })
+    : t("common.csvImportDialog.fileLabel", { defaultValue: "CSV file" })
   const busy = isPending || isSubmitting || trackedMutation.isPending || isReading
   const initialLoading = sourceState?.status === "loading" && !fileName && !request && !submitted
 
@@ -202,23 +205,21 @@ export function CsvImportModal({
           {sourceScopeChanged ? <p role="alert" className="text-sm text-destructive">{t("accounting.importReview.scopeChanged", { defaultValue: "The organization, company or import target changed. Select and review the source file again before importing." })}</p> : null}
           {trackedImport && !trackSubmission ? <p className="text-sm text-muted-foreground">{t("common.csvImportDialog.manualResultNotice", { defaultValue: "This import uses manual history selection. Its results cannot yet be linked automatically to this file." })}</p> : null}
           <div className="space-y-2">
-            <Label htmlFor="csv-import-file">
-              {fileReader
-                ? t("common.csvImportDialog.spreadsheetFileLabel", {
-                    defaultValue: "CSV or Excel file",
-                  })
-                : t("common.csvImportDialog.fileLabel", { defaultValue: "CSV file" })}
-            </Label>
-            <Input
+            <Label htmlFor="csv-import-file">{fileLabel}</Label>
+            <FileUploadField
               id="csv-import-file"
-              type="file"
+              aria-label={fileLabel}
+              chooseLabel={t("common.form.file.choose", { defaultValue: "Choose file" })}
               accept={
                 fileReader
                   ? ".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                   : ".csv,text/csv,text/plain"
               }
               disabled={busy || !sourceReady}
-              onChange={(event) => void handleFile(event.target.files?.[0])}
+              onSelect={([file]) => void handleFile(file)}
+              files={fileName && !sourceScopeChanged ? [{ id: "source", name: fileName }] : undefined}
+              status={isReading ? t("common.loading", { defaultValue: "Loading…" }) : undefined}
+              error={!analysis && sourceReady ? error ?? undefined : undefined}
             />
             {columns ? (
               <Button
@@ -287,7 +288,7 @@ export function CsvImportModal({
           ) : null}
 
           </> : null}
-          {error && !request && sourceReady ? (
+          {error && analysis && !request && sourceReady ? (
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>

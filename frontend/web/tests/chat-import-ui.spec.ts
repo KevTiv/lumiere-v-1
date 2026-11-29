@@ -494,6 +494,38 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
   await expect(page.getByTestId("chat-text-requests")).toHaveText("0")
 })
 
+test("Settings exposes an unconfirmed upload receipt immediately and after reload", async ({ page }) => {
+  const requests = await mockTasks(page, { losePostReply: true })
+  requests.hideStoredTasks = true
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/chat-import?surface=settings")
+  const intake = page.locator("#start-import")
+  const choose = intake.getByRole("button", { name: "Choose source files", exact: true })
+  const input = intake.locator('input[type="file"]')
+  const check = intake.getByRole("button", { name: "Check saved imports", exact: true })
+  await expect(choose).toBeEnabled()
+  await input.setInputFiles({ name: "wrong-format.txt", mimeType: "text/plain", buffer: Buffer.from("name\nEggs") })
+  await expect(intake.getByRole("alert")).toContainText("Choose up to 20 CSV or XLSX files")
+  await expect(check).toHaveCount(0)
+  expect(requests.posts).toBe(0)
+
+  await input.setInputFiles({ name: "original.csv", mimeType: "text/csv", buffer: Buffer.from("name\nEggs") })
+  const guidance = intake.getByText(/select the same original files in the same order/i)
+  await expect(guidance).toBeVisible()
+  await expect(intake.getByText("original.csv", { exact: true })).toBeVisible()
+  await expect(check).toBeEnabled()
+  await expect(intake.getByRole("alert")).toHaveCount(0)
+  expect(requests.posts).toBe(1)
+
+  await page.reload()
+  await expect(guidance).toBeVisible()
+  await expect(check).toBeEnabled()
+  requests.hideStoredTasks = false
+  await check.click()
+  await expect(page.getByTestId("saved-import-workspace")).toBeVisible()
+  expect(requests.posts).toBe(1)
+})
+
 test("saved import stages sit above their panels in the narrow Settings workspace", async ({ page }) => {
   const requests = await mockTasks(page)
   await mockSourceReview(page)
