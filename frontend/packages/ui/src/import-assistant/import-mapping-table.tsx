@@ -73,8 +73,8 @@ export function ImportMappingTable({
       >
         <TableHeader>
           <TableRow>
-            <TableHead className="w-[38%] whitespace-normal">{t("common.importAssistant.sourceColumn")}</TableHead>
-            <TableHead className="w-[42%] whitespace-normal">{t("common.importAssistant.targetField")}</TableHead>
+            <TableHead className="w-[38%] whitespace-normal [overflow-wrap:anywhere]">{t("common.importAssistant.sourceColumn")}</TableHead>
+            <TableHead className="w-[42%] whitespace-normal [overflow-wrap:anywhere]">{t("common.importAssistant.targetField")}</TableHead>
             <TableHead className="w-[20%] whitespace-normal [overflow-wrap:anywhere]">{t("common.importAssistant.confidence")}</TableHead>
           </TableRow>
         </TableHeader>

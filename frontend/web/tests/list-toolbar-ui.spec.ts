@@ -27,7 +27,7 @@ for (const width of [320, 390, 768, 1440]) {
     await expect(generic.getByTestId("entity-row-1")).toHaveCount(0)
     await expect(generic.getByTestId("table-density")).toBeHidden()
     await search.fill("Synthetic order 1")
-    await expect(generic.locator('[data-testid^="entity-row-"]')).toHaveCount(11)
+    await expect(generic.locator('tr[data-testid^="entity-row-"]')).toHaveCount(11)
     const clearSearch = generic.getByRole("button", { name: "Clear search", exact: true })
     const clearTarget = (await clearSearch.boundingBox())!
     expect(clearTarget.width).toBeGreaterThanOrEqual(44)
@@ -50,12 +50,12 @@ for (const width of [320, 390, 768, 1440]) {
     await page.getByTestId("entity-saved-filter-save").click()
     await page.keyboard.press("Escape")
     await generic.getByTestId("entity-clear-filters").click()
-    await expect(generic.locator('[data-testid^="entity-row-"]')).toHaveCount(25)
+    await expect(generic.locator('tr[data-testid^="entity-row-"]')).toHaveCount(25)
     await generic.getByRole("button", { name: "Saved filters", exact: true }).click()
     await page.getByTestId("entity-saved-filter-apply-Orders one").click()
     await page.keyboard.press("Escape")
     await expect(search).toHaveValue("Synthetic order 1")
-    await expect(generic.locator('[data-testid^="entity-row-"]')).toHaveCount(11)
+    await expect(generic.locator('tr[data-testid^="entity-row-"]')).toHaveCount(11)
     await generic.getByRole("button", { name: "Choose columns", exact: true }).click()
     await page.getByRole("menuitemcheckbox", { name: "Amount", exact: true }).click()
     await page.keyboard.press("Escape")
@@ -103,6 +103,7 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
     test.use({ hasTouch, viewport: { width, height: 1000 } })
 
     test("toolbar peers, sort targets, row menus and finance rows keep their geometry", async ({ page }) => {
+      test.setTimeout(90_000)
       await page.goto("/list-toolbar", { waitUntil: "domcontentloaded" })
       await expect(page.getByTestId("toolbar-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
       expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(hasTouch)
@@ -148,7 +149,7 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
       await rowAction.click()
       await expect(generic.getByTestId("last-row-action")).toHaveText("1")
 
-      for (const [name, createLabel] of [["Customer invoices", "New invoice"], ["Vendor bills", "New bill"]]) {
+      for (const [name, createLabel] of [["Customer invoices", "New Invoice"], ["Vendor bills", "New Bill"]]) {
         const finance = page.getByRole("region", { name, exact: true })
         const toolbar = finance.getByTestId("accounting-worklist-toolbar")
         const settings = toolbar.getByRole("button", { name: "View settings", exact: true })

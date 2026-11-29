@@ -512,7 +512,7 @@ test("Settings exposes an unconfirmed upload receipt immediately and after reloa
   await input.setInputFiles({ name: "original.csv", mimeType: "text/csv", buffer: Buffer.from("name\nEggs") })
   const guidance = intake.getByText(/select the same original files in the same order/i)
   await expect(guidance).toBeVisible()
-  await expect(intake.getByText("original.csv", { exact: true })).toBeVisible()
+  await expect(intake.getByRole("button", { name: "Show original filename: original.csv", exact: true })).toBeVisible()
   await expect(check).toBeEnabled()
   await expect(intake.getByRole("alert")).toHaveCount(0)
   expect(requests.posts).toBe(1)

@@ -443,7 +443,7 @@ export function FileBrowser({
       </section>
 
       <section
-        className={cn("space-y-3 rounded-xl transition-colors", dragging && !uploading && "bg-primary/5 ring-2 ring-dashed ring-primary/40", uploading && "cursor-not-allowed")}
+        className={cn("space-y-3 rounded-xl transition-colors", dragging && !uploading && "bg-primary/5 ring-2 ring-dashed ring-primary/40")}
         aria-labelledby="file-browser-files"
         onDragOver={
           onUpload
