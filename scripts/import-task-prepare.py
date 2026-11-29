@@ -90,7 +90,7 @@ def csv_delimiter(sample):
         if len(header) > 1:
             possible[delimiter] = header
     recognized = [delimiter for delimiter, header in possible.items()
-                  if structured_target("", header_keys(header))]
+                  if structured_target("", header_keys(header)) or rules.classify_shop_sale_headers(header)]
     if len(recognized) == 1:
         return recognized[0]
     try:
@@ -462,7 +462,7 @@ def structured_target(name, headers):
     if "name" not in headers or len(set(headers)) != len(headers):
         return None
     # Sales, balances, snapshots and staff lists must not become current master data.
-    if set(headers) & {"quantity", "amount", "balance", "debit", "credit", "date", "sold_quantity", "pieces", "kilograms", "invoice_date", "as_of", "business_date"}:
+    if rules.has_historical_header(headers):
         return None
     basename = Path(name).stem.lower()
     if set(headers) & {"sale_price", "cost_price", "uom_id", "internal_reference"} or re.search(r"\bproducts?\b", basename):
@@ -609,7 +609,7 @@ def structured_sections(rows, headers, target):
             continue
         if (len(cells) > len(headers)
                 or (len(cells) == 1 and len(headers) > 1)
-                or next_target
+                or next_target or len(rules.exact_shop_sale_fields(cells)) >= 2
                 or keys[0] in {"total", "subtotal", "grand_total"}):
             return [], f"Line {number} may start a different section or control row. Review this source before importing."
         data_rows.append((number, cells))
@@ -650,8 +650,9 @@ def exact_sale_amounts(values):
     return min(quantity, price, amount) > 0 and quantity * price == amount
 
 
-def mapped_observation_items(file, headers, rows, section):
+def mapped_observation_items(file, headers, rows, section, *, classified_sales=False):
     sales = rules.SHOP_SALE_REQUIRED <= set(headers)
+    options = file["options"]
     items = []
     for number, cells in rows:
         item = raw_observation(file, number, cells)
@@ -668,14 +669,17 @@ def mapped_observation_items(file, headers, rows, section):
             value["sourceColumn"] = section.first_column + column
             item["fields"].append(value)
             if kind == "date":
-                evidence = source_day(original, order=file["options"].date_order)
+                evidence = source_day(original, order=options.date_order if options else "iso")
                 dates.append(evidence)
                 candidate = evidence.get("from")
             elif sales and key == "currency_code":
                 candidate = sale_currency(original)
             else:
-                candidate = field_proposal(value, file["options"])
+                candidate = field_proposal(value, options)
             item["proposed"][safe_key] = rules.apply_text_rules(candidate, safe_key, section)
+        if classified_sales:
+            item["fields"].append(field("observation_kind", None))
+            item["proposed"]["observation_kind"] = "historical_shop_sale"
         if file["sheet"]:
             item["fields"].append(field("source_worksheet", file["sheet"]))
             item["proposed"]["source_worksheet"] = file["sheet"]
@@ -711,13 +715,18 @@ def section_metadata(section, target=None):
             "lastColumn": section.last_column, "headerSha256": rules.fingerprint(section.expected_headers)}
 
 
-def prepare_sections(file, mode, duplicate):
+def is_sale_control(cells, product_column):
+    return any(farm.source_notes.normalized(cell_at(cells, index)) in SHOP_SALE_CONTROLS
+               for index in {0, product_column})
+
+
+def prepare_sections(file, mode, duplicate, *, detected_sales=None):
     """Apply only exact, source-bound sections; unselected cells stay in review."""
-    options = file["options"]
     batches = []
     claimed = defaultdict(set)
     file["sections"] = []
-    for section in options.sections:
+    sections = (detected_sales,) if detected_sales else file["options"].sections
+    for section in sections:
         if section.last_record > len(file["rows"]):
             fail("A prepared section exceeds this source. Review the changed layout.")
         header = file["rows"][section.header_record - 1][1]
@@ -761,10 +770,7 @@ def prepare_sections(file, mode, duplicate):
                 continue
             # Control totals remain evidence. They must never become an extra
             # product/contact or another financial transaction.
-            if sales and any(
-                farm.source_notes.normalized(cells[index]) in SHOP_SALE_CONTROLS
-                for index in {0, product_column} if index < len(cells)
-            ):
+            if sales and is_sale_control(cells, product_column):
                 control_rows.append((number, cells))
                 continue
             if header_keys(cells)[0] in {"total", "subtotal", "grand_total"}:
@@ -774,7 +780,7 @@ def prepare_sections(file, mode, duplicate):
         if mode == "inspect_only" or duplicate:
             items = [raw_observation(file, number, cells) for number, cells in rows]
         elif target == "source_observation":
-            items = mapped_observation_items(file, headers, rows, section)
+            items = mapped_observation_items(file, headers, rows, section, classified_sales=detected_sales is not None)
         else:
             items = standard_items(file, headers, target, rows, section)
         if sales:
@@ -807,7 +813,11 @@ def prepare_sections(file, mode, duplicate):
             remaining.append(item)
     if remaining:
         batches.append(("source_observation", remaining))
-    notes = ["Prepared sections preserve all unselected source cells as evidence. No business records were created."]
+    notes = (["Detected a historical shop-sales table from its column labels. Review the proposed mapping and original cells."]
+             if detected_sales else
+             ["Prepared sections preserve all unselected source cells as evidence. No business records were created."])
+    if detected_sales and rules.exact_shop_sale_fields(detected_sales.expected_headers) != rules.SHOP_SALE_REQUIRED:
+        notes.append("One column label needed a spelling correction to propose its mapping.")
     if duplicate:
         notes.append("Another selected file contains the same bytes. Both originals are retained for evidence review.")
     if not batches:
@@ -927,6 +937,43 @@ def prepare_managed_selection(file, mode, duplicate):
     return [(target, items)], notes, len(file["rows"]) - len(rows), len(rows) - len(items)
 
 
+def detect_flat_sales_section(file, visible):
+    header_number, headers = visible[0]
+    mapping = rules.classify_shop_sale_headers(headers)
+    if mapping is None or len(visible) <= 1:
+        return None
+    product_column = next(index for index, header in enumerate(headers) if mapping.get(header) == "product_label")
+    found_data = False
+    control_seen = False
+    for _, cells in visible[1:]:
+        if len(cells) > len(headers):
+            return None
+        if is_sale_control(cells, product_column):
+            if control_seen or not found_data:
+                return None
+            control_seen = True
+            continue
+        if control_seen:
+            return None
+        if cells == headers:
+            continue
+        # A neighboring title or differently arranged table needs an explicit section.
+        if (sum(bool(cell.strip()) for cell in cells) <= 1
+                or len(rules.exact_shop_sale_fields(cells)) >= 2
+                or structured_target("", header_keys(cells))):
+            return None
+        found_data = True
+    if not found_data:
+        return None
+    return rules.parse_section({
+        "key": "table-1", "targetEntity": "source_observation",
+        "headerRecord": file["record_numbers"][header_number],
+        "firstRecord": file["record_numbers"][visible[1][0]],
+        "lastRecord": file["record_numbers"][visible[-1][0]],
+        "expectedHeaders": headers, "headerMap": mapping,
+    })
+
+
 def prepare_file(file, mode, duplicate):
     if file.get("options") and file["options"].managed_selection:
         return prepare_managed_selection(file, mode, duplicate)
@@ -935,6 +982,10 @@ def prepare_file(file, mode, duplicate):
     visible = [(number, cells) for number, cells in file["rows"] if any(value.strip() for value in cells)]
     if not visible:
         fail("A selected source has no nonempty rows to review.")
+    if mode == "prepare_import" and not file["blocks"] and not duplicate:
+        sales = detect_flat_sales_section(file, visible)
+        if sales:
+            return prepare_sections(file, mode, duplicate, detected_sales=sales)
     headers = header_keys(visible[0][1])
     target = None if mode == "inspect_only" or file["blocks"] or duplicate else structured_target(file["name"], headers)
     notes = []
@@ -978,7 +1029,7 @@ def business_date(block):
             "from": period["start"], "toExclusive": end, "raw": block["title"]}
 
 
-DATE_HEADERS = {"date", "as_of", "invoice_date", "business_date", "count_date", "balance_date", "source_count_date"}
+DATE_HEADERS = {"date", "as of", "invoice date", "business date", "count date", "balance date", "source count date"}
 
 
 def source_day(raw, *, day_first=False, order="iso"):
@@ -1219,7 +1270,7 @@ def observation_items(file, blocks, *, inspection_only=False, duplicate=False):
     first = next(((index, cells) for index, (_, cells) in enumerate(file["rows"], 1)
                   if any(cell.strip() for cell in cells)), (0, []))
     date_columns = [index for index, value in enumerate(first[1])
-                    if re.sub(r"[\s-]+", "_", value.strip().lower()) in DATE_HEADERS]
+                    if rules.normalized_header(value) in DATE_HEADERS | rules.PRICE_EFFECTIVE_DATE_HEADERS]
     for record_index, (row_number, cells) in enumerate(file["rows"], start=1):
         if not any(value.strip() for value in cells):
             continue

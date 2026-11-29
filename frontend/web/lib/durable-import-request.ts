@@ -10,7 +10,17 @@ const sourceRow = z.object({
   revision: z.number().int().positive().max(2_147_483_647),
 })
 type SourceRow = z.infer<typeof sourceRow>
-type BackfillRow = SourceRow & { expectedDigest: string; customerId?: string }
+export type ShopSaleDuplicateApproval = {
+  recordIds: string[]
+  note: string
+}
+type BackfillRow = SourceRow & {
+  expectedDigest: string
+  customerId?: string
+  productId?: string
+  variantId?: string
+  duplicateApproval?: ShopSaleDuplicateApproval
+}
 
 type Approval = { companyId: number; rows: SourceRow[] } & (
   | {

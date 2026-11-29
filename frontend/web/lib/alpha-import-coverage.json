@@ -116,6 +116,14 @@
       {
         "path": "api-server/src/routes/import_reviews/capabilities.rs",
         "marker": "\"customer_sales_backfill\""
+      },
+      {
+        "path": "frontend/web/lib/module-backfill-action.tsx",
+        "marker": "await startDurableImportRun(taskId,"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/module_backfill/durable.rs",
+        "marker": "\"sales\" => Module::Sales"
       }
     ]
   },
@@ -148,6 +156,14 @@
       {
         "path": "api-server/src/routes/import_reviews/capabilities.rs",
         "marker": "\"shop_sales_backfill\""
+      },
+      {
+        "path": "frontend/web/lib/module-backfill-action.tsx",
+        "marker": "await startDurableImportRun(taskId,"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/module_backfill/durable.rs",
+        "marker": "\"shop_sales\" => Module::ShopSales"
       }
     ]
   },
@@ -180,6 +196,14 @@
       {
         "path": "api-server/src/routes/import_reviews/capabilities.rs",
         "marker": "\"inventory_count_backfill\""
+      },
+      {
+        "path": "frontend/web/lib/module-backfill-action.tsx",
+        "marker": "await startDurableImportRun(taskId,"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/module_backfill/durable.rs",
+        "marker": "\"warehouse\" => Module::Warehouse"
       }
     ]
   },
@@ -231,6 +255,14 @@
       {
         "path": "api-server/src/routes/import_reviews/capabilities.rs",
         "marker": "\"contacts\""
+      },
+      {
+        "path": "frontend/web/lib/guided-import-wizard.tsx",
+        "marker": "adapter: \"tracked_master_data\""
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
+        "marker": "\"product\" | \"contact\" | \"stock_location\""
       }
     ]
   },
@@ -752,6 +784,14 @@
       {
         "path": "api-server/src/routes/import_reviews/workflow.rs",
         "marker": "\"/import-tasks/:task/workflow/proposals/:proposal/verify\""
+      },
+      {
+        "path": "frontend/web/lib/import-task-execution-panel.tsx",
+        "marker": "enqueueJournalProposal(apiFetch, scope, current)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/workflow/durable.rs",
+        "marker": "the run must use the approved journal proposal's exact ordered source revisions"
       }
     ]
   },
@@ -1035,6 +1075,14 @@
       {
         "path": "api-server/src/routes/import_reviews/capabilities.rs",
         "marker": "\"products\""
+      },
+      {
+        "path": "frontend/web/lib/guided-import-wizard.tsx",
+        "marker": "adapter: \"tracked_master_data\""
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
+        "marker": "\"product\" | \"contact\" | \"stock_location\""
       }
     ]
   },
@@ -1142,6 +1190,14 @@
       {
         "path": "api-server/src/routes/import_reviews/capabilities.rs",
         "marker": "\"warehouse_locations\""
+      },
+      {
+        "path": "frontend/web/lib/guided-import-wizard.tsx",
+        "marker": "adapter: \"tracked_master_data\""
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
+        "marker": "\"product\" | \"contact\" | \"stock_location\""
       }
     ]
   },
