@@ -669,39 +669,41 @@ export function EntityTable({
         )}
         {(config.searchable || (config.filters?.length ?? 0) > 0 || hasActions || hasViewSettings || canExport) && (
           <ListToolbar data-testid="entity-table-toolbar">
-            <ListToolbarFields>
-            {config.searchable && (
-              <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
-                <div className="relative min-w-0">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    ref={searchInputRef}
-                    aria-label="Search records"
-                    placeholder={config.searchPlaceholder ?? "Search…"}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="pl-9 pr-10 pointer-coarse:pr-12"
-                  />
-                  {search ? (
-                    <button
-                      type="button"
-                      aria-label={t("common.clearSearch", { defaultValue: "Clear search" })}
-                      onClick={() => {
-                        setSearch("")
-                        searchInputRef.current?.focus()
-                      }}
-                      className="absolute inset-y-0 right-0 flex w-9 pointer-coarse:w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                    >
-                      <X className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  ) : (
-                    <Kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 sm:inline-flex">
-                      /
-                    </Kbd>
-                  )}
-                </div>
-              </ListToolbarField>
-            )}
+            <ListToolbarFields
+              search={config.searchable && (
+                <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
+                  <div className="relative min-w-0">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      ref={searchInputRef}
+                      aria-label="Search records"
+                      placeholder={config.searchPlaceholder ?? "Search…"}
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className="pl-9 pr-10 pointer-coarse:pr-12"
+                    />
+                    {search ? (
+                      <button
+                        type="button"
+                        aria-label={t("common.clearSearch", { defaultValue: "Clear search" })}
+                        onClick={() => {
+                          setSearch("")
+                          searchInputRef.current?.focus()
+                        }}
+                        className="absolute inset-y-0 right-0 flex w-9 pointer-coarse:w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <Kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 sm:inline-flex">
+                        /
+                      </Kbd>
+                    )}
+                  </div>
+                </ListToolbarField>
+              )}
+              settings={hasViewSettings && <ListToolbarSettingsTrigger />}
+            >
             {config.filters?.map((f) => {
               const raw = filters[f.key] ?? "__all__"
               if (f.faceted && (f.options?.length ?? 0) > 0) {
@@ -755,7 +757,6 @@ export function EntityTable({
                 </ListToolbarField>
               )
             })}
-              {hasViewSettings ? <ListToolbarSettingsTrigger /> : null}
             </ListToolbarFields>
             <ListToolbarActions>
               <Button

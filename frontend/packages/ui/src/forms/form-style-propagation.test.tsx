@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { FormConfig } from "../lib/form-types"
+import { fieldWidthClasses, type FormConfig } from "../lib/form-types"
 import type { MergedFormConfiguration, ParsedFormField } from "./config/types"
 import { workspaceStyles } from "../lib/workspace-styles"
 import { ModularForm } from "./modular-form"
@@ -47,9 +47,9 @@ describe("renderer-owned form styling", () => {
     const input = screen.getByTestId("form-field-reference")
     expect(input.classList.contains("focus-visible:ring-ring")).toBe(true)
     expect(input.classList.contains("focus-visible:ring-ring/20")).toBe(false)
-    const fieldContainer = input.parentElement!
-    expect(fieldContainer.classList.contains("col-span-12")).toBe(true)
-    expect(fieldContainer.classList.contains("@min-[32rem]/form-fields:col-span-6")).toBe(true)
+    const fieldContainer = input.closest("[data-form-field=reference]")
+    expect(fieldContainer).toBeTruthy()
+    expectStyle(fieldContainer!, fieldWidthClasses["1/2"])
     if (layout === "card") expectStyle(container.querySelector('[data-slot="card"]')!, workspaceStyles.surface)
   })
 

@@ -116,20 +116,24 @@ export function AccountingWorklistToolbar({
     <ListToolbar
       data-testid="accounting-worklist-toolbar"
     >
-      <ListToolbarFields>
-        <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
-          <Input
-            value={initialFilters.search ?? value.search}
-            disabled={initialFilters.search !== undefined}
-            maxLength={200}
-            onChange={(event) =>
-              onChange({ ...value, search: event.target.value })
-            }
-            placeholder={t("accounting.worklists.search", {
-              defaultValue: "Document or partner",
-            })}
-          />
-        </ListToolbarField>
+      <ListToolbarFields
+        settings={<ListToolbarSettingsTrigger />}
+        search={
+          <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
+            <Input
+              value={initialFilters.search ?? value.search}
+              disabled={initialFilters.search !== undefined}
+              maxLength={200}
+              onChange={(event) =>
+                onChange({ ...value, search: event.target.value })
+              }
+              placeholder={t("accounting.worklists.search", {
+                defaultValue: "Document or partner",
+              })}
+            />
+          </ListToolbarField>
+        }
+      >
         <ListToolbarField label={t("accounting.journalEntries.state")}>
           <Select
             value={
@@ -243,7 +247,6 @@ export function AccountingWorklistToolbar({
             </SelectContent>
           </Select>
         </ListToolbarField>
-        <ListToolbarSettingsTrigger />
       </ListToolbarFields>
       {Object.keys(initialFilters).length > 0 && (
         <div className="space-y-2">

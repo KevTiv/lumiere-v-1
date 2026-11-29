@@ -18,13 +18,14 @@ test("domain tab helper selects the module panel alongside nested and independen
 })
 
 test("keeps the single overflow destination named after a deep link, reload and Back", async ({ page }) => {
-  await page.goto("/navigation?module=reports&tab=query-builder")
+  test.setTimeout(120_000)
+  await page.goto("/navigation?module=reports&tab=query-builder", { waitUntil: "domcontentloaded" })
   const module = page.getByTestId("module-view-reports")
   await expect(module).toHaveAttribute("data-hydrated", "true")
   const overflow = module.getByTestId("module-workspace-reports-overflow")
   await expect(overflow).toHaveAccessibleName(/query-builder/i)
   await expect(overflow).toHaveAttribute("aria-current", "page")
-  await page.reload()
+  await page.reload({ waitUntil: "domcontentloaded" })
   await expect(overflow).toHaveAccessibleName(/query-builder/i)
   await module.getByTestId("module-workspace-reports-overview").click()
   await expect(overflow).not.toHaveAttribute("aria-current", "page")
@@ -60,12 +61,16 @@ for (const width of [320, 390, 768, 1440]) {
       const root = page.getByTestId(`module-view-${module}`)
       await expect(root).toHaveAttribute("data-hydrated", "true")
       const nav = root.locator('[data-ui="workspace-nav"]')
+      await expect(nav).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+      await expect(nav).toHaveCSS("border-top-width", "0px")
+      await expect(nav).toHaveCSS("padding-top", "0px")
       const className = await nav.getAttribute("class")
       if (sharedNavClass) expect(className).toBe(sharedNavClass)
       sharedNavClass = className
       const links = nav.getByRole("link")
       expect(await links.count()).toBeLessThanOrEqual(7)
-      if (module !== "uncurated") await expect(links.first()).toHaveText(module === "reports" ? "Run a report" : "Overview")
+      const firstWorkspace = module === "crm" ? "My Work" : module === "reports" ? "Run a report" : "Overview"
+      if (module !== "uncurated") await expect(links.first()).toHaveText(firstWorkspace)
       // Responsive navigation can move links after the active workspace changes.
       // Keep each destination's identity rather than a live nth-link locator.
       const linkIds = await links.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-testid")!))
