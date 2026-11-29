@@ -559,7 +559,7 @@ export function ImportAssistantWizard({
             step === "upload" && !fileName ? <DialogSkeleton /> :
               <p role="status" className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
           ) : null}
-          <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+          <div className="flex min-w-0 flex-wrap gap-2 text-xs text-muted-foreground [&>[data-slot=badge]]:h-auto [&>[data-slot=badge]]:min-h-5 [&>[data-slot=badge]]:max-w-full [&>[data-slot=badge]]:whitespace-normal [&>[data-slot=badge]]:[overflow-wrap:anywhere]">
             <Badge variant={step === "upload" ? "default" : "outline"}>
               1. {t("common.importAssistant.stepUpload")}
             </Badge>
