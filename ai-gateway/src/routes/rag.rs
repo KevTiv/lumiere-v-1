@@ -76,8 +76,8 @@ use spreadsheet::{AuthorizedSelection, SpreadsheetAccess, SpreadsheetSelection};
 #[path = "rag_import_tasks.rs"]
 mod import_tasks;
 use super::rag_ui_actions::{
-    offer_prompt, release_proposals, split_candidate, validate_offers, UiActionOffer,
-    UiActionKind, UiActionProposal,
+    offer_prompt, release_proposals, split_candidate, validate_offers, UiActionKind, UiActionOffer,
+    UiActionProposal,
 };
 pub use context::RagSource;
 use context::{build_user_prompt_value, format_retrieved_context, passage_to_ranked, RankedSource};
@@ -302,7 +302,9 @@ fn record_recovery(
     };
     let mut reply = ungenerated_reply(answer, false, Vec::new(), false);
     reply.context_recovery = Some(reason);
-    reply.ui_actions.extend(record_collection_action(target, offers));
+    reply
+        .ui_actions
+        .extend(record_collection_action(target, offers));
     reply
 }
 
@@ -1250,7 +1252,8 @@ pub async fn post_rag(
         .map_err(|_| AppError::RetrievalUnavailable)?;
         let recovery = match lookup {
             RecordLookup::NotRequested => {
-                let use_explicit = explicit_record && record_reply::is_single_record_question(&req.query);
+                let use_explicit =
+                    explicit_record && record_reply::is_single_record_question(&req.query);
                 if asks_for_contact_notes || use_explicit {
                     exact_candidate = filter_entity_refs_by_allowed_types(
                         resolve_snapshot_candidates(snapshot_ui.as_ref(), &[], &[], 1),
@@ -1285,7 +1288,9 @@ pub async fn post_rag(
                     Some((ContextRecovery::RecordUnavailable, Some(target)))
                 }
             }
-            RecordLookup::Ambiguous(target) => Some((ContextRecovery::AmbiguousRecord, Some(target))),
+            RecordLookup::Ambiguous(target) => {
+                Some((ContextRecovery::AmbiguousRecord, Some(target)))
+            }
         };
         if let Some((reason, target)) = recovery {
             let mut response = record_recovery(reason, target, &req.ui_action_offers);
@@ -1310,15 +1315,15 @@ pub async fn post_rag(
         }
         .map_err(|_| AppError::RetrievalUnavailable)?;
         let mut response = match snapshots.as_slice() {
-            [snapshot] if contact_notes => exact_record_reply_with_facts(
-                snapshot,
-                record_reply::contact_note_facts(snapshot),
-            ),
+            [snapshot] if contact_notes => {
+                exact_record_reply_with_facts(snapshot, record_reply::contact_note_facts(snapshot))
+            }
             [snapshot] => match record_reply::invoice_balance_facts(snapshot, &req.query) {
                 Some(facts) => {
                     let needs_context = facts.facts.is_empty();
                     let mut reply = exact_record_reply_with_facts(snapshot, facts);
-                    reply.context_recovery = needs_context.then_some(ContextRecovery::MissingContext);
+                    reply.context_recovery =
+                        needs_context.then_some(ContextRecovery::MissingContext);
                     reply
                 }
                 None => exact_record_reply(snapshot),
@@ -2282,7 +2287,10 @@ mod tests {
         assert_eq!(json["context_recovery"], "ambiguous_record");
         assert_eq!(json["context_recovery"], metadata["context_recovery"]);
         assert_eq!(json["ui_actions"], metadata["ui_actions"]);
-        assert_eq!(json["ui_actions"], json!([{ "capability_key": "accounting.invoice.list" }]));
+        assert_eq!(
+            json["ui_actions"],
+            json!([{ "capability_key": "accounting.invoice.list" }])
+        );
     }
 
     #[test]

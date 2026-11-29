@@ -142,9 +142,14 @@ fn code(value: &Value) -> Option<&str> {
 pub(super) fn invoice_balance_facts(snapshot: &LiveSnapshot, query: &str) -> Option<RecordFacts> {
     let query = query.to_ascii_lowercase();
     if snapshot.entity_type != "account_move"
-        || !["outstanding", "remaining balance", "still owed", "left to pay"]
-            .iter()
-            .any(|phrase| query.contains(phrase))
+        || ![
+            "outstanding",
+            "remaining balance",
+            "still owed",
+            "left to pay",
+        ]
+        .iter()
+        .any(|phrase| query.contains(phrase))
     {
         return None;
     }
@@ -160,13 +165,19 @@ pub(super) fn invoice_balance_facts(snapshot: &LiveSnapshot, query: &str) -> Opt
         code(&row["currencyCode"]),
     ) {
         return Some(RecordFacts {
-            facts: vec![format!("Outstanding balance: {}", money(balance, Some(currency)))],
+            facts: vec![format!(
+                "Outstanding balance: {}",
+                money(balance, Some(currency))
+            )],
             limitations: Vec::new(),
         });
     }
     Some(RecordFacts {
         facts: Vec::new(),
-        limitations: vec!["The outstanding balance and currency could not be verified from the available record.".into()],
+        limitations: vec![
+            "The outstanding balance and currency could not be verified from the available record."
+                .into(),
+        ],
     })
 }
 
@@ -464,7 +475,10 @@ mod tests {
         assert!(result.limitations.is_empty());
 
         invoice.row["currencyCode"] = Value::Null;
-        assert!(invoice_balance_facts(&invoice, question).unwrap().facts.is_empty());
+        assert!(invoice_balance_facts(&invoice, question)
+            .unwrap()
+            .facts
+            .is_empty());
         invoice.row["currencyCode"] = json!("EUR");
         invoice.row["amountResidual"] = Value::Null;
         let result = invoice_balance_facts(&invoice, question).unwrap();
