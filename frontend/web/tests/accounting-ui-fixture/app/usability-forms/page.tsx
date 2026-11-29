@@ -7,20 +7,29 @@ import { RBACProvider } from "../../../../../packages/ui/src/lib/rbac-context"
 import { ThemeProvider, useTheme } from "../../../../../packages/ui/src/components/theme-provider"
 import { Button } from "../../../../../packages/ui/src/components/button"
 import { FormModal } from "../../../../../packages/ui/src/forms/form-modal"
-import { newSaleOrderForm } from "../../../../../packages/ui/src/lib/sales-form-configs"
-import { newProductForm } from "../../../../../packages/ui/src/lib/inventory-form-configs"
+import { newPricelistItemForm, newSaleOrderForm } from "../../../../../packages/ui/src/lib/sales-form-configs"
+import { newProductForm, newProductPackagingForm, newReplenishmentRuleForm } from "../../../../../packages/ui/src/lib/inventory-form-configs"
 import { newFleetVehicleForm } from "../../../../../packages/ui/src/lib/fleet-form-configs"
 import { mergeSelectOptionsForFields } from "../../../../../packages/ui/src/lib/form-config-merge"
 import { withFormChoiceSetup } from "../../../../../packages/ui/src/lib/form-choice-setup"
+import { CreateFarmBatchForm, FarmEventForm } from "../../../../app/(modules)/farm-batches/farm-forms"
+
 
 function UsabilityForms() {
   const { t } = useTranslation()
   const { setTheme, resolvedTheme } = useTheme()
   const [hydrated, setHydrated] = useState(false)
-  const [active, setActive] = useState<"quotation" | "product" | "vehicle" | null>(null)
+  const [active, setActive] = useState<"quotation" | "product" | "vehicle" | "pricing" | "replenishment" | "packaging" | "split" | null>(null)
+  const [farm, setFarm] = useState<"batch" | "event" | null>(null)
   const [attempts, setAttempts] = useState(0)
   useEffect(() => setHydrated(true), [])
   const one = [{ value: "7", label: "Synthetic available choice" }]
+  const pricing = newPricelistItemForm(t)
+  for (const section of pricing.sections) {
+    section.fields = section.fields.map((field) => field.name === "productId"
+      ? { ...field, label: "Produto específico selecionado para aplicação desta regra de preço" }
+      : field)
+  }
   const forms = {
     quotation: withFormChoiceSetup(mergeSelectOptionsForFields(newSaleOrderForm(t), {
       partnerId: one, warehouseId: one,
@@ -35,6 +44,10 @@ function UsabilityForms() {
       categId: one, uomId: one, uomPoId: one, pricelistId: one,
     }),
     vehicle: newFleetVehicleForm(t),
+    pricing,
+    split: pricing,
+    replenishment: newReplenishmentRuleForm(t),
+    packaging: newProductPackagingForm(t),
   }
   return <main className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
     <p data-testid="usability-forms-disclosure" data-hydrated={hydrated} className="text-sm text-muted-foreground">Synthetic production forms — no ERP requests or saved records</p>
@@ -43,6 +56,12 @@ function UsabilityForms() {
       <Button onClick={() => setActive("quotation")}>New quotation</Button>
       <Button onClick={() => setActive("product")}>New product</Button>
       <Button onClick={() => setActive("vehicle")}>Add vehicle</Button>
+      <Button onClick={() => setActive("pricing")}>Price rule columns</Button>
+      <Button onClick={() => setActive("split")}>Price rule review</Button>
+      <Button onClick={() => setActive("replenishment")}>Replenishment columns</Button>
+      <Button onClick={() => setActive("packaging")}>Packaging columns</Button>
+      <Button onClick={() => setFarm("batch")}>New farm batch fixture</Button>
+      <Button onClick={() => setFarm("event")}>Record farm event fixture</Button>
       <Button variant="outline" onClick={() => setTheme("light")}>Light theme</Button>
       <Button variant="outline" onClick={() => setTheme("dark")}>Dark theme</Button>
     </div>
@@ -51,10 +70,20 @@ function UsabilityForms() {
     {active ? <FormModal
       open
       config={forms[active]}
+      renderPreview={active === "split" ? () => <p>Example price rule</p> : undefined}
       onOpenChange={(open) => { if (!open) setActive(null) }}
       draft={false}
       showSubmitSuccessToast={false}
       onSubmit={async () => { setAttempts((count) => count + 1); throw new Error("Synthetic save rejected; keep the entered values.") }}
+    /> : null}
+    {farm === "batch" ? <CreateFarmBatchForm companyId="1" onClose={() => setFarm(null)} onSaved={() => setFarm(null)} /> : null}
+    {farm === "event" ? <FarmEventForm
+      companyId="1"
+      batch={{ id: "2", reference: "Synthetic batch", species: "poultry", startDate: "2026-11-01", location: "House A", revision: 1, liveHeadcount: 40 }}
+      initialKind="mortality"
+      prefill={{ businessDate: "2026-11-09", count: 1 }}
+      onClose={() => setFarm(null)}
+      onSaved={() => setFarm(null)}
     /> : null}
   </main>
 }

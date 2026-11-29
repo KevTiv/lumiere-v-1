@@ -139,6 +139,19 @@ for (const width of [390, 1440]) {
     await page.getByRole("button", { name: "Month", exact: true }).click()
     await expect(page).toHaveURL(/view=month/)
     await expect(page.locator("button button")).toHaveCount(0)
+    if (width === 390) {
+      const grid = page.getByTestId("calendar-month-grid-scroll")
+      const trailingDay = grid.getByRole("button", { name: "Friday, October 30", exact: true })
+      await trailingDay.focus()
+      await page.keyboard.press("Enter")
+      await expect(trailingDay).toHaveAttribute("aria-pressed", "true")
+      expect(await grid.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+      const agenda = page.getByRole("region", { name: "Friday, October 30", exact: true })
+      await expect(agenda.getByRole("heading")).toBeVisible()
+      const bounds = (await agenda.boundingBox())!
+      expect(bounds.x).toBeGreaterThanOrEqual(0)
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
+    }
     await page.reload({ waitUntil: "domcontentloaded" })
     await expect(page.getByTestId("productivity-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: test.info().timeout })
     await expect(page.getByRole("button", { name: "Month", exact: true })).toHaveAttribute("aria-pressed", "true")

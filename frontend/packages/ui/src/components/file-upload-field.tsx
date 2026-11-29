@@ -30,6 +30,7 @@ export interface FileUploadFieldProps extends Pick<
   chooseTestId?: string
   chooseClassName?: string
   removeLabel?: (name: string) => string
+  hint?: string
   status?: string
   error?: string
 }
@@ -43,6 +44,7 @@ export function FileUploadField({
   chooseTestId,
   chooseClassName,
   removeLabel = (name) => `Remove ${name}`,
+  hint,
   status,
   error,
   required,
@@ -59,6 +61,7 @@ export function FileUploadField({
   const description =
     [
       describedBy,
+      hint ? `${feedbackId}-hint` : undefined,
       status ? `${feedbackId}-status` : undefined,
       error ? `${feedbackId}-error` : undefined,
     ]
@@ -86,7 +89,7 @@ export function FileUploadField({
           const selected = Array.from(event.currentTarget.files ?? [])
           // Clear the native chooser so reselecting the same file works after removal or failure.
           event.currentTarget.value = ""
-          if (selected.length) onSelect(selected)
+          if (!disabled && selected.length) onSelect(selected)
         }}
       />
       <Button
@@ -107,6 +110,11 @@ export function FileUploadField({
         <FileIcon aria-hidden="true" className="size-4 shrink-0" />
         <span className="min-w-0 [overflow-wrap:anywhere]">{chooseLabel}</span>
       </Button>
+      {hint && (
+        <p id={`${feedbackId}-hint`} className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          {hint}
+        </p>
+      )}
       {!!files?.length && (
         <ul className="space-y-1">
           {files.map((file) => (
@@ -144,7 +152,7 @@ export function FileUploadField({
         <p
           id={`${feedbackId}-status`}
           role="status"
-          className="text-xs text-muted-foreground"
+          className="text-xs text-muted-foreground [overflow-wrap:anywhere]"
         >
           {status}
         </p>
@@ -153,7 +161,7 @@ export function FileUploadField({
         <p
           id={`${feedbackId}-error`}
           role="alert"
-          className="text-xs text-destructive"
+          className="text-xs text-destructive [overflow-wrap:anywhere]"
         >
           {error}
         </p>

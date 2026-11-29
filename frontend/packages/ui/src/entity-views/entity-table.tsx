@@ -19,12 +19,14 @@ import { filterEntitySurface } from "../lib/entity-view-types"
 import { useRBAC } from "../lib/rbac-context"
 import { useCurrencyFormat } from "../lib/currency-context"
 import {
+  BOUNDED_TABLE_ROW_COUNT,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  TableSortButton,
 } from "../components/table"
 import { Input } from "../components/input"
 import { Button } from "../components/button"
@@ -103,7 +105,6 @@ const PAGE_SIZE = TABLE_PAGE_SIZE
 /** Rows-per-page choices offered under every table. */
 export const ENTITY_TABLE_PAGE_SIZES = [10, 25, 50, 100] as const
 const LOADING_ROW_COUNT = 5
-const BOUNDED_ROW_COUNT = 15
 
 interface EntityTableProps {
   config: EntityTableConfig
@@ -517,7 +518,7 @@ export function EntityTable({
   const rowActionColumnCount = rowActions.length > 0 ? 1 : 0
   const hasColumnLayouts = columns.some((column) => column.layout)
   const fixedTracks = hasColumnLayouts && (isLoading || pageRows.length > 0)
-  const bounded = pageRows.length >= BOUNDED_ROW_COUNT
+  const bounded = pageRows.length >= BOUNDED_TABLE_ROW_COUNT
   const viewportRef = useRef<HTMLDivElement>(null)
   const [viewportRem, setViewportRem] = useState<number>()
 
@@ -668,39 +669,41 @@ export function EntityTable({
         )}
         {(config.searchable || (config.filters?.length ?? 0) > 0 || hasActions || hasViewSettings || canExport) && (
           <ListToolbar data-testid="entity-table-toolbar">
-            <ListToolbarFields>
-            {config.searchable && (
-              <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
-                <div className="relative min-w-0">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    ref={searchInputRef}
-                    aria-label="Search records"
-                    placeholder={config.searchPlaceholder ?? "Search…"}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="pointer-coarse:min-h-11 pl-9 pr-8"
-                  />
-                  {search ? (
-                    <button
-                      type="button"
-                      aria-label={t("common.clearSearch", { defaultValue: "Clear search" })}
-                      onClick={() => {
-                        setSearch("")
-                        searchInputRef.current?.focus()
-                      }}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                    >
-                      <X className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  ) : (
-                    <Kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 sm:inline-flex">
-                      /
-                    </Kbd>
-                  )}
-                </div>
-              </ListToolbarField>
-            )}
+            <ListToolbarFields
+              search={config.searchable && (
+                <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
+                  <div className="relative min-w-0">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      ref={searchInputRef}
+                      aria-label="Search records"
+                      placeholder={config.searchPlaceholder ?? "Search…"}
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className="pl-9 pr-10 pointer-coarse:pr-12"
+                    />
+                    {search ? (
+                      <button
+                        type="button"
+                        aria-label={t("common.clearSearch", { defaultValue: "Clear search" })}
+                        onClick={() => {
+                          setSearch("")
+                          searchInputRef.current?.focus()
+                        }}
+                        className="absolute inset-y-0 right-0 flex w-9 pointer-coarse:w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <Kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 sm:inline-flex">
+                        /
+                      </Kbd>
+                    )}
+                  </div>
+                </ListToolbarField>
+              )}
+              settings={hasViewSettings && <ListToolbarSettingsTrigger />}
+            >
             {config.filters?.map((f) => {
               const raw = filters[f.key] ?? "__all__"
               if (f.faceted && (f.options?.length ?? 0) > 0) {
@@ -736,7 +739,7 @@ export function EntityTable({
                     }))
                   }}
                 >
-                  <SelectTrigger className="min-h-11 w-full min-w-0 max-w-full" aria-label={f.label}>
+                  <SelectTrigger className="max-w-full" aria-label={f.label}>
                     <SelectValue placeholder={f.placeholder ?? f.label} />
                   </SelectTrigger>
                   <SelectContent>
@@ -754,7 +757,6 @@ export function EntityTable({
                 </ListToolbarField>
               )
             })}
-              {hasViewSettings ? <ListToolbarSettingsTrigger /> : null}
             </ListToolbarFields>
             <ListToolbarActions>
               <Button
@@ -1040,51 +1042,38 @@ export function EntityTable({
                         !fixedTracks && col.width,
                         col.align === "right" && "text-right",
                         col.align === "center" && "text-center",
-                        col.sortable && "select-none",
+                        col.sortable && "select-none p-0",
                       )}
                     >
-                      {helpConfig ? (
-                        <div
-                          className={cn(
-                            "inline-flex max-w-full items-center gap-1",
-                            col.align === "right" && "ml-auto justify-end",
-                            col.align === "center" && "mx-auto justify-center",
-                          )}
-                        >
-                          {col.sortable ? (
-                            <button
-                              type="button"
-                              className="inline-flex max-w-full items-center font-medium [&>svg]:shrink-0"
-                              onClick={() => handleSort(col.key, col.sortable)}
-                            >
-                              {label}
-                              {getSortIcon(col.key, col.sortable)}
-                            </button>
-                          ) : (
-                            label
-                          )}
+                      <div
+                        className={cn(
+                          "flex min-w-0 items-center",
+                          !col.sortable && col.align === "right" && "justify-end",
+                          !col.sortable && col.align === "center" && "justify-center",
+                        )}
+                      >
+                        {col.sortable ? (
+                          <TableSortButton
+                            className={cn(
+                              col.align === "right" && "justify-end text-right",
+                              col.align === "center" && "justify-center text-center",
+                              helpConfig && "pr-1",
+                            )}
+                            onClick={() => handleSort(col.key, col.sortable)}
+                          >
+                            {label}
+                            {getSortIcon(col.key, col.sortable)}
+                          </TableSortButton>
+                        ) : label}
+                        {helpConfig && (
                           <ExplainPopover
                             title={helpConfig.title}
                             description={helpConfig.description}
                             formula={helpConfig.formula}
+                            className="mx-1 pointer-coarse:size-11"
                           />
-                        </div>
-                      ) : col.sortable ? (
-                        <button
-                          type="button"
-                          className={cn(
-                            "inline-flex max-w-full items-center font-medium [&>svg]:shrink-0",
-                            col.align === "right" && "ml-auto",
-                            col.align === "center" && "mx-auto",
-                          )}
-                          onClick={() => handleSort(col.key, col.sortable)}
-                        >
-                          {label}
-                          {getSortIcon(col.key, col.sortable)}
-                        </button>
-                      ) : (
-                        label
-                      )}
+                        )}
+                      </div>
                     </TableHead>
                   )
                 })}
@@ -1318,12 +1307,13 @@ export function EntityTable({
                                 <MoreHorizontal className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
+                            <DropdownMenuContent align="end" collisionPadding={8} className="max-w-[min(20rem,var(--radix-dropdown-menu-content-available-width))]">
                               {rowActions.map((action) => {
                                 const Icon = action.icon
                                 return (
                                   <DropdownMenuItem
                                     key={action.id}
+                                    className="pointer-coarse:min-h-11"
                                     variant={action.destructive ? "destructive" : undefined}
                                     disabled={
                                       action.isApplicable?.(row) === false ||
@@ -1333,7 +1323,7 @@ export function EntityTable({
                                     data-testid={`entity-row-action-${action.id}-${key}`}
                                   >
                                     {Icon ? <Icon className="h-4 w-4" /> : null}
-                                    {action.label}
+                                    <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{action.label}</span>
                                   </DropdownMenuItem>
                                 )
                               })}

@@ -55,6 +55,7 @@ interface FormFieldRendererProps {
   onChange: (value: unknown) => void
   onBlur?: () => void
   error?: string
+  alignControl?: boolean
   aiSuggestion?: {
     confidence: number
     note?: string
@@ -68,6 +69,7 @@ export function FormFieldRenderer({
   onChange,
   onBlur,
   error,
+  alignControl,
   aiSuggestion,
 }: FormFieldRendererProps) {
   const { t } = useTranslation()
@@ -454,16 +456,17 @@ export function FormFieldRenderer({
       }}
       className={cn(
         fieldWidthClasses[width] ?? "col-span-12",
-        "space-y-1.5 rounded-md",
+        "rounded-md",
+        alignControl ? "row-span-2 grid grid-rows-subgrid gap-y-1.5" : "space-y-1.5",
         aiSuggestion && "border border-info/30 bg-info/5 p-2",
         field.className,
       )}
     >
       {showLabel && field.label && (
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           <Label
             htmlFor={field.id}
-            className="text-sm font-medium text-foreground"
+            className="min-w-0 text-sm font-medium text-foreground [overflow-wrap:anywhere]"
           >
             {field.label}
             {field.required && <span className="ml-1 text-muted-foreground" aria-label="required">*</span>}
@@ -479,43 +482,45 @@ export function FormFieldRenderer({
           ) : null}
         </div>
       )}
-      {renderField()}
-      {field.description && field.type !== "switch" && (
-        <p id={descriptionId} className="text-xs leading-5 text-muted-foreground">{field.description}</p>
-      )}
-      {field.recoveryHelp && (
-        <div id={recoveryId} className="space-y-1 text-xs leading-5 text-muted-foreground">
-          <p>{field.recoveryHelp.message}</p>
-          {field.recoveryHelp.retry && (
-            <button type="button" onClick={field.recoveryHelp.retry.onRetry} className="inline-block font-medium text-primary underline underline-offset-4">
-              {field.recoveryHelp.retry.label}
-            </button>
-          )}
-          {field.recoveryHelp.action && (
-            <a
-              href={field.recoveryHelp.action.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block font-medium text-primary underline underline-offset-4"
-            >
-              {field.recoveryHelp.action.label}{" "}
-              <span>({t("common.form.setupOpensNewTab", { defaultValue: "opens in a new tab" })})</span>
-            </a>
-          )}
-        </div>
-      )}
-      {error && (
-        <p id={errorId} className="flex items-center gap-1 text-xs leading-5 text-destructive" role="alert">
-          <span className="inline-block h-1 w-1 flex-shrink-0 rounded-full bg-destructive" />
-          {error}
-        </p>
-      )}
-      {aiSuggestion ? (
-        <p className="text-xs leading-5 text-info">
-          AI suggestion applied ({Math.round(aiSuggestion.confidence * 100)}% confidence)
-          {aiSuggestion.note ? `: ${aiSuggestion.note}` : ""}
-        </p>
-      ) : null}
+      <div className={cn("min-w-0 space-y-1.5", alignControl && "row-start-2")}>
+        {renderField()}
+        {field.description && field.type !== "switch" && (
+          <p id={descriptionId} className="text-xs leading-5 text-muted-foreground">{field.description}</p>
+        )}
+        {field.recoveryHelp && (
+          <div id={recoveryId} className="space-y-1 text-xs leading-5 text-muted-foreground">
+            <p>{field.recoveryHelp.message}</p>
+            {field.recoveryHelp.retry && (
+              <button type="button" onClick={field.recoveryHelp.retry.onRetry} className="inline-block font-medium text-primary underline underline-offset-4">
+                {field.recoveryHelp.retry.label}
+              </button>
+            )}
+            {field.recoveryHelp.action && (
+              <a
+                href={field.recoveryHelp.action.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block font-medium text-primary underline underline-offset-4"
+              >
+                {field.recoveryHelp.action.label}{" "}
+                <span>({t("common.form.setupOpensNewTab", { defaultValue: "opens in a new tab" })})</span>
+              </a>
+            )}
+          </div>
+        )}
+        {error && (
+          <p id={errorId} className="flex items-center gap-1 text-xs leading-5 text-destructive" role="alert">
+            <span className="inline-block h-1 w-1 flex-shrink-0 rounded-full bg-destructive" />
+            {error}
+          </p>
+        )}
+        {aiSuggestion ? (
+          <p className="text-xs leading-5 text-info">
+            AI suggestion applied ({Math.round(aiSuggestion.confidence * 100)}% confidence)
+            {aiSuggestion.note ? `: ${aiSuggestion.note}` : ""}
+          </p>
+        ) : null}
+      </div>
     </div>
   )
 }

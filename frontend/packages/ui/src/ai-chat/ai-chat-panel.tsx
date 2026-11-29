@@ -329,6 +329,9 @@ function AIChatConversation({
   const contextId = useId()
   const skillsId = useId()
   const filesId = useId()
+  const attachmentHeadingId = useId()
+  const importHeadingId = useId()
+  const importFilesRef = useRef<HTMLElement>(null)
   const [composerCaret, setComposerCaret] = useState(0)
   const [dismissedSlash, setDismissedSlash] = useState<string | null>(null)
   const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([])
@@ -429,6 +432,11 @@ function AIChatConversation({
   const slash = dismissedSlash === slashSignature ? null : slashSkillToken(input, composerCaret)
   const showSkills = openTools === "skills" || slash !== null
   const showFiles = openTools === "files" && slash === null
+  useEffect(() => {
+    if (showFiles && (fileImportBusy || fileImportError)) {
+      importFilesRef.current?.querySelector('[role="status"], [role="alert"]')?.scrollIntoView?.({ block: "nearest" })
+    }
+  }, [showFiles, fileImportBusy, fileImportError])
   const activeContext = contextOptions?.find(option => option.value === selectedContext) ?? contextOptions?.[0]
   const moduleLabel = activeContext?.value === "current"
     ? context?.activeView ?? activeContext.label
@@ -958,7 +966,7 @@ function AIChatConversation({
       </section>
       {config?.enableFileUpload ? (
         <section className="space-y-2 border-b px-4 py-3">
-          <h4 className="text-xs font-medium text-muted-foreground">{t("aiChat.workspace.files")}</h4>
+          <h4 className="text-xs font-medium text-muted-foreground">{t("aiChat.import.filesTitle", { defaultValue: "Import files" })}</h4>
           <ChatFileNames names={importFileNames} />
         </section>
       ) : null}
@@ -999,7 +1007,12 @@ function AIChatConversation({
         event.stopPropagation()
         fileDragDepth.current = 0
         setDraggingFiles(false)
-        void handleImportFiles(Array.from(event.dataTransfer.files))
+        const files = Array.from(event.dataTransfer.files)
+        if (files.length && config?.enableFileUpload) {
+          if (slash) setDismissedSlash(slashSignature)
+          setOpenTools("files")
+        }
+        void handleImportFiles(files)
       }}
       aria-label={managedPlacement ? undefined : panelTitle}
       className={cn(
@@ -1038,7 +1051,7 @@ function AIChatConversation({
           ) : null}
           {!modal ? (
             <Popover>
-              <PopoverTrigger render={<Button variant="ghost" size="icon" className={cn("size-9", !docked && "@min-[58rem]/chat-workspace:hidden")} />} aria-label={contextTitle}>
+              <PopoverTrigger render={<Button variant="ghost" size="icon" className={cn("size-9", !docked && !historyOpen && "@min-[58rem]/chat-workspace:hidden")} />} aria-label={contextTitle}>
                 <SlidersHorizontal className="size-4" aria-hidden="true" />
               </PopoverTrigger>
               <PopoverContent align="end" className="max-h-[70dvh] w-72 max-w-[calc(100vw-2rem)] overflow-auto p-0">
@@ -1531,15 +1544,16 @@ function AIChatConversation({
             ) : null}
           </div>
           {config?.enableFileUpload || enableChatAttachments ? (
-            <div id={filesId} hidden={!showFiles} className="mb-3 max-h-[30dvh] space-y-2 overflow-y-auto rounded-lg border bg-card p-3">
+            <div id={filesId} hidden={!showFiles} className="mb-3 max-h-[30dvh] space-y-3 overflow-y-auto rounded-lg border bg-card p-3">
               {enableChatAttachments ? (
-                <div className="flex flex-col gap-2">
+                <section aria-labelledby={attachmentHeadingId} className="space-y-2">
+                  <h3 id={attachmentHeadingId} className="text-sm font-semibold">{t("aiChat.attachments.title", { defaultValue: "Question attachments" })}</h3>
                   <p className="text-xs text-muted-foreground">{t("aiChat.attachments.help")}</p>
+                  {attachmentFiles.length === 0 ? <p className="text-xs text-muted-foreground">{t("aiChat.attachments.empty", { defaultValue: "No files attached to this question." })}</p> : null}
                   <FileUploadField multiple accept={CHAT_FILE_ACCEPT}
                     data-testid="erp-ai-chat-context-file-input"
                     chooseTestId="erp-ai-chat-attach-context"
                     disabled={isLoading}
-                    aria-label={t("aiChat.attachments.choose")}
                     chooseLabel={t("aiChat.attachments.choose")}
                     files={attachmentFiles.map((file, index) => ({ id: String(index), name: file.name, size: file.size }))}
                     onRemove={(id) => {
@@ -1558,11 +1572,12 @@ function AIChatConversation({
                       setAttachmentDraft({ scope: fileScope, files: next })
                     }}
                   />
-                </div>
+                </section>
               ) : null}
               {config?.enableFileUpload ? (
-                <>
-                  <ChatFileNames names={importFileNames} />
+                <section ref={importFilesRef} aria-labelledby={importHeadingId} className="space-y-2 [&:not(:first-child)]:border-t [&:not(:first-child)]:pt-3">
+                  <h3 id={importHeadingId} className="text-sm font-semibold">{t("aiChat.import.filesTitle", { defaultValue: "Import files" })}</h3>
+                  <ChatFileNames names={importFileNames} showEmpty={!fileImportBusy && !fileImportError} />
                   <FileUploadField
                     multiple
                     accept=".csv,.xlsx"
@@ -1572,13 +1587,14 @@ function AIChatConversation({
                     aria-label={t("aiChat.import.chooseFiles", { defaultValue: "Choose import files" })}
                     chooseLabel={t("aiChat.workspace.addFiles")}
                     onSelect={(files) => void handleImportFiles(files)}
+                    status={fileImportBusy ? t("aiChat.import.savingAttachments", { defaultValue: "Saving attachments…" }) : undefined}
+                    error={fileImportError}
                   />
-                </>
+                </section>
               ) : null}
             </div>
           ) : null}
-          {fileImportError ? <p role="alert" className="mx-auto mb-2 max-w-[790px] break-words text-sm text-destructive">{fileImportError}</p> : null}
-          {fileImportBusy ? <p role="status" className="mx-auto mb-2 flex max-w-[790px] items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("aiChat.import.savingAttachments", { defaultValue: "Saving attachments…" })}</p> : null}
+          {!config?.enableFileUpload && fileImportError ? <p role="alert" className="mx-auto mb-2 max-w-[790px] break-words text-sm text-destructive">{fileImportError}</p> : null}
           {composerContext}
           <div className="w-full rounded-2xl border border-border bg-muted/40 p-2 transition-colors focus-within:border-ring">
             {moduleLabel || importCompanyLabel || selectionSummary || focusedFileNames ? (
@@ -1761,13 +1777,16 @@ function AIChatConversation({
   ) : panel
 }
 
-function ChatFileNames({ names }: { names?: readonly string[] }) {
+function ChatFileNames({ names, showEmpty = true }: { names?: readonly string[]; showEmpty?: boolean }) {
   const { t } = useTranslation()
-  return names?.length ? (
+  if (!names?.length) {
+    return showEmpty ? <p className="text-xs text-muted-foreground">{t("aiChat.import.noFiles", { defaultValue: "No import files added." })}</p> : null
+  }
+  return (
     <ul className="max-h-32 space-y-1 overflow-y-auto text-xs">
       {names.map((name, index) => <li className="min-w-0" key={index}><FileIdentity fileName={name} /></li>)}
     </ul>
-  ) : <p className="text-xs text-muted-foreground">{t("aiChat.workspace.noFiles")}</p>
+  )
 }
 
 function ChatReplyProgress({ progress, stopping }: { progress: AIChatPanelProps["turnProgress"]; stopping: boolean }) {

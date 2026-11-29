@@ -392,7 +392,8 @@ test("bounded dialog fallback keeps the body and footer reachable at 390x340", {
 })
 
 test("wide import dialog scrolls preview columns locally and keeps confirmation reachable", { tag: "@dialog-fit" }, async ({ page }) => {
-  const headers = ["name", "registered_company_name", "primary_contact_email", "business_phone_number", "registered_business_address", "company_registration_reference"]
+  const longHeading = "registered_company_name".repeat(12)
+  const headers = ["name", longHeading, "primary_contact_email", "business_phone_number", "registered_business_address", "company_registration_reference"]
   const values = ["Synthetic Contact", "Synthetic Trading Company", "contact@example.test", "5550123", "123 Example Street", "Historical registration 2023"]
   const safety = { findings: [], blocked_cell_count: 0, is_safe_for_ai: true }
   await openFixture(page, 390)
@@ -432,6 +433,25 @@ test("wide import dialog scrolls preview columns locally and keeps confirmation 
     buffer: Buffer.from([headers.join(","), values.join(",")].join("\n")),
   })
   await dialog.getByRole("button", { name: "Analyze columns", exact: true }).click()
+  const mapping = dialog.getByRole("region", { name: "Map columns", exact: true })
+  const source = mapping.getByRole("cell", { name: longHeading, exact: true })
+  const target = mapping.getByRole("combobox", { name: longHeading, exact: true })
+  for (const { width, fontSize } of [
+    { width: 390, fontSize: "100%" },
+    { width: 320, fontSize: "100%" },
+    { width: 320, fontSize: "200%" },
+  ]) {
+    await page.setViewportSize({ width, height: 560 })
+    await page.evaluate((size) => { document.documentElement.style.fontSize = size }, fontSize)
+    await source.scrollIntoViewIfNeeded()
+    await expect.poll(() => source.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+    await target.scrollIntoViewIfNeeded()
+    await expect(target).toBeInViewport()
+    await expect(target).toBeEnabled()
+    await expectContained(body)
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = "" })
+  await page.setViewportSize({ width: 390, height: 560 })
   await dialog.getByRole("button", { name: "Preview import", exact: true }).click()
 
   const preview = dialog.getByRole("region", { name: "Preview import", exact: true })

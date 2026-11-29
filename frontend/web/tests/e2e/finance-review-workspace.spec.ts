@@ -100,7 +100,7 @@ async function expectSavedBillSource(
 }
 
 test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, () => {
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 768, 390]) {
     test(`bill draft keeps inputs and document review at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await gotoModule(page, "/accounting?tab=bills", "accounting")
@@ -120,7 +120,7 @@ test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, (
       await expect(modal.getByTestId("invoice-document")).toContainText("37.5")
       await review.getByRole("tab", { name: "Edit document", exact: true }).click()
       await expect(modal.getByTestId("create-invoice-line-description")).toHaveValue("Review workspace draft")
-      await review.getByRole("tab", { name: "Side by side", exact: true }).click()
+      await review.getByRole("tab", { name: "Compare", exact: true }).click()
       const editorBox = (await review.getByTestId("finance-review-editor").boundingBox())!
       const previewBox = (await review.getByTestId("finance-review-document").boundingBox())!
       const tabsBox = (await review.getByRole("tablist").boundingBox())!
@@ -197,10 +197,20 @@ test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, (
     expect(key).toMatch(/^exp-cap-/)
     await expect.poll(async () => (await queryRows(page, "expenses")).filter((row) => (row.clientRequestId ?? row.client_request_id) === key).length).toBe(1)
     const expense = (await queryRows(page, "expenses")).find((row) => (row.clientRequestId ?? row.client_request_id) === key)!
+    await page.setViewportSize({ width: 390, height: 600 })
     await gotoModule(page, `/expenses?tab=expenses&filter=${encodeURIComponent(`id:${String(expense.id)}`)}`, "expenses")
     await activeTabEntityTable(page).getByTestId(`entity-row-${String(expense.id)}`).press("Enter")
     const review = page.getByRole("dialog").filter({ has: page.getByTestId("finance-review-workspace") })
-    await expectPreviewBytes(page, review.getByRole("img", { name: `${name}.png`, exact: true }), "src", png)
+    await expect(review).toHaveAttribute("data-layout", "bounded")
+    const close = review.locator('[data-slot="dialog-footer"]').getByRole("button", { name: "Close" })
+    await expect(close).toBeInViewport({ ratio: 1 })
+    await review.getByRole("tab", { name: "Saved details", exact: true }).click()
+    await expect(review.getByTestId("finance-review-editor")).toContainText(name)
+    await review.getByRole("tab", { name: "Compare", exact: true }).click()
+    const receipt = review.getByRole("img", { name: `${name}.png`, exact: true })
+    await expectPreviewBytes(page, receipt, "src", png)
+    await receipt.scrollIntoViewIfNeeded()
+    await expect(close).toBeInViewport({ ratio: 1 })
     await page.screenshot({ path: test.info().outputPath("saved-expense-source.png") })
   })
 

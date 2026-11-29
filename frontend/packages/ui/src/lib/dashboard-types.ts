@@ -394,8 +394,8 @@ export interface DashboardConfig {
 
 export const gridWidthClasses: Record<GridWidth, string> = {
   full: "col-span-12",
-  "2/3": "col-span-12 lg:col-span-8",
-  "1/2": "col-span-12 md:col-span-6",
-  "1/3": "col-span-12 md:col-span-6 lg:col-span-4",
-  "1/4": "col-span-12 md:col-span-6 xl:col-span-3",
+  "2/3": "col-span-12 @min-[56rem]/dashboard:col-span-8",
+  "1/2": "col-span-12 @min-[56rem]/dashboard:col-span-6",
+  "1/3": "col-span-12 @min-[38rem]/dashboard:col-span-6 @min-[56rem]/dashboard:col-span-4",
+  "1/4": "col-span-12 @min-[38rem]/dashboard:col-span-6 @min-[64rem]/dashboard:col-span-3",
 }

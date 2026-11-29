@@ -1,4 +1,12 @@
 {
+  "aiChat": {
+    "attachments": {
+      "empty": "Nta file yometse kuri iki kibazo."
+    },
+    "import": {
+      "noFiles": "Nta file yo kwinjiza yongewemo."
+    }
+  },
   "moduleInsights": {
     "workspaces": {
       "lines": "Imirongo ya order",

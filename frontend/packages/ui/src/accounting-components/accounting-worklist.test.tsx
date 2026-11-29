@@ -93,10 +93,11 @@ describe("scoped accounting worklists", () => {
     link.addEventListener("click", (event) => event.preventDefault())
     screen.getByTestId("return-scroll").scrollTop = 240
     screen.getByRole("table").parentElement!.scrollLeft = 120
+    screen.getByRole("table").parentElement!.scrollTop = 80
     fireEvent.click(link)
     const key = accountingWorklistKey(scope, "invoice")!
     expect(readRecordListReturnContext("/accounting/invoices", { key, recordId: "26" })).toMatchObject({
-      page: 2, rowId: "26", sorting: [{ id: "name", desc: false }], scrollTop: 240, scrollLeft: 120,
+      page: 2, rowId: "26", sorting: [{ id: "name", desc: false }], scrollTop: 240, scrollLeft: 120, tableScrollTop: 80,
     })
     first.unmount()
 
@@ -105,6 +106,7 @@ describe("scoped accounting worklists", () => {
     await waitFor(() => expect(document.activeElement).toBe(within(restored).getByRole("link")))
     expect(screen.getByTestId("return-scroll").scrollTop).toBe(240)
     expect(screen.getByRole("table").parentElement!.scrollLeft).toBe(120)
+    expect(screen.getByRole("table").parentElement!.scrollTop).toBe(80)
     expect(screen.getByRole("textbox", { name: "Search" }).getAttribute("value")).toBe("Return")
     expect(readRecordListReturnContext("/accounting/invoices", { key })).toBeUndefined()
     expect(readRecordListContext("/accounting/invoices")?.slice(0, 3)).toEqual(["1", "2", "3"])

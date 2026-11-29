@@ -9,10 +9,10 @@ afterEach(cleanup)
 describe("shared list toolbar", () => {
   it("keeps primary filters labelled and preserves settings drafts while hiding the settings surface", () => {
     render(<ListToolbar>
-      <ListToolbarFields>
-        <ListToolbarField label="Search"><Input defaultValue="Invoice" /></ListToolbarField>
-        <ListToolbarSettingsTrigger />
-      </ListToolbarFields>
+      <ListToolbarFields
+        search={<ListToolbarField label="Search"><Input defaultValue="Invoice" /></ListToolbarField>}
+        settings={<ListToolbarSettingsTrigger />}
+      />
       <ListToolbarSettings><ListToolbarField label="View name"><Input defaultValue="Draft review" /></ListToolbarField></ListToolbarSettings>
     </ListToolbar>)
     expect(screen.getByRole("textbox", { name: "Search" }).getAttribute("value")).toBe("Invoice")

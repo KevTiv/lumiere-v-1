@@ -161,6 +161,7 @@ export function FileBrowser({
   const [uploadResults, setUploadResults] = useState<Array<{ file: File; status: "uploaded" | "unconfirmed"; error?: string; fileId?: string }>>([])
   const uploadBusy = useRef(false)
   const [dragging, setDragging] = useState(false)
+  const [dropBlocked, setDropBlocked] = useState(false)
   const uploadHintId = useId()
 
   useEffect(() => {
@@ -234,6 +235,8 @@ export function FileBrowser({
     if (!onUpload || picked.length === 0 || uploadBusy.current) return
     uploadBusy.current = true
     setUploading(true)
+    setDragging(false)
+    setDropBlocked(false)
     setUploadResults([])
     try {
       // Dispatch each file only once. A lost response may have registered it, so an
@@ -251,12 +254,18 @@ export function FileBrowser({
     } finally {
       uploadBusy.current = false
       setUploading(false)
+      setDropBlocked(false)
     }
   }
 
   const onDrop = (event: DragEvent<HTMLElement>) => {
+    if (!event.dataTransfer.files.length) return
     event.preventDefault()
     setDragging(false)
+    if (uploadBusy.current) {
+      setDropBlocked(true)
+      return
+    }
     void upload(Array.from(event.dataTransfer.files))
   }
 
@@ -298,9 +307,7 @@ export function FileBrowser({
               chooseTestId="file-browser-upload"
               chooseClassName="min-h-11 w-full sm:min-h-8"
               className="flex-1"
-              chooseLabel={uploading
-                ? t("documents.browser.uploading")
-                : t("documents.browser.uploadFiles", { defaultValue: "Upload files" })}
+              chooseLabel={t("documents.browser.uploadFiles", { defaultValue: "Upload files" })}
               aria-describedby={uploadHintId}
               onSelect={(files) => void upload(files)}
             />
@@ -308,11 +315,14 @@ export function FileBrowser({
         </div>
       </div>
       {onUpload ? (
-        <p id={uploadHintId} className="-mt-3 text-xs text-muted-foreground">
-          {t("documents.browser.uploadHint", {
-            defaultValue: "Uploads start as soon as you choose or drop files. PDF up to 16 MiB; PNG, JPEG or WebP up to 20 MiB; XLSX up to 5 MB; CSV, text or JSON up to 2 MB.",
-          })}
-        </p>
+        <div id={uploadHintId} className="-mt-3 space-y-1 text-xs text-muted-foreground">
+          <p>
+            {t("documents.browser.uploadHint", {
+              defaultValue: "Uploads start as soon as you choose or drop files. PDF up to 16 MiB; PNG, JPEG or WebP up to 20 MiB; XLSX up to 5 MB; CSV, text or JSON up to 2 MB.",
+            })}
+          </p>
+          <p role="status" className="empty:hidden">{uploading ? t("documents.browser.uploading") : null}</p>
+        </div>
       ) : null}
       {uploadResults.length > 0 ? (
         <div className="space-y-2 rounded-lg border p-3 text-sm" aria-live="polite" data-testid="file-browser-upload-results">
@@ -433,13 +443,20 @@ export function FileBrowser({
       </section>
 
       <section
-        className={cn("space-y-3 rounded-xl transition-colors", dragging && "bg-primary/5 ring-2 ring-dashed ring-primary/40")}
+        className={cn("space-y-3 rounded-xl transition-colors", dragging && !uploading && "bg-primary/5 ring-2 ring-dashed ring-primary/40")}
         aria-labelledby="file-browser-files"
         onDragOver={
           onUpload
             ? (event) => {
+                if (!event.dataTransfer.types.includes("Files")) return
                 event.preventDefault()
-                setDragging(true)
+                if (uploadBusy.current) {
+                  event.dataTransfer.dropEffect = "none"
+                  setDropBlocked(true)
+                } else {
+                  event.dataTransfer.dropEffect = "copy"
+                  setDragging(true)
+                }
               }
             : undefined
         }
@@ -479,11 +496,20 @@ export function FileBrowser({
           </div>
         </div>
 
+        <div role="status" className="empty:hidden">
+          {dropBlocked ? (
+            <p className="text-sm text-muted-foreground">
+              {t("documents.browser.dropWhileUploading", {
+                defaultValue: "The current upload is still running. Drop these files again when it finishes.",
+              })}
+            </p>
+          ) : null}
+        </div>
         {visibleFiles.length === 0 ? (
           <EmptyStateCard
             icon={<Upload />}
             title={search ? t("documents.browser.noMatches") : t("documents.browser.empty")}
-            description={onUpload && !search ? t("documents.browser.dropHint") : undefined}
+            description={onUpload && !uploading && !search ? t("documents.browser.dropHint") : undefined}
           />
         ) : layout === "grid" ? (
           <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-3" data-testid="file-browser-grid">

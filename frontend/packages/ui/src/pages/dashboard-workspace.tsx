@@ -257,8 +257,8 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
         style={{ "--sidebar-width-icon": "3rem" } as React.CSSProperties}>
         <div data-testid="erp-workspace-stack" className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden bg-sidebar [&_[data-slot=sidebar-container]]:absolute [&_[data-slot=sidebar-container]]:h-full">
           {typeof sidebar === "function" ? sidebar(collapseNavigation) : sidebar}
-          <SidebarInset className="group/workspace min-h-0 min-w-0 overflow-auto scroll-smooth bg-background md:my-2 md:mr-2 md:rounded-xl md:border md:border-border/60 md:shadow-xs">
-            <header data-testid="workspace-header" className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 px-3 backdrop-blur-sm sm:px-4">
+          <SidebarInset className="group/workspace min-h-0 min-w-0 overflow-auto scroll-smooth bg-background [--workspace-header-height:3rem] md:my-2 md:mr-2 md:rounded-xl md:border md:border-border/60 md:shadow-xs">
+            <header data-testid="workspace-header" className="sticky top-0 z-20 flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 px-3 backdrop-blur-sm sm:px-4">
               <div className="flex min-w-0 items-center gap-2">
                 <WorkspaceNavigationTrigger />
                 <span className="h-4 w-px bg-border/70" aria-hidden="true" />

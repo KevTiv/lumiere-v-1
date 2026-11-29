@@ -76,6 +76,8 @@ interface ModuleViewProps {
     values: FormValues,
     config: FormConfig,
   ) => React.ReactNode
+  /** Determines whether a tab form has a preview before the editor opens. */
+  hasCreatePreview?: (config: FormConfig) => boolean
   /** Called when a table row is clicked: tabId, row record */
   /** Fallback record opener for tabs without a configured record sheet. */
   onRowClick?: (tabId: string, row: Record<string, unknown>) => void
@@ -161,6 +163,7 @@ export function ModuleView({
   isPending,
   showSubmitSuccessToast,
   renderCreatePreview,
+  hasCreatePreview,
   entityBoardContext,
   dataLoading,
   dataState,
@@ -736,7 +739,7 @@ export function ModuleView({
                             draftKey={assistantEditorScope ? `${activationEditor ? "activation" : "assistant"}:${assistantEditorScope}` : undefined}
                             onOpenChange={(open) => !open && closeCreateForm()}
                             staticConfig={tab.id === "products" ? prefilledProductForm ?? tab.createForm : tab.createForm}
-                            renderPreview={renderCreatePreview
+                            renderPreview={renderCreatePreview && (hasCreatePreview?.(tab.createForm) ?? true)
                               ? (values) => renderCreatePreview(tab.id, values, tab.createForm!)
                               : undefined}
                             moduleId={config.id}
@@ -766,7 +769,7 @@ export function ModuleView({
                             draftKey={assistantEditorScope ? `${activationEditor ? "activation" : "assistant"}:${assistantEditorScope}` : undefined}
                             onOpenChange={(open) => !open && closeCreateForm()}
                             config={tab.id === "products" ? prefilledProductForm ?? tab.createForm : tab.createForm}
-                            renderPreview={renderCreatePreview
+                            renderPreview={renderCreatePreview && (hasCreatePreview?.(tab.createForm) ?? true)
                               ? (values) => renderCreatePreview(tab.id, values, tab.createForm!)
                               : undefined}
                             isPending={isPending}

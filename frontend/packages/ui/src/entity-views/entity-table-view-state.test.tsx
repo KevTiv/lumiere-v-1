@@ -84,19 +84,20 @@ describe("EntityTable saved view", () => {
     )
     renderTable()
 
-    expect(await screen.findByText("Status", { selector: "th" })).toBeTruthy()
-    expect(screen.getByText("ID", { selector: "th" })).toBeTruthy()
-    expect(screen.queryByText("Reference", { selector: "th" })).toBeNull()
+    expect(await screen.findByRole("columnheader", { name: "Status", exact: true })).toBeTruthy()
+    expect(screen.getByRole("columnheader", { name: "ID", exact: true })).toBeTruthy()
+    expect(screen.queryByRole("columnheader", { name: "Reference", exact: true })).toBeNull()
     expect(screen.queryByText("SO-001")).toBeNull()
   })
 
   it("applies the curated defaults to new lists and lets users show a secondary field", async () => {
     renderTable()
-    expect(screen.queryByText("ID", { selector: "th" })).toBeNull()
+    expect(screen.queryByRole("columnheader", { name: "ID", exact: true })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "View settings", exact: true }))
     fireEvent.keyDown(screen.getByTestId("entity-columns"), { key: "Enter" })
     fireEvent.click(await screen.findByTestId("entity-column-toggle-id"))
-    expect(await screen.findByText("ID", { selector: "th" })).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
+    expect(await screen.findByRole("columnheader", { name: "ID", exact: true })).toBeTruthy()
     expect(JSON.parse(window.localStorage.getItem(`${LIST_VIEW_KEY}:view`) ?? "{}").hiddenColumns).toEqual([])
   })
 

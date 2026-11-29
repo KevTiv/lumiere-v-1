@@ -63,6 +63,7 @@ export interface FormDialogRequest {
   title: string
   description?: string
   submitLabel?: string
+  size?: "sm" | "md"
   fields: FormField[]
 }
 
@@ -73,6 +74,7 @@ function toFormConfig(request: FormDialogRequest): FormConfig {
     title: request.title.replace(/\s*(…|\.\.\.)$/, ""),
     description: request.description,
     submitLabel: request.submitLabel,
+    size: request.size,
     sections: [{ id: "main", fields: request.fields }],
   }
 }
