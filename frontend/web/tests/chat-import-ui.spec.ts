@@ -295,8 +295,16 @@ test("switching company hides the previous task and leaves no automatic import",
 test("unsupported files report an error before making an upload request", async ({ page }) => {
   const requests = await mockTasks(page)
   await openChat(page)
-  await page.getByTestId("erp-ai-chat-file-input").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Not a spreadsheet") })
-  await expect(page.getByTestId("erp-ai-chat-panel").getByRole("alert")).toContainText("notes.txt is not a CSV or XLSX file.")
+  const panel = page.getByTestId("erp-ai-chat-panel")
+  await panel.getByRole("button", { name: "Files", exact: true }).click()
+  const importFiles = panel.getByRole("region", { name: "Import files", exact: true })
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    importFiles.getByTestId("erp-ai-chat-attach").click(),
+  ])
+  await chooser.setFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Not a spreadsheet") })
+  await expect(importFiles.getByRole("alert")).toBeVisible()
+  await expect(importFiles.getByRole("alert")).toContainText("notes.txt is not a CSV or XLSX file.")
   expect(requests.posts).toBe(0)
   expect(requests.businessWrites).toBe(0)
 })
@@ -500,7 +508,7 @@ test("Settings exposes an unconfirmed upload receipt immediately and after reloa
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/chat-import?surface=settings")
   const intake = page.locator("#start-import")
-  const choose = intake.getByRole("button", { name: "Choose source files", exact: true })
+  const choose = intake.getByRole("button", { name: "Choose source files", exact: true }).and(intake.locator("button"))
   const input = intake.locator('input[type="file"]')
   const check = intake.getByRole("button", { name: "Check saved imports", exact: true })
   await expect(choose).toBeEnabled()
