@@ -85,7 +85,7 @@ import { useErpAiSelectionReporter } from "@lumiere/query-hooks/erp-ai-selection
 import { performSignOut } from "@/lib/auth-sign-out"
 import {
   assistantAnswer, assistantHistoryResult, assistantRagPath, assistantSetupFailure, coordinateAssistantTurn,
-  parseStoredAssistantRecovery, readAssistantReply, withAssistantRecoveryMetadata, type AssistantTurnFailure,
+  parseStoredAssistantRecovery, parseStoredContextRecovery, readAssistantReply, withAssistantRecoveryMetadata, type AssistantTurnFailure,
 } from "@/lib/assistant-turn"
 import { i18n } from "@lumiere/i18n"
 import { discoverRunners, followRunnerTurn, startRunnerTurn } from "@/lib/local-runner-client"
@@ -96,6 +96,7 @@ import { assistantHistoryScope, saveAssistantHistory } from "@/lib/assistant-his
 import { assistantHistoryLink, useAssistantChatHistory } from "@/lib/use-assistant-chat-history"
 import { useAssistantHistoryReferences } from "@/lib/use-assistant-history-references"
 import { useChatImportTasks } from "@/lib/chat-import-tasks"
+import { asksToContinueSavedImport } from "@/lib/chat-import-task"
 import {
   DocumentSelectionActionsContext, documentSelectionAnalysisReference,
   documentSelectionMatchesScope, documentSelectionPreparation,
@@ -208,12 +209,13 @@ function readStoredTurnId(raw?: string | null): string | undefined {
   }
 }
 
-function withStoredTurnMetadata(turnId: string, earlierContextUnavailable: boolean | undefined, raw: string | null, importTaskIds?: string[]) {
+function withStoredTurnMetadata(turnId: string, earlierContextUnavailable: boolean | undefined, raw: string | null, importTaskIds?: string[], retryOfTurnId?: string) {
   return JSON.stringify({
     ...(raw ? JSON.parse(raw) : {}),
     turnId,
     ...(earlierContextUnavailable && { earlierContextUnavailable }),
     ...(importTaskIds?.length && { importTaskIds }),
+    ...(retryOfTurnId && { retryOfTurnId }),
   })
 }
 
@@ -410,6 +412,7 @@ function ErpAiChatPanel({
           guides: parseStoredGuideReferences(row.metadata),
           importTaskIds: row.role === "assistant" ? parseStoredImportTaskIds(row.metadata, sources) : undefined,
           recoveryPath: parseStoredAssistantRecovery(row.metadata),
+          contextRecovery: row.role === "assistant" ? parseStoredContextRecovery(row.metadata) : undefined,
           metadata: {
             model: row.model ?? undefined,
             duration:
@@ -466,6 +469,8 @@ function ErpAiChatPanel({
       guides?: GuideReference[]
       importTaskIds?: string[]
       recoveryPath?: ChatMessage["recoveryPath"]
+      contextRecovery?: ChatMessage["contextRecovery"]
+      retryOfTurnId?: string
       verification?: ReturnType<typeof assistantAnswer>["verification"]
     }) => {
       if (!sessionKey || !orgReady || operatingCompanyId == null || operatingCompanyId <= 0) return
@@ -479,7 +484,7 @@ function ErpAiChatPanel({
           role: "user",
           content: args.userText,
           ui_context_json: JSON.stringify(args.uiContext ?? null),
-          metadata: JSON.stringify({ turnId: args.turnId, ...(args.attachmentNames?.length ? { attachmentNames: args.attachmentNames } : {}), ...(args.historyRefs?.length ? { historyRefs: args.historyRefs } : {}) }),
+          metadata: JSON.stringify({ turnId: args.turnId, ...(args.retryOfTurnId && { retryOfTurnId: args.retryOfTurnId }), ...(args.attachmentNames?.length ? { attachmentNames: args.attachmentNames } : {}), ...(args.historyRefs?.length ? { historyRefs: args.historyRefs } : {}) }),
         }) },
         appendAssistant: async () => { await appendMessage.mutateAsync({
           session_key: sessionKey,
@@ -506,7 +511,8 @@ function ErpAiChatPanel({
               args.guides,
             ),
             args.recoveryPath,
-          ), args.importTaskIds)),
+            args.contextRecovery,
+          ), args.importTaskIds, args.retryOfTurnId)),
         }) },
       })
       if (result === "failed") setFailedHistoryScope(historyScope)
@@ -666,6 +672,7 @@ function ErpAiChatPanel({
       turnId: string = crypto.randomUUID(),
       files: readonly File[] = [],
       restoredRunner?: RunnerReceipt,
+      retryOfTurnId?: string,
     ) => {
       if (!orgReady || operatingCompanyId == null || operatingCompanyId <= 0) {
         return {
@@ -683,13 +690,16 @@ function ErpAiChatPanel({
       const actorRequest = currentActorHistory.current
       const isCurrent = () => !signal.aborted && currentActorHistory.current === actorRequest
       const selectedReferences = questionGuide ? undefined : historyRefs
-      const turnMeta = { turnId, actorRequest, historyRefs: selectedReferences }
+      const turnMeta = { turnId, actorRequest, historyRefs: selectedReferences, retryOfTurnId }
       const saveReply = (args: Omit<Parameters<typeof persistExchange>[0], keyof typeof turnMeta>) => {
         setProgress("saving_reply")
         return persistExchange({ ...turnMeta, ...args })
       }
       const started = performance.now()
       const localProviderSelected = selectedAgent.startsWith("local:")
+      if (retryOfTurnId && localProviderSelected) {
+        throw new Error(i18n.t("aiChat.recovery.managedAgent", { defaultValue: "Choose a managed assistant to retry this question." }))
+      }
       if (restoredRunner || localProviderSelected) {
         if (!runnerDiscovery?.enabled || (!restoredRunner && !selectedRunner)) {
           throw new Error("The selected local agent is unavailable. Reconnect its device or choose another agent.")
@@ -761,7 +771,7 @@ function ErpAiChatPanel({
         chat_session_key: sessionKey,
         locale: i18n.resolvedLanguage ?? "en",
         history_refs: selectedReferences?.length ? [...selectedReferences] : undefined,
-        ...(clearFollowUpAnchors.current !== null && clearFollowUpAnchors.current === sessionKey ? { clear_anchors: true } : {}),
+        ...(retryOfTurnId || clearFollowUpAnchors.current === sessionKey ? { clear_anchors: true } : {}),
       }
       await ensureSession(userText)
       if (!isCurrent()) throw new Error("The conversation company changed.")
@@ -810,6 +820,14 @@ function ErpAiChatPanel({
         : undefined
       const importTaskIds = importTaskRefs?.map(reference => reference.taskId)
       const useDirectReads = !attachments.length && !questionGuide && !selectedReferences?.length
+      if (!retryOfTurnId && useDirectReads && asksToContinueSavedImport(userText)) {
+        const content = i18n.t("aiChat.recovery.chooseSavedImport", {
+          defaultValue: "Choose a saved import for this company to pick up at its next step.",
+        })
+        const contextRecovery = "saved_import" as const
+        await saveReply({ userText, assistantText: content, sources: [], uiContext, contextRecovery })
+        return { content, sources: [], contextRecovery }
+      }
       const supportRecord = useDirectReads && identity
         ? parseAssistantSupportRecord(userText)
         : undefined
@@ -850,7 +868,7 @@ function ErpAiChatPanel({
         await saveReply({ userText, assistantText: content, sources: [], uiContext })
         return { content, sources: [] as ChatMessageSourceRef[] }
       }
-      let presentationResolution = !attachments.length && !questionGuide && !selectedReferences?.length && !isAssistantErrorQuestion(userText) && actionScope
+      let presentationResolution = !retryOfTurnId && !attachments.length && !questionGuide && !selectedReferences?.length && !isAssistantErrorQuestion(userText) && actionScope
         ? resolveAssistantActionRequest(userText, {
           scope: actionScope,
           module: workspaceScope.usesCurrentPage ? module : workspaceScope.pathname.split("/")[1],
@@ -881,7 +899,7 @@ function ErpAiChatPanel({
         return presentation
       }
       // File contents are answer context, not a source for the separate draft writer.
-      const prepareDrafts = !attachments.length && !questionGuide && !selectedReferences?.length && !isAssistantErrorQuestion(userText) && looksLikeActionDraftRequest(userText)
+      const prepareDrafts = !retryOfTurnId && !attachments.length && !questionGuide && !selectedReferences?.length && !isAssistantErrorQuestion(userText) && looksLikeActionDraftRequest(userText)
       let answerFinished = false
       const turn = await coordinateAssistantTurn({
         isCurrent,
@@ -969,14 +987,14 @@ function ErpAiChatPanel({
         earlierContextUnavailable: out?.earlierContextUnavailable,
         durationMs: Math.round(performance.now() - started), model: out?.model ?? null,
         actions: actions.length ? actions : undefined, runId: out?.run_id, recoveryPath,
-        verification: out?.verification,
+        verification: out?.verification, contextRecovery: out?.contextRecovery,
       })
       if (out && selectedReferences?.length && isCurrent()) clearReferences(sessionKey)
-      return { content, attachmentsConsumed: turn.answer.kind === "ready", runId: out?.run_id, sources, guides, recoveryPath, importTaskIds, importTasks: taskStatuses, actions: actions.length ? actions : undefined, earlierContextUnavailable: out?.earlierContextUnavailable }
+      return { content, attachmentsConsumed: turn.answer.kind === "ready" && !out?.contextRecovery, runId: out?.run_id, sources, guides, recoveryPath, contextRecovery: out?.contextRecovery, importTaskIds, importTasks: taskStatuses, actions: actions.length ? actions : undefined, earlierContextUnavailable: out?.earlierContextUnavailable }
     },
     [orgId, orgReady, identity, operatingCompanyId, selectedAgent, requestedAgentId, companiesQuery.isLoading, sessionKey, actorHistoryScope, history.archived, availableHistory, historyRefs, clearReferences, ensureSession, buildRequestContext, rag, resolveActionDrafts, persistExchange, actionScope, workspaceScope, module, allowedActionModules, permissionsReady, checkPermission, pageComposition?.page, importTasks.focusedTask, scopedSelectionDraft, farmOperationsEnabled, runnerDiscovery?.enabled, selectedRunner, runnerReceiptKey, historyScope],
   )
-  const sendTurn = useCallback(async (text: string, onDelta?: (delta: string) => void, turnId?: string, guideRefs?: GuideReference[], guide?: GuideDraft, hasUnsavedGuideEdits = false, files: readonly File[] = [], restoredRunner?: RunnerReceipt) => {
+  const sendTurn = useCallback(async (text: string, onDelta?: (delta: string) => void, turnId?: string, guideRefs?: GuideReference[], guide?: GuideDraft, hasUnsavedGuideEdits = false, files: readonly File[] = [], restoredRunner?: RunnerReceipt, retryOfTurnId?: string) => {
     if (inFlight.current.has(historyScope) || inFlight.current.size >= 2) {
       throw new Error(i18n.t("aiChat.history.waitForReply", { defaultValue: "Wait for an Assistant response to finish before sending another message." }))
     }
@@ -1019,7 +1037,7 @@ function ErpAiChatPanel({
     inFlight.current.set(historyScope, request)
     refreshSending(version => version + 1)
     try {
-      const result = await runTurn(text, request.controller.signal, setProgress, deliverDelta, guideRefs, guide, hasUnsavedGuideEdits, turnId, files, restoredRunner)
+      const result = await runTurn(text, request.controller.signal, setProgress, deliverDelta, guideRefs, guide, hasUnsavedGuideEdits, turnId, files, restoredRunner, retryOfTurnId)
       const reply = request.stopped ? { content: "", sources: [], stopped: true } : result
       rememberTurn({ reply })
       return reply
@@ -1054,9 +1072,9 @@ function ErpAiChatPanel({
     refreshSending(version => version + 1)
   }, [historyScope])
   const pendingTurn = inFlight.current.get(historyScope)
-  const onSendMessage = useCallback((text: string, turnId?: string, files?: readonly File[]) => sendTurn(text, undefined, turnId, undefined, undefined, false, files), [sendTurn])
+  const onSendMessage = useCallback((text: string, turnId?: string, files?: readonly File[], retryOfTurnId?: string) => sendTurn(text, undefined, turnId, undefined, undefined, false, files, undefined, retryOfTurnId), [sendTurn])
   const onStreamMessage = useCallback<NonNullable<ComponentProps<typeof AIChatPanel>["onStreamMessage"]>>(
-    (text, handlers, files) => sendTurn(text, handlers.onDelta, handlers.turnId, undefined, undefined, false, files), [sendTurn],
+    (text, handlers, files) => sendTurn(text, handlers.onDelta, handlers.turnId, undefined, undefined, false, files, undefined, handlers.retryOfTurnId), [sendTurn],
   )
 
   const onGuideSaved = useCallback(async (guide: GuideDocument) => {
@@ -1258,6 +1276,7 @@ function ErpAiChatPanel({
       onStreamMessage={onStreamMessage}
       enableChatAttachments
       onImportFiles={importTasks.onImportFiles}
+      onOpenSavedImports={importTasks.openSavedImports}
       importFileNames={importTasks.fileNames}
       importFocusedFileNames={importTasks.focusedFileNames}
       onClearImportFocus={importTasks.clearFocus}

@@ -37,6 +37,13 @@
     }
   },
   "aiChat": {
+    "recovery": {
+      "attachSource": "Joindre une source",
+      "retryQuestion": "Relancer la question",
+      "retryAttached": "Relancer avec la source jointe",
+      "managedAgent": "Choisissez un assistant géré pour relancer cette question.",
+      "chooseSavedImport": "Choisissez un import enregistré pour cette société afin de reprendre à la prochaine étape."
+    },
     "attachments": {
       "title": "Pièces jointes à la question",
       "empty": "Aucun fichier joint à cette question."

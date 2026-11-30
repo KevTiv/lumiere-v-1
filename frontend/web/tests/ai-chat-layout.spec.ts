@@ -1,5 +1,26 @@
 import { expect, test } from "@playwright/test"
 
+test("context recovery attaches a source and retries the original question without replacing the draft", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto("/chat-workspace")
+  await page.getByRole("button", { name: "Ask Lumière", exact: true }).last().click()
+  const panel = page.getByTestId("erp-ai-chat-panel")
+  const input = panel.getByTestId("erp-ai-chat-input")
+  await input.fill("What is outstanding on invoice INV/2026/104?")
+  await panel.getByRole("button", { name: "Send message" }).click()
+  await panel.getByRole("button", { name: "Attach source" }).click()
+  await input.fill("Keep this separate draft")
+  await panel.getByTestId("erp-ai-chat-context-file-input").setInputFiles({
+    name: "invoice.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("reference,outstanding,currency\nINV/2026/104,123.45,EUR\n"),
+  })
+  await panel.getByRole("button", { name: "Retry with attached source" }).click()
+  await expect(panel.getByText("Outstanding balance: EUR 123.45")).toBeVisible()
+  await expect(input).toHaveValue("Keep this separate draft")
+})
+
+
 for (const { width, docked } of [{ width: 390, docked: false }, { width: 1440, docked: false }, { width: 1280, docked: true }]) {
   test(`finds archived conversations and preserves drafts at ${width}px (${docked ? "docked" : "expanded"})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })

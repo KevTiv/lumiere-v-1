@@ -37,6 +37,13 @@
     }
   },
   "aiChat": {
+    "recovery": {
+      "attachSource": "Ongeraho inkomoko",
+      "retryQuestion": "Ongera ubaze ikibazo",
+      "retryAttached": "Ongera ubaze ukoresheje inkomoko wongeyeho",
+      "managedAgent": "Hitamo umufasha ucungwa kugira ngo wongere ubaze iki kibazo.",
+      "chooseSavedImport": "Hitamo dosiye yabitswe yo kwinjiza amakuru y’iyi sosiyete kugira ngo ukomeze ku ntambwe ikurikira."
+    },
     "attachments": {
       "title": "Amadosiye ajyanye n’ikibazo",
       "empty": "Nta dosiye yometse kuri iki kibazo."

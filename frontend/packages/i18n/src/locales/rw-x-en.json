@@ -1,5 +1,8 @@
 {
   "aiChat": {
+    "recovery": {
+      "chooseSavedImport": "Hitamo file yabitswe yo kwinjiza amakuru y’iyi sosiyete kugira ngo ukomeze ku ntambwe ikurikira."
+    },
     "attachments": {
       "empty": "Nta file yometse kuri iki kibazo."
     },

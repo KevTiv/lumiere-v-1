@@ -13967,6 +13967,13 @@
     }
   },
   "aiChat": {
+    "recovery": {
+      "attachSource": "Attach source",
+      "retryQuestion": "Retry question",
+      "retryAttached": "Retry with attached source",
+      "managedAgent": "Choose a managed assistant to retry this question.",
+      "chooseSavedImport": "Choose a saved import for this company to pick up at its next step."
+    },
     "followUp": {
       "using": "Using: {{label}} from your last question",
       "usingMore": "Using: {{label}} and {{more}} more from your last question",

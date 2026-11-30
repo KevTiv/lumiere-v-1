@@ -1,3 +1,4 @@
+import type { ChatContextRecovery } from "@lumiere/ui/lib/ai-chat-types"
 import type { GuideReference } from "@lumiere/ui/lib/assistant-guide-types"
 import { guideId, guideRevision } from "./assistant-guides"
 import type { AiRagSource } from "@lumiere/query-hooks/hooks/ai-memory"
@@ -71,13 +72,33 @@ export function parseStoredAssistantRecovery(raw: string | null | undefined) {
   }
 }
 
+function parseContextRecovery(value: unknown): ChatContextRecovery | undefined {
+  if (value === "missing_context" || value === "record_unavailable" || value === "ambiguous_record" || value === "saved_import") {
+    return value
+  }
+  return undefined
+}
+
+export function parseStoredContextRecovery(raw: string | null | undefined) {
+  if (!raw) return undefined
+  try {
+    return parseContextRecovery(JSON.parse(raw)?.contextRecovery)
+  } catch {
+    return undefined
+  }
+}
+
 export function withAssistantRecoveryMetadata(
   raw: string | null,
   recoveryPath: SetupFailure["recoveryPath"],
+  contextRecovery?: ChatContextRecovery,
 ): string | null {
-  return recoveryPath
-    ? JSON.stringify({ ...(raw ? JSON.parse(raw) : {}), assistantRecoveryPath: recoveryPath })
-    : raw
+  if (!recoveryPath && !contextRecovery) return raw
+  return JSON.stringify({
+    ...(raw ? JSON.parse(raw) : {}),
+    ...(recoveryPath && { assistantRecoveryPath: recoveryPath }),
+    ...(contextRecovery && { contextRecovery }),
+  })
 }
 
 /** Presentation coordination only. Existing server routes own all admission and effects.
@@ -248,9 +269,9 @@ export function assistantHistoryResult(verification: AssistantVerification | und
 }
 
 /** Fail closed before joining an answer to independently prepared draft cards. */
-export function assistantAnswerMetadata(value: unknown): { sources: AiRagSource[]; model?: string; run_id?: number; guides?: GuideReference[]; ui_actions?: AssistantUiProposal[]; importTasks?: ChatImportTaskStatus[]; earlierContextUnavailable?: boolean; verification?: AssistantVerification } {
+export function assistantAnswerMetadata(value: unknown): { sources: AiRagSource[]; model?: string; run_id?: number; guides?: GuideReference[]; ui_actions?: AssistantUiProposal[]; importTasks?: ChatImportTaskStatus[]; earlierContextUnavailable?: boolean; verification?: AssistantVerification; contextRecovery?: ChatContextRecovery } {
   if (value == null || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid assistant metadata")
-  const raw = value as { sources?: unknown; model?: unknown; run_id?: unknown; related_guides?: unknown; ui_actions?: unknown; import_task_statuses?: unknown; earlier_context_unavailable?: unknown; verification?: unknown }
+  const raw = value as { sources?: unknown; model?: unknown; run_id?: unknown; related_guides?: unknown; ui_actions?: unknown; import_task_statuses?: unknown; earlier_context_unavailable?: unknown; verification?: unknown; context_recovery?: unknown }
   if (!Array.isArray(raw.sources)) throw new Error("Invalid assistant sources")
   for (const item of raw.sources) {
     if (item == null || typeof item !== "object" || Array.isArray(item)) throw new Error("Invalid assistant source")
@@ -282,8 +303,10 @@ export function assistantAnswerMetadata(value: unknown): { sources: AiRagSource[
     })
   }
   const verification = assistantVerification(raw.verification)
+  const contextRecovery = parseContextRecovery(raw.context_recovery)
   return { sources: raw.sources as AiRagSource[], guides, model: typeof raw.model === "string" ? raw.model : undefined, run_id: typeof raw.run_id === "number" ? raw.run_id : undefined,
     ...(verification ? { verification } : {}),
+    ...(contextRecovery ? { contextRecovery } : {}),
     ...(raw.earlier_context_unavailable === true ? { earlierContextUnavailable: true } : {}),
     ...(raw.ui_actions !== undefined ? { ui_actions: parseAssistantUiProposals(raw.ui_actions) } : {}),
     ...(raw.import_task_statuses !== undefined ? { importTasks: parseImportTaskStatuses(raw.import_task_statuses) } : {}),

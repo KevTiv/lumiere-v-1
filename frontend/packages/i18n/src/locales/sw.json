@@ -37,6 +37,13 @@
     }
   },
   "aiChat": {
+    "recovery": {
+      "attachSource": "Ambatisha chanzo",
+      "retryQuestion": "Uliza swali tena",
+      "retryAttached": "Uliza tena ukitumia chanzo kilichoambatishwa",
+      "managedAgent": "Chagua msaidizi anayesimamiwa ili kuuliza swali hili tena.",
+      "chooseSavedImport": "Chagua uingizaji uliohifadhiwa wa kampuni hii ili kuendelea na hatua inayofuata."
+    },
     "attachments": {
       "title": "Viambatisho vya swali",
       "empty": "Hakuna faili zilizoambatishwa kwenye swali hili."
