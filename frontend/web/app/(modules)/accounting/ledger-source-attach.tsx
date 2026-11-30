@@ -117,7 +117,10 @@ export function LedgerSourceAttach({
     }
   })()
   const versions =
-    manifest?.versions.filter((version) => sheetFile(version.mimeType)) ?? []
+    manifest?.versions.filter(
+      (version): version is typeof version & { versionId: string } =>
+        validHistoryId(version.versionId) && sheetFile(version.mimeType),
+    ) ?? []
   const version = versions.find((item) => item.versionId === versionId)
   const workbook = useQuery({
     queryKey: [
