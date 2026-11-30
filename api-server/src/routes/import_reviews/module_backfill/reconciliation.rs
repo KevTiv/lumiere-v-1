@@ -543,7 +543,8 @@ pub(in crate::routes::import_reviews) async fn exercise_persistence(
 
     // The caller checks totals for the two confirmed sales. Keep the
     // unapproved duplicate fixtures out of that receipt.
-    tx.batch_execute("SAVEPOINT duplicate_sale_fixtures").await?;
+    tx.batch_execute("SAVEPOINT duplicate_sale_fixtures")
+        .await?;
     let alias_source = SourceReference {
         row: 30,
         ..source.clone()
