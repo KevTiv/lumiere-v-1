@@ -10,7 +10,7 @@ use super::{
         durable_runs::{ChunkReceipt, RunAuthority, RunChunk, RunGroup, SourceRevision},
         full_administrator, rollout_guard,
     },
-    write_reviewed_rows, Module, PreparedTask, Selection, WriteBody,
+    catalog, write_reviewed_rows, DuplicateApproval, Module, PreparedTask, Selection, WriteBody,
 };
 
 #[derive(Deserialize)]
@@ -27,6 +27,9 @@ struct ApprovedRow {
     revision: i32,
     expected_digest: String,
     customer_id: Option<String>,
+    product_id: Option<String>,
+    variant_id: Option<String>,
+    duplicate_approval: Option<DuplicateApproval>,
 }
 
 type SourceKey = (i64, i64, i32);
@@ -73,6 +76,15 @@ fn approvals(
                         .parse::<u64>()
                         .is_ok_and(|id| id > 0 && id.to_string() == *customer)
             })
+            || !catalog::valid_selection(
+                module,
+                row.product_id.as_deref(),
+                row.variant_id.as_deref(),
+            )
+            || row
+                .duplicate_approval
+                .as_ref()
+                .is_some_and(|approval| !approval.valid(module))
         {
             return Err(invalid());
         }
@@ -146,6 +158,9 @@ pub(in crate::routes::import_reviews) async fn execute_chunk(
                 item_id: approved.item_id,
                 revision: row.revision,
                 customer_id: approved.customer_id,
+                product_id: approved.product_id,
+                variant_id: approved.variant_id,
+                duplicate_approval: approved.duplicate_approval,
                 expected_digest: Some(approved.expected_digest),
             })
         })
@@ -237,6 +252,12 @@ mod tests {
         )
         .is_ok());
         assert!(approvals("warehouse", &json!({"rows":[optional_customer]}), &approved).is_err());
+
+        let mut option = json!({"batchId":"42","itemId":i64::MAX.to_string(),"revision":3,"expectedDigest":"a".repeat(64),"productId":"12","variantId":"13"});
+        assert!(approvals("shop_sales", &json!({"rows":[option.clone()]}), &approved).is_ok());
+        assert!(approvals("sales", &json!({"rows":[option.clone()]}), &approved).is_err());
+        option["productId"] = Value::Null;
+        assert!(approvals("shop_sales", &json!({"rows":[option]}), &approved).is_err());
     }
 
     #[test]

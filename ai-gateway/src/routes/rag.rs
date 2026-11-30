@@ -22,7 +22,7 @@ use crate::{
         fetch_authorized_live_snapshots, filter_entity_refs_by_allowed_types,
         follow_up_reference::{anchors_apply, NamedRecord},
         format_live_context_block,
-        record_lookup::{lookup_record_candidates, RecordLookup},
+        record_lookup::{lookup_record_candidates, recovery_record_kind, RecordKind, RecordLookup},
         resolve_snapshot_candidates, resolve_snapshot_candidates_with_anchors,
         snapshot::{fetch_authorized_contact_notes, recheck_live_snapshots},
         ActorCredentials, EntityRef, LiveSnapshot, SnapshotUiContext, RAG_MAX_LIVE_SNAPSHOTS,
@@ -76,7 +76,7 @@ use spreadsheet::{AuthorizedSelection, SpreadsheetAccess, SpreadsheetSelection};
 #[path = "rag_import_tasks.rs"]
 mod import_tasks;
 use super::rag_ui_actions::{
-    offer_prompt, release_proposals, split_candidate, validate_offers, UiActionOffer,
+    offer_prompt, release_proposals, split_candidate, validate_offers, UiActionKind, UiActionOffer,
     UiActionProposal,
 };
 pub use context::RagSource;
@@ -195,6 +195,16 @@ pub struct RagResponse {
     pub provenance: Option<TextAnswerProvenance>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ui_actions: Vec<UiActionProposal>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_recovery: Option<ContextRecovery>,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ContextRecovery {
+    MissingContext,
+    RecordUnavailable,
+    AmbiguousRecord,
 }
 
 /// Whether the company has any indexed activity references. It only changes
@@ -244,12 +254,15 @@ fn no_relevant_information_with_coverage(
     } else {
         "Saved guides are available for this question. Open a guide to review its saved instructions. Draft guides have not been independently verified."
     };
-    Ok(ungenerated_reply(
+    let needs_context = related_guides.is_empty();
+    let mut response = ungenerated_reply(
         answer,
         retrieval_degraded,
         related_guides,
         guide_retrieval_degraded,
-    ))
+    );
+    response.context_recovery = needs_context.then_some(ContextRecovery::MissingContext);
+    Ok(response)
 }
 
 fn ungenerated_reply(
@@ -273,7 +286,52 @@ fn ungenerated_reply(
         verification: None,
         provenance: None,
         ui_actions: Vec::new(),
+        context_recovery: None,
     }
+}
+
+fn record_recovery(
+    reason: ContextRecovery,
+    target: Option<RecordKind>,
+    offers: &[UiActionOffer],
+) -> RagResponse {
+    let answer = match reason {
+        ContextRecovery::AmbiguousRecord =>
+            "More than one record matches. Use the exact reference or select a record.",
+        _ => "No matching record is available in this company. Check the reference or select a record.",
+    };
+    let mut reply = ungenerated_reply(answer, false, Vec::new(), false);
+    reply.context_recovery = Some(reason);
+    reply
+        .ui_actions
+        .extend(record_collection_action(target, offers));
+    reply
+}
+
+fn record_collection_action(
+    target: Option<RecordKind>,
+    offers: &[UiActionOffer],
+) -> Option<UiActionProposal> {
+    let target = target?;
+    let account_list = match target.move_kind {
+        Some("invoice") => Some("accounting.invoice.list"),
+        Some("vendor_bill") => Some("accounting.bill.list"),
+        Some("journal_entry") => Some("accounting.entry.list"),
+        _ => None,
+    };
+    let mut matching = offers.iter().filter(|offer| {
+        matches!(offer.kind, UiActionKind::Navigate)
+            && offer.capability_key.ends_with(".list")
+            && offer.capability_key != "warehouse.count.list"
+            && offer.entity_type.as_deref() == Some(target.entity_type)
+            && account_list.is_none_or(|key| offer.capability_key == key)
+    });
+    let offer = matching.next()?;
+    matching.next().is_none().then(|| UiActionProposal {
+        capability_key: offer.capability_key.clone(),
+        record_id: None,
+        widget_key: None,
+    })
 }
 
 fn exact_record_reply(snapshot: &LiveSnapshot) -> RagResponse {
@@ -1174,117 +1232,106 @@ pub async fn post_rag(
             filter_entity_refs_by_allowed_types(conversation.anchors, allowed_types)
         };
     let mut named_record = NamedRecord::None;
+    let explicit_record = req
+        .ui_context
+        .as_ref()
+        .is_some_and(|ctx| ctx.explicit_record == Some(true));
+    let asks_for_contact_notes = record_reply::asks_for_contact_notes(&req.query, explicit_record);
     if !has_other_selected_evidence && agent_allows_live_read(&agent) {
-        let explicit_record = req
-            .ui_context
-            .as_ref()
-            .is_some_and(|ctx| ctx.explicit_record == Some(true));
-        if record_reply::asks_for_contact_notes(&req.query, explicit_record) {
-            let candidate = filter_entity_refs_by_allowed_types(
-                resolve_snapshot_candidates(snapshot_ui.as_ref(), &[], &[], 1),
-                allowed_types,
-            )
-            .pop()
-            .filter(|candidate| candidate.entity_type == "contact");
-            if let Some(contact) = candidate {
-                skill_access.require("rag_generation").await?;
-                let snapshots = fetch_authorized_contact_notes(
-                    &state,
-                    &actor,
-                    org_id,
-                    req.company_id,
-                    &contact,
-                )
-                .await
-                .map_err(|_| AppError::RetrievalUnavailable)?;
-                let mut response = match snapshots.as_slice() {
-                    [snapshot] => exact_record_reply_with_facts(
-                        snapshot,
-                        record_reply::contact_note_facts(snapshot),
-                    ),
-                    _ => ungenerated_reply(
-                        "The selected contact is unavailable in this company.",
-                        false,
-                        Vec::new(),
-                        false,
-                    ),
-                };
-                response.earlier_context_unavailable = earlier_context_unavailable;
-                return Ok(Json(response));
-            }
-        }
-        if explicit_record && record_reply::is_single_record_question(&req.query) {
-            exact_candidate = filter_entity_refs_by_allowed_types(
-                resolve_snapshot_candidates(snapshot_ui.as_ref(), &[], &[], 1),
-                allowed_types,
-            )
-            .pop();
-        }
-        if exact_candidate.is_none() {
-            let lookup = lookup_record_candidates(
-                &state,
-                &actor,
-                org_id,
-                req.company_id,
-                &req.query,
-                req.ui_context
-                    .as_ref()
-                    .and_then(|ctx| ctx.module.as_deref()),
-            )
-            .await;
-            let notice = match lookup {
-                Ok(RecordLookup::NotRequested) => None,
-                Ok(RecordLookup::Match(candidate)) => {
-                    named_record = NamedRecord::Resolved;
-                    exact_candidate = filter_entity_refs_by_allowed_types(vec![candidate], allowed_types).pop();
-                    None
-                }
-                Ok(RecordLookup::NotFound) => {
-                    // A missing named record falls back to the previous answer's
-                    // records only when the question also refers back to them.
-                    if anchors_apply(
-                        req.clear_anchors,
-                        &anchor_pool,
-                        ui_record,
-                        NamedRecord::NotFound,
-                        &req.query,
-                    ) {
-                        named_record = NamedRecord::NotFound;
-                        None
-                    } else {
-                        Some(
-                            "No matching record was available in this company. Check the reference or open the record and choose Ask AI.",
-                        )
-                    }
-                }
-                Ok(RecordLookup::Ambiguous) => Some(
-                    "More than one record matches. Use the exact reference or open the record and choose Ask AI.",
-                ),
-                Err(_) => return Err(AppError::RetrievalUnavailable),
-            };
-            if let Some(notice) = notice {
-                let mut response = ungenerated_reply(notice, false, Vec::new(), false);
-                response.earlier_context_unavailable = earlier_context_unavailable;
-                return Ok(Json(response));
-            }
-        }
-    }
-    if let Some(candidate) = exact_candidate {
-        skill_access.require("rag_generation").await?;
-        let snapshots = fetch_authorized_live_snapshots(
+        let lookup = lookup_record_candidates(
             &state,
             &actor,
             org_id,
             req.company_id,
-            std::slice::from_ref(&candidate),
+            &req.query,
+            req.ui_context
+                .as_ref()
+                .and_then(|ctx| ctx.module.as_deref()),
         )
         .await
         .map_err(|_| AppError::RetrievalUnavailable)?;
+        let recovery = match lookup {
+            RecordLookup::NotRequested => {
+                let use_explicit =
+                    explicit_record && record_reply::is_single_record_question(&req.query);
+                if asks_for_contact_notes || use_explicit {
+                    exact_candidate = filter_entity_refs_by_allowed_types(
+                        resolve_snapshot_candidates(snapshot_ui.as_ref(), &[], &[], 1),
+                        allowed_types,
+                    )
+                    .pop()
+                    .filter(|candidate| use_explicit || candidate.entity_type == "contact");
+                }
+                None
+            }
+            RecordLookup::Match(candidate) => {
+                named_record = NamedRecord::Resolved;
+                exact_candidate =
+                    filter_entity_refs_by_allowed_types(vec![candidate], allowed_types).pop();
+                exact_candidate
+                    .is_none()
+                    .then_some((ContextRecovery::RecordUnavailable, None))
+            }
+            RecordLookup::NotFound(target) => {
+                // Preserve follow-up resolution only when the question refers
+                // back to the previous answer's freshly authorized records.
+                if anchors_apply(
+                    req.clear_anchors,
+                    &anchor_pool,
+                    ui_record,
+                    NamedRecord::NotFound,
+                    &req.query,
+                ) {
+                    named_record = NamedRecord::NotFound;
+                    None
+                } else {
+                    Some((ContextRecovery::RecordUnavailable, Some(target)))
+                }
+            }
+            RecordLookup::Ambiguous(target) => {
+                Some((ContextRecovery::AmbiguousRecord, Some(target)))
+            }
+        };
+        if let Some((reason, target)) = recovery {
+            let mut response = record_recovery(reason, target, &req.ui_action_offers);
+            response.earlier_context_unavailable = earlier_context_unavailable;
+            return Ok(Json(response));
+        }
+    }
+    if let Some(candidate) = exact_candidate {
+        skill_access.require("rag_generation").await?;
+        let contact_notes = asks_for_contact_notes && candidate.entity_type == "contact";
+        let snapshots = if contact_notes {
+            fetch_authorized_contact_notes(&state, &actor, org_id, req.company_id, &candidate).await
+        } else {
+            fetch_authorized_live_snapshots(
+                &state,
+                &actor,
+                org_id,
+                req.company_id,
+                std::slice::from_ref(&candidate),
+            )
+            .await
+        }
+        .map_err(|_| AppError::RetrievalUnavailable)?;
         let mut response = match snapshots.as_slice() {
-            [snapshot] => exact_record_reply(snapshot),
-            _ => ungenerated_reply(
-                "The requested record is unavailable in this company. Open it in its module to confirm access.",
-                false, Vec::new(), false,
+            [snapshot] if contact_notes => {
+                exact_record_reply_with_facts(snapshot, record_reply::contact_note_facts(snapshot))
+            }
+            [snapshot] => match record_reply::invoice_balance_facts(snapshot, &req.query) {
+                Some(facts) => {
+                    let needs_context = facts.facts.is_empty();
+                    let mut reply = exact_record_reply_with_facts(snapshot, facts);
+                    reply.context_recovery =
+                        needs_context.then_some(ContextRecovery::MissingContext);
+                    reply
+                }
+                None => exact_record_reply(snapshot),
+            },
+            _ => record_recovery(
+                ContextRecovery::RecordUnavailable,
+                recovery_record_kind(&req.query, Some(module_label)),
+                &req.ui_action_offers,
             ),
         };
         response.earlier_context_unavailable = earlier_context_unavailable;
@@ -1569,6 +1616,12 @@ pub async fn post_rag(
             guide_retrieval_degraded,
             coverage,
         )?;
+        if response.context_recovery.is_some() {
+            response.ui_actions.extend(record_collection_action(
+                recovery_record_kind(&req.query, Some(module_label)),
+                &req.ui_action_offers,
+            ));
+        }
         response.earlier_context_unavailable = earlier_context_unavailable;
         return Ok(Json(response));
     }
@@ -2132,6 +2185,7 @@ pub async fn post_rag(
         verification,
         provenance,
         ui_actions,
+        context_recovery: None,
     }))
 }
 
@@ -2179,6 +2233,9 @@ fn rag_stream_metadata(response: &RagResponse) -> Value {
         "verification": response.verification,
         "provenance": response.provenance,
     });
+    if let Some(reason) = response.context_recovery {
+        metadata["context_recovery"] = json!(reason);
+    }
     if !response.ui_actions.is_empty() {
         metadata["ui_actions"] = json!(response.ui_actions);
     }
@@ -2201,6 +2258,39 @@ mod tests {
         assert!(!response.retrieval_degraded);
         assert!(response.sources.is_empty());
         assert!(response.verification.is_none());
+    }
+
+    #[test]
+    fn record_recovery_offers_only_the_matching_permitted_collection() {
+        let target = Some(RecordKind {
+            entity_type: "account_move",
+            move_kind: Some("invoice"),
+        });
+        let offer = |key: &str, kind| UiActionOffer {
+            capability_key: key.into(),
+            kind,
+            label: "Open Accounting".into(),
+            entity_type: Some("account_move".into()),
+            widgets: Vec::new(),
+        };
+        let denied = [offer("accounting.bill.list", UiActionKind::Navigate)];
+        let reply = record_recovery(ContextRecovery::RecordUnavailable, target, &denied);
+        assert!(reply.ui_actions.is_empty());
+        assert!(reply.sources.is_empty());
+        let offers = [
+            offer("accounting.invoice.list", UiActionKind::Navigate),
+            offer("accounting.invoice.create", UiActionKind::OpenForm),
+        ];
+        let reply = record_recovery(ContextRecovery::AmbiguousRecord, target, &offers);
+        let json = serde_json::to_value(&reply).unwrap();
+        let metadata = rag_stream_metadata(&reply);
+        assert_eq!(json["context_recovery"], "ambiguous_record");
+        assert_eq!(json["context_recovery"], metadata["context_recovery"]);
+        assert_eq!(json["ui_actions"], metadata["ui_actions"]);
+        assert_eq!(
+            json["ui_actions"],
+            json!([{ "capability_key": "accounting.invoice.list" }])
+        );
     }
 
     #[test]
@@ -2829,6 +2919,7 @@ mod tests {
             verification: Some(release.verification.clone()),
             provenance: Some(release.provenance.clone()),
             ui_actions: Vec::new(),
+            context_recovery: None,
         }
     }
 

@@ -109,10 +109,10 @@ const SHOP_SALES: ReviewedRecord = ReviewedRecord {
     inputs: &[],
     preview_fields: &[
         field("shop", "Shop"),
-        field("product", "Product"),
-        field("catalogProductName", "Catalog product"),
-        field("productSku", "Catalog SKU"),
+        field("product", "Reviewed product"),
         field("sourceProduct", "Original label"),
+        field("canonicalProductName", "Catalog product"),
+        field("sku", "SKU"),
         field("quantity", "Quantity"),
         field("unit", "Unit"),
         field("unitPrice", "Unit price"),

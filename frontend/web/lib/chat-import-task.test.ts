@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { createHash } from "node:crypto"
 import {
+  asksToContinueSavedImport,
   chatImportScopeKey, listChatImportTasks, parseChatImportTask, readChatImportPointer,
   recoverChatImportPointer, submitChatImportFiles, submitChatImportDecision, recoverChatImportDecision,
   retryChatImportDecision, readChatImportDecisionPointer, type ChatImportScope, type ChatImportTask,
@@ -11,6 +12,14 @@ import { openDocumentImportTask } from "./document-import-source"
 import type { ImportPreparation } from "./import-preparation"
 
 const scope: ChatImportScope = { identity: "actor", organizationId: 7, companyId: 3, conversationKey: "conversation" }
+
+test("only explicit continuation requests open the saved import picker", () => {
+  assert.equal(asksToContinueSavedImport("Continue the Kicukiro electricity CSV"), true)
+  assert.equal(asksToContinueSavedImport("Please reopen the sales import"), true)
+  assert.equal(asksToContinueSavedImport("Import this new CSV"), false)
+  assert.equal(asksToContinueSavedImport("What is the status of this import?"), false)
+  assert.equal(asksToContinueSavedImport("Continue the purchase order"), false)
+})
 const id = "a".repeat(32)
 const content = "name,sale_price,cost_price\nEggs,600,400\n"
 const source = { fileName: "farm.csv", size: Buffer.byteLength(content), sha256: createHash("sha256").update(content).digest("hex") }

@@ -34,6 +34,23 @@
     "countDate": "Count date",
     "customer": "Customer",
     "product": "Product",
+    "sourceProduct": "Source product",
+    "catalogProduct": "Catalog product",
+    "catalogProductId": "Catalog product ID",
+    "catalogVariantId": "Catalog variant ID",
+    "sku": "SKU",
+    "chooseCatalogProduct": "Choose a catalog product for {{source}}",
+    "matchBySource": "Match by source values",
+    "compareProductMapping": "Compare product mapping",
+    "savedProductMapping": "Saved mapping",
+    "proposedProductMapping": "Proposed mapping",
+    "catalogUnavailable": "The catalog is unavailable. Rows that require a product match are held.",
+    "sharedCatalogMatch": "Different source names match the same catalog item",
+    "confirmSharedCatalogMatch": "I checked that these names refer to the same catalog item.",
+    "possibleDuplicate": "Possible duplicate for {{source}}",
+    "compareSavedSale": "Open saved sale {{id}}",
+    "duplicateApprovalNote": "Administrator’s reason for keeping these sales separate",
+    "savedDuplicateApprovals": "Duplicate review approvals",
     "quantity": "Quantity",
     "unitPrice": "Unit price",
     "reportedTotal": "Reported total",
@@ -14002,6 +14019,13 @@
     }
   },
   "aiChat": {
+    "recovery": {
+      "attachSource": "Attach source",
+      "retryQuestion": "Retry question",
+      "retryAttached": "Retry with attached source",
+      "managedAgent": "Choose a managed assistant to retry this question.",
+      "chooseSavedImport": "Choose a saved import for this company to pick up at its next step."
+    },
     "followUp": {
       "using": "Using: {{label}} from your last question",
       "usingMore": "Using: {{label}} and {{more}} more from your last question",

@@ -202,6 +202,8 @@ export const preparationTargetFields: Record<
     "description",
     "name",
     "product_label",
+    "internal_reference",
+    "barcode",
     "shop",
     "sale_date",
     "sold_quantity",
