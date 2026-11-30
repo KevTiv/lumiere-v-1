@@ -541,6 +541,9 @@ pub(in crate::routes::import_reviews) async fn exercise_persistence(
         Existing::None
     ));
 
+    // The caller checks totals for the two confirmed sales. Keep the
+    // unapproved duplicate fixtures out of that receipt.
+    tx.batch_execute("SAVEPOINT duplicate_sale_fixtures").await?;
     let alias_source = SourceReference {
         row: 30,
         ..source.clone()
@@ -643,6 +646,10 @@ pub(in crate::routes::import_reviews) async fn exercise_persistence(
             .await?
             == vec![alias_id.to_string()]
     );
+    tx.batch_execute(
+        "ROLLBACK TO SAVEPOINT duplicate_sale_fixtures; RELEASE SAVEPOINT duplicate_sale_fixtures",
+    )
+    .await?;
 
     let foreign = BackfillRow {
         company: "9002",
