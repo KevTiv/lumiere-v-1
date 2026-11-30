@@ -452,6 +452,10 @@ pub(in crate::routes::import_reviews) async fn exercise_persistence(
     ] {
         legacy_fields.remove(key);
     }
+    // The overlap fixture is not one of the two task receipts counted by
+    // the caller's reconciliation assertions.
+    tx.batch_execute("SAVEPOINT legacy_shop_sale_overlap")
+        .await?;
     let legacy_source = SourceReference {
         sha256: "d".repeat(64),
         ..source.clone()
@@ -476,10 +480,13 @@ pub(in crate::routes::import_reviews) async fn exercise_persistence(
         source: &regenerated,
         ..legacy
     };
-    ensure!(matches!(
-        corrected.existing(tx, &None).await?,
-        Existing::Held(_)
-    ));
+    let overlap = corrected.existing(tx, &None).await?;
+    tx.batch_execute(
+        "ROLLBACK TO SAVEPOINT legacy_shop_sale_overlap;
+         RELEASE SAVEPOINT legacy_shop_sale_overlap",
+    )
+    .await?;
+    ensure!(matches!(overlap, Existing::Held(_)));
 
     let foreign = BackfillRow {
         company: "9002",

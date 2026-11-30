@@ -1,12 +1,19 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
+import { useId, useState, type FormEvent } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { useTranslation } from "@lumiere/i18n"
 import { apiFetch, fetchQueryList } from "@lumiere/query-hooks/http"
 import { validHistoryId } from "@lumiere/query-hooks/hooks/account-move-history-model"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@lumiere/ui/components/select"
 import { DocumentViewerDialog } from "../../../components/document-viewer-dialog"
 import {
   documentPreviewKind,
@@ -20,8 +27,6 @@ import {
   type LedgerSourceLink,
   type LedgerSourceScope,
 } from "./ledger-source-links"
-
-const selectClass = "h-9 min-w-0 w-full rounded-md border bg-background px-2"
 
 function sheetFile(mime: unknown): boolean {
   if (typeof mime !== "string") return false
@@ -47,6 +52,7 @@ export function LedgerSourceAttach({
   readBack(link: LedgerSourceLink): Promise<boolean>
 }) {
   const { t } = useTranslation()
+  const fieldId = useId()
   const [documentId, setDocumentId] = useState("")
   const [versionId, setVersionId] = useState("")
   const [sheetId, setSheetId] = useState("")
@@ -205,65 +211,71 @@ export function LedgerSourceAttach({
       {candidates.isError || workbook.isError ? (
         <p role="alert">{t("businessHistory.sourcesError")}</p>
       ) : null}
-      <label className="block space-y-1 text-sm">
-        <span>
+      <div className="space-y-1 text-sm">
+        <label htmlFor={`${fieldId}-document`}>
           {t("accounting.ledger.sourceDocument", {
             defaultValue: "Spreadsheet",
           })}
-        </span>
-        <select
-          className={selectClass}
+        </label>
+        <Select
           value={documentId}
           disabled={
             !candidates.isSuccess || candidates.isFetching || attach.isPending
           }
-          onChange={(event) => {
-            setDocumentId(event.target.value)
+          onValueChange={(value) => {
+            setDocumentId(value)
             setVersionId("")
             resetRows()
           }}
         >
-          <option value="">
-            {t("accounting.ledger.selectDocument", {
-              defaultValue: "Select a saved spreadsheet",
-            })}
-          </option>
-          {documents.map((document) => (
-            <option key={String(document.id)} value={String(document.id)}>
-              {document.name ?? document.fileName}
-            </option>
-          ))}
-        </select>
-      </label>
+          <SelectTrigger id={`${fieldId}-document`}>
+            <SelectValue
+              placeholder={t("accounting.ledger.selectDocument", {
+                defaultValue: "Select a saved spreadsheet",
+              })}
+            />
+          </SelectTrigger>
+          <SelectContent>
+            {documents.map((document) => (
+              <SelectItem key={String(document.id)} value={String(document.id)}>
+                {document.name ?? document.fileName}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       {versions.length > 0 ? (
-        <label className="block space-y-1 text-sm">
-          <span>
+        <div className="space-y-1 text-sm">
+          <label htmlFor={`${fieldId}-version`}>
             {t("documents.viewer.version", { defaultValue: "File version" })}
-          </span>
-          <select
-            className={selectClass}
+          </label>
+          <Select
             value={versionId}
             disabled={attach.isPending}
-            onChange={(event) => {
-              setVersionId(event.target.value)
+            onValueChange={(value) => {
+              setVersionId(value)
               resetRows()
             }}
           >
-            <option value="">
-              {t("accounting.ledger.selectVersion", {
-                defaultValue: "Select a file version",
-              })}
-            </option>
-            {versions.map((item) => (
-              <option key={item.versionId} value={item.versionId}>
-                {t("accounting.ledger.versionName", {
-                  defaultValue: "Version {{version}}",
-                  version: item.versionNumber,
+            <SelectTrigger id={`${fieldId}-version`}>
+              <SelectValue
+                placeholder={t("accounting.ledger.selectVersion", {
+                  defaultValue: "Select a file version",
                 })}
-              </option>
-            ))}
-          </select>
-        </label>
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {versions.map((item) => (
+                <SelectItem key={item.versionId} value={item.versionId}>
+                  {t("accounting.ledger.versionName", {
+                    defaultValue: "Version {{version}}",
+                    version: item.versionNumber,
+                  })}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       ) : null}
       {version ? (
         <Button
@@ -279,30 +291,35 @@ export function LedgerSourceAttach({
       ) : null}
       {workbook.isFetching ? <p role="status">{t("common.loading")}</p> : null}
       {sheets.length > 0 ? (
-        <label className="block space-y-1 text-sm">
-          <span>{t("accounting.ledger.sheet", { defaultValue: "Sheet" })}</span>
-          <select
-            className={selectClass}
+        <div className="space-y-1 text-sm">
+          <label htmlFor={`${fieldId}-sheet`}>
+            {t("accounting.ledger.sheet", { defaultValue: "Sheet" })}
+          </label>
+          <Select
             value={sheetId}
             disabled={attach.isPending}
-            onChange={(event) => {
-              setSheetId(event.target.value)
+            onValueChange={(value) => {
+              setSheetId(value)
               setStartInput("")
               setEndInput("")
             }}
           >
-            <option value="">
-              {t("accounting.ledger.selectSheet", {
-                defaultValue: "Select a sheet",
-              })}
-            </option>
-            {sheets.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            <SelectTrigger id={`${fieldId}-sheet`}>
+              <SelectValue
+                placeholder={t("accounting.ledger.selectSheet", {
+                  defaultValue: "Select a sheet",
+                })}
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {sheets.map((item) => (
+                <SelectItem key={item.id} value={item.id}>
+                  {item.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       ) : null}
       {sheet ? (
         <div className="grid grid-cols-2 gap-2">
