@@ -49,6 +49,13 @@
       "change_constructors": ["upsert_stdb_row"]
     },
     {
+      "source": "spacetimedb/src/inventory/product.rs",
+      "function": "update_product_variant",
+      "operation": "update_product_variant",
+      "operation_id": "erp.update_product_variant",
+      "change_constructors": ["upsert_stdb_row"]
+    },
+    {
       "source": "spacetimedb/src/workflow/cancellation_repair.rs",
       "function": "repair_cancelled_workflow_tasks",
       "operation": "repair_cancelled_workflow_tasks",

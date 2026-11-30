@@ -17,7 +17,14 @@ type Facts =
       currency: string
     } & (
       | { kind: 'sales'; customer: string; sourceCustomer?: string; reportedPayment: string | null }
-      | { kind: 'shop_sale'; shop: string }
+      | {
+          kind: 'shop_sale'
+          shop: string
+          productId?: string
+          productSku?: string
+          catalogProductName?: string
+          sourceProduct?: string
+        }
     ))
   | {
       kind: 'warehouse'
@@ -49,11 +56,16 @@ export function moduleBackfillSourceName(
     : source.sourceFile
 }
 
+export function moduleBackfillProductLabel(facts: Facts): string {
+  return facts.kind === 'shop_sale' ? facts.catalogProductName ?? facts.product : facts.product
+}
+
 const labels = {
   customer: 'moduleRecords.customer',
   shop: 'moduleRecords.shop',
   sourceCustomer: 'moduleRecords.sourceCustomer',
   product: 'moduleRecords.product',
+  productSku: 'inventory.products.columns.defaultCode',
   quantity: 'moduleRecords.quantity',
   unit: 'moduleRecords.unit',
   unitPrice: 'moduleRecords.unitPrice',
@@ -85,7 +97,10 @@ export function moduleBackfillSavedFields(
           ...(facts.kind === 'sales'
             ? [['customer', facts.customer], ['sourceCustomer', facts.sourceCustomer]] satisfies [Field, Value][]
             : [['shop', facts.shop]] satisfies [Field, Value][]),
-          ['product', facts.product],
+          ['product', moduleBackfillProductLabel(facts)],
+          ...(facts.kind === 'shop_sale' && facts.productSku
+            ? [['productSku', facts.productSku]] satisfies [Field, Value][]
+            : []),
           ['quantity', facts.quantity],
           ['unit', facts.unit],
           ['unitPrice', facts.unitPrice],

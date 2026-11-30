@@ -509,6 +509,13 @@ pub const MIGRATIONS: &[Migration] = &[
         phase: MigrationPhase::Expand,
         sql: include_str!("import_review_checkpoint_expand.sql"),
     },
+    Migration {
+        version: 57,
+        name: "record_source_links",
+        change_set: 46,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("record_source_links_expand.sql"),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.

@@ -11,8 +11,8 @@ use axum::{
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
+mod catalog;
 mod durable;
 #[cfg(test)]
 mod durable_postgres_tests;
@@ -148,6 +148,14 @@ enum Facts<'a> {
     ShopSale {
         shop: &'a str,
         product: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        source_product: Option<&'a str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        product_id: Option<&'a str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        product_sku: Option<&'a str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        catalog_product_name: Option<&'a str>,
         quantity: &'a str,
         unit: Option<&'a str>,
         unit_price: &'a str,
@@ -319,6 +327,13 @@ fn prepare_shop_sale(
     let product = row
         .value(&["product_label"], &[])
         .ok_or("Confirm the sold product")?;
+    let source_product = row
+        .original
+        .fields
+        .iter()
+        .find(|field| field.key == "product_label")
+        .and_then(|field| field.source_value.as_deref())
+        .filter(|label| label.trim() != product);
     let positive = |key| {
         row.number(&[key], &[])
             .filter(|value| decimal(value).is_some_and(|n| n > 0))
@@ -341,6 +356,10 @@ fn prepare_shop_sale(
         Facts::ShopSale {
             shop,
             product,
+            source_product,
+            product_id: None,
+            product_sku: None,
+            catalog_product_name: None,
             quantity,
             unit: row.value(&["source_unit"], &[]),
             unit_price,
@@ -350,6 +369,40 @@ fn prepare_shop_sale(
             sale_line_reference,
         },
     ))
+}
+
+fn resolve_shop_product<'a>(
+    facts: &mut Facts<'a>,
+    catalog: &'a catalog::Catalog,
+    original: &ReviewItem,
+) -> Result<(), &'static str> {
+    if let Facts::ShopSale {
+        product,
+        unit,
+        product_id,
+        product_sku,
+        catalog_product_name,
+        ..
+    } = facts
+    {
+        if unit.is_none()
+            && original.fields.iter().any(|field| {
+                field.key == "source_unit"
+                    && field
+                        .source_value
+                        .as_deref()
+                        .is_some_and(|value| !value.trim().is_empty())
+            })
+        {
+            return Ok(());
+        }
+        if let Some(matched) = catalog.resolve(product, *unit)? {
+            *product_id = Some(&matched.id);
+            *product_sku = matched.sku.as_deref();
+            *catalog_product_name = Some(&matched.name);
+        }
+    }
+    Ok(())
 }
 
 fn prepare<'a>(
@@ -576,6 +629,11 @@ async fn write_reviewed_rows(
         Module::Sales => load_customers(state, ctx, company).await?,
         Module::ShopSales | Module::Warehouse => Vec::new(),
     };
+    let catalog = if matches!(body.module, Module::ShopSales) {
+        catalog::Catalog::read(state, ctx, company).await?
+    } else {
+        catalog::Catalog::default()
+    };
     let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
     let mut client = pool.get().await.map_err(ApiError::internal)?;
     let tx = client.transaction().await.map_err(ApiError::internal)?;
@@ -590,6 +648,7 @@ async fn write_reviewed_rows(
         body,
         task,
         &contacts,
+        &catalog,
     )
     .await?;
     tx.commit().await.map_err(ApiError::internal)?;
@@ -603,6 +662,7 @@ async fn apply_reviewed_rows(
     body: WriteBody,
     task: Option<PreparedTask<'_>>,
     contacts: &[Value],
+    catalog: &catalog::Catalog,
 ) -> Result<Value, ApiError> {
     if batch <= 0 || body.rows.is_empty() || body.rows.len() > 200 {
         return Err(ApiError::BadRequest("select 1–200 reviewed rows".into()));
@@ -712,7 +772,7 @@ async fn apply_reviewed_rows(
             confirmed: &confirmed,
             fully_confirmed: state == "confirmed",
         };
-        let (start, end, facts) = match prepare(
+        let (start, end, mut facts) = match prepare(
             body.module,
             reviewed,
             contacts,
@@ -724,13 +784,10 @@ async fn apply_reviewed_rows(
                 continue;
             }
         };
+        let catalog_issue = resolve_shop_product(&mut facts, catalog, &original).err();
         let start = start.to_string();
         let end = end.to_string();
         let facts = serde_json::to_value(facts).map_err(ApiError::internal)?;
-        let digest = hex::encode(Sha256::digest(
-            serde_json::to_vec(&(id, revision, &start, &end, &facts))
-                .map_err(ApiError::internal)?,
-        ));
         let row = BackfillRow {
             organization: &org,
             company: &company,
@@ -740,8 +797,20 @@ async fn apply_reviewed_rows(
             period_end: &end,
             facts: &facts,
         };
-        if !body.preview && selection.expected_digest.as_deref() != Some(digest.as_str()) {
-            results.push(json!({"itemId":id.to_string(),"status":"held","reason":"The mapped record changed. Preview it again."}));
+        let digest = row.preview_digest(id, revision)?;
+        let expected = selection.expected_digest.as_deref();
+        if catalog_issue.is_some() || (!body.preview && expected != Some(digest.as_str())) {
+            if let Some(expected) = expected.filter(|_| durable && !body.preview) {
+                if let Some(record_id) = row
+                    .recover_commit(tx, batch, id, revision, expected)
+                    .await?
+                {
+                    results.push(json!({"itemId":id.to_string(),"status":"saved","recordId":record_id.to_string()}));
+                    continue;
+                }
+            }
+            let reason = catalog_issue.unwrap_or("The mapped record changed. Preview it again.");
+            results.push(json!({"itemId":id.to_string(),"status":"held","reason":reason}));
             continue;
         }
         let key = row.business_key()?;
@@ -776,9 +845,13 @@ async fn apply_reviewed_rows(
             }
         };
         if body.preview {
+            let (record_id, preview_facts) = match saved {
+                Some(record) => (Some(record.id.to_string()), record.facts),
+                None => (None, facts),
+            };
             results.push(json!({
                 "itemId":id.to_string(), "status":"ready", "periodStart":start, "periodEnd":end,
-                "facts":facts, "digest":digest, "recordId":saved.map(|record| record.id.to_string())
+                "facts":preview_facts, "digest":digest, "recordId":record_id
             }));
             continue;
         }

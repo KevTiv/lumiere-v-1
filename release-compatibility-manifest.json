@@ -35,8 +35,8 @@
     "manifest_path": "manifests/durable-pg-schema-manifest.json",
     "checksum": "sha256:5598834cc650011744abb9b9ad090e6ba09bfc824bc6d853f89f34930ef8d9ab",
     "application_catalog_path": "api-server/src/cold_tier/migrate.rs",
-    "application_catalog_version": 56,
-    "application_catalog_checksum": "sha256:85aa031e7bea174618e6f43ac00d30b8c6f582f781eb04cc4d0863d67bf0b31b"
+    "application_catalog_version": 57,
+    "application_catalog_checksum": "sha256:2aabbf86b0364a336c5d7f504dc2b48f0eda0975b26fd24606ce3db29e496d42"
   },
   "services": {
     "api_server": {

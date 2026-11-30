@@ -1,9 +1,10 @@
 import type { TFunction } from "i18next"
-import { createElement } from "react"
+import { createElement, type ReactNode } from "react"
 import { resolveAccountingRelationLabel } from "@lumiere/stdb/read-models"
 import { entityColumnLayouts } from "./entity-column-layouts"
-import { unwrapEntityValue } from "./entity-row-values"
-import type { EntityColumn, EntityColumnLayout, EntityDetailConfig, EntityViewConfig } from "./entity-view-types"
+import { getRowField, unwrapEntityValue } from "./entity-row-values"
+import { ledgerProductSku, ledgerReference } from "./accounting-ledger-references"
+import type { EntityColumn, EntityColumnLayout, EntityDetailConfig, EntityRow, EntityViewConfig } from "./entity-view-types"
 
 const identityColumn = entityColumnLayouts.identity
 const relatedColumn = entityColumnLayouts.location
@@ -794,7 +795,10 @@ export const accountJournalsTableConfig = (t: TFunction): EntityViewConfig => ({
 export type AccountMoveLinesTableConfigOptions = Pick<
   AccountingRelationLabelMaps,
   "accountLabelMap" | "sourceDocumentLabelMap"
->
+> & {
+  productSkus?: ReadonlyMap<string, string>
+  renderSources?: (row: EntityRow) => ReactNode
+}
 
 export const accountMoveLinesTableConfig = (
   t: TFunction,
@@ -808,7 +812,7 @@ export const accountMoveLinesTableConfig = (
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("accounting.entities.moveLines.searchPlaceholder"),
-    searchKeys: ["name", "moveId", "accountId"],
+    searchKeys: ["name", "ref", "ref_", "moveId", "accountId"],
     columns: [
       relationFkColumn(
         "moveId",
@@ -823,8 +827,33 @@ export const accountMoveLinesTableConfig = (
         relatedColumn,
       ),
       { key: "name", label: t("accounting.entities.moveLines.columns.name"), layout: identityColumn },
+      {
+        key: "ref",
+        label: t("accounting.journalEntries.ref"),
+        layout: relatedColumn,
+        render: (value, row) => ledgerReference(value, row.ref_) ?? "—",
+      },
+      ...(options?.productSkus?.size ? [{
+        key: "productSku",
+        label: t("accounting.ledger.currentSku", { defaultValue: "Current SKU" }),
+        layout: relatedColumn,
+        sortable: false,
+        render: (_: unknown, row: EntityRow) => {
+          const product = ledgerProductSku(getRowField(row, "productId"), options.productSkus)
+          return product
+            ? createElement("a", { className: "underline underline-offset-4", href: product.href }, product.sku)
+            : "—"
+        },
+      }] : []),
       { key: "debit", label: t("accounting.entities.moveLines.columns.debit"), layout: currencyColumn, type: "currency", currencyKey: "companyCurrencyId", align: "right" },
       { key: "credit", label: t("accounting.entities.moveLines.columns.credit"), layout: currencyColumn, type: "currency", currencyKey: "companyCurrencyId", align: "right" },
+      ...(options?.renderSources ? [{
+        key: "ledgerSources",
+        label: t("businessHistory.sources"),
+        sensitive: true,
+        sortable: false,
+        render: (_: unknown, row: EntityRow) => options.renderSources?.(row),
+      }] : []),
     ],
     emptyMessage: t("accounting.entities.moveLines.emptyMessage"),
   },

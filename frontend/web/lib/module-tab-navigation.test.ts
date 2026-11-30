@@ -196,3 +196,30 @@ test("contextual history links require genuinely empty, ready native collections
     assert.equal(moduleBackfillEmptyHref("sales", { ...context, history }), undefined)
   }
 })
+
+test("reviewed shop sale details show the product and SKU saved in the receipt", () => {
+  const fields = moduleBackfillSavedFields(
+    {
+      kind: "shop_sale",
+      shop: "Kicukiro",
+      product: "CHK-1",
+      productId: "9007199254740993",
+      catalogProductName: "Whole chicken",
+      productSku: "CHK-1",
+      quantity: "1.00",
+      unit: null,
+      unitPrice: "5000",
+      amount: "5000.00",
+      currency: "RWF",
+    },
+    (key) => key,
+  )
+  assert.deepEqual(fields.find(({ id }) => id === "product")?.after, {
+    kind: "value",
+    value: "Whole chicken",
+  })
+  assert.deepEqual(fields.find(({ id }) => id === "productSku")?.after, {
+    kind: "value",
+    value: "CHK-1",
+  })
+})

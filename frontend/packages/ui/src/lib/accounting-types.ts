@@ -25,6 +25,7 @@ export interface AccountMove {
   invoicePartnerDisplayName?: string | null
   partnerId?: unknown
   ref?: string | null
+  ref_?: string | null
   invoiceOrigin?: string | null
   createDate?: Timestamp | null
   date?: Timestamp | null

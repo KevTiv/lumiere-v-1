@@ -11,8 +11,12 @@ use crate::core::business_changes::write_business_audit;
 ///   - ProductPackaging
 ///
 /// Note: ProductCategory is defined in product_category.rs
-use crate::core::business_changes::{native_row_snapshot, write_private_business_audit};
+use crate::core::business_changes::{
+    capture_private_business_audit, native_row_snapshot, write_private_business_audit,
+};
+use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
+use std::collections::HashSet;
 
 use crate::helpers::{check_permission, AuditLogParams};
 use crate::inventory::product_category::product_category;
@@ -486,6 +490,67 @@ pub struct UpdateProductPackagingParams {
 // REDUCERS: PRODUCT
 // ══════════════════════════════════════════════════════════════════════════════
 
+/// Organization-wide SKU reservations shared by catalog creates, edits, and imports.
+pub(crate) struct CatalogSkus(HashSet<String>);
+
+impl CatalogSkus {
+    pub(crate) fn load(
+        ctx: &ReducerContext,
+        organization_id: u64,
+        edited_variant_id: Option<u64>,
+    ) -> Self {
+        let products = ctx
+            .db
+            .product()
+            .product_by_org()
+            .filter(&organization_id)
+            .flat_map(|product| [product.code, product.default_code].into_iter().flatten());
+        let variants = ctx
+            .db
+            .product_variant()
+            .variant_by_org()
+            .filter(&organization_id)
+            .filter(|variant| Some(variant.id) != edited_variant_id)
+            .filter_map(|variant| variant.default_code);
+        Self(
+            products
+                .chain(variants)
+                .map(|sku| sku.trim().to_uppercase())
+                .collect(),
+        )
+    }
+
+    pub(crate) fn claim(&mut self, sku: &str) -> Result<Option<String>, &'static str> {
+        let sku = sku.trim();
+        if sku.is_empty() {
+            return Ok(None);
+        }
+        let key = sku.to_uppercase();
+        if key.starts_with("HIST-") {
+            return Err("HIST- references are reserved for historical evidence");
+        }
+        if sku.chars().any(char::is_control) {
+            return Err("SKU must not contain control characters");
+        }
+        if !self.0.insert(key) {
+            return Err("SKU already exists in this organization's product catalog");
+        }
+        Ok(Some(sku.into()))
+    }
+}
+
+fn new_catalog_sku(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    edited_variant_id: Option<u64>,
+    sku: Option<&str>,
+) -> Result<Option<String>, String> {
+    let Some(sku) = sku.filter(|sku| !sku.trim().is_empty()) else {
+        return Ok(None);
+    };
+    Ok(CatalogSkus::load(ctx, organization_id, edited_variant_id).claim(sku)?)
+}
+
 #[spacetimedb::reducer]
 pub fn create_product(
     ctx: &ReducerContext,
@@ -498,6 +563,7 @@ pub fn create_product(
         return Err("Product name cannot be empty".to_string());
     }
 
+    let sku = new_catalog_sku(ctx, organization_id, None, params.default_code.as_deref())?;
     let category = ctx
         .db
         .product_category()
@@ -514,8 +580,8 @@ pub fn create_product(
         organization_id,
         name: params.name.clone(),
         display_name: params.display_name.or(Some(params.name.clone())),
-        code: params.default_code.clone(),
-        default_code: params.default_code.clone(),
+        code: sku.clone(),
+        default_code: sku,
         barcode: params.barcode.clone(),
         categ_id: params.categ_id,
         type_: params.type_.clone(),
@@ -902,13 +968,14 @@ pub fn create_product_variant(
         return Err("Product template does not belong to this organization".to_string());
     }
 
+    let sku = new_catalog_sku(ctx, organization_id, None, params.default_code.as_deref())?;
     let variant = ctx.db.product_variant().insert(ProductVariant {
         id: 0,
         organization_id,
         product_tmpl_id,
         name: params.name.clone(),
         display_name: Some(params.name.clone()),
-        default_code: params.default_code,
+        default_code: sku,
         barcode: params.barcode,
         combination_indices: None,
         is_product_variant: true,
@@ -986,22 +1053,42 @@ pub fn update_product_variant(
 
     check_permission(ctx, organization_id, "product_variant", "write")?;
 
-    let new_name = params.name.unwrap_or_else(|| variant.name.clone());
+    let sku = match params.default_code.as_deref() {
+        Some(sku) if variant.default_code.as_deref() != Some(sku) => {
+            new_catalog_sku(ctx, organization_id, Some(variant_id), Some(sku))?
+        }
+        _ => variant.default_code.clone(),
+    };
+    let (name, display_name) = match params.name {
+        Some(name) => (name.clone(), Some(name)),
+        None => (variant.name.clone(), variant.display_name.clone()),
+    };
     let new_lst_price = params.lst_price.unwrap_or(variant.lst_price);
-
-    ctx.db.product_variant().id().update(ProductVariant {
-        name: new_name.clone(),
-        display_name: Some(new_name),
+    let before = variant_edit_snapshot(&variant);
+    let updated = ProductVariant {
+        name,
+        display_name,
         standard_price: params.standard_price.unwrap_or(variant.standard_price),
         lst_price: new_lst_price,
-        price: new_lst_price,
-        default_code: params.default_code.or(variant.default_code),
+        price: params.lst_price.unwrap_or(variant.price),
+        default_code: sku,
         barcode: params.barcode.or(variant.barcode),
         is_active: params.is_active.unwrap_or(variant.is_active),
         ..variant
-    });
+    };
+    let after = variant_edit_snapshot(&updated);
+    let changed_fields: Vec<String> = before
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(field, value)| after.get(*field) != Some(*value))
+        .map(|(field, _)| field.clone())
+        .collect();
+    if changed_fields.is_empty() {
+        return Ok(());
+    }
 
-    write_business_audit(
+    let mut changes = capture_private_business_audit(
         ctx,
         organization_id,
         "update_product_variant",
@@ -1010,18 +1097,50 @@ pub fn update_product_variant(
             table_name: "product_variant",
             record_id: variant_id,
             action: "UPDATE",
-            old_values: None,
-            new_values: Some(serde_json::json!({ "variant_id": variant_id }).to_string()),
-            changed_fields: vec![
-                "name".to_string(),
-                "standard_price".to_string(),
-                "lst_price".to_string(),
-            ],
+            old_values: Some(before.to_string()),
+            new_values: Some(after.to_string()),
+            changed_fields,
             metadata: None,
         },
     )?;
-
+    let history_id = changes
+        .iter()
+        .find(|change| change.table_name == "organization_business_change")
+        .and_then(|change| change.row_identity.get("id"))
+        .ok_or("product variant history identity missing")?;
+    let correlation_id = format!("organization-business-change:{history_id}");
+    changes.insert(
+        0,
+        RowChange::upsert_stdb_row(
+            "product_variant",
+            serde_json::json!({ "id": variant_id }),
+            &updated,
+        )?,
+    );
+    ctx.db.product_variant().id().update(updated);
+    record_organization_commit(
+        ctx,
+        OrganizationCommitInput {
+            organization_id,
+            operation_id: "erp.update_product_variant".into(),
+            correlation_id,
+            changes,
+        },
+    )?;
     Ok(())
+}
+
+fn variant_edit_snapshot(variant: &ProductVariant) -> serde_json::Value {
+    serde_json::json!({
+        "name": variant.name,
+        "display_name": variant.display_name,
+        "standard_price": variant.standard_price,
+        "lst_price": variant.lst_price,
+        "price": variant.price,
+        "default_code": variant.default_code,
+        "barcode": variant.barcode,
+        "is_active": variant.is_active,
+    })
 }
 
 // ══════════════════════════════════════════════════════════════════════════════

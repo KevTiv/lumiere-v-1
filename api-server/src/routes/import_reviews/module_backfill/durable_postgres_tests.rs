@@ -2,7 +2,10 @@
 use anyhow::{ensure, Context};
 use serde_json::json;
 
-use super::{apply_reviewed_rows, workflow_results, Module, PreparedTask, Selection, WriteBody};
+use super::{
+    apply_reviewed_rows, catalog::Catalog, workflow_results, Module, PreparedTask, Selection,
+    WriteBody,
+};
 use crate::{error::ApiError, routes::import_reviews::StorageScope};
 
 pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
@@ -58,9 +61,17 @@ pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
         .iter()
         .copied()
         .collect::<std::collections::BTreeMap<_, _>>();
-    let fields = values.iter().map(|(key, value)| {
-        json!({"key":key, "label":key, "kind":"text", "sourceValue":value, "required":true})
-    }).collect::<Vec<_>>();
+    let fields = values
+        .iter()
+        .map(|(key, value)| {
+            let value = if *key == "product_label" {
+                "Whole chiken"
+            } else {
+                *value
+            };
+            json!({"key":key, "label":key, "kind":"text", "sourceValue":value, "required":true})
+        })
+        .collect::<Vec<_>>();
     let source = json!({
         "key":"shop-volume","label":"Shop sale","issue":"Reviewed",
         "source":{"file":"shop-sales.csv","row":1,"sha256":hash},
@@ -89,6 +100,18 @@ pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
         rows,
         preview,
     };
+    let catalog = |sku| {
+        Catalog::from_rows(
+            scope.organization,
+            &[json!({
+                "id":"42", "organizationId":scope.organization, "active":true,
+                "name":"Whole chicken", "defaultCode":sku, "uomId":7
+            })],
+            &[],
+        )
+    };
+    let approved_catalog = catalog("CHK-1");
+    let changed_catalog = catalog("CHK-2");
     let mut first_chunk = None;
     let mut receipts = Vec::with_capacity(item_ids.len());
     for ids in item_ids.chunks(200) {
@@ -102,14 +125,24 @@ pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
             })
             .collect();
         let tx = client.transaction().await?;
-        let preview =
-            apply_reviewed_rows(&tx, scope, batch, body(rows, true), binding(), &[]).await?;
+        let preview = apply_reviewed_rows(
+            &tx,
+            scope,
+            batch,
+            body(rows, true),
+            binding(),
+            &[],
+            &approved_catalog,
+        )
+        .await?;
         let approved = preview["results"]
             .as_array()
             .context("missing preview outcomes")?
             .iter()
             .map(|row| {
                 ensure!(row["status"] == "ready");
+                ensure!(row["facts"]["productId"] == "42" && row["facts"]["productSku"] == "CHK-1");
+                ensure!(row["facts"]["sourceProduct"] == "Whole chiken");
                 Ok(Selection {
                     item_id: row["itemId"]
                         .as_str()
@@ -128,17 +161,42 @@ pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
             .collect::<anyhow::Result<Vec<_>>>()?;
 
         if first_chunk.is_none() {
+            let catalog_changed = apply_reviewed_rows(
+                &tx,
+                scope,
+                batch,
+                body(vec![approved[0].clone()], false),
+                binding(),
+                &[],
+                &changed_catalog,
+            )
+            .await?;
+            ensure!(catalog_changed["results"][0]["status"] == "held");
             let mut stale = approved[0].clone();
             stale.expected_digest = Some("0".repeat(64));
-            let stale =
-                apply_reviewed_rows(&tx, scope, batch, body(vec![stale], false), binding(), &[])
-                    .await?;
+            let stale = apply_reviewed_rows(
+                &tx,
+                scope,
+                batch,
+                body(vec![stale], false),
+                binding(),
+                &[],
+                &approved_catalog,
+            )
+            .await?;
             ensure!(stale["results"][0]["status"] == "held");
             let mut stale = approved[1].clone();
             stale.revision = 1;
-            let stale =
-                apply_reviewed_rows(&tx, scope, batch, body(vec![stale], false), binding(), &[])
-                    .await?;
+            let stale = apply_reviewed_rows(
+                &tx,
+                scope,
+                batch,
+                body(vec![stale], false),
+                binding(),
+                &[],
+                &approved_catalog,
+            )
+            .await?;
             ensure!(stale["results"][0]["status"] == "held");
             let unlinked = Some(PreparedTask {
                 actor: "wrong-reviewer",
@@ -151,7 +209,8 @@ pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
                     batch,
                     body(vec![approved[0].clone()], false),
                     unlinked,
-                    &[]
+                    &[],
+                    &approved_catalog,
                 )
                 .await,
                 Err(ApiError::Conflict(_))
@@ -166,6 +225,7 @@ pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
             body(approved.clone(), false),
             binding(),
             &[],
+            &approved_catalog,
         )
         .await?;
         tx.commit().await?;
@@ -185,10 +245,24 @@ pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
     let mut client = pool.get().await?;
     let tx = client.transaction().await?;
     ensure!(
-        apply_reviewed_rows(&tx, scope, batch, body(rows, false), binding(), &[]).await?
+        apply_reviewed_rows(
+            &tx,
+            scope,
+            batch,
+            body(rows, false),
+            binding(),
+            &[],
+            &changed_catalog
+        )
+        .await?
             == first_receipt,
         "a lost chunk receipt must replay to its original exact records",
     );
+    let persisted = tx.query_one(
+        "SELECT facts FROM lumiere_platform.module_backfill_record WHERE id=$1 AND organization_id=8003 AND company_id=9003",
+        &[&receipts[0].as_str().context("missing receipt ID")?.parse::<i64>()?],
+    ).await?.get::<_, serde_json::Value>("facts");
+    ensure!(persisted["productId"] == "42" && persisted["productSku"] == "CHK-1");
     let mut distinct_ids = receipts
         .iter()
         .filter_map(|id| id.as_str())

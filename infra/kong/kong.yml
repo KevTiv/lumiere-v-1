@@ -155,6 +155,24 @@ services:
           fault_tolerant: false
           policy: cluster
 
+  - name: api-history-source-links
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__
+    routes:
+      - name: api-history-source-links
+        methods: [POST]
+        paths:
+          - '~/api/history/records/(?:account_move|account_move_line)/[0-9]+/source-links$'
+        regex_priority: 10
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 90
+          hour: 1000
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
+
   - name: api-call
     url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/call
     routes:

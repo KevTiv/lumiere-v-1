@@ -72,6 +72,27 @@ test("explicit navigation never prepares a mutation draft", () => {
   )
 })
 
+test("product data quality requests open the scoped catalog review", () => {
+  for (const prompt of [
+    "Review product data quality",
+    "Find duplicate products",
+    "Inspect data quality",
+  ]) {
+    const result = action(prompt, "products")
+    assert.equal(result.kind, "navigate")
+    assert.equal(result.capabilityKey, "products.catalog.quality")
+    assert.equal(assistantActionHref(result), "/products?reviewDataQuality=1")
+  }
+  assert.deepEqual(getAssistantCapability("products.catalog.quality")?.permission, {
+    resource: "product", action: "read",
+  })
+  assert.equal(resolveAssistantActionRequest("Find duplicate products", {
+    scope,
+    allowedModules: ["crm"],
+  }).kind, "clarify")
+  assert.notEqual(request("Review data quality", "crm").kind, "action")
+})
+
 test("native creation requests select existing module owners across the Alpha cohorts", () => {
   const cases = [
     [

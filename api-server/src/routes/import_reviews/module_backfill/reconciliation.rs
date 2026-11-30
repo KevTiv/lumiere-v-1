@@ -26,12 +26,72 @@ pub(super) struct SavedRecord {
     pub id: i64,
     pub item: i64,
     pub revision: i32,
+    pub facts: Value,
 }
 
 const SAVED_FIELDS: &str =
     "id, item_id, source_revision, source_worksheet, period_start::text, period_end::text, facts";
 
 impl BackfillRow<'_> {
+    pub fn preview_digest(&self, item: i64, revision: i32) -> Result<String, ApiError> {
+        preview_digest(
+            item,
+            revision,
+            self.period_start,
+            self.period_end,
+            self.facts,
+        )
+    }
+
+    /// A retry can recover its exact committed result after a catalog edit, as
+    /// long as the persisted snapshot still hashes to the approved preview.
+    pub async fn recover_commit(
+        &self,
+        tx: &Transaction<'_>,
+        batch: i64,
+        item: i64,
+        revision: i32,
+        approved: &str,
+    ) -> Result<Option<i64>, ApiError> {
+        if !matches!(self.module, Module::ShopSales) {
+            return Ok(None);
+        }
+        let saved = tx
+            .query_opt(
+                "SELECT id, facts, period_start::text, period_end::text
+             FROM lumiere_platform.module_backfill_record
+             WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric
+               AND module='sales' AND facts->>'kind'='shop_sale'
+               AND batch_id=$3 AND item_id=$4 AND source_revision=$5
+               AND source_sha256=$6 AND source_worksheet=$7 AND source_row=$8",
+                &[
+                    &self.organization,
+                    &self.company,
+                    &batch,
+                    &item,
+                    &revision,
+                    &self.source.sha256,
+                    &self.worksheet(),
+                    &i64::from(self.source.row),
+                ],
+            )
+            .await
+            .map_err(ApiError::internal)?;
+        if let Some(saved) = saved {
+            let digest = preview_digest(
+                item,
+                revision,
+                saved.get("period_start"),
+                saved.get("period_end"),
+                &saved.get("facts"),
+            )?;
+            if digest == approved {
+                return Ok(Some(saved.get("id")));
+            }
+        }
+        Ok(None)
+    }
+
     pub fn business_key(&self) -> Result<Option<String>, ApiError> {
         let Some((issuer, reference)) = self.facts["saleLineIssuer"]
             .as_str()
@@ -63,6 +123,7 @@ impl BackfillRow<'_> {
             id: saved.get("id"),
             item: saved.get("item_id"),
             revision: saved.get("source_revision"),
+            facts,
         })
     }
 
@@ -131,7 +192,17 @@ impl BackfillRow<'_> {
                 "SELECT EXISTS (SELECT 1 FROM lumiere_platform.module_backfill_record
              WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric
                AND module='sales' AND facts->>'kind'='shop_sale' AND period_start=$3::text::date
-               AND lower(facts->>'shop')=lower($4) AND lower(facts->>'product')=lower($5)
+               AND lower(facts->>'shop')=lower($4)
+               AND CASE WHEN facts->>'productId' IS NOT NULL AND $8::text IS NOT NULL
+                        THEN facts->>'productId' = $8
+                        ELSE EXISTS (
+                            SELECT 1
+                            FROM unnest(ARRAY[facts->>'product', facts->>'catalogProductName', facts->>'sourceProduct'])
+                                 AS saved_label(value)
+                            JOIN unnest(ARRAY[$5::text, $9::text, $10::text]) AS incoming_label(value)
+                              ON lower(nullif(btrim(saved_label.value), '')) = lower(nullif(btrim(incoming_label.value), ''))
+                        )
+                   END
                AND source_sha256<>$6 AND ($7::text IS NULL OR business_key IS NULL))",
                 &[
                     &self.organization,
@@ -141,6 +212,9 @@ impl BackfillRow<'_> {
                     &self.facts["product"].as_str(),
                     &self.source.sha256,
                     key,
+                    &self.facts["productId"].as_str(),
+                    &self.facts["catalogProductName"].as_str(),
+                    &self.facts["sourceProduct"].as_str(),
                 ],
             )
             .await
@@ -175,27 +249,56 @@ impl BackfillRow<'_> {
     }
 }
 
+fn preview_digest(
+    item: i64,
+    revision: i32,
+    period_start: &str,
+    period_end: &str,
+    facts: &Value,
+) -> Result<String, ApiError> {
+    let bytes = serde_json::to_vec(&(item, revision, period_start, period_end, facts))
+        .map_err(ApiError::internal)?;
+    Ok(hex::encode(Sha256::digest(bytes)))
+}
+
 fn same_facts(left: &Value, right: &Value) -> bool {
     if left == right {
         return true;
     }
+    let same_product = match left["productId"].as_str().zip(right["productId"].as_str()) {
+        Some((left_id, right_id)) => left_id == right_id,
+        None => left["product"] == right["product"],
+    };
+    if !same_product {
+        return false;
+    }
     let Some((left, right)) = left.as_object().zip(right.as_object()) else {
         return false;
     };
+    let event_field = |key: &str| {
+        !matches!(
+            key,
+            "product" | "productId" | "productSku" | "catalogProductName" | "sourceProduct"
+        )
+    };
     left.get("kind").and_then(Value::as_str) == Some("shop_sale")
-        && left.len() == right.len()
-        && left.iter().all(|(key, left)| {
-            right.get(key).is_some_and(|right| {
-                if matches!(key.as_str(), "quantity" | "unitPrice" | "amount") {
-                    left.as_str()
-                        .and_then(decimal)
-                        .zip(right.as_str().and_then(decimal))
-                        .is_some_and(|(left, right)| left == right)
-                } else {
-                    left == right
-                }
+        && left.keys().filter(|key| event_field(key)).count()
+            == right.keys().filter(|key| event_field(key)).count()
+        && left
+            .iter()
+            .filter(|(key, _)| event_field(key))
+            .all(|(key, left)| {
+                right.get(key).is_some_and(|right| {
+                    if matches!(key.as_str(), "quantity" | "unitPrice" | "amount") {
+                        left.as_str()
+                            .and_then(decimal)
+                            .zip(right.as_str().and_then(decimal))
+                            .is_some_and(|(left, right)| left == right)
+                    } else {
+                        left == right
+                    }
+                })
             })
-        })
 }
 
 /// Overlap decisions must observe other writes for this company even if
@@ -233,6 +336,7 @@ pub(in crate::routes::import_reviews) async fn exercise_persistence(
         row_basis: Default::default(),
     };
     let facts = json!({"kind":"shop_sale","shop":"Kicukiro","product":"Whole chicken",
+        "productId":"42","catalogProductName":"Whole chicken","productSku":"CHK-1",
         "quantity":"2","unitPrice":"1000","amount":"2000","currency":"RWF",
         "saleLineIssuer":"POS-2","saleLineReference":"0008"});
     let first = BackfillRow {
@@ -286,18 +390,19 @@ pub(in crate::routes::import_reviews) async fn exercise_persistence(
     };
     let mut equivalent_facts = facts.clone();
     equivalent_facts["amount"] = json!("2000.00");
+    equivalent_facts["product"] = json!("Poulet entier");
+    equivalent_facts["productSku"] = json!("CHK-2");
     let replay = BackfillRow {
         source: &regenerated,
         facts: &equivalent_facts,
         ..first
     };
     ensure!(replay.business_key()? == first_key);
-    ensure!(
-        matches!(replay.existing(tx, &first_key).await?, Existing::Matched(record) if record.id == first_id)
-    );
+    ensure!(matches!(replay.existing(tx, &first_key).await?,
+             Existing::Matched(record) if record.id == first_id && record.facts["productSku"] == "CHK-1"));
 
     let mut changed_facts = facts.clone();
-    changed_facts["currency"] = json!("USD");
+    changed_facts["productId"] = json!("43");
     let changed = BackfillRow {
         facts: &changed_facts,
         ..replay
@@ -307,7 +412,8 @@ pub(in crate::routes::import_reviews) async fn exercise_persistence(
         Existing::Conflict(_)
     ));
 
-    let no_identity = json!({"kind":"shop_sale","shop":"KICUKIRO","product":"Whole chicken",
+    let no_identity = json!({"kind":"shop_sale","shop":"KICUKIRO","product":"Poulet entier",
+        "productId":"42",
         "quantity":"2","unitPrice":"1000","amount":"2000","currency":"RWF"});
     let ambiguous = BackfillRow {
         facts: &no_identity,
@@ -316,6 +422,62 @@ pub(in crate::routes::import_reviews) async fn exercise_persistence(
     ensure!(ambiguous.business_key()?.is_none());
     ensure!(matches!(
         ambiguous.existing(tx, &None).await?,
+        Existing::Held(_)
+    ));
+    let mut repeat_facts = facts.clone();
+    repeat_facts["saleLineReference"] = json!("0010");
+    let repeat = BackfillRow {
+        facts: &repeat_facts,
+        ..replay
+    };
+    ensure!(matches!(
+        repeat.existing(tx, &repeat.business_key()?).await?,
+        Existing::None
+    ));
+    let mut legacy_facts = facts.clone();
+    legacy_facts
+        .as_object_mut()
+        .context("expected Shop Sales facts")?
+        .remove("productId");
+    ensure!(same_facts(&facts, &legacy_facts));
+    legacy_facts["product"] = json!("Whole chiken");
+    let legacy_fields = legacy_facts
+        .as_object_mut()
+        .context("expected Shop Sales facts")?;
+    for key in [
+        "catalogProductName",
+        "productSku",
+        "saleLineIssuer",
+        "saleLineReference",
+    ] {
+        legacy_fields.remove(key);
+    }
+    let legacy_source = SourceReference {
+        sha256: "d".repeat(64),
+        ..source.clone()
+    };
+    let legacy = BackfillRow {
+        facts: &legacy_facts,
+        source: &legacy_source,
+        period_start: "2024-04-02",
+        period_end: "2024-04-02",
+        ..first
+    };
+    legacy
+        .save(tx, batch, item, 2, "actor-one", &None)
+        .await?
+        .context("missing legacy receipt")?;
+    let mut corrected_facts = no_identity.clone();
+    corrected_facts["product"] = json!("CHK-1");
+    corrected_facts["catalogProductName"] = json!("Whole chicken");
+    corrected_facts["sourceProduct"] = json!("Whole chiken");
+    let corrected = BackfillRow {
+        facts: &corrected_facts,
+        source: &regenerated,
+        ..legacy
+    };
+    ensure!(matches!(
+        corrected.existing(tx, &None).await?,
         Existing::Held(_)
     ));
 

@@ -666,6 +666,30 @@ pub(crate) async fn read_authorized_spreadsheet(
     Ok((read.source, workbook))
 }
 
+/// Prove that the exact version and checksum can be linked for this viewer
+/// without parsing the workbook again.
+pub(crate) async fn authorized_spreadsheet_version_company(
+    state: &AppState,
+    session: &ApiSession,
+    company_id: u64,
+    document_id: u64,
+    version_id: u64,
+    checksum: &str,
+) -> Result<Option<u64>, ApiError> {
+    let read = authorize_spreadsheet(
+        state,
+        session,
+        Some(company_id),
+        document_id,
+        Some(version_id),
+        Some(checksum),
+    )
+    .await?;
+    read.context
+        .require_current_placement(&state.organization_placements)?;
+    Ok(read.meta.company_id)
+}
+
 /// Read the authorized immutable source bytes before applying a caller's
 /// narrower processing policy, such as strict values-only workbook import.
 pub(crate) async fn read_authorized_spreadsheet_source(
