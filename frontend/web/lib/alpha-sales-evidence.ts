@@ -248,7 +248,7 @@ export function inspectAlphaSalesEvidence({
   } else {
     if (!nonempty(facts.shop)) return blocked("invalid_saved_facts")
     const productId = positiveNativeId(facts.productId) ? facts.productId : null
-    const savedSku = optionalText(facts.productSku)
+    const savedSku = optionalText(facts.sku)
     const productSku =
       productId && savedSku && !/^hist-/i.test(savedSku.trim())
         ? savedSku

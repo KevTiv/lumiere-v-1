@@ -5,15 +5,25 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { useTranslation } from "@lumiere/i18n"
 import { formatImportAmount } from "@lumiere/ui/ai-chat/import-task-status-card"
+import { HistoryFieldDiff } from "@lumiere/ui/entity-views/history-field-diff"
 import {
   isModuleBackfillRecordId,
   moduleBackfillTabs,
   moduleBackfillRecordHref,
   type BackfillModule,
 } from "./module-backfill-navigation"
+import {
+  shopSaleMappingDiff,
+  shopSaleSharedMappings,
+  type ShopSaleMappingChange,
+  type ShopSaleProductCandidate,
+} from "./module-backfill-record"
 import { apiFetch } from "./api-fetch"
 import { chatImportReceiptKey } from "./chat-import-task"
-import { startDurableImportRun } from "./durable-import-request"
+import {
+  startDurableImportRun,
+  type ShopSaleDuplicateApproval,
+} from "./durable-import-request"
 import { importAmountUnits } from "./import-workflow"
 import { ImportsPausedError, importsPausedFrom } from "./import-write-pause"
 import type {
@@ -23,6 +33,7 @@ import type {
 } from "./import-review-model"
 
 type Receipt = {
+  catalogAvailable?: boolean
   results: Array<{
     itemId: string
     status: "ready" | "saved" | "matched" | "held" | "conflict"
@@ -32,6 +43,9 @@ type Receipt = {
     periodStart?: string
     periodEnd?: string
     facts?: Record<string, string | null>
+    productCandidates?: ShopSaleProductCandidate[]
+    mappingChange?: ShopSaleMappingChange
+    duplicateReview?: { recordIds: string[]; approvalNote?: string }
   }>
 }
 type Contact = {
@@ -153,16 +167,42 @@ function BackfillAction({
   const { t, i18n } = useTranslation()
   const cache = useQueryClient()
   const [overrides, setOverrides] = useState<Record<string, string>>({})
+  const [productOverrides, setProductOverrides] = useState<
+    Record<string, { revision: number; choice: ShopSaleProductCandidate }>
+  >({})
+  const [duplicateApprovals, setDuplicateApprovals] = useState<
+    Record<string, { revision: number; approval: ShopSaleDuplicateApproval }>
+  >({})
   const [showMatches, setShowMatches] = useState(false)
+  const [confirmedSharedMappings, setConfirmedSharedMappings] = useState(false)
   const [scheduledPreview, setScheduledPreview] = useState<string | null>(null)
   const [preview, setPreview] = useState<{
     key: string
+    sourceKey: string
     receipt: Receipt
   } | null>(null)
   const canMatchCustomer = operation.reviewedRecord.inputs.includes("customer")
-  const key = JSON.stringify(
-    items.map((item) => [item.id, item.revision, overrides[item.id]]),
-  )
+  const dispatch = operation.reviewedRecord.dispatch
+  const sourceKey = JSON.stringify(items.map(({ id, revision }) => [id, revision]))
+  const itemById = new Map(items.map((item) => [item.id, item]))
+  const selectedProduct = (item: ReviewRow) => {
+    const selected = productOverrides[item.id]
+    return selected?.revision === item.revision ? selected.choice : undefined
+  }
+  const rowInputs = (item: ReviewRow) => {
+    const product = selectedProduct(item)
+    const duplicate = duplicateApprovals[item.id]
+    const approval = duplicate?.revision === item.revision ? duplicate.approval : undefined
+    return {
+      itemId: item.id,
+      revision: item.revision,
+      customerId: overrides[item.id] || undefined,
+      productId: product?.productId,
+      variantId: product?.variantId,
+      duplicateApproval: approval?.note.trim() ? approval : undefined,
+    }
+  }
+  const key = JSON.stringify(items.map(rowInputs))
   const ready =
     preview?.key === key
       ? preview.receipt.results.filter((row) => row.status === "ready")
@@ -183,6 +223,7 @@ function BackfillAction({
   const write = useMutation({
     mutationFn: async (previewOnly: boolean): Promise<Receipt> => {
       const results: Receipt["results"] = []
+      let catalogAvailable = true
       const digests = new Map(ready.map((row) => [row.itemId, row.digest]))
       if (!previewOnly && taskId) {
         const adapter = operation.reviewedRecord.dispatch
@@ -192,8 +233,7 @@ function BackfillAction({
         const rows = items.flatMap(item => {
           const expectedDigest = digests.get(item.id)
           return expectedDigest ? [{
-            batchId, itemId: item.id, revision: item.revision, expectedDigest,
-            customerId: overrides[item.id] || undefined,
+            batchId, ...rowInputs(item), expectedDigest,
           }] : []
         })
         await startDurableImportRun(taskId, {
@@ -218,9 +258,7 @@ function BackfillAction({
               module: operation.reviewedRecord.dispatch,
               preview: previewOnly,
               rows: selected.slice(start, start + 200).map((item) => ({
-                itemId: item.id,
-                revision: item.revision,
-                customerId: overrides[item.id] || undefined,
+                ...rowInputs(item),
                 expectedDigest: previewOnly ? undefined : digests.get(item.id),
               })),
             }),
@@ -236,11 +274,15 @@ function BackfillAction({
           )
         const receipt: Receipt = await response.json()
         results.push(...receipt.results)
+        catalogAvailable &&= receipt.catalogAvailable !== false
       }
-      return { results }
+      return { results, catalogAvailable }
     },
     onSuccess: (receipt, previewOnly) => {
-      if (previewOnly) setPreview({ key, receipt })
+      if (previewOnly) {
+        setPreview({ key, sourceKey, receipt })
+        setConfirmedSharedMappings(false)
+      }
       else if (taskId) setScheduledPreview(key)
     },
     onSettled: (_data, _error, previewOnly) => {
@@ -287,13 +329,40 @@ function BackfillAction({
   const results = write.variables === false ? (write.data?.results ?? []) : []
   const matched = results.filter((row) => row.status === "matched").length
   const saved = results.filter((row) => row.status === "saved").length
-  const dispatch = operation.reviewedRecord.dispatch
   const showPreview =
     ready.length > 0 && (!write.isSuccess || write.variables === true)
   const salesPreview =
     dispatch === "shop_sales" && showPreview
       ? previewShopSales(ready)
       : undefined
+  const sharedMappings =
+    dispatch === "shop_sales" && showPreview ? shopSaleSharedMappings(ready) : []
+  const needsMappingConfirmation = sharedMappings.length > 0 && !confirmedSharedMappings
+  const productMatches =
+    dispatch === "shop_sales" && preview?.sourceKey === sourceKey
+      ? preview.receipt.results.flatMap((row) => {
+          const item = itemById.get(row.itemId)
+          if (!item) return []
+          const selected = selectedProduct(item)
+          const options = new Map(
+            (row.productCandidates ?? []).map((candidate) => [
+              productChoiceKey(candidate),
+              candidate,
+            ]),
+          )
+          if (selected) options.set(productChoiceKey(selected), selected)
+          return options.size ? [{ item, options, selected }] : []
+        })
+      : []
+  const duplicateReviews =
+    dispatch === "shop_sales" && preview?.sourceKey === sourceKey
+      ? preview.receipt.results.flatMap((row) => {
+          const item = itemById.get(row.itemId)
+          return item && row.duplicateReview?.recordIds.length
+            ? [{ item, recordId: row.recordId, ...row.duplicateReview }]
+            : []
+        })
+      : []
   const recordLinks = results.flatMap((row) => {
     if (
       (row.status !== "saved" && row.status !== "matched") ||
@@ -304,7 +373,7 @@ function BackfillAction({
     return [
       {
         itemId: row.itemId,
-        label: items.find((item) => item.id === row.itemId)?.source.label,
+        label: itemById.get(row.itemId)?.source.label,
         // A matched record may have been stored by an earlier import.
         href: moduleBackfillRecordHref(dispatch as BackfillModule, {
           companyId,
@@ -326,7 +395,7 @@ function BackfillAction({
         </Button>
         {showPreview ? (
           <Button
-            disabled={disabled || write.isPending || salesPreview === null || scheduledPreview === key}
+            disabled={disabled || write.isPending || salesPreview === null || scheduledPreview === key || needsMappingConfirmation}
             onClick={() => write.mutate(false)}
           >
             {write.isPending
@@ -389,6 +458,9 @@ function BackfillAction({
             ))}
         </div>
       ) : null}
+      {preview?.key === key && preview.receipt.catalogAvailable === false ? (
+        <p role="status">{t("moduleRecords.catalogUnavailable")}</p>
+      ) : null}
       {showMatches && canMatchCustomer ? (
         contacts.isPending ? (
           <p>Loading customers…</p>
@@ -419,6 +491,112 @@ function BackfillAction({
             ))}
           </div>
         )
+      ) : null}
+      {productMatches.length ? (
+        <div className="grid max-h-60 gap-2 overflow-y-auto sm:grid-cols-2">
+          {productMatches.map(({ item, options, selected }) => (
+            <label className="grid min-w-0 gap-1" key={item.id}>
+              {t("moduleRecords.chooseCatalogProduct", {
+                source: item.source.label,
+              })}
+              <select
+                className="w-full rounded border bg-background p-1"
+                value={selected ? productChoiceKey(selected) : ""}
+                disabled={disabled || write.isPending || scheduledPreview === key}
+                onChange={(event) => {
+                  const choice = options.get(event.currentTarget.value)
+                  setProductOverrides((current) => {
+                    const next = { ...current }
+                    if (choice) next[item.id] = { revision: item.revision, choice }
+                    else delete next[item.id]
+                    return next
+                  })
+                  setConfirmedSharedMappings(false)
+                }}
+              >
+                <option value="">{t("moduleRecords.matchBySource")}</option>
+                {[...options].map(([id, choice]) => (
+                  <option key={id} value={id}>
+                    {choice.sku ? `${choice.name} · ${choice.sku}` : choice.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      ) : null}
+      {duplicateReviews.length ? (
+        <div className="space-y-2">
+          {duplicateReviews.map(({ item, recordId, recordIds, approvalNote }) => {
+            const localApproval = duplicateApprovals[item.id]
+            const draft = localApproval?.revision === item.revision &&
+              localApproval.approval.recordIds.join(",") === recordIds.join(",")
+              ? localApproval.approval
+              : undefined
+            return (
+              <fieldset className="space-y-2 rounded-md border p-2" key={item.id}>
+                <legend className="px-1 font-medium">
+                  {t("moduleRecords.possibleDuplicate", { source: item.source.label })}
+                </legend>
+                <ul className="flex flex-wrap gap-x-3">
+                  {[recordId, ...recordIds].filter(isModuleBackfillRecordId).map((id) => (
+                    <li key={id}>
+                      <a className="underline underline-offset-4" href={moduleBackfillRecordHref("shop_sales", { companyId, recordId: id })}>
+                        {t("moduleRecords.compareSavedSale", { id })}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                {approvalNote && !draft ? (
+                  <p className="whitespace-pre-wrap break-words">{approvalNote}</p>
+                ) : (
+                  <label className="grid gap-1">
+                    {t("moduleRecords.duplicateApprovalNote")}
+                    <input
+                      type="text"
+                      className="w-full rounded border bg-background p-1"
+                      value={draft?.note ?? ""}
+                      maxLength={500}
+                      disabled={disabled || write.isPending || scheduledPreview === key}
+                      onChange={(event) => {
+                        const note = event.currentTarget.value
+                        setDuplicateApprovals((current) => ({
+                          ...current,
+                          [item.id]: { revision: item.revision, approval: { recordIds, note } },
+                        }))
+                      }}
+                    />
+                  </label>
+                )}
+              </fieldset>
+            )
+          })}
+        </div>
+      ) : null}
+      {sharedMappings.length ? (
+        <fieldset className="space-y-2 rounded-md border p-2">
+          <legend className="px-1 font-medium">
+            {t("moduleRecords.sharedCatalogMatch")}
+          </legend>
+          <ul className="max-h-40 list-disc space-y-1 overflow-y-auto pl-5">
+            {sharedMappings.map(({ key, catalogName, sku, sourceLabels }) => (
+              <li key={key} className="break-words">
+                <strong>{sku ? `${catalogName} · ${sku}` : catalogName}</strong>
+                {` — ${sourceLabels.join(", ")}`}
+              </li>
+            ))}
+          </ul>
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={confirmedSharedMappings}
+              disabled={disabled || write.isPending}
+              onChange={(event) => setConfirmedSharedMappings(event.currentTarget.checked)}
+            />
+            {t("moduleRecords.confirmSharedCatalogMatch")}
+          </label>
+        </fieldset>
       ) : null}
       {showPreview ? (
         <ul className="max-h-60 list-disc space-y-1 overflow-y-auto pl-5">
@@ -479,15 +657,42 @@ function BackfillAction({
         </ul>
       ) : null}
       {held.length ? (
-        <ul className="list-disc pl-5">
+        <ul className="list-disc space-y-2 pl-5">
           {held.map((row) => (
             <li key={row.itemId}>
-              {items.find((item) => item.id === row.itemId)?.source.label}:{" "}
+              {itemById.get(row.itemId)?.source.label}:{" "}
               {row.reason ?? "A saved record has different values."}
+              {dispatch === "shop_sales" && row.mappingChange ? (
+                <details className="mt-1 space-y-2">
+                  <summary className="cursor-pointer">
+                    {t("moduleRecords.compareProductMapping")}
+                  </summary>
+                  <HistoryFieldDiff
+                    fields={shopSaleMappingDiff(row.mappingChange, t)}
+                    beforeLabel={t("moduleRecords.savedProductMapping")}
+                    afterLabel={t("moduleRecords.proposedProductMapping")}
+                  />
+                  {isModuleBackfillRecordId(row.mappingChange.recordId) ? (
+                    <a
+                      className="underline underline-offset-4"
+                      href={moduleBackfillRecordHref("shop_sales", {
+                        companyId,
+                        recordId: row.mappingChange.recordId,
+                      })}
+                    >
+                      {t("moduleRecords.recordHistory")}
+                    </a>
+                  ) : null}
+                </details>
+              ) : null}
             </li>
           ))}
         </ul>
       ) : null}
     </div>
   )
+}
+
+function productChoiceKey({ productId, variantId }: ShopSaleProductCandidate) {
+  return variantId == null ? productId : `${productId}:${variantId}`
 }

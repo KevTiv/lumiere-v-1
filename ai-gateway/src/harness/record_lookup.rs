@@ -15,15 +15,15 @@ use crate::state::AppState;
 #[derive(Debug, PartialEq)]
 pub(crate) enum RecordLookup {
     NotRequested,
-    NotFound,
+    NotFound(RecordKind),
     Match(EntityRef),
-    Ambiguous,
+    Ambiguous(RecordKind),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct RecordKind {
-    entity_type: &'static str,
-    move_kind: Option<&'static str>,
+pub(crate) struct RecordKind {
+    pub entity_type: &'static str,
+    pub move_kind: Option<&'static str>,
 }
 
 const fn kind(entity_type: &'static str) -> RecordKind {
@@ -125,6 +125,15 @@ fn identify(query: &str, ui_module: Option<&str>) -> Option<(RecordKind, usize, 
             Some((kind, index, index + name.len()))
         })
         .min_by_key(|(_, start, end)| (std::cmp::Reverse(end - start), *start))
+}
+
+/// Presentation hint for a collection, never a record identifier or a grant.
+pub(crate) fn recovery_record_kind(query: &str, ui_module: Option<&str>) -> Option<RecordKind> {
+    let clause = primary_clause(query.trim()).trim();
+    if clause.len() > 512 {
+        return None;
+    }
+    identify(clause, ui_module).map(|(kind, _, _)| kind)
 }
 
 fn explicit_id(query: &str) -> Option<u64> {
@@ -430,7 +439,7 @@ pub(crate) async fn lookup_record_candidates(
         .await
         .context("authoritative record lookup failed")?;
     match response.status().as_u16() {
-        401 | 403 | 404 | 422 => return Ok(RecordLookup::NotFound),
+        401 | 403 | 404 | 422 => return Ok(RecordLookup::NotFound(kind)),
         _ => {}
     }
     let answer: Answer = response
@@ -441,8 +450,8 @@ pub(crate) async fn lookup_record_candidates(
         .context("authoritative record lookup returned an invalid response")?;
     Ok(match answer {
         Answer::Match { id } if id > 0 => candidate(id),
-        Answer::Match { .. } | Answer::Empty => RecordLookup::NotFound,
-        Answer::Ambiguous => RecordLookup::Ambiguous,
+        Answer::Match { .. } | Answer::Empty => RecordLookup::NotFound(kind),
+        Answer::Ambiguous => RecordLookup::Ambiguous(kind),
     })
 }
 

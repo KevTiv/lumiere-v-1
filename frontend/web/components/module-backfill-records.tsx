@@ -39,8 +39,8 @@ import {
   type BackfillModule,
 } from '@/lib/module-backfill-navigation'
 import {
-  moduleBackfillSavedFields,
   moduleBackfillProductLabel,
+  moduleBackfillSavedFields,
   moduleBackfillRecordKind,
   moduleBackfillSourceName,
   type ModuleBackfillRecord,
@@ -332,10 +332,10 @@ function Records({
                       <TableCell>{facts.kind === 'sales' ? facts.customer : facts.shop}</TableCell>
                       <TableCell>
                         {moduleBackfillProductLabel(facts)}
-                        {facts.kind === 'shop_sale' && facts.productSku && (
-                          <div className="text-xs text-muted-foreground">
-                            {t('inventory.products.columns.defaultCode')} {facts.productSku}
-                          </div>
+                        {facts.kind === 'shop_sale' && facts.sku && (
+                          <span className="block text-xs text-muted-foreground">
+                            {t('moduleRecords.sku')} {facts.sku}
+                          </span>
                         )}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
@@ -460,6 +460,7 @@ function Records({
                   warehouseContext={warehouseContext}
                 />
                 <HistoryFieldDiff fields={moduleBackfillSavedFields(selected.data.facts, (key) => t(key))} />
+                <SavedDuplicateApprovals record={selected.data} companyId={companyId} />
               </div>
             ) : (
               <p role="status">
@@ -470,5 +471,40 @@ function Records({
         </SheetContent>
       </Sheet>
     </div>
+  )
+}
+
+function SavedDuplicateApprovals({
+  record,
+  companyId,
+}: {
+  record: ModuleBackfillRecord
+  companyId: number
+}) {
+  const { t } = useTranslation()
+  if (record.facts.kind !== 'shop_sale' || !record.facts.duplicateApprovals?.length) return null
+  return (
+    <section className="space-y-2 rounded-md border p-3">
+      <h3 className="text-sm font-medium">{t('moduleRecords.savedDuplicateApprovals')}</h3>
+      <ul className="space-y-2">
+        {record.facts.duplicateApprovals.map(({ approvedAt, note, recordIds }) => (
+          <li key={approvedAt} className="space-y-1 text-sm">
+            <p className="whitespace-pre-wrap break-words">{note}</p>
+            <ul className="flex flex-wrap gap-x-3">
+              {recordIds.filter(isModuleBackfillRecordId).map((id) => (
+                <li key={id}>
+                  <a
+                    className="underline underline-offset-4"
+                    href={moduleBackfillRecordHref('shop_sales', { companyId, recordId: id })}
+                  >
+                    {t('moduleRecords.compareSavedSale', { id })}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

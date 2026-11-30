@@ -24,8 +24,8 @@ const shopSale = {
     shop: "Test shop",
     product: "CHK-001",
     productId: "18446744073709551615",
-    productSku: "CHK-001",
-    catalogProductName: "Whole chicken",
+    sku: "CHK-001",
+    canonicalProductName: "Whole chicken",
     sourceProduct: "Whol chiken",
     quantity: "2.50",
     unit: "kg",
@@ -171,7 +171,7 @@ test("keeps missing source and catalog evidence explicit without promoting a his
   const record = {
     ...shopSale,
     sourceRevision: 2_147_483_648,
-    facts: { ...shopSale.facts, productSku: "hIsT-001", unit: null },
+    facts: { ...shopSale.facts, sku: "hIsT-001", unit: null },
   }
   const input = { companyId, module: "shop_sales", recordId, record } as const
   const result = inspectAlphaSalesEvidence(input)
@@ -189,7 +189,7 @@ test("keeps missing source and catalog evidence explicit without promoting a his
     ...input,
     record: {
       ...record,
-      facts: { ...record.facts, productId: undefined, productSku: "CHK-001" },
+      facts: { ...record.facts, productId: undefined, sku: "CHK-001" },
     },
   })
   assert.equal(

@@ -8,7 +8,7 @@ import {
   moduleBackfillReadScope,
 } from "./module-backfill-navigation"
 import { resolveModuleHistoryFilter } from "@lumiere/ui/lib/module-history-filter"
-import { moduleBackfillSavedFields } from "./module-backfill-record"
+import { moduleBackfillSavedFields, shopSaleMappingDiff, shopSaleSharedMappings } from "./module-backfill-record"
 import { moduleTabDestination } from "./module-tab-navigation"
 
 const base = { pathname: "/accounting", defaultTab: "dashboard", validTabs: ["dashboard", "invoices", "bills"] }
@@ -158,15 +158,50 @@ test("shop sale receipts open an exact Sales record with its stored shop and pri
   const fields = moduleBackfillSavedFields({
     kind: "shop_sale",
     shop: "Kicukiro",
-    product: "Whole chicken",
+    product: "Inkoko",
+    canonicalProductName: "Whole chicken",
+    productId: "9007199254740993",
+    variantId: "625",
+    sku: "0004",
     quantity: "12.00",
     unit: null,
     unitPrice: "5000.000",
     amount: "60000.00",
     currency: "RWF",
   }, (key) => key)
-  assert.deepEqual(fields.map(({ id }) => id), ["shop", "product", "quantity", "unit", "unitPrice", "amount", "currency"])
+  assert.deepEqual(fields.map(({ id }) => id), [
+    "shop", "product", "canonicalProductName", "productId", "variantId",
+    "sku", "quantity", "unit", "unitPrice", "amount", "currency",
+  ])
+  assert.deepEqual(fields.find(({ id }) => id === "product")?.after, { kind: "value", value: "Inkoko" })
+  assert.deepEqual(fields.find(({ id }) => id === "sku")?.after, { kind: "value", value: "0004" })
   assert.deepEqual(fields.find(({ id }) => id === "unitPrice")?.after, { kind: "value", value: "5000.000" })
+})
+
+test("mapping comparison preserves missing and changed saved catalog fields", () => {
+  const fields = shopSaleMappingDiff({
+    recordId: "51",
+    previous: { product: "Inkoko", productId: "50" },
+    proposed: { product: "Inkoko", productId: "51", variantId: "625", sku: "0004" },
+  }, (key) => key)
+  assert.deepEqual(fields.map(({ id, before, after }) => [id, before, after]), [
+    ["productId", { kind: "value", value: "50" }, { kind: "value", value: "51" }],
+    ["variantId", { kind: "absent" }, { kind: "value", value: "625" }],
+    ["sku", { kind: "absent" }, { kind: "value", value: "0004" }],
+  ])
+})
+
+test("shared mapping review groups distinct source names only for the exact product and variant", () => {
+  const mapping = { productId: "50", variantId: "20", canonicalProductName: "Whole chicken", sku: "0004" }
+  assert.deepEqual(shopSaleSharedMappings([
+    { facts: { ...mapping, product: "Inkoko" } },
+    { facts: { ...mapping, product: "Poulet entier" } },
+    { facts: { ...mapping, product: "Inkoko " } },
+    { facts: { ...mapping, variantId: "21", product: "Poulet" } },
+    { facts: { product: "Poultry" } },
+  ]), [
+    { key: "50:20", catalogName: "Whole chicken", sku: "0004", sourceLabels: ["Inkoko", "Poulet entier"] },
+  ])
 })
 
 test("historical navigation requires the active company's scoped read grant", () => {
@@ -197,15 +232,16 @@ test("contextual history links require genuinely empty, ready native collections
   }
 })
 
-test("reviewed shop sale details show the product and SKU saved in the receipt", () => {
+test("reviewed shop sale details preserve the original label beside the catalog product", () => {
   const fields = moduleBackfillSavedFields(
     {
       kind: "shop_sale",
       shop: "Kicukiro",
-      product: "CHK-1",
+      product: "Whole chicken",
+      sourceProduct: "Whole chiken",
       productId: "9007199254740993",
-      catalogProductName: "Whole chicken",
-      productSku: "CHK-1",
+      canonicalProductName: "Whole chicken",
+      sku: "CHK-1",
       quantity: "1.00",
       unit: null,
       unitPrice: "5000",
@@ -214,11 +250,15 @@ test("reviewed shop sale details show the product and SKU saved in the receipt",
     },
     (key) => key,
   )
-  assert.deepEqual(fields.find(({ id }) => id === "product")?.after, {
+  assert.deepEqual(fields.find(({ id }) => id === "sourceProduct")?.after, {
+    kind: "value",
+    value: "Whole chiken",
+  })
+  assert.deepEqual(fields.find(({ id }) => id === "canonicalProductName")?.after, {
     kind: "value",
     value: "Whole chicken",
   })
-  assert.deepEqual(fields.find(({ id }) => id === "productSku")?.after, {
+  assert.deepEqual(fields.find(({ id }) => id === "sku")?.after, {
     kind: "value",
     value: "CHK-1",
   })
