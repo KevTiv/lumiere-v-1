@@ -1,7 +1,7 @@
 import { selectAccountingQueue } from "./accounting-queue-picker"
 import { test, expect } from "@playwright/test"
 
-for (const viewport of [{ width: 390, height: 600 }, { width: 1440, height: 900 }]) {
+for (const viewport of [{ width: 390, height: 600 }, { width: 640, height: 320 }, { width: 1440, height: 900 }]) {
   test.describe(`guided accounting actions ${viewport.width}px`, () => {
     test.use({ viewport })
     test.beforeEach(async ({ page }) => {
@@ -31,7 +31,18 @@ for (const viewport of [{ width: 390, height: 600 }, { width: 1440, height: 900 
         expect(bounds!.y).toBeGreaterThanOrEqual(0)
         expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height)
         await page.screenshot({ path: testInfo.outputPath(`payment-rejection-${isBill ? "bill" : "invoice"}.png`) })
-        await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+        const cancel = dialog.getByRole("button", { name: "Cancel", exact: true })
+        const apply = dialog.getByRole("button", { name: "Apply payment", exact: true })
+        await expect(dialog.locator('[data-slot="dialog-body"]')).toHaveCSS("overflow-y", viewport.height < 384 ? "visible" : "auto")
+        await cancel.focus()
+        await page.keyboard.press("Tab")
+        await expect(apply).toBeFocused()
+        await expect(apply).toBeInViewport()
+        const cancelBounds = (await cancel.boundingBox())!
+        const applyBounds = (await apply.boundingBox())!
+        if (viewport.width < 640) expect(applyBounds.y).toBeGreaterThan(cancelBounds.y)
+        else expect(applyBounds.x).toBeGreaterThan(cancelBounds.x)
+        await cancel.click()
         await page.getByRole("button", { name: "Toggle rejected payment" }).click()
         await page.getByRole("button", { name: "Apply existing payment", exact: true }).click()
         await page.getByRole("combobox", { name: "Posted payment" }).click()
@@ -74,3 +85,82 @@ test("accounting desk puts task queues before charts and preserves exact queue d
   await expect(page.getByRole("region", { name: "Bills due soon", exact: true })).toContainText("next seven days")
   await page.screenshot({ path: testInfo.outputPath("accounting-desk.png"), fullPage: true })
 })
+
+test("Farm editors validate localized dates and submit the ISO values", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 })
+  await page.route(/\/api\/farm-batches(?:\/|\?)/, async (route) => {
+    await route.fulfill({ json: { data: { id: "2" } } })
+  })
+  await page.goto("/usability-forms")
+  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+  await page.getByRole("button", { name: "New farm batch fixture" }).click()
+  const batch = page.getByRole("dialog", { name: "New farm batch" })
+  await expect(batch).toHaveAttribute("data-size", "form")
+  await batch.getByLabel("Batch reference").fill("Batch A")
+  await batch.getByLabel("Farm or house").fill("House A")
+  const startDate = batch.getByLabel("Start date")
+  await expect(startDate).toHaveAttribute("required", "")
+  await startDate.fill("11/2/2026")
+  await startDate.press("Enter")
+  await expect(startDate).toHaveValue("Nov 2, 2026")
+  const batchRequest = page.waitForRequest((request) => request.method() === "POST" && request.url().includes("/api/farm-batches?"))
+  await batch.getByRole("button", { name: "Create batch" }).click()
+  expect((await batchRequest).postDataJSON()).toMatchObject({ startDate: "2026-11-02" })
+  await expect(batch).toBeHidden()
+
+  await page.getByRole("button", { name: "Record farm event fixture" }).click()
+  const event = page.getByRole("dialog", { name: "Record farm event" })
+  const businessDate = event.getByLabel("Business date")
+  await expect(businessDate).toHaveValue("Nov 9, 2026")
+  await businessDate.fill("10/31/2026")
+  await businessDate.press("Tab")
+  await expect(businessDate).toHaveAttribute("aria-invalid", "true")
+  await expect.poll(() => businessDate.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(false)
+  await businessDate.fill("11/12/2026")
+  const eventRequest = page.waitForRequest((request) => request.method() === "POST" && request.url().includes("/api/farm-batches/2/events"))
+  await event.getByRole("button", { name: "Save event" }).click()
+  expect((await eventRequest).postDataJSON()).toMatchObject({ event: { kind: "mortality", count: 1, businessDate: "2026-11-12" } })
+  await expect(event).toBeHidden()
+})
+
+for (const width of [390, 768, 1440]) {
+  test(`record form columns follow the editor width at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto("/usability-forms")
+    await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+
+    for (const form of [
+      { trigger: "Price rule columns", id: "new-pricelist-item", fields: ["productId", "categId", "minQuantity"] },
+      { trigger: "Price rule review", id: "new-pricelist-item", fields: ["productId", "categId", "minQuantity"], preview: true },
+      { trigger: "Replenishment columns", id: "new-replenishment-rule", fields: ["minQty", "maxQty"] },
+      { trigger: "Packaging columns", id: "new-product-packaging", fields: ["length", "width", "height"] },
+    ]) {
+      await page.getByRole("button", { name: form.trigger, exact: true }).click()
+      const modal = page.getByTestId(`form-modal-${form.id}`)
+      await expect(modal).toHaveAttribute("data-size", form.preview ? "review" : "form")
+      const controls = await Promise.all(form.fields.map(async (field) => (await modal.getByTestId(`form-field-${field}`).boundingBox())!))
+      if (width === 390) {
+        for (let index = 1; index < controls.length; index++) {
+          expect(controls[index]!.x).toBeCloseTo(controls[0]!.x)
+          expect(controls[index]!.y).toBeGreaterThan(controls[index - 1]!.y)
+        }
+      } else {
+        for (let index = 1; index < controls.length; index++) {
+          expect(controls[index]!.x).toBeGreaterThan(controls[index - 1]!.x)
+          expect(Math.abs(controls[index]!.y - controls[0]!.y)).toBeLessThan(1)
+        }
+        if (form.id === "new-pricelist-item") {
+          const long = await modal.locator('label[for="productId"]').boundingBox()
+          const short = await modal.locator('label[for="categId"]').boundingBox()
+          expect(long!.height).toBeGreaterThan(short!.height)
+        }
+      }
+      if (form.preview) {
+        await expect(modal.locator("[data-form-preview]")).toBeVisible()
+        const position = await modal.locator("[data-form-preview]").evaluate((element) => getComputedStyle(element).position)
+        expect(position).toBe(width === 1440 ? "sticky" : "static")
+      }
+      await modal.getByRole("button", { name: "Cancel", exact: true }).click()
+    }
+  })
+}

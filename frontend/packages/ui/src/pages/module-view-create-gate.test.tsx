@@ -254,6 +254,23 @@ describe("ModuleView dialogs follow collection availability", () => {
     expect(preview).toHaveBeenCalledWith("orders", { name: "Draft order" }, config.tabs[0]!.createForm)
   })
 
+  it.each([false, true])("omits previews for ineligible tab forms (runtime=%s)", (runtime) => {
+    const preview = vi.fn(() => <output>Unexpected preview</output>)
+    render(
+      <RBACProvider initialUser={user} initialRoles={[role([rule("sale_order", "create")])]} initialPolicies={[]}>
+        <ModuleView
+          config={config}
+          runtimeForms={runtime ? { organizationId: 1 } : undefined}
+          hasCreatePreview={() => false}
+          renderCreatePreview={preview}
+        />
+      </RBACProvider>,
+    )
+    fireEvent.click(screen.getByTestId("module-create-sales-orders"))
+    expect(screen.getByTestId("create-form")).toBeTruthy()
+    expect(preview).not.toHaveBeenCalled()
+  })
+
   it("closes an open create form when the collection becomes denied and keeps it closed on recovery", () => {
     const view = (state: ModuleDataState) => (
       <RBACProvider initialUser={user} initialRoles={[role([rule("sale_order", "create")])]} initialPolicies={[]}>

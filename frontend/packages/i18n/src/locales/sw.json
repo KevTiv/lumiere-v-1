@@ -44,6 +44,14 @@
       "managedAgent": "Chagua msaidizi anayesimamiwa ili kuuliza swali hili tena.",
       "chooseSavedImport": "Chagua uingizaji uliohifadhiwa wa kampuni hii ili kuendelea na hatua inayofuata."
     },
+    "attachments": {
+      "title": "Viambatisho vya swali",
+      "empty": "Hakuna faili zilizoambatishwa kwenye swali hili."
+    },
+    "import": {
+      "filesTitle": "Faili za kuingiza",
+      "noFiles": "Hakuna faili za kuingiza zilizoongezwa."
+    },
     "followUp": {
       "using": "Inatumia: {{label}} kutoka swali lako la mwisho",
       "usingMore": "Inatumia: {{label}} na {{more}} zaidi kutoka swali lako la mwisho",
@@ -3711,6 +3719,7 @@
       "failed": "{{action}} imeshindwa"
     },
     "browser": {
+      "dropWhileUploading": "Upakiaji bado unaendelea. Buruta na udondoshe faili hizi tena baada ya upakiaji kukamilika.",
       "folders": "Folda",
       "newFolder": "Folda mpya",
       "upload": "Pakia",
@@ -5384,6 +5393,7 @@
     }
   },
   "financeReview": {
+    "compare": "Linganisha",
     "currency": "Sarafu",
     "receipt": "Risiti",
     "employee": "Mfanyakazi",

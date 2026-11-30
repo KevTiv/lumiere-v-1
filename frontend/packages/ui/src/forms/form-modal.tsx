@@ -183,7 +183,10 @@ export function FormModal({
     requestOpenChange(false)
   }
 
-  const size = renderPreview ? "review" : config.size === "lg" || config.size === "xl" ? "record" : "form"
+  const size = renderPreview ? "review"
+    : config.size === "lg" || config.size === "xl" ? "record"
+    : config.size === "sm" ? "confirmation"
+    : "form"
 
   // Resolve optional header icon
   const HeaderIcon = config.icon

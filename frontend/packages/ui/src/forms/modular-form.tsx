@@ -609,6 +609,7 @@ export function ModularForm({
               <FormFieldRenderer
                 key={field.id}
                 field={field}
+                alignControl
                 values={values}
                 value={values[field.name]}
                 onChange={(value) => handleChange(field.name, value)}

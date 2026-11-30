@@ -38,7 +38,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
   }
 
   return (
-    <div className="min-w-0 space-y-3" data-testid={`module-tabs-${moduleId}`}>
+    <div className="min-w-0 space-y-2" data-testid={`module-tabs-${moduleId}`}>
       <nav aria-label={config.label ?? "Workspaces"} className={workspaceStyles.workspaceNav} data-ui="workspace-nav">
         {workspaces.map((workspace) => (
           <a
@@ -59,13 +59,20 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
           <DropdownMenu open={overflowOpen} onOpenChange={setOverflowOpen}>
             <DropdownMenuTrigger asChild>
               <Button
-                variant={activeOverflow ? "secondary" : "ghost"}
+                variant="ghost"
                 size="sm"
-                className="h-auto min-h-11 min-w-0 max-w-full gap-2 whitespace-normal text-left sm:ml-auto"
+                className={cn(
+                  "h-auto min-h-8 pointer-coarse:min-h-11 min-w-0 max-w-full gap-1.5 whitespace-normal text-left text-muted-foreground sm:ml-auto",
+                  activeOverflow && workspaceStyles.workspaceLinkActive,
+                )}
+                aria-current={activeOverflow ? "page" : undefined}
                 data-testid={`module-workspace-${moduleId}-overflow`}
               >
                 <Settings2 className="size-3.5" aria-hidden />
-                <span className="min-w-0 [overflow-wrap:anywhere]">{config.overflowLabel ?? "Advanced / Configuration"}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {config.overflowLabel ?? "Advanced / Configuration"}
+                  {activeOverflow && selectedTab ? <span className="block font-semibold">{selectedTab.label}</span> : null}
+                </span>
                 <ChevronDown className="size-3.5" aria-hidden />
               </Button>
             </DropdownMenuTrigger>
@@ -99,6 +106,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
             <ContextTabsTrigger
               key={tab.id}
               value={tab.id}
+              className="px-2.5 py-1.5"
               data-testid={`module-tab-${moduleId}-${tab.id}`}
             >
               {tab.label}

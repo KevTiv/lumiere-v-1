@@ -15,6 +15,7 @@ export interface RecordListReturnContext {
   focus: "link" | "row"
   scrollTop: number
   scrollLeft: number
+  tableScrollTop?: number
 }
 interface StoredContext {
   ids: string[]
@@ -49,6 +50,9 @@ export function accountingListReturnHref(href: string, key: string): string | un
     return url.pathname + url.search
   } catch { return undefined }
 }
+function validScrollOffset(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100_000_000
+}
 function validReturn(value: unknown, ids: readonly string[]): value is RecordListReturnContext {
   if (!value || typeof value !== "object") return false
   const item = value as Partial<RecordListReturnContext>
@@ -58,8 +62,9 @@ function validReturn(value: unknown, ids: readonly string[]): value is RecordLis
     && typeof item.rowId === "string" && ids.includes(item.rowId)
     && (item.focus === "link" || item.focus === "row")
     && Number.isSafeInteger(item.page) && item.page! >= 1 && item.page! <= MAX_RECORD_LIST_SIZE
-    && typeof item.scrollTop === "number" && Number.isFinite(item.scrollTop) && item.scrollTop >= 0 && item.scrollTop <= 100_000_000
-    && typeof item.scrollLeft === "number" && Number.isFinite(item.scrollLeft) && item.scrollLeft >= 0 && item.scrollLeft <= 100_000_000
+    && validScrollOffset(item.scrollTop)
+    && validScrollOffset(item.scrollLeft)
+    && (item.tableScrollTop === undefined || validScrollOffset(item.tableScrollTop))
     && Array.isArray(item.sorting) && item.sorting.length <= ACCOUNTING_SORT_KEYS.size
     && item.sorting.every((sort) => sort && typeof sort.id === "string" && ACCOUNTING_SORT_KEYS.has(sort.id) && typeof sort.desc === "boolean")
     && new Set(item.sorting.map((sort) => sort.id)).size === item.sorting.length

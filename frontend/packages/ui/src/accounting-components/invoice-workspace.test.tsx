@@ -262,7 +262,7 @@ describe("invoice workspace", () => {
     expect(preview.hidden).toBe(false)
     fillInvoice()
     const description = screen.getByTestId("create-invoice-line-description") as HTMLInputElement
-    for (const name of ["Document preview", "Edit document", "Side by side"]) {
+    for (const name of ["Document preview", "Edit document", "Compare"]) {
       fireEvent.click(within(review).getByRole("tab", { name }))
       expect(document.querySelector('[data-testid="create-invoice-line-description"]')).toBe(description)
       expect(description.value).toBe("Alpha services")

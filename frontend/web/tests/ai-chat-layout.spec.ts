@@ -20,19 +20,35 @@ test("context recovery attaches a source and retries the original question witho
   await expect(input).toHaveValue("Keep this separate draft")
 })
 
-for (const width of [390, 1440]) {
-  test(`finds archived conversations and preserves drafts at ${width}px`, async ({ page }) => {
+
+for (const { width, docked } of [{ width: 390, docked: false }, { width: 1440, docked: false }, { width: 1280, docked: true }]) {
+  test(`finds archived conversations and preserves drafts at ${width}px (${docked ? "docked" : "expanded"})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/chat-workspace")
     await page.getByRole("button", { name: "Ask Lumière", exact: true }).last().click()
     const panel = page.getByTestId("erp-ai-chat-panel")
-    if (width >= 1024) await panel.getByRole("button", { name: "Open full workspace" }).click()
+    if (width >= 1024 && !docked) await panel.getByRole("button", { name: "Open full workspace" }).click()
+    await expect(panel).toHaveAttribute("data-mode", docked ? "side" : "full")
     const input = panel.getByTestId("erp-ai-chat-input")
     const history = panel.getByRole("button", { name: "History", exact: true })
+    const contextToggle = panel.getByRole("button", { name: "Workspace context", exact: true })
+    if (width >= 1024 && !docked) {
+      await contextToggle.click()
+      await expect(contextToggle).toHaveAttribute("aria-expanded", "false")
+    }
     await input.fill("Review the catalog mapping")
     await history.click()
     const search = panel.getByRole("searchbox", { name: "Search conversations" })
     await expect(search).toBeFocused()
+    await expect(contextToggle).toHaveCount(1)
+    await contextToggle.focus()
+    await page.keyboard.press("Enter")
+    const context = page.getByRole("dialog", { name: "Workspace context", exact: true })
+    await expect(context.getByText("Accounting", { exact: true })).toBeInViewport()
+    await page.keyboard.press("Escape")
+    await expect(context).toBeHidden()
+    await expect(contextToggle).toBeFocused()
+    await expect(history).toHaveAttribute("aria-expanded", "true")
     await search.fill("no such conversation")
     await expect(panel.getByText("No matching conversations.")).toBeVisible()
     await search.fill("")

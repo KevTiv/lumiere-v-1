@@ -217,7 +217,7 @@ export function SettingsModule({
   return (
     <div className={cn("@container/settings min-w-0", className)} data-testid="settings-module">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @min-[56rem]/settings:grid-cols-[220px_minmax(0,1fr)] @min-[56rem]/settings:items-start">
-        <nav aria-label={t("settings.page.title")} className="min-w-0 @min-[56rem]/settings:sticky @min-[56rem]/settings:top-4">
+        <nav aria-label={t("settings.page.title")} className="min-w-0 @min-[56rem]/settings:sticky @min-[56rem]/settings:top-[calc(var(--workspace-header-height,0rem)+1rem)] @min-[56rem]/settings:max-h-[calc(100svh-var(--workspace-header-height,0rem)-3rem)] @min-[56rem]/settings:overflow-y-auto">
           {active ? (
             <div className="space-y-1 @min-[56rem]/settings:hidden">
               <label htmlFor={sectionId} className="text-sm font-medium">
@@ -252,7 +252,7 @@ export function SettingsModule({
               {t("settings.adminAccess")}
             </Badge>
           )}
-          <div className="hidden max-h-[calc(100dvh-6rem)] flex-col gap-5 overflow-y-auto p-1 @min-[56rem]/settings:flex">
+          <div className="hidden flex-col gap-5 p-1 @min-[56rem]/settings:flex">
             {groups.map((group) => (
               <div key={group.id} className="flex flex-col gap-1">
                 <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">

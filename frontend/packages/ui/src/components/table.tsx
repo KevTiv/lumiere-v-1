@@ -13,6 +13,8 @@ function tableChildren(children: React.ReactNode, prefix = ""): React.ReactNode[
   )
 }
 
+export const BOUNDED_TABLE_ROW_COUNT = 15
+
 /** Tables page at 25 rows unless their owner supplies its own pagination. */
 interface TableProps extends React.ComponentProps<"table"> {
   pagination?: boolean
@@ -51,7 +53,7 @@ function Table({ className, children, pagination = true, bounded, viewportLabel,
         tabIndex={viewportLabel ? 0 : undefined}
         className={cn(
           "relative min-w-0 w-full max-w-full overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          bounded && "max-h-[min(36rem,60dvh)] overflow-auto [scroll-padding-top:var(--table-head-height,2.5rem)]",
+          bounded && "max-h-[min(36rem,60dvh)] overflow-auto [scroll-padding-top:var(--table-head-height,2.5rem)] pointer-coarse:[scroll-padding-top:max(var(--table-head-height,2.5rem),2.75rem)]",
         )}
       >
         <table
@@ -130,6 +132,19 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   )
 }
 
+function TableSortButton({ className, ...props }: React.ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "flex min-h-[var(--table-head-height,2.5rem)] w-full min-w-0 flex-1 items-center gap-1 rounded-sm px-3 text-start font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11 [&>svg]:shrink-0",
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
 function TableCell({ className, ...props }: React.ComponentProps<"td">) {
   return (
     <td
@@ -162,6 +177,7 @@ export {
   TableBody,
   TableFooter,
   TableHead,
+  TableSortButton,
   TableRow,
   TableCell,
   TableCaption,

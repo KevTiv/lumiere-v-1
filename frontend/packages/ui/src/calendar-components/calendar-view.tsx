@@ -130,22 +130,24 @@ export function CalendarView({
       </div>
       {viewMode === "agenda" && <p className="text-sm text-muted-foreground">{t("calendar.workspace.agendaRange", { defaultValue: "{{start}} to {{end}}", start: labelDate(days[0]!), end: labelDate(days[days.length - 1]!) })}</p>}
       {viewMode === "month" ? (
-        <div className="overflow-x-auto rounded-lg border bg-card p-3">
-          <div className="grid min-w-[42rem] grid-cols-7 gap-2">
-            {WEEKDAY_KEYS.map((key) => <div key={key} className="py-2 text-center text-xs font-medium text-muted-foreground">{t(`calendar.view.weekdaysShort.${key}`)}</div>)}
-            {Array.from({ length: new Date(`${dayKey(days[0]!)}T12:00:00Z`).getUTCDay() }, (_, index) => <div key={`blank-${index}`} aria-hidden />)}
-            {days.map((date) => {
-              const dayEvents = calendarEventsForDay(filteredEvents, date, timezone)
-              return (
-                <div key={dayKey(date)} className={cn("min-h-28 min-w-0 space-y-1 rounded-md border p-2", selectedDate && dayKey(selectedDate) === dayKey(date) && "border-primary")}>
-                  <button type="button" className="flex size-11 items-center justify-center rounded-md text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" aria-label={labelDate(date)} aria-pressed={selectedDate != null && dayKey(selectedDate) === dayKey(date)} onClick={() => onSelectDate(date)}>{zonedCalendarParts(date, timezone).day}</button>
-                  {dayEvents.slice(0, 2).map((event) => <button key={event.id} type="button" onClick={() => onSelectEvent(event.id)} aria-haspopup="dialog" className={cn("block min-h-11 w-full rounded bg-muted p-1 text-left text-xs hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring", event.status === "cancelled" && "line-through text-muted-foreground")}><span className="block truncate">{event.title}</span><span className="block text-muted-foreground">{timeLabel(event)}</span></button>)}
-                  {dayEvents.length > 2 && <button type="button" className="min-h-11 text-xs text-primary underline" onClick={() => onSelectDate(date)}>{t("calendar.view.moreEvents", { count: dayEvents.length - 2 })}</button>}
-                </div>
-              )
-            })}
+        <div className="min-w-0 rounded-lg border bg-card">
+          <div className="min-w-0 overflow-x-auto p-3" data-testid="calendar-month-grid-scroll">
+            <div className="grid min-w-[42rem] grid-cols-7 gap-2">
+              {WEEKDAY_KEYS.map((key) => <div key={key} className="py-2 text-center text-xs font-medium text-muted-foreground">{t(`calendar.view.weekdaysShort.${key}`)}</div>)}
+              {Array.from({ length: new Date(`${dayKey(days[0]!)}T12:00:00Z`).getUTCDay() }, (_, index) => <div key={`blank-${index}`} aria-hidden />)}
+              {days.map((date) => {
+                const dayEvents = calendarEventsForDay(filteredEvents, date, timezone)
+                return (
+                  <div key={dayKey(date)} className={cn("min-h-28 min-w-0 space-y-1 rounded-md border p-2", selectedDate && dayKey(selectedDate) === dayKey(date) && "border-primary")}>
+                    <button type="button" className="flex size-11 items-center justify-center rounded-md text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" aria-label={labelDate(date)} aria-pressed={selectedDate != null && dayKey(selectedDate) === dayKey(date)} onClick={() => onSelectDate(date)}>{zonedCalendarParts(date, timezone).day}</button>
+                    {dayEvents.slice(0, 2).map((event) => <button key={event.id} type="button" onClick={() => onSelectEvent(event.id)} aria-haspopup="dialog" className={cn("block min-h-11 w-full rounded bg-muted p-1 text-left text-xs hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring", event.status === "cancelled" && "line-through text-muted-foreground")}><span className="block truncate">{event.title}</span><span className="block text-muted-foreground">{timeLabel(event)}</span></button>)}
+                    {dayEvents.length > 2 && <button type="button" className="min-h-11 text-xs text-primary underline" onClick={() => onSelectDate(date)}>{t("calendar.view.moreEvents", { count: dayEvents.length - 2 })}</button>}
+                  </div>
+                )
+              })}
+            </div>
           </div>
-          {selectedDate && <section className="mt-4 space-y-2 border-t pt-4" aria-label={labelDate(selectedDate)}><h3 className="text-sm font-semibold">{labelDate(selectedDate)}</h3>{calendarEventsForDay(filteredEvents, selectedDate, timezone).map(eventButton)}</section>}
+          {selectedDate && <section className="min-w-0 space-y-2 border-t p-3" aria-label={labelDate(selectedDate)}><h3 className="text-sm font-semibold">{labelDate(selectedDate)}</h3>{calendarEventsForDay(filteredEvents, selectedDate, timezone).map(eventButton)}</section>}
         </div>
       ) : agendaDays.some((entry) => entry.events.length) ? (
         <div className="space-y-5" data-testid="calendar-agenda">

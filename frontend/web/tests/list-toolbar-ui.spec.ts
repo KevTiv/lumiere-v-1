@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator } from "@playwright/test"
 
 test.use({ hasTouch: true })
 
@@ -18,16 +18,34 @@ for (const width of [320, 390, 768, 1440]) {
     const generic = page.getByRole("region", { name: "Generic records", exact: true })
     const search = generic.getByRole("textbox", { name: "Search records", exact: true })
     const settings = generic.getByRole("button", { name: "View settings", exact: true })
-    for (const control of [search, generic.getByRole("combobox", { name: "Status", exact: true }), settings,
+    const status = generic.getByRole("combobox", { name: "Status", exact: true })
+    for (const control of [search, status, settings,
       ...["List", "Board", "Summary"].map((name) => generic.getByRole("button", { name, exact: true }))]) {
       await expect(control).toBeVisible()
       expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+    if (width >= 768) {
+      const controls = await geometry([search, status, settings])
+      expect(controls[0]!.y).toBeCloseTo(controls[1]!.y, 0)
+      expect(controls[0]!.y).toBeCloseTo(controls[2]!.y, 0)
     }
     await expect(generic.getByTestId("entity-row-40")).toBeVisible()
     await expect(generic.getByTestId("entity-row-1")).toHaveCount(0)
     await expect(generic.getByTestId("table-density")).toBeHidden()
     await search.fill("Synthetic order 1")
-    await expect(generic.locator('[data-testid^="entity-row-"]')).toHaveCount(11)
+    await expect(generic.locator('tr[data-testid^="entity-row-"]')).toHaveCount(11)
+    const clearSearch = generic.getByRole("button", { name: "Clear search", exact: true })
+    const clearTarget = (await clearSearch.boundingBox())!
+    expect(clearTarget.width).toBeGreaterThanOrEqual(44)
+    expect(clearTarget.height).toBeGreaterThanOrEqual(44)
+    await clearSearch.tap()
+    await expect(search).toBeFocused()
+    await expect(search).toHaveValue("")
+    await search.fill("Synthetic order 1")
+    await clearSearch.press("Enter")
+    await expect(search).toBeFocused()
+    await expect(search).toHaveValue("")
+    await search.fill("Synthetic order 1")
     await generic.getByTestId("entity-select-row-1").click()
     await settings.click()
     await generic.getByRole("button", { name: "Compact", exact: true }).click()
@@ -38,12 +56,12 @@ for (const width of [320, 390, 768, 1440]) {
     await page.getByTestId("entity-saved-filter-save").click()
     await page.keyboard.press("Escape")
     await generic.getByTestId("entity-clear-filters").click()
-    await expect(generic.locator('[data-testid^="entity-row-"]')).toHaveCount(25)
+    await expect(generic.locator('tr[data-testid^="entity-row-"]')).toHaveCount(25)
     await generic.getByRole("button", { name: "Saved filters", exact: true }).click()
     await page.getByTestId("entity-saved-filter-apply-Orders one").click()
     await page.keyboard.press("Escape")
     await expect(search).toHaveValue("Synthetic order 1")
-    await expect(generic.locator('[data-testid^="entity-row-"]')).toHaveCount(11)
+    await expect(generic.locator('tr[data-testid^="entity-row-"]')).toHaveCount(11)
     await generic.getByRole("button", { name: "Choose columns", exact: true }).click()
     await page.getByRole("menuitemcheckbox", { name: "Amount", exact: true }).click()
     await page.keyboard.press("Escape")
@@ -76,5 +94,137 @@ for (const width of [320, 390, 768, 1440]) {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
     expect(apiRequests).toEqual([])
+  })
+}
+
+async function geometry(controls: Locator[]) {
+  return Promise.all(controls.map(async (control) => {
+    await expect(control).toBeVisible()
+    return (await control.boundingBox())!
+  }))
+}
+
+for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
+  test.describe(`List geometry at ${width}px`, () => {
+    test.use({ hasTouch, viewport: { width, height: 1000 } })
+
+    test("toolbar peers, sort targets, row menus and finance rows keep their geometry", async ({ page }) => {
+      test.setTimeout(90_000)
+      await page.goto("/list-toolbar", { waitUntil: "domcontentloaded" })
+      await expect(page.getByTestId("toolbar-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
+      expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(hasTouch)
+      const toolbarTarget = hasTouch ? 44 : 36
+      const generic = page.getByRole("region", { name: "Generic records", exact: true })
+      const fields = await geometry([
+        generic.getByRole("textbox", { name: "Search records", exact: true }),
+        generic.getByRole("combobox", { name: "Status", exact: true }),
+        generic.getByRole("button", { name: "View settings", exact: true }),
+      ])
+      const actions = await geometry([
+        generic.getByTestId("entity-clear-filters"),
+        generic.getByTestId("entity-table-export"),
+        generic.getByTestId("entity-action-new-order"),
+      ])
+      expect([...fields, ...actions].map(({ height }) => height)).toEqual(Array(6).fill(toolbarTarget))
+      expect(fields[0]!.width).toBeGreaterThan(fields[2]!.width)
+      if (!hasTouch) {
+        expect(new Set(fields.map(({ y }) => y)).size).toBe(1)
+        expect(new Set(actions.map(({ y }) => y)).size).toBe(1)
+      } else {
+        expect(fields[0]!.y).toBeLessThan(fields[1]!.y)
+        expect(fields[1]!.y).toBeCloseTo(fields[2]!.y, 0)
+      }
+
+      const orderHeader = generic.getByRole("columnheader", { name: /Order/ })
+      const sort = orderHeader.getByRole("button", { name: "Order", exact: true })
+      const help = orderHeader.getByRole("button", { name: "Explain Order", exact: true })
+      const [headerBox, sortBox, helpBox] = await geometry([orderHeader, sort, help])
+      expect(sortBox.height).toBeGreaterThanOrEqual(hasTouch ? 44 : 40)
+      expect(sortBox.x).toBeCloseTo(headerBox.x, 0)
+      expect(helpBox.x).toBeGreaterThanOrEqual(sortBox.x + sortBox.width)
+      await sort.press("Enter")
+      await expect(orderHeader).toHaveAttribute("aria-sort", "ascending")
+      await help.click()
+      await expect(page.getByText("Sort by the synthetic order reference.")).toBeVisible()
+      await expect(orderHeader).toHaveAttribute("aria-sort", "ascending")
+      await page.keyboard.press("Escape")
+
+      const rowTrigger = generic.getByTestId("entity-row-actions-1")
+      await rowTrigger.click()
+      const rowAction = page.getByTestId("entity-row-action-long-action-1")
+      const [menuBox, actionBox] = await geometry([page.getByRole("menu"), rowAction])
+      expect(menuBox.x).toBeGreaterThanOrEqual(0)
+      expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(width)
+      expect(actionBox.height).toBeGreaterThanOrEqual(44)
+      await rowAction.click()
+      await expect(generic.getByTestId("last-row-action")).toHaveText("1")
+
+      for (const [name, createLabel] of [["Customer invoices", "New Invoice"], ["Vendor bills", "New Bill"]]) {
+        const finance = page.getByRole("region", { name, exact: true })
+        const toolbar = finance.getByTestId("accounting-worklist-toolbar")
+        const settings = toolbar.getByRole("button", { name: "View settings", exact: true })
+        const [search, currency, settingsBox, clear, exportBox, create] = await geometry([
+          toolbar.getByRole("textbox", { name: "Search", exact: true }),
+          toolbar.getByRole("combobox", { name: "Currency", exact: true }),
+          settings,
+          toolbar.getByRole("button", { name: "Clear filters", exact: true }),
+          toolbar.getByRole("button", { name: "Export CSV", exact: true }),
+          finance.getByRole("button", { name: createLabel, exact: true }),
+        ])
+        expect([search, currency, settingsBox, clear, exportBox, create].map(({ height }) => height)).toEqual(Array(6).fill(toolbarTarget))
+        expect(search.width).toBeGreaterThan(settingsBox.width)
+        if (!hasTouch) {
+          expect(new Set([search.y, currency.y, settingsBox.y]).size).toBe(1)
+          expect(search.width).toBeGreaterThan(currency.width)
+        } else {
+          const [balance] = await geometry([toolbar.getByRole("combobox", { name: "Balance queue", exact: true })])
+          expect(balance!.y).toBeCloseTo(settingsBox.y, 0)
+          expect(balance!.width).toBeCloseTo(currency.width, 0)
+          expect((await toolbar.boundingBox())!.height).toBeLessThan(310)
+        }
+        expect(clear.y).toBe(exportBox.y)
+
+        const shortRow = finance.getByTestId("entity-row-7001")
+        const comfortable = (await shortRow.boundingBox())!.height
+        await settings.click()
+        await finance.getByRole("button", { name: "Compact", exact: true }).click()
+        const compact = (await shortRow.boundingBox())!.height
+        expect(compact).toBeLessThan(comfortable)
+        expect((await finance.getByTestId("entity-row-7000").boundingBox())!.height).toBeGreaterThan(compact)
+        for (const control of [shortRow.getByRole("link"), shortRow.getByRole("button", { name: /^Actions for/ })]) {
+          expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(hasTouch ? 44 : 32)
+        }
+        expect(await shortRow.locator("td").evaluateAll((cells) => cells.every((cell) => getComputedStyle(cell).verticalAlign === "middle"))).toBe(true)
+
+        for (const moneyHeader of ["Amount", "Balance Due"]) {
+          const header = finance.getByRole("columnheader", { name: moneyHeader, exact: true })
+          if (moneyHeader === "Amount") await header.getByRole("button").click()
+          const headerEdge = await header.locator("button > span:not([aria-hidden])").evaluate((node) => node.getBoundingClientRect().right)
+          const index = await header.evaluate((node) => (node as HTMLTableCellElement).cellIndex)
+          for (const id of [7000, 7001, 7002]) {
+            const cell = finance.getByTestId(`entity-row-${id}`).locator("td").nth(index)
+            const right = await cell.evaluate((node) => {
+              const range = document.createRange()
+              range.selectNodeContents(node)
+              return range.getBoundingClientRect().right
+            })
+            expect(right).toBeCloseTo(headerEdge, 0)
+          }
+        }
+
+        const viewport = finance.getByRole("region", { name: "Records", exact: true })
+        const heading = viewport.locator("thead")
+        const before = await heading.evaluate((node) => node.getBoundingClientRect().top)
+        const scroll = await viewport.evaluate((node) => {
+          node.scrollTop = 180
+          node.scrollLeft = 160
+          return { top: node.scrollTop, left: node.scrollLeft }
+        })
+        expect(scroll.top).toBeGreaterThan(0)
+        expect(scroll.left > 0).toBe(hasTouch)
+        expect(await heading.evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(before, 0)
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    })
   })
 }

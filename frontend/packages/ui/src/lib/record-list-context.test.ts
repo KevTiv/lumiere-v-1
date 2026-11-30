@@ -95,7 +95,7 @@ describe("Accounting list return context", () => {
       { href: "/accounting?tab=invoices#outside" }, { href: "/accounting?tab=bills" },
       { href: "/accounting?tab=invoices&next=https%3A%2F%2Foutside.test" }, { href: "/accounting?tab=invoices&tab=bills" },
       { href: "/other?tab=invoices" }, { rowId: "not-in-the-list" }, { page: -1 }, { page: 1.5 },
-      { scrollTop: Infinity }, { scrollLeft: -1 }, { sorting: [{ id: "unknown-column", desc: false }] },
+      { scrollTop: Infinity }, { scrollLeft: -1 }, { tableScrollTop: -1 }, { sorting: [{ id: "unknown-column", desc: false }] },
     ]
     for (const changed of bad) {
       writeRecordListContext("/accounting/invoices", [snapshot.rowId], storage, 1000, { ...snapshot, ...changed })

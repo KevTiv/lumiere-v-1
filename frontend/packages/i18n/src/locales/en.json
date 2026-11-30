@@ -11176,6 +11176,7 @@
       "empty": "No files here yet",
       "noMatches": "No files match your search",
       "dropHint": "Drop files here or use Upload.",
+      "dropWhileUploading": "The current upload is still running. Drop these files again when it finishes.",
       "name": "Name",
       "size": "Size",
       "modifiedBy": "Modified by",
@@ -13982,6 +13983,8 @@
     },
     "attachments": {
       "choose": "Attach text to this question",
+      "title": "Question attachments",
+      "empty": "No files attached to this question.",
       "help": "Up to 3 UTF-8 text files (.txt, .md, .csv, .tsv, .json), 4 KB each. Sent with your next question as user-provided context, not imported ERP records. History keeps filenames only.",
       "remove": "Remove {{name}}",
       "invalid": "Choose up to 3 non-empty text files (.txt, .md, .csv, .tsv, .json), up to 4 KB each."
@@ -14040,6 +14043,8 @@
       "preparing": "Processing your approved files…",
       "destination": "Import into {{company}}",
       "chooseFiles": "Choose import files",
+      "filesTitle": "Import files",
+      "noFiles": "No import files added.",
       "attachFiles": "Attach CSV or XLSX files",
       "uncertain": "An upload has no confirmed result yet. Check again, or select the same original files in the same order to retry its saved request.",
       "check": "Check saved imports",
@@ -19458,7 +19463,7 @@
   },
   "financeReview": {
     "view": "Review view",
-    "sideBySide": "Side by side",
+    "compare": "Compare",
     "currency": "Currency",
     "expenseDetails": "Expense details",
     "receipt": "Receipt",

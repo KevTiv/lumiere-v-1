@@ -6,6 +6,8 @@ import { FileUploadField } from "@lumiere/ui/components/file-upload-field"
 import { Button } from "@lumiere/ui/components/button"
 import { apiFetch } from "./api-fetch"
 import {
+  ChatImportFileSelectionError,
+  readChatImportPointer,
   recoverChatImportPointer,
   submitChatImportFiles,
   type ChatImportPointer,
@@ -28,6 +30,7 @@ export function SavedImportTaskIntake({
 }) {
   const { t } = useTranslation()
   const limitsId = useId()
+  const receiptId = useId()
   const taskScope = useMemo<ChatImportScope>(
     () => ({ ...scope, conversationKey: "imports-workspace" }),
     [scope],
@@ -39,14 +42,20 @@ export function SavedImportTaskIntake({
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [pointer, setPointer] = useState<ChatImportPointer | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [checkError, setCheckError] = useState<string | null>(null)
   const current = useCallback(() => mounted.current, [])
   const check = useCallback(async () => {
     if (!current() || running.current) return
     running.current = true
     setBusy(true)
-    setError(null)
+    setCheckError(null)
+    setUploadError(null)
+    let retained: ChatImportPointer | null = null
     try {
+      // The retained receipt remains visible even when its lookup fails.
+      retained = readChatImportPointer(window.localStorage, taskScope)
+      setPointer(retained)
       const recovered = await recoverChatImportPointer({
         scope: taskScope,
         storage: window.localStorage,
@@ -59,8 +68,8 @@ export function SavedImportTaskIntake({
       if (recovered.task) onSavedRef.current(recovered.task.requestId)
     } catch (failure) {
       if (current()) {
-        setReady(false)
-        setError(
+        setReady(retained !== null)
+        setCheckError(
           failure instanceof Error
             ? failure.message
             : "The previous upload could not be checked.",
@@ -82,7 +91,8 @@ export function SavedImportTaskIntake({
     if (!available || !ready || !current() || running.current) return
     running.current = true
     setBusy(true)
-    setError(null)
+    setCheckError(null)
+    setUploadError(null)
     try {
       const task = await submitChatImportFiles({
         files,
@@ -97,12 +107,25 @@ export function SavedImportTaskIntake({
         onSavedRef.current(task.requestId)
       }
     } catch (failure) {
-      if (current())
-        setError(
-          failure instanceof Error
-            ? failure.message
-            : "The upload could not be saved.",
+      if (!current()) return
+      try {
+        const retained = readChatImportPointer(window.localStorage, taskScope)
+        setPointer(retained)
+        if (!retained || failure instanceof ChatImportFileSelectionError) {
+          setUploadError(
+            failure instanceof Error
+              ? failure.message
+              : "The upload could not be saved.",
+          )
+        }
+      } catch (storageError) {
+        setReady(false)
+        setCheckError(
+          storageError instanceof Error
+            ? storageError.message
+            : "The previous upload could not be checked.",
         )
+      }
     } finally {
       running.current = false
       if (current()) setBusy(false)
@@ -133,10 +156,17 @@ export function SavedImportTaskIntake({
         chooseLabel={t("settings.importTask.chooseFiles", {
           defaultValue: "Upload source files",
         })}
-        aria-describedby={limitsId}
-        onSelect={(files) => {
-          if (files.length) void upload(files)
-        }}
+        aria-describedby={pointer ? `${limitsId} ${receiptId}` : limitsId}
+        files={pointer?.files.map((file, index) => ({
+          id: String(index),
+          name: file.fileName,
+          size: file.size,
+        }))}
+        status={busy ? t("settings.importTask.saving", {
+          defaultValue: "Saving files or checking their saved receipt…",
+        }) : undefined}
+        error={uploadError ?? undefined}
+        onSelect={(files) => void upload(files)}
       />
       <p id={limitsId} className="text-sm text-muted-foreground">
         {t("settings.importTask.uploadLimits", {
@@ -144,27 +174,20 @@ export function SavedImportTaskIntake({
             "Up to 20 files, 5 MB each and 20 MB combined. Original files stay attached to the saved task.",
         })}
       </p>
-      {busy ? (
-        <p role="status" className="text-sm">
-          {t("settings.importTask.saving", {
-            defaultValue: "Saving files or checking their saved receipt…",
-          })}
-        </p>
-      ) : null}
       {pointer ? (
-        <p className="text-sm">
+        <p id={receiptId} role="status" className="text-sm">
           {t("aiChat.import.uncertain", {
             defaultValue:
               "An upload has no confirmed result yet. Check again, or select the same original files in the same order to retry its saved request.",
           })}
         </p>
       ) : null}
-      {error ? (
+      {checkError ? (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {checkError}
         </p>
       ) : null}
-      {pointer || error ? (
+      {pointer || checkError ? (
         <Button
           type="button"
           variant="outline"

@@ -17,7 +17,7 @@ interface DashboardGridProps {
 export const DashboardGrid = forwardRef<HTMLDivElement, DashboardGridProps>(
   function DashboardGrid({ sections, testId, widgetTestIdPrefix, isLoading, exportProvenanceByWidget }, ref) {
     return (
-      <div ref={ref} className="space-y-10" data-testid={testId}>
+      <div ref={ref} className="@container/dashboard min-w-0 space-y-10" data-testid={testId}>
         {sections.map((section) => (
           <section key={section.id} className="space-y-4">
             {section.title && (

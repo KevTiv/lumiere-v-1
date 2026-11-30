@@ -57,7 +57,7 @@ export function BillsListView({
             : null
   return (
     <div
-      className="space-y-4 data-[density=compact]:[&_tbody_td]:py-1 data-[density=comfortable]:[&_tbody_td]:py-3 [&_td]:tabular-nums"
+      className="space-y-4"
       data-density={density}
       data-testid="finance-money-list"
     >
@@ -90,6 +90,7 @@ export function BillsListView({
             <TableDensityControl value={density} onChange={setDensity} />
           }
           {...props}
+          density={density}
           kind="bill"
           rows={bills}
           onSelect={onSelectBill}

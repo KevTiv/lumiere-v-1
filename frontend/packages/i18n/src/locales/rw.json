@@ -44,6 +44,14 @@
       "managedAgent": "Hitamo umufasha ucungwa kugira ngo wongere ubaze iki kibazo.",
       "chooseSavedImport": "Hitamo dosiye yabitswe yo kwinjiza amakuru y’iyi sosiyete kugira ngo ukomeze ku ntambwe ikurikira."
     },
+    "attachments": {
+      "title": "Amadosiye ajyanye n’ikibazo",
+      "empty": "Nta dosiye yometse kuri iki kibazo."
+    },
+    "import": {
+      "filesTitle": "Amadosiye yo kwinjiza",
+      "noFiles": "Nta dosiye yo kwinjiza yongewemo."
+    },
     "followUp": {
       "using": "Hakoreshejwe: {{label}} biturutse ku kibazo cyawe cya nyuma",
       "usingMore": "Hakoreshejwe: {{label}} n’ibindi {{more}} biturutse ku kibazo cyawe cya nyuma",
@@ -3706,6 +3714,7 @@
       "failed": "{{action}} byanze"
     },
     "browser": {
+      "dropWhileUploading": "Kohereza amadosiye biracyakomeje. Ongera uyashyire hano kohereza birangiye.",
       "folders": "Ububiko",
       "newFolder": "Ububiko bushya",
       "upload": "Ohereza dosiye",
@@ -5441,6 +5450,7 @@
     }
   },
   "financeReview": {
+    "compare": "Gereranya",
     "currency": "Ifaranga",
     "receipt": "Inyemezabwishyu",
     "employee": "Umukozi",

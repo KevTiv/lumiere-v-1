@@ -101,7 +101,7 @@ export function DashboardHeader({
           <p className={workspaceStyles.pageDescription}>{description}</p>
         )}
       </div>
-      <div className={workspaceStyles.actions}>
+      <div className={workspaceStyles.actions} data-ui="page-header-actions">
         {primaryAction}
         {actions?.map((action, index) => (
           <Button

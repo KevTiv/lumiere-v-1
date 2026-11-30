@@ -1,8 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { Button } from "@lumiere/ui/components/button"
-import { Input } from "@lumiere/ui/components/input"
+import { FileUploadField } from "@lumiere/ui/components/file-upload-field"
 
 import {
   MARGIN_SUPPLY_SCENARIO_CSV_HEADERS,
@@ -30,21 +30,28 @@ function downloadTemplate() {
 export function MarginSupplyScenarioImport({ onApply }: MarginSupplyScenarioImportProps) {
   const [rows, setRows] = useState<ImportedMarginSupplyScenario[]>([])
   const [reviewedRows, setReviewedRows] = useState<Set<number>>(() => new Set())
+  const hintId = useId()
+  const [fileName, setFileName] = useState("")
+  const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const handleFile = async (file?: File) => {
+    if (!file || reading) return
     setRows([])
     setReviewedRows(new Set())
     setError(null)
-    if (!file) return
+    setFileName(file.name)
     if (file.size > MARGIN_SUPPLY_SCENARIO_CSV_LIMITS.maxBytes) {
       setError(`CSV exceeds the ${MARGIN_SUPPLY_SCENARIO_CSV_LIMITS.maxBytes.toLocaleString()} byte alpha limit.`)
       return
     }
+    setReading(true)
     try {
       setRows(parseMarginSupplyScenarioCsv(await file.text(), file.name))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setReading(false)
     }
   }
 
@@ -52,21 +59,25 @@ export function MarginSupplyScenarioImport({ onApply }: MarginSupplyScenarioImpo
     <div className="mt-6 space-y-4 border-t pt-5" data-testid="margin-supply-scenario-import">
       <div>
         <p className="text-sm font-medium">Controlled scenario CSV</p>
-        <p className="text-sm text-muted-foreground">
+        <p id={hintId} className="text-sm text-muted-foreground">
           Import up to {MARGIN_SUPPLY_SCENARIO_CSV_LIMITS.maxRows} rows ({MARGIN_SUPPLY_SCENARIO_CSV_LIMITS.maxBytes.toLocaleString()} bytes). Required headers: {MARGIN_SUPPLY_SCENARIO_CSV_HEADERS.join(", ")}.
         </p>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <Input
+      <div className="flex flex-wrap items-start gap-3">
+        <FileUploadField
           className="max-w-md"
-          type="file"
           accept=".csv,text/csv,text/plain"
+          chooseLabel="Choose scenario CSV"
           aria-label="Margin and supply scenario CSV"
-          onChange={(event) => void handleFile(event.target.files?.[0])}
+          aria-describedby={hintId}
+          files={fileName ? [{ id: "scenario", name: fileName }] : undefined}
+          onSelect={([file]) => void handleFile(file)}
+          disabled={reading}
+          status={reading ? "Reading scenario CSV…" : undefined}
+          error={error ?? undefined}
         />
         <Button type="button" variant="outline" size="sm" onClick={downloadTemplate}>Download template</Button>
       </div>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       {rows.length > 0 ? (
         <div className="space-y-3">
           <p className="text-sm font-medium">Review every assumption before filling the scenario form</p>
@@ -76,7 +87,7 @@ export function MarginSupplyScenarioImport({ onApply }: MarginSupplyScenarioImpo
               <div key={row.provenance.rowNumber} className="space-y-3 rounded-md border p-3">
                 <div>
                   <p className="font-medium">{row.name}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     {row.provenance.fileName} · imported {new Date(row.provenance.importedAt).toLocaleString()} · CSV row {row.provenance.rowNumber}
                   </p>
                 </div>

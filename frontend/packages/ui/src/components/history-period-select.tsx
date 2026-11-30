@@ -110,7 +110,7 @@ export function HistoryPeriodSelect({
         }}
       >
         <SelectTrigger
-          className="w-auto min-w-40 gap-2"
+          className="w-auto min-w-[min(10rem,100%)] max-w-full gap-2"
           aria-label={label ?? t("common.historyPeriod.label", { defaultValue: "Date range" })}
         >
           <Calendar className="size-4 shrink-0" aria-hidden="true" />

@@ -44,6 +44,14 @@
       "managedAgent": "Choisissez un assistant géré pour relancer cette question.",
       "chooseSavedImport": "Choisissez un import enregistré pour cette société afin de reprendre à la prochaine étape."
     },
+    "attachments": {
+      "title": "Pièces jointes à la question",
+      "empty": "Aucun fichier joint à cette question."
+    },
+    "import": {
+      "filesTitle": "Fichiers à importer",
+      "noFiles": "Aucun fichier à importer n’a été ajouté."
+    },
     "followUp": {
       "using": "Utilise : {{label}} de votre dernière question",
       "usingMore": "Utilise : {{label}} et {{more}} autre(s) de votre dernière question",
@@ -3758,6 +3766,7 @@
       "failed": "Échec de {{action}}"
     },
     "browser": {
+      "dropWhileUploading": "Le téléversement est toujours en cours. Déposez à nouveau ces fichiers une fois le téléversement terminé.",
       "folders": "Dossiers",
       "newFolder": "Nouveau dossier",
       "upload": "Téléverser",
@@ -5493,6 +5502,7 @@
     }
   },
   "financeReview": {
+    "compare": "Comparer",
     "currency": "Devise",
     "receipt": "Reçu",
     "employee": "Employé",
