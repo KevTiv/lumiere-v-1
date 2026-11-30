@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { LedgerSourceAction } from "@/app/(modules)/accounting/ledger-source-action"
+import { chooseSelectValue } from "../components/select-test-utils"
 
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
@@ -187,13 +188,12 @@ it("attaches a reviewed source from the existing catalog and requires an exact r
   )
   const document = screen.getByRole("combobox", { name: "Spreadsheet" })
   await waitFor(() => expect(document.hasAttribute("disabled")).toBe(false))
-  fireEvent.change(document, { target: { value: "12" } })
-  fireEvent.change(screen.getByRole("combobox", { name: "File version" }), {
-    target: { value: "34" },
-  })
-  fireEvent.change(await screen.findByRole("combobox", { name: "Sheet" }), {
-    target: { value: "0" },
-  })
+  chooseSelectValue(document, "12")
+  chooseSelectValue(
+    screen.getByRole("combobox", { name: "File version" }),
+    "34",
+  )
+  chooseSelectValue(await screen.findByRole("combobox", { name: "Sheet" }), "0")
   fireEvent.change(screen.getByRole("spinbutton", { name: "First row" }), {
     target: { value: "1168" },
   })
