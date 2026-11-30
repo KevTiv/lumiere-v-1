@@ -2127,6 +2127,26 @@
     "navigation": {
       "receivables": "Créances clients",
       "payables": "Dettes fournisseurs"
+    },
+    "ledger": {
+      "currentSku": "SKU actuel",
+      "noViewableSources": "Aucun document source accessible.",
+      "sourceRow": "{{sheet}} · ligne {{row}}",
+      "sourceRows": "{{sheet}} · lignes {{first}}–{{last}}",
+      "viewSource": "Voir la source",
+      "attachSource": "Joindre un tableur source",
+      "sourcesDescription": "Versions et lignes de documents associées à cette écriture comptable lors de la vérification.",
+      "sourceDocument": "Tableur",
+      "selectDocument": "Sélectionnez un tableur enregistré",
+      "selectVersion": "Sélectionnez une version du fichier",
+      "versionName": "Version {{version}}",
+      "sheet": "Feuille",
+      "selectSheet": "Sélectionnez une feuille",
+      "firstRow": "Première ligne",
+      "lastRow": "Dernière ligne",
+      "reviewReason": "Pourquoi cette source correspond-elle à l’écriture ?",
+      "attachError": "Le lien vers la source n’a pas pu être vérifié. Vérifiez la sélection et réessayez.",
+      "saveSource": "Enregistrer le lien vers la source"
     }
   },
   "crm": {
@@ -5596,6 +5616,23 @@
       "choiceFailed": "Impossible de vérifier les entrepôts. Réessayez sans quitter ce formulaire.",
       "choiceEmptyManager": "Aucun entrepôt actif pour cette société. Ouvrez la configuration des entrepôts, puis revenez sélectionner l’entrepôt enregistré. Vos saisies restent ici.",
       "choiceEmptyOperator": "Aucun entrepôt actif pour cette société. Demandez à votre administrateur de terminer la configuration, puis revenez ici."
+    },
+    "catalogReview": {
+      "title": "Contrôler la qualité des données",
+      "description": "Vérifiez le SKU et l’identité du produit avant de modifier le catalogue. Si les noms se ressemblent, confirmez le produit, la variante et l’unité.",
+      "duplicateSku": "SKU partagé",
+      "similarName": "Doublon possible",
+      "historicalSku": "SKU historique",
+      "missingSku": "SKU manquant",
+      "selectedScope": "{{selected}} dans la sélection · {{scanned}} produits vérifiés",
+      "scope": "{{scanned}} produits vérifiés",
+      "partial": "Contrôle partiel du catalogue",
+      "empty": "Aucune anomalie de SKU ou d’identité de produit parmi les fiches examinées.",
+      "moreProducts": "{{count}} autres produits avec ce SKU",
+      "findingLimit": "{{shown}} résultats sur {{total}}. Sélectionnez des produits précis pour affiner le contrôle."
+    },
+    "byRecord": {
+      "invalidVariantId": "Saisissez un identifiant de variante valide."
     }
   },
   "farmBatches": {

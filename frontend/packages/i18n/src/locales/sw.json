@@ -2132,6 +2132,26 @@
     "navigation": {
       "receivables": "Madeni ya wateja",
       "payables": "Madeni kwa wasambazaji"
+    },
+    "ledger": {
+      "currentSku": "SKU ya sasa",
+      "noViewableSources": "Hakuna hati za chanzo unazoweza kuona.",
+      "sourceRow": "{{sheet}} · mstari wa {{row}}",
+      "sourceRows": "{{sheet}} · mistari ya {{first}}–{{last}}",
+      "viewSource": "Tazama chanzo",
+      "attachSource": "Ambatisha lahajedwali la chanzo",
+      "sourcesDescription": "Matoleo ya hati na mistari ambayo mkaguzi ameunganisha na ingizo hili la uhasibu.",
+      "sourceDocument": "Lahajedwali",
+      "selectDocument": "Chagua lahajedwali lililohifadhiwa",
+      "selectVersion": "Chagua toleo la faili",
+      "versionName": "Toleo la {{version}}",
+      "sheet": "Karatasi ya kazi",
+      "selectSheet": "Chagua karatasi ya kazi",
+      "firstRow": "Mstari wa kwanza",
+      "lastRow": "Mstari wa mwisho",
+      "reviewReason": "Kwa nini chanzo hiki kinalingana na ingizo hili?",
+      "attachError": "Kiungo cha chanzo hakikuweza kuthibitishwa. Kagua ulichochagua kisha ujaribu tena.",
+      "saveSource": "Hifadhi kiungo cha chanzo"
     }
   },
   "crm": {
@@ -5446,6 +5466,23 @@
       "choiceFailed": "Maghala hayakuweza kuthibitishwa. Jaribu tena bila kuondoka kwenye fomu hii.",
       "choiceEmptyManager": "Hakuna ghala linalotumika kwa kampuni hii. Fungua usanidi wa maghala kisha urudi kuchagua ghala lililohifadhiwa. Maingizo yako yatabaki hapa.",
       "choiceEmptyOperator": "Hakuna ghala linalotumika kwa kampuni hii. Mwombe msimamizi wako amalize usanidi wa maghala kisha urudi hapa."
+    },
+    "catalogReview": {
+      "title": "Kagua ubora wa data",
+      "description": "Thibitisha SKU na utambulisho wa bidhaa kabla ya kuhariri katalogi. Majina yakifanana, thibitisha bidhaa, aina yake na kipimo.",
+      "duplicateSku": "SKU inayotumiwa na bidhaa kadhaa",
+      "similarName": "Huenda bidhaa imeandikwa mara mbili",
+      "historicalSku": "SKU ya kihistoria",
+      "missingSku": "SKU haipo",
+      "selectedScope": "{{selected}} zimechaguliwa · bidhaa {{scanned}} zimekaguliwa",
+      "scope": "Bidhaa {{scanned}} zimekaguliwa",
+      "partial": "Sehemu ya katalogi imekaguliwa",
+      "empty": "Hakuna tatizo la SKU au utambulisho wa bidhaa lililopatikana katika rekodi zilizokaguliwa.",
+      "moreProducts": "Bidhaa nyingine {{count}} zina SKU hii",
+      "findingLimit": "Matokeo {{shown}} kati ya {{total}} yanaonyeshwa. Chagua bidhaa maalumu ili kupunguza upeo wa ukaguzi."
+    },
+    "byRecord": {
+      "invalidVariantId": "Weka kitambulisho halali cha aina ya bidhaa."
     }
   },
   "farmBatches": {

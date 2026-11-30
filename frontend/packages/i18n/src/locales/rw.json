@@ -2127,6 +2127,26 @@
     "navigation": {
       "receivables": "Amadeni y’abakiriya",
       "payables": "Amadeni ku batanga ibicuruzwa"
+    },
+    "ledger": {
+      "currentSku": "SKU iriho ubu",
+      "noViewableSources": "Nta nyandiko y’inkomoko ushobora kureba.",
+      "sourceRow": "{{sheet}} · umurongo {{row}}",
+      "sourceRows": "{{sheet}} · imirongo {{first}}–{{last}}",
+      "viewSource": "Reba inkomoko",
+      "attachSource": "Ongeraho imbonerahamwe y’inkomoko",
+      "sourcesDescription": "Verisiyo z’inyandiko n’imirongo umugenzuzi yahuje n’iyi nyandiko y’ibaruramari.",
+      "sourceDocument": "Imbonerahamwe",
+      "selectDocument": "Hitamo imbonerahamwe yabitswe",
+      "selectVersion": "Hitamo verisiyo ya dosiye",
+      "versionName": "Verisiyo {{version}}",
+      "sheet": "Urupapuro",
+      "selectSheet": "Hitamo urupapuro",
+      "firstRow": "Umurongo wa mbere",
+      "lastRow": "Umurongo wa nyuma",
+      "reviewReason": "Kuki iyi nkomoko ihuye n’iyi nyandiko?",
+      "attachError": "Ihuza ry’inkomoko ntiryashoboye kugenzurwa. Suzuma ibyo wahisemo wongere ugerageze.",
+      "saveSource": "Bika ihuza ry’inkomoko"
     }
   },
   "crm": {
@@ -5544,6 +5564,23 @@
       "choiceFailed": "Ububiko ntibwashoboye kugenzurwa. Ongera ugerageze utavuye muri iyi fishi.",
       "choiceEmptyManager": "Nta bubiko bukora buri muri iyi sosiyete. Fungura igenamiterere ry’ububiko, hanyuma ugaruke uhitemo ububiko bwabitswe. Ibyo winjije bizagumaho.",
       "choiceEmptyOperator": "Nta bubiko bukora buri muri iyi sosiyete. Saba umuyobozi wawe kurangiza igenamiterere ry’ububiko, hanyuma ugaruke hano."
+    },
+    "catalogReview": {
+      "title": "Suzuma ireme ry’amakuru",
+      "description": "Suzuma SKU n’umwirondoro w’igicuruzwa mbere yo guhindura urutonde rw’ibicuruzwa. Niba amazina asa, genzura igicuruzwa, ubwoko bwacyo n’igipimo.",
+      "duplicateSku": "SKU ihuriweho n’ibicuruzwa",
+      "similarName": "Igicuruzwa gishobora kuba cyanditswe kabiri",
+      "historicalSku": "SKU yo mu mateka",
+      "missingSku": "SKU ibura",
+      "selectedScope": "{{selected}} byatoranyijwe · {{scanned}} bicuruzwa byasuzumwe",
+      "scope": "{{scanned}} bicuruzwa byasuzumwe",
+      "partial": "Hasuzumwe igice cy’urutonde rw’ibicuruzwa",
+      "empty": "Nta kibazo cya SKU cyangwa cy’umwirondoro w’igicuruzwa cyabonetse mu nyandiko zasuzumwe.",
+      "moreProducts": "Ibindi bicuruzwa {{count}} bifite iyi SKU",
+      "findingLimit": "Herekanwe ibyabonetse {{shown}} kuri {{total}}. Hitamo ibicuruzwa ushaka gusuzuma."
+    },
+    "byRecord": {
+      "invalidVariantId": "Andika ikiranga ubwoko bw’igicuruzwa cyemewe."
     }
   },
   "farmBatches": {
