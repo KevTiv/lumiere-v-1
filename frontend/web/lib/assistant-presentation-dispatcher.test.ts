@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { getAssistantCapability } from "@lumiere/query-hooks/assistant-actions"
 import {
   dispatchPresentationDestination,
+  hasAssistantCapabilityPermission,
   type PresentationDestination,
 } from "./assistant-presentation-dispatcher"
 
@@ -15,6 +17,33 @@ const importReview: PresentationDestination = {
 }
 const scope = { actorId: "actor", organizationId: "7", companyId: "4097" }
 const reviewHref = "/settings?section=imports&sourceReview=17"
+
+test("saved observation navigation requires the current company backfill grant", () => {
+  const action = getAssistantCapability("warehouse.recorded_counts.open")
+  assert.ok(action)
+  const checkPermission = () => ({ allowed: true })
+  assert.equal(
+    hasAssistantCapabilityPermission(
+      { checkPermission, permissionsReady: true },
+      action,
+    ),
+    false,
+  )
+  assert.equal(
+    hasAssistantCapabilityPermission(
+      { checkPermission, permissionsReady: true, canReadModuleBackfill: true },
+      action,
+    ),
+    true,
+  )
+  assert.equal(
+    hasAssistantCapabilityPermission(
+      { checkPermission, permissionsReady: false, canReadModuleBackfill: true },
+      action,
+    ),
+    false,
+  )
+})
 
 function workspace() {
   const pushes: string[] = []

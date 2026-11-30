@@ -104,6 +104,33 @@
     "savedAt": "Yabitswe ku wa",
     "sourceRevision": "Ivugurura {{revision}}"
   },
+  "alphaEvidence": {
+    "title": "Ibimenyetso",
+    "observed": "Byagaragaye",
+    "blocked": "Bigomba gusuzumwa",
+    "ready": "Byiteguye gusuzumwa",
+    "verified": "Byagenzuwe",
+    "blockers": "Ibigomba kwitabwaho",
+    "amountsNeedReview": "Genzura ingano, igiciro kuri kimwe n’igiteranyo byanditswe.",
+    "sourceUnverified": "Verisiyo y’umwimerere ya dosiye ntiyashoboye kugenzurwa.",
+    "unitUnconfirmed": "Emeza igipimo cyanditswe.",
+    "productUnconfirmed": "Shaka mu rutonde rw’ibicuruzwa igicuruzwa gihuye n’icyabitswe.",
+    "skuUnconfirmed": "Emeza SKU iri mu rutonde rw’ibicuruzwa.",
+    "summaryOnly": "Iyi ncamake igaragaza igihe cyatangajwe. Buri murongo w’igurisha ukeneye ibimenyetso by’inkomoko byawo.",
+    "locationMissing": "Iri barura ryakozwe kera ntirigaragaza aho ibicuruzwa bibitse.",
+    "countReferences": "Emeza igicuruzwa, igipimo gikoreshwa mu bubiko n’aho kibitse mbere yo gutangira ibarura rishya.",
+    "countUnavailable": "Uburenganzira ufite ntibukwemerera gufungura umufasha w’ibarura.",
+    "setupUnavailable": "Igenamiterere ry’ububiko ntiryashoboye kugenzurwa.",
+    "locationRequired": "Hakenewe ahabikwa ibicuruzwa imbere mu bubiko hagikoreshwa.",
+    "warehouseRequired": "Rangiza igenamiterere ry’ububiko muri sosiyete urimo.",
+    "openLocations": "Fungura ahabikwa ibicuruzwa",
+    "openWarehouseSetup": "Fungura igenamiterere ry’ububiko",
+    "openCountWizard": "Fungura umufasha w’ibarura",
+    "currentStock": "Ibicuruzwa biri mu bubiko ubu",
+    "currentStockUnverified": "Amakuru y’ibiri mu bubiko agomba gusomwa no kugenzurwa ukwabyo.",
+    "openPinnedDocument": "Fungura verisiyo y’umwimerere ya dosiye",
+    "sourceOpenFailed": "Dosiye y’umwimerere ntikiboneka ngo uyirebe."
+  },
   "aiHarness": {
     "platformProfile": {
       "tab": "Igenamiterere rya AI",

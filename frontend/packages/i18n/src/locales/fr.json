@@ -104,6 +104,33 @@
     "savedAt": "Enregistré le",
     "sourceRevision": "Révision {{revision}}"
   },
+  "alphaEvidence": {
+    "title": "Justificatifs",
+    "observed": "Observé",
+    "blocked": "À vérifier",
+    "ready": "Prêt pour vérification",
+    "verified": "Vérifié",
+    "blockers": "Points à vérifier",
+    "amountsNeedReview": "Vérifiez la quantité, le prix unitaire et le total enregistrés.",
+    "sourceUnverified": "La version originale du document n’a pas pu être vérifiée.",
+    "unitUnconfirmed": "Confirmez l’unité de mesure enregistrée.",
+    "productUnconfirmed": "Identifiez dans le catalogue le produit correspondant à celui qui a été enregistré.",
+    "skuUnconfirmed": "Confirmez le SKU du catalogue.",
+    "summaryOnly": "Ce récapitulatif couvre une période déclarée. Chaque ligne de vente exacte nécessite son propre justificatif.",
+    "locationMissing": "Aucun emplacement n’a été enregistré pour cet inventaire historique.",
+    "countReferences": "Confirmez le produit, son unité de stock et l’emplacement avant de lancer un nouvel inventaire.",
+    "countUnavailable": "Vos autorisations actuelles ne permettent pas d’ouvrir l’assistant d’inventaire.",
+    "setupUnavailable": "La configuration de l’entrepôt n’a pas pu être vérifiée.",
+    "locationRequired": "Un emplacement de stock interne actif est requis.",
+    "warehouseRequired": "Terminez la configuration de l’entrepôt dans la société active.",
+    "openLocations": "Ouvrir les emplacements de stock",
+    "openWarehouseSetup": "Ouvrir la configuration de l’entrepôt",
+    "openCountWizard": "Ouvrir l’assistant d’inventaire",
+    "currentStock": "Stock actuel",
+    "currentStockUnverified": "Les données de stock doivent être consultées et vérifiées séparément.",
+    "openPinnedDocument": "Ouvrir la version originale du document",
+    "sourceOpenFailed": "Le document original n’est plus disponible pour l’aperçu."
+  },
   "aiHarness": {
     "platformProfile": {
       "tab": "Profil IA",

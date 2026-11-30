@@ -547,6 +547,10 @@ jobs:
           pnpm --dir web test:accounting-ui:models
           pnpm --dir web exec node --import tsx --test 'app/(modules)/accounting/ledger-source-links.test.ts'
 
+      - name: Unit tests (saved Alpha evidence and review handoffs)
+        run: |
+          pnpm --dir web exec node --import tsx --test lib/alpha-observation-source.test.ts lib/alpha-sales-evidence.test.ts lib/alpha-warehouse-evidence.test.ts lib/assistant-presentation-dispatcher.test.ts components/alpha-evidence-inspection.test.tsx 'app/(modules)/tasks/assigned-import-reviews.test.ts'
+
       - name: Unit tests (full-history dashboard ranges)
         run: pnpm --dir web test:history-ranges
 

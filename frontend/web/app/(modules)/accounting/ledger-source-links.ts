@@ -1,4 +1,5 @@
 import { validHistoryId } from "@lumiere/query-hooks/hooks/account-move-history-model"
+import { z } from "zod"
 
 export type LedgerSourceScope = {
   resource: "account_move" | "account_move_line"
@@ -6,41 +7,30 @@ export type LedgerSourceScope = {
   companyId: string
 }
 
-export type LedgerSourceLink = {
-  id: string
-  documentId: string
-  documentCompanyId: string | null
-  versionId: string
-  sheet: string
-  firstRow: number
-  lastRow: number
-}
+const id = z.custom<string>(validHistoryId)
+const rowNumber = z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
+const sourceLink = z
+  .object({
+    id,
+    documentId: id,
+    documentCompanyId: id.nullable(),
+    versionId: id,
+    sheet: z.string().min(1),
+    firstRow: rowNumber,
+    lastRow: rowNumber,
+  })
+  .refine(({ firstRow, lastRow }) => lastRow >= firstRow)
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-}
+const sourceLinks = z.object({
+  schemaVersion: z.literal(1),
+  resource: z.enum(["account_move", "account_move_line"]),
+  recordId: id,
+  companyId: id,
+  canAttach: z.boolean(),
+  data: z.array(sourceLink),
+})
 
-function isSourceLink(
-  value: unknown,
-  companyId: string,
-): value is LedgerSourceLink {
-  return (
-    isRecord(value) &&
-    validHistoryId(value.id) &&
-    validHistoryId(value.documentId) &&
-    validHistoryId(value.versionId) &&
-    (value.documentCompanyId === null ||
-      value.documentCompanyId === companyId) &&
-    typeof value.sheet === "string" &&
-    value.sheet.length > 0 &&
-    typeof value.firstRow === "number" &&
-    Number.isSafeInteger(value.firstRow) &&
-    value.firstRow > 0 &&
-    typeof value.lastRow === "number" &&
-    Number.isSafeInteger(value.lastRow) &&
-    value.lastRow >= value.firstRow
-  )
-}
+export type LedgerSourceLink = z.infer<typeof sourceLink>
 
 export function ledgerSourcePath(scope: LedgerSourceScope) {
   return `/api/history/records/${scope.resource}/${scope.recordId}/source-links`
@@ -50,19 +40,20 @@ export function parseLedgerSourceLinks(
   payload: unknown,
   scope: LedgerSourceScope,
 ) {
+  const parsed = sourceLinks.safeParse(payload)
   if (
-    !isRecord(payload) ||
-    payload.schemaVersion !== 1 ||
-    payload.resource !== scope.resource ||
-    payload.recordId !== scope.recordId ||
-    payload.companyId !== scope.companyId ||
-    typeof payload.canAttach !== "boolean" ||
-    !Array.isArray(payload.data) ||
-    !payload.data.every((item) => isSourceLink(item, scope.companyId))
+    !parsed.success ||
+    parsed.data.resource !== scope.resource ||
+    parsed.data.recordId !== scope.recordId ||
+    parsed.data.companyId !== scope.companyId ||
+    parsed.data.data.some(
+      ({ documentCompanyId }) =>
+        documentCompanyId !== null && documentCompanyId !== scope.companyId,
+    )
   ) {
     throw new Error("Invalid ledger source response")
   }
-  return { canAttach: payload.canAttach, data: payload.data }
+  return { canAttach: parsed.data.canAttach, data: parsed.data.data }
 }
 
 export function sameLedgerSource(a: LedgerSourceLink, b: LedgerSourceLink) {

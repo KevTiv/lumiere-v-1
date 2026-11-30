@@ -39,6 +39,7 @@ type PresentationContext = Pick<
   actionScope: AssistantActionScope | null
   scopeKey: string | null
   allowedModules: readonly string[]
+  canReadModuleBackfill?: boolean
 }
 
 type PresentationPorts = {
@@ -70,12 +71,13 @@ export const PRESENTATION_DESTINATION_CAPABILITIES = {
   open_import_review: "settings.imports.navigate",
 } as const
 
-function hasPermission(
-  context: PresentationContext,
+export function hasAssistantCapabilityPermission(
+  context: Pick<PresentationContext, "permissionsReady" | "checkPermission" | "canReadModuleBackfill">,
   capability: AssistantCapability,
 ): boolean {
   return Boolean(
     context.permissionsReady &&
+    (!capability.requiresModuleBackfillRead || context.canReadModuleBackfill === true) &&
     context.checkPermission(
       capability.permission.resource,
       capability.permission.action,
@@ -95,7 +97,7 @@ export function canPresentDestination(
     context.scopeKey &&
     capability &&
     context.allowedModules.includes(capability.module) &&
-    hasPermission(context, capability),
+    hasAssistantCapabilityPermission(context, capability),
   )
 }
 
@@ -150,7 +152,7 @@ export function dispatchAssistantPresentation(
     if (!options.isCurrent() || !action || !capability || !current.scopeKey) {
       return { outcome: "scope_changed" }
     }
-    if (!hasPermission(current, capability)) return { outcome: "denied" }
+    if (!hasAssistantCapabilityPermission(current, capability)) return { outcome: "denied" }
     return { value: { action, capability, scopeKey: current.scopeKey } }
   }
   const initial = validate()

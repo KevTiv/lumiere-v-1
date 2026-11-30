@@ -992,6 +992,10 @@ function InventoryClientLoaded({
   }, [setup.templates, t]);
 
   const setupAccess = warehouseSetupAccess(checkPermission);
+  const canReadCountLocations = permissionsReady === true && checkPermission('stock_location', 'read').allowed;
+  const canReadCountWarehouses = permissionsReady === true && checkPermission('warehouse', 'read').allowed;
+  const canReadCountWizard = canReadCountLocations && checkPermission('stock_cycle_count', 'read').allowed
+    && checkPermission('product', 'read').allowed && checkPermission('uom', 'read').allowed;
   const warehouseCreateReady = permissionsReady !== false && setupAccess.warehouse &&
     (setup.status === 'ready' || setup.status === 'first-warehouse');
   const warehouseFormConfig = useMemo(() => {
@@ -3293,7 +3297,12 @@ function InventoryClientLoaded({
           id: moduleBackfillTabs.warehouse,
           label: t('moduleRecords.warehouse'),
           type: 'custom' as const,
-          customContent: <ModuleBackfillRecords organizationId={organizationId} module="warehouse" />,
+          customContent: <ModuleBackfillRecords organizationId={organizationId} module="warehouse" warehouseContext={{
+            setupStatus: setup.status,
+            canReadLocations: canReadCountLocations,
+            canReadWarehouses: canReadCountWarehouses,
+            canReadCounts: canReadCountWizard,
+          }} />,
         }] : []),
         cycleCountWizardTab,
         locationHierarchyTab,
@@ -3321,6 +3330,9 @@ function InventoryClientLoaded({
     organizationId,
     orgId,
     setup.status,
+    canReadCountLocations,
+    canReadCountWarehouses,
+    canReadCountWizard,
     stockMoveTabActions,
     inventoryCountTabActions,
     productionLotTabActions,
