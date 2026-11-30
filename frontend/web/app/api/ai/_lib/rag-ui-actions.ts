@@ -13,6 +13,8 @@ import {
 import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
 import { sessionAllowsPermission, type SessionPermissionAuthority } from "../../../../lib/session-permissions"
 
+const MAX_RAG_UI_ACTION_OFFERS = 128
+
 export interface RagUiActionOffer {
   capability_key: string
   kind: AssistantActionKind
@@ -57,7 +59,8 @@ export function serverRagUiActionOffers(
     label: capability.label,
     ...(capability.entityType ? { entity_type: capability.entityType } : {}),
   }))
-  if (!page || !isAssistantPageModule(page.moduleId)) return offers
+  if (!page || !isAssistantPageModule(page.moduleId))
+    return offers.slice(0, MAX_RAG_UI_ACTION_OFFERS)
   const seen = new Set<string>()
   const widgets = page.widgets
     .flatMap((widget) => {
@@ -74,13 +77,14 @@ export function serverRagUiActionOffers(
       return [{ key: widget.key, label }]
     })
     .slice(0, ASSISTANT_PAGE_WIDGET_LIMIT)
+  const pageOffers: RagUiActionOffer[] = []
   for (const capability of ASSISTANT_PAGE_CAPABILITIES) {
     if (
       capability.module !== page.moduleId ||
       !sessionAllowsPermission(authority, capability.permission.resource, "read")
     )
       continue
-    offers.push({
+    pageOffers.push({
       capability_key: capability.key,
       kind: capability.kind,
       label: capability.label,
@@ -89,5 +93,8 @@ export function serverRagUiActionOffers(
         : {}),
     })
   }
-  return offers
+  return [
+    ...offers.slice(0, MAX_RAG_UI_ACTION_OFFERS - pageOffers.length),
+    ...pageOffers,
+  ]
 }

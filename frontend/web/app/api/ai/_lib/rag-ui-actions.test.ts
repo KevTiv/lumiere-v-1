@@ -83,7 +83,13 @@ test("missing or foreign session policy produces no proposals and no hidden modu
     [],
   )
   const all = serverRagUiActionOffers(authority({ isSuperuser: true }))
-  assert.equal(all.length, ALPHA_ASSISTANT_CAPABILITIES.filter(({ module }) => module !== "farm-batches").length)
+  assert.deepEqual(
+    all.map(({ capability_key }) => capability_key),
+    ALPHA_ASSISTANT_CAPABILITIES.filter(
+      ({ module, requiresModuleBackfillRead }) =>
+        module !== "farm-batches" && !requiresModuleBackfillRead,
+    ).map(({ key }) => key),
+  )
   assert.ok(all.length <= 128)
   assert.ok(
     !all.some((offer) =>
@@ -102,7 +108,16 @@ test("farm offers require the company pack and independent native permissions", 
   assert.deepEqual(serverRagUiActionOffers(access, undefined, true).map(({ capability_key }) => capability_key), [
     "farm_batches.navigate",
   ])
-  assert.ok(serverRagUiActionOffers(authority({ isSuperuser: true }), undefined, true).length <= 126)
+  const privileged = authority({ isSuperuser: true })
+  const farmOffers = serverRagUiActionOffers(privileged, undefined, true)
+  const page = { moduleId: "sales", pageId: "dashboard", widgets: [] }
+  const pageOffers = serverRagUiActionOffers(privileged, page, true)
+  assert.ok(farmOffers.length <= 128)
+  assert.ok(pageOffers.length <= 128)
+  const keys = pageOffers.map(({ capability_key }) => capability_key)
+  assert.ok(keys.includes("farm_batches.navigate"))
+  assert.ok(keys.includes("farm.batch.create"))
+  assert.deepEqual(keys.slice(-2), ["sales.page.edit", "sales.widget.add"])
 })
 
 test("browser supplied offers and authority cannot change server-owned descriptors", () => {
