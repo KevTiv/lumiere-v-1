@@ -1,12 +1,14 @@
 """Bounded, reproducible import rules. These rules only prepare review proposals."""
 
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 import hashlib
 import json
 import re
 from typing import Any
+from unicodedata import combining, normalize
 
 
 class PreparationError(ValueError):
@@ -63,7 +65,113 @@ OBSERVATION_FIELDS = frozenset({
     "description", "name", "product_label", "category", "counterparty", "document_reference",
     "external_reference", "currency", "unit", "reported_method", "reported_destination",
     "business_interpretation", "observation_kind", "shop", "currency_code", "source_unit", *SALE_LINE_IDENTITY,
+    "internal_reference", "barcode",
 }) | OBSERVATION_DECIMALS | OBSERVATION_DATES
+
+
+def normalized_header(value: str) -> str:
+    plain = "".join(char for char in normalize("NFKD", value.casefold()) if not combining(char))
+    return re.sub(r"[\W_]+", " ", plain).strip()
+
+
+SHOP_SALE_HEADER_ALIASES = {
+    "shop": {"shop name", "boutique", "magasin", "iduka"},
+    "sale_date": {"date", "date of sale", "date de vente", "itariki", "itariki yo kugurisha"},
+    "product_label": {"product", "sold product", "produit", "nom du produit", "igicuruzwa"},
+    "sold_quantity": {"quantity sold", "quantite vendue", "quantites vendues", "qte s", "qtes s",
+                      "ingano yagurishijwe", "umubare wagurishijwe"},
+    "sale_unit_price": {"unit price", "sales unit price", "prix unitaire", "prix unitaire de vente",
+                        "igiciro kuri kimwe"},
+    "sale_amount": {"sales amount", "sales total", "total sale amount", "montant des ventes", "montant total",
+                    "montant", "amafaranga yose", "igiteranyo"},
+    "currency_code": {"currency", "devise", "code devise", "ifaranga"},
+    "source_unit": {"unit", "unit of measure", "unite", "unite de mesure"},
+    "sale_line_issuer": {"issuing system", "issuer", "systeme emetteur"},
+    "sale_line_reference": {"pos line", "ligne pos", "reference de ligne de vente"},
+    "internal_reference": {"sku", "product sku", "reference interne", "code article"},
+    "barcode": {"bar code", "code-barres", "code barre"},
+}
+SHOP_SALE_HEADER_KEYS = {
+    normalized_header(alias): key
+    for key, aliases in SHOP_SALE_HEADER_ALIASES.items()
+    for alias in aliases | {key}
+}
+SHOP_SALE_OPERATION_HEADERS = {"sold_quantity", "sale_unit_price", "sale_amount"}
+PRICE_EFFECTIVE_DATE_HEADERS = frozenset({
+    "date d effet", "date d application", "date d entree en vigueur", "date entree en vigueur",
+    "effective date", "price effective date", "valid from",
+})
+HISTORICAL_HEADERS = frozenset({
+    "date", "business date", "invoice date", "as of", "count date", "balance date", "source count date",
+    "date de facturation", "date de comptage", "date de vente",
+    "itariki", "itariki yo kugurisha", "quantity", "quantite", "amount", "montant", "balance", "solde",
+    "debit", "credit", "pieces", "kilograms", "valid until",
+}) | PRICE_EFFECTIVE_DATE_HEADERS | {
+    alias for alias, key in SHOP_SALE_HEADER_KEYS.items() if key in SHOP_SALE_OPERATION_HEADERS | {"sale_date"}
+}
+
+
+def exact_shop_sale_fields(headers: Sequence[str]) -> set[str]:
+    return {SHOP_SALE_HEADER_KEYS.get(normalized_header(header), "") for header in headers} & SHOP_SALE_REQUIRED
+
+
+def single_header_edit(label: str, alias: str) -> bool:
+    if abs(len(label) - len(alias)) > 1 or label == alias:
+        return False
+    if len(label) == len(alias):
+        differences = [index for index, (left, right) in enumerate(zip(label, alias)) if left != right]
+        if len(differences) == 1:
+            return True
+        return (len(differences) == 2 and differences[1] == differences[0] + 1
+                and label[differences[0]:differences[1] + 1] == alias[differences[0]:differences[1] + 1][::-1])
+    shorter, longer = sorted((label, alias), key=len)
+    difference = next((index for index, (left, right) in enumerate(zip(shorter, longer)) if left != right), len(shorter))
+    return shorter == longer[:difference] + longer[difference + 1:]
+
+
+def has_historical_header(headers: list[str]) -> bool:
+    normalized = {normalized_header(header) for header in headers}
+    if normalized & HISTORICAL_HEADERS:
+        return True
+    # A possible effective-date typo can hold a price sheet for review without
+    # assigning the ambiguous column any date semantics.
+    return bool(normalized & {"sale price", "cost price"}) and any(
+        7 <= len(label) <= 64 and single_header_edit(label, alias)
+        for label in normalized for alias in PRICE_EFFECTIVE_DATE_HEADERS
+    )
+
+
+def classify_shop_sale_headers(headers: list[str]) -> dict[str, str] | None:
+    """Detect a flat sale contract from role-labelled columns and a complete signature."""
+    normalized = [normalized_header(header) for header in headers]
+    # Reserve fields for the complete source row, worksheet and classified kind.
+    if len(headers) > 29 or len(set(normalized)) != len(headers) or "observation kind" in normalized:
+        return None
+    fields = [SHOP_SALE_HEADER_KEYS.get(header) for header in normalized]
+    known = [key for key in fields if key is not None]
+    if len(set(known)) != len(known):
+        return None
+    missing = SHOP_SALE_REQUIRED - set(known)
+    # Generic price and total labels only count alongside an explicit sales quantity.
+    if "sold_quantity" in missing or len(missing) > 1:
+        return None
+    repairs = []
+    for index, label in enumerate(normalized):
+        if fields[index] is not None or not 7 <= len(label) <= 64:
+            continue
+        candidates = {key for alias, key in SHOP_SALE_HEADER_KEYS.items()
+                      if len(alias) >= 7 and single_header_edit(label, alias)}
+        if candidates.intersection(known):
+            return None
+        if candidates & missing:
+            if candidates != missing:
+                return None
+            repairs.append(index)
+    if missing:
+        if len(repairs) != 1:
+            return None
+        fields[repairs[0]] = next(iter(missing))
+    return {header: key for header, key in zip(headers, fields) if key is not None}
 
 
 @dataclass(frozen=True)

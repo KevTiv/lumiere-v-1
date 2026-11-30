@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+mod catalog;
+mod duplicate_review;
 mod durable;
 #[cfg(test)]
 mod durable_postgres_tests;
@@ -39,6 +41,8 @@ use crate::{
     trusted_context::TrustedOperationContext,
     web_session::OrgSession,
 };
+use catalog::Catalog;
+use duplicate_review::DuplicateApproval;
 use reconciliation::{BackfillRow, Existing};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -81,6 +85,9 @@ struct Selection {
     item_id: String,
     revision: i32,
     customer_id: Option<String>,
+    product_id: Option<String>,
+    variant_id: Option<String>,
+    duplicate_approval: Option<DuplicateApproval>,
     expected_digest: Option<String>,
 }
 
@@ -148,6 +155,8 @@ enum Facts<'a> {
     ShopSale {
         shop: &'a str,
         product: &'a str,
+        #[serde(flatten)]
+        catalog: Option<catalog::Mapping<'a>>,
         quantity: &'a str,
         unit: Option<&'a str>,
         unit_price: &'a str,
@@ -166,6 +175,7 @@ enum Facts<'a> {
     },
 }
 
+#[derive(Clone, Copy)]
 struct ReviewedFacts<'a> {
     original: &'a ReviewItem,
     values: &'a BTreeMap<String, Option<String>>,
@@ -341,6 +351,7 @@ fn prepare_shop_sale(
         Facts::ShopSale {
             shop,
             product,
+            catalog: None,
             quantity,
             unit: row.value(&["source_unit"], &[]),
             unit_price,
@@ -563,6 +574,12 @@ struct PreparedTask<'a> {
     request: &'a str,
 }
 
+#[derive(Default)]
+struct BackfillLookups {
+    contacts: Vec<Value>,
+    catalog: Catalog,
+}
+
 async fn write_reviewed_rows(
     state: &AppState,
     ctx: &TrustedOperationContext,
@@ -572,10 +589,21 @@ async fn write_reviewed_rows(
 ) -> Result<Value, ApiError> {
     let company = body.company_id;
     ctx.require_company_scope(&[company])?;
-    let contacts = match body.module {
-        Module::Sales => load_customers(state, ctx, company).await?,
-        Module::ShopSales | Module::Warehouse => Vec::new(),
-    };
+    let mut lookups = BackfillLookups::default();
+    match body.module {
+        Module::Sales => lookups.contacts = load_customers(state, ctx, company).await?,
+        Module::ShopSales => match Catalog::load(ctx, company).await {
+            Ok(catalog) => lookups.catalog = catalog,
+            Err(error) => {
+                tracing::warn!(
+                    ?error,
+                    organization = ctx.organization_id(),
+                    "Shop Sales catalog unavailable"
+                );
+            }
+        },
+        Module::Warehouse => (),
+    }
     let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
     let mut client = pool.get().await.map_err(ApiError::internal)?;
     let tx = client.transaction().await.map_err(ApiError::internal)?;
@@ -589,7 +617,7 @@ async fn write_reviewed_rows(
         batch,
         body,
         task,
-        &contacts,
+        &lookups,
     )
     .await?;
     tx.commit().await.map_err(ApiError::internal)?;
@@ -602,7 +630,7 @@ async fn apply_reviewed_rows(
     batch: i64,
     body: WriteBody,
     task: Option<PreparedTask<'_>>,
-    contacts: &[Value],
+    lookups: &BackfillLookups,
 ) -> Result<Value, ApiError> {
     if batch <= 0 || body.rows.is_empty() || body.rows.len() > 200 {
         return Err(ApiError::BadRequest("select 1–200 reviewed rows".into()));
@@ -611,6 +639,24 @@ async fn apply_reviewed_rows(
         .rows
         .iter()
         .map(|row| {
+            if !catalog::valid_selection(
+                body.module,
+                row.product_id.as_deref(),
+                row.variant_id.as_deref(),
+            ) {
+                return Err(ApiError::BadRequest(
+                    "Invalid Shop Sales catalog selection".into(),
+                ));
+            }
+            if row
+                .duplicate_approval
+                .as_ref()
+                .is_some_and(|approval| !approval.valid(body.module))
+            {
+                return Err(ApiError::BadRequest(
+                    "Invalid Shop Sales duplicate approval".into(),
+                ));
+            }
             let id = row
                 .item_id
                 .parse::<i64>()
@@ -712,10 +758,10 @@ async fn apply_reviewed_rows(
             confirmed: &confirmed,
             fully_confirmed: state == "confirmed",
         };
-        let (start, end, facts) = match prepare(
+        let (start, end, mut facts) = match prepare(
             body.module,
             reviewed,
-            contacts,
+            &lookups.contacts,
             selection.customer_id.as_deref(),
         ) {
             Ok(ready) => ready,
@@ -724,13 +770,42 @@ async fn apply_reviewed_rows(
                 continue;
             }
         };
+        let mut has_catalog_mapping = false;
+        if let Facts::ShopSale {
+            product, catalog, ..
+        } = &mut facts
+        {
+            match lookups.catalog.resolve(
+                &reviewed,
+                product,
+                selection.product_id.as_deref(),
+                selection.variant_id.as_deref(),
+            ) {
+                Ok(mapping) => {
+                    has_catalog_mapping = mapping.is_some();
+                    *catalog = mapping;
+                }
+                Err(hold) => {
+                    let mut result =
+                        json!({"itemId":id.to_string(),"status":"held","reason":hold.reason});
+                    if body.preview && !hold.candidates.is_empty() {
+                        result["productCandidates"] = json!(hold.candidates);
+                    }
+                    results.push(result);
+                    continue;
+                }
+            }
+        }
         let start = start.to_string();
         let end = end.to_string();
         let facts = serde_json::to_value(facts).map_err(ApiError::internal)?;
-        let digest = hex::encode(Sha256::digest(
-            serde_json::to_vec(&(id, revision, &start, &end, &facts))
-                .map_err(ApiError::internal)?,
-        ));
+        let evidence = (id, revision, &start, &end, &facts);
+        let digest_source = match &selection.duplicate_approval {
+            Some(approval) => serde_json::to_vec(&(evidence, approval)),
+            None => serde_json::to_vec(&evidence),
+        }
+        .map_err(ApiError::internal)?;
+        let digest = hex::encode(Sha256::digest(digest_source));
         let row = BackfillRow {
             organization: &org,
             company: &company,
@@ -746,12 +821,56 @@ async fn apply_reviewed_rows(
         }
         let key = row.business_key()?;
         let mut existing = row.existing(tx, &key).await?;
+        let mut duplicate_review = None;
+        let mut entered_approval = None;
+        if matches!(body.module, Module::ShopSales)
+            && matches!(existing, Existing::None | Existing::Matched(_))
+        {
+            let matched = match &existing {
+                Existing::Matched(record) => Some(record),
+                _ => None,
+            };
+            let peers = row
+                .suspected_duplicates(tx, matched.map(|record| record.id))
+                .await?;
+            let approval = selection.duplicate_approval.as_ref();
+            let stored_note = match matched {
+                Some(record) => duplicate_review::existing_note(tx, &row, record, &peers).await?,
+                None => None,
+            };
+            if approval.is_some_and(|approval| approval.record_ids != peers) {
+                results.push(json!({
+                    "itemId":id.to_string(), "status":"held",
+                    "reason":"The possible duplicates changed. Review the current records before approving.",
+                    "duplicateReview": {"recordIds":peers}
+                }));
+                continue;
+            }
+            if !peers.is_empty() && stored_note.is_none() && approval.is_none() {
+                results.push(json!({
+                    "itemId":id.to_string(), "status":"held",
+                    "reason":"These sales may be duplicates. An administrator must review the records and supply a note to keep them separate.",
+                    "recordId": matched.map(|record| record.id.to_string()),
+                    "duplicateReview": {"recordIds":peers}
+                }));
+                continue;
+            }
+            if !peers.is_empty() {
+                let note = stored_note
+                    .as_deref()
+                    .or_else(|| approval.map(|approval| approval.note.trim()));
+                duplicate_review = Some(json!({"recordIds":peers, "approvalNote":note}));
+                if stored_note.is_none() {
+                    entered_approval = approval;
+                }
+            }
+        }
         let mut saved_id = None;
         if !body.preview && matches!(existing, Existing::None) {
             saved_id = row.save(tx, batch, id, revision, scope.actor, &key).await?;
             if saved_id.is_none() {
                 existing = row.existing(tx, &key).await?;
-            } else if durable
+            } else if (durable || has_catalog_mapping)
                 && !matches!(
                     row.existing(tx, &key).await?,
                     Existing::Matched(record)
@@ -770,16 +889,34 @@ async fn apply_reviewed_rows(
                 results.push(json!({"itemId":id.to_string(),"status":"held","reason":reason}));
                 continue;
             }
-            Existing::Conflict(reason) => {
-                results.push(json!({"itemId":id.to_string(),"status":"conflict","reason":reason}));
+            Existing::Conflict {
+                reason,
+                mapping_change,
+            } => {
+                let mut result =
+                    json!({"itemId":id.to_string(),"status":"conflict","reason":reason});
+                if let (true, Some(mapping_change)) = (body.preview, mapping_change) {
+                    result["mappingChange"] = json!(mapping_change);
+                }
+                results.push(result);
                 continue;
             }
         };
         if body.preview {
-            results.push(json!({
+            let mut result = json!({
                 "itemId":id.to_string(), "status":"ready", "periodStart":start, "periodEnd":end,
                 "facts":facts, "digest":digest, "recordId":saved.map(|record| record.id.to_string())
-            }));
+            });
+            if let Some(duplicate_review) = duplicate_review {
+                result["duplicateReview"] = duplicate_review;
+            }
+            if matches!(body.module, Module::ShopSales) && !has_catalog_mapping {
+                let candidates = lookups.catalog.small_catalog_candidates();
+                if !candidates.is_empty() {
+                    result["productCandidates"] = json!(candidates);
+                }
+            }
+            results.push(result);
             continue;
         }
         let (status, record_id) = if let Some(record_id) = saved_id {
@@ -809,11 +946,18 @@ async fn apply_reviewed_rows(
                 "The saved import changed. Preview the affected row again.".into(),
             ));
         };
+        if let Some(approval) = entered_approval {
+            duplicate_review::save_note(tx, &row, record_id, scope.actor, approval).await?;
+        }
         results.push(
             json!({"itemId":id.to_string(),"status":status,"recordId":record_id.to_string()}),
         );
     }
-    Ok(json!({"module":body.module,"results":results}))
+    let mut result = json!({"module":body.module,"results":results});
+    if body.preview && matches!(body.module, Module::ShopSales) && !lookups.catalog.available {
+        result["catalogAvailable"] = json!(false);
+    }
+    Ok(result)
 }
 
 pub(super) async fn task_results(
@@ -1133,6 +1277,8 @@ mod tests {
         assert_eq!(facts["amount"], "32500");
         assert!(facts.get("customerId").is_none());
         assert!(facts.get("reportedPayment").is_none());
+        assert!(facts.get("productId").is_none());
+        assert!(facts.get("sku").is_none());
 
         row.proposed
             .insert("sale_amount".into(), Some("32499".into()));
@@ -1142,6 +1288,140 @@ mod tests {
         row.proposed
             .insert("sale_date".into(), Some("2024-04-13".into()));
         assert!(prepare_row(&row).is_err());
+    }
+
+    #[test]
+    fn catalog_mapping_uses_scoped_exact_evidence_and_preserves_sku_text() {
+        let catalog = Catalog::from_rows(
+            497,
+            &[
+                json!({"id":10,"organizationId":497,"name":"Poulet entier","active":true}),
+                json!({"id":20,"organizationId":497,"name":"Filet de poulet","defaultCode":"HIST-20"}),
+                json!({"id":40,"organizationId":498,"name":"Poulet entier"}),
+            ],
+            &[
+                json!({"id":11,"organizationId":497,"productTmplId":10,"name":"Poulet entier 1 kg","barcode":"0010","defaultCode":"0007-A"}),
+                json!({"id":41,"organizationId":498,"productTmplId":10,"name":"Foreign variant","defaultCode":"0007-A"}),
+                json!({"id":42,"organizationId":497,"productTmplId":40,"name":"Unscoped parent","defaultCode":"0007-A"}),
+            ],
+        );
+        let row = source(&[
+            ("internal_reference", "SKU", "0007-A"),
+            ("barcode", "Barcode", "0010"),
+        ]);
+        let review = ReviewedFacts {
+            original: &row,
+            values: &row.proposed,
+            confirmed: &[],
+            fully_confirmed: true,
+        };
+        let mapping = catalog
+            .resolve(&review, "Inkoko wose", None, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(mapping).unwrap(),
+            json!({
+                "productId":"10","variantId":"11","canonicalProductName":"Poulet entier","sku":"0007-A"
+            })
+        );
+        assert!(catalog
+            .resolve(&review, "Filet de poulet", None, None)
+            .is_err());
+        assert!(catalog
+            .resolve(&review, "Inkoko wose", Some("20"), None)
+            .is_err());
+        assert!(catalog
+            .resolve(&review, "Inkoko wose", Some("10"), Some("41"))
+            .is_err());
+        assert!(catalog
+            .resolve(&review, "Inkoko wose", Some("40"), None)
+            .is_err());
+        let unconfirmed = ReviewedFacts {
+            fully_confirmed: false,
+            ..review
+        };
+        assert!(catalog
+            .resolve(&unconfirmed, "Poulet entier", None, None)
+            .is_err());
+        let empty = source(&[]);
+        let no_ids = ReviewedFacts {
+            original: &empty,
+            values: &empty.proposed,
+            ..review
+        };
+        let conflicting = catalog
+            .resolve(&no_ids, "Filet de poulet", Some("10"), Some("11"))
+            .unwrap_err();
+        assert_eq!(
+            serde_json::to_value(conflicting.candidates).unwrap(),
+            json!([{"productId":"20","name":"Filet de poulet"}])
+        );
+        assert!(catalog
+            .resolve(&no_ids, "Poulet entier 1 kg", Some("10"), None)
+            .is_err());
+        assert!(catalog
+            .resolve(&no_ids, "Inkoko wose", Some("10"), Some("11"))
+            .unwrap()
+            .is_some());
+        assert!(catalog
+            .resolve(&no_ids, "Inkoko wose", None, None)
+            .unwrap()
+            .is_none());
+        let mapping = catalog
+            .resolve(&no_ids, "Filet  de POULET", None, None)
+            .unwrap()
+            .unwrap();
+        let facts = serde_json::to_value(mapping).unwrap();
+        assert_eq!(facts["productId"], "20");
+        assert!(facts.get("sku").is_none());
+        assert_eq!(catalog.small_catalog_candidates().len(), 2);
+        let unavailable = Catalog::default();
+        assert!(unavailable
+            .resolve(&no_ids, "Poulet entier", None, None)
+            .unwrap()
+            .is_none());
+        assert!(unavailable
+            .resolve(&no_ids, "Poulet entier", Some("10"), None)
+            .is_err());
+        assert!(unavailable
+            .resolve(&review, "Poulet entier", None, None)
+            .is_err());
+    }
+
+    #[test]
+    fn duplicate_exact_catalog_codes_require_a_reviewed_choice() {
+        let catalog = Catalog::from_rows(
+            497,
+            &[
+                json!({"id":1,"organizationId":497,"name":"Chicken","defaultCode":"0008"}),
+                json!({"id":2,"organizationId":497,"name":"Poulet","defaultCode":"0008"}),
+            ],
+            &[],
+        );
+        let row = source(&[("internal_reference", "SKU", "0008")]);
+        let review = ReviewedFacts {
+            original: &row,
+            values: &row.proposed,
+            confirmed: &[],
+            fully_confirmed: true,
+        };
+        let held = catalog.resolve(&review, "Chicken", None, None).unwrap_err();
+        assert_eq!(held.candidates.len(), 2);
+        let selected = catalog
+            .resolve(&review, "Chicken", Some("1"), None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(serde_json::to_value(selected).unwrap()["sku"], "0008");
+        let mut corrected = row.proposed.clone();
+        corrected.insert("internal_reference".into(), Some("8".into()));
+        let review = ReviewedFacts {
+            values: &corrected,
+            ..review
+        };
+        assert!(catalog
+            .resolve(&review, "Chicken", Some("1"), None)
+            .is_err());
     }
 
     #[test]

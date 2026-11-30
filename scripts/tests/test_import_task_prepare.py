@@ -346,12 +346,12 @@ class PreparationTests(unittest.TestCase):
 
     def test_reviewed_sales_section_uses_exact_locale_and_preserves_stable_reference(self):
         headers = ["Boutique", "Itariki", "Produit", "Ingano yagurishijwe", "Prix unitaire",
-                   "Amafaranga yose", "Devise", "Issuer", "Ligne POS"]
+                   "Amafaranga yose", "Devise", "Issuer", "Ligne POS", "Source article"]
         rows = [
             headers,
-            ["Kimironko", "12/4/2024", "INKOKO", "2", "1 000,25", "2 000,50", "Frw", "caisse-a", "00007"],
-            ["Kimironko", "12/4/2024", "CHICKEN", "2", "1", "3", "RWF", "caisse-a", "00008"],
-            ["Igiteranyo", "", "", "", "", "2 010", "", "", ""],
+            ["Kimironko", "12/4/2024", "INKOKO", "2", "1 000,25", "2 000,50", "Frw", "caisse-a", "00007", "00001-R"],
+            ["Kimironko", "12/4/2024", "CHICKEN", "2", "1", "3", "RWF", "caisse-a", "00008", ""],
+            ["Igiteranyo", "", "", "", "", "2 010", "", "", "", ""],
         ]
         upload = csv_source("mixed.csv", rows)
         digest = hashlib.sha256(base64.b64decode(upload["contentBase64"])).hexdigest()
@@ -362,7 +362,7 @@ class PreparationTests(unittest.TestCase):
                        "expectedHeaders": headers,
                        "headerMap": dict(zip(headers, ["shop", "sale_date", "product_label", "sold_quantity",
                                                        "sale_unit_price", "sale_amount", "currency_code",
-                                                       "sale_line_issuer", "sale_line_reference"])),
+                                                       "sale_line_issuer", "sale_line_reference", "internal_reference"])),
                    }]}
         result = module.prepare({"mode": "prepare_import", "files": [upload],
                                  "preparation": {"version": 1, "files": [options]}})
@@ -371,6 +371,8 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(first["proposed"]["currency_code"], "RWF")
         self.assertEqual(first["proposed"]["sale_amount"], "2000.5")
         self.assertEqual(first["proposed"]["sale_line_reference"], "00007")
+        self.assertEqual(first["proposed"]["internal_reference"], "00001-R")
+        self.assertIsNone(conflicting["proposed"]["internal_reference"])
         reference = next(field for field in first["fields"] if field["key"] == "sale_line_reference")
         self.assertEqual(reference["sourceValue"], "00007")
         self.assertEqual(reference["sourceColumn"], 9)
@@ -384,6 +386,93 @@ class PreparationTests(unittest.TestCase):
         control = result["datasets"][1]["items"][0]
         self.assertNotIn("sale_amount", control["proposed"])
         self.assertEqual(control["proposed"]["reported_sales_subtotal"], "2010")
+
+    def test_classified_multilingual_sales_use_reviewed_locale_and_source_identifiers(self):
+        headers = ["Boutique", "Itariki", "Produit", "Ingano yagurishijwe", "Prix unitaier",
+                   "Amafaranga yose", "Devise", "SKU", "Code-barres"]
+        cells = ["Kimironko", "12/4/2024", "Inkóko", "8,125", "4 000", "32 500", "Frw", "00007-A", "00031002"]
+        control = ["Igiteranyo", "", "", "", "", "32 500"]
+        upload = csv_source("journal.csv", [headers, cells, headers, control])
+        digest = hashlib.sha256(base64.b64decode(upload["contentBase64"])).hexdigest()
+        result = module.prepare({
+            "mode": "prepare_import", "files": [upload],
+            "preparation": {"version": 1, "files": [{"fileName": "journal.csv", "sourceSha256": digest,
+                "dateOrder": "dmy", "decimalSeparator": ",", "groupingSeparator": " "}]},
+        })
+        batch, controls = result["datasets"]
+        self.assertEqual(batch["targetEntity"], "source_observation")
+        sale, = batch["items"]
+        self.assertEqual(sale["source"], {"file": "journal.csv", "row": 2, "sha256": digest, "rowBasis": "source_line"})
+        self.assertEqual(sale["businessDate"], {"precision": "day", "from": "2024-04-12", "toExclusive": "2024-04-13", "raw": "12/4/2024"})
+        proposed = sale["proposed"]
+        self.assertEqual(proposed["observation_kind"], "historical_shop_sale")
+        self.assertEqual([proposed[key] for key in ["product_label", "sold_quantity", "sale_unit_price", "sale_amount", "currency_code", "internal_reference", "barcode"]],
+                         ["Inkóko", "8.125", "4000", "32500", "RWF", "00007-A", "00031002"])
+        self.assertEqual(json.loads(proposed["source_cells"]), cells)
+        self.assertEqual(next(value for value in sale["fields"] if value["key"] == "sale_unit_price"), {
+            "key": "sale_unit_price", "label": "Prix unitaier", "kind": "decimal", "sourceValue": "4 000",
+            "required": True, "export": False, "sourceColumn": 5,
+        })
+        self.assertTrue(all(not value["export"] for value in sale["fields"]))
+        self.assertEqual(controls["items"][0]["source"]["row"], 4)
+        self.assertNotIn("sale_amount", controls["items"][0]["proposed"])
+        coverage = result["coverage"]["files"][0]
+        self.assertEqual(coverage["sections"][0]["headerSha256"], module.rules.fingerprint(headers))
+        self.assertEqual(coverage["controls"][0]["difference"], "0")
+
+    def test_classified_xlsx_uses_original_sheet_row_and_requires_exact_sale_amount(self):
+        headers = ["Shop", "Sale Date", "Sold Product", "Sold Quantity", "Unit Price", "Sales Total", "Currency"]
+        data = ["Kimironko", "2024-04-12", "INKOKO", "8.125", "4000", "32500.01", "RWF"]
+        xml = "".join(
+            f'<row r="{row}">' + "".join(
+                f'<c r="{chr(65 + column)}{row}" t="inlineStr"><is><t>{escape(value)}</t></is></c>'
+                for column, value in enumerate(cells)
+            ) + "</row>" for row, cells in [(5, headers), (12, data)]
+        )
+        result = self.prepare(source("report.xlsx", workbook(xml)))
+        sale, = result["datasets"][0]["items"]
+        self.assertEqual(sale["source"]["sheet"], "Sheet 1")
+        self.assertEqual(sale["source"]["row"], 12)
+        self.assertEqual(sale["businessDate"]["from"], "2024-04-12")
+        self.assertIsNone(sale["proposed"]["sale_amount"])
+        self.assertNotIn("internal_reference", sale["proposed"])
+        total = next(value for value in sale["fields"] if value["key"] == "sale_amount")
+        self.assertEqual(total["sourceValue"], "32500.01")
+
+    def test_classifier_abstains_on_competing_headers_and_mixed_sections(self):
+        header = ["Boutique", "Itariki", "Produit", "Ingano yagurishijwe", "Prix unitaire", "Montant total", "Devise"]
+        data = ["Kimironko", "2024-04-12", "INKOKO", "2", "4000", "8000", "RWF"]
+        for rows in [
+            [header + ["Sale Amount"], data + ["9000"]],
+            [header + ["Prix unitaier"], data + ["3000"]],
+            [header[:4] + ["Prix unitaier", *header[5:], "Prix unitare"], data + ["3000"]],
+            [header[:3] + ["Quantité", *header[4:]], data],
+            [header, data, ["name", "email"], ["Alice", "alice@example.test"]],
+        ]:
+            with self.subTest(headers=rows[0]):
+                batch = self.prepare(csv_source("products.csv", rows))["datasets"][0]
+                self.assertEqual(batch["targetEntity"], "source_observation")
+                self.assertTrue(all("observation_kind" not in item["proposed"] for item in batch["items"]))
+                self.assertEqual(json.loads(batch["items"][1]["proposed"]["source_cells"]), rows[1])
+
+    def test_price_effective_date_stays_with_historical_price_evidence(self):
+        batch = self.prepare(source("products.csv", "name,sale_price,Date d’effet\nINKOKO,4000,2024-04-12\n"))["datasets"][0]
+        self.assertEqual(batch["targetEntity"], "source_observation")
+        price = batch["items"][1]
+        self.assertEqual(price["businessDate"]["from"], "2024-04-12")
+        self.assertEqual(json.loads(price["proposed"]["source_cells"]), ["INKOKO", "4000", "2024-04-12"])
+        ambiguous = self.prepare(source("products.csv", "name,sale_price,Date d’éfet\nINKOKO,4000,2024-04-12\n"))["datasets"][0]
+        self.assertEqual(ambiguous["targetEntity"], "source_observation")
+        self.assertNotIn("businessDate", ambiguous["items"][1])
+
+    def test_classified_sales_leave_ambiguous_dates_and_localized_numbers_unresolved(self):
+        result = self.prepare(csv_source("journal.csv", [
+            ["Boutique", "Itariki", "Produit", "Ingano yagurishijwe", "Prix unitaire", "Montant total", "Devise"],
+            ["Kimironko", "12/4/2024", "INKOKO", "8,125", "4 000", "32 500", "RWF"],
+        ]))
+        sale, = result["datasets"][0]["items"]
+        self.assertEqual(sale["businessDate"], {"precision": "invalid", "raw": "12/4/2024"})
+        self.assertTrue(all(sale["proposed"][key] is None for key in (*module.rules.SHOP_SALE_AMOUNTS, "sale_date")))
 
     def test_managed_selection_preserves_actual_workbook_scope_in_source_reference(self):
         cells = '<row r="7"><c r="B7" t="inlineStr"><is><t>Evidence</t></is></c></row>'

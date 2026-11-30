@@ -374,15 +374,17 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
     item("711", "Ventes Kimironko", "Inkoko", "16250", "32500"),
     item("712", "Ibyagurishijwe Zinia", "Brochette", "5000.225", "10000.45"),
     item("713", "Ibyagurishijwe Zinia", "Doubtful amount", "1500", "2999.50", 13),
+    item("714", "Ventes Kimironko", "Poulet entier", "16250", "32500", 14),
   ]
   const review = {
     id: "71", title: "Synthetic farm history", targetEntity: "source_observation",
-    sourceFile: "synthetic-farm-1.xlsx", total: 3, pending: 0, confirmed: 3, excluded: 0,
+    sourceFile: "synthetic-farm-1.xlsx", total: 4, pending: 0, confirmed: 4, excluded: 0,
     items: sales, history: [], reviewOperations: [{
       key: "shop_sales_backfill", version: 1, label: "Shop sales", destination: "/sales?tab=shop-sales",
       itemIds: sales.map(row => row.id), reviewedRecord: {
         dispatch: "shop_sales", inputs: [], previewFields: [
-          { key: "product", label: "Product" }, { key: "amount", label: "Total" }, { key: "currency", label: "Currency" },
+          { key: "product", label: "Source product" }, { key: "canonicalProductName", label: "Catalog product" },
+          { key: "sku", label: "SKU" }, { key: "amount", label: "Total" }, { key: "currency", label: "Currency" },
         ],
       },
     }],
@@ -390,6 +392,8 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
   await page.route(/\/api\/import-reviews\/71(?:\?|$)/, route => route.fulfill({ json: review }))
   const previewDigests = ["c".repeat(64), "d".repeat(64)]
   const recordIds = ["9007199254740993", "62"]
+  const productChoice = { productId: "9007199254740995", variantId: "87" }
+  const duplicateApproval = { recordIds: ["65"], note: "Receipt 65 and this receipt are separate sales." }
   const previews: unknown[] = []
   const enqueues: unknown[] = []
   const runReads: Array<{ taskId: string; runId: string }> = []
@@ -424,21 +428,44 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
     const runs = savedTaskId === taskId ? [runReceipt(taskId)] : []
     for (const run of runs) runReads.push({ taskId, runId: run.id })
     return route.fulfill({
-      json: { runs, coverage: { reviewRowCount: 3, verifiedRowCount: finished ? 2 : 0, complete: false } },
+      json: { runs, coverage: { reviewRowCount: 4, verifiedRowCount: finished ? 2 : 0, complete: false } },
     })
   })
   await page.route("**/api/import-reviews/71/module-backfill", route => {
     const request = route.request().postDataJSON()
     previews.push(request)
     expect(request.preview, "a saved Shop Sales task may only preview through the direct route").toBe(true)
+    const hasProductChoice = request.rows[0].productId === productChoice.productId
+    const approvalNote = request.rows[1].duplicateApproval?.note
     return route.fulfill({ json: { results: [
-      ...sales.slice(0, 2).map((row, index) => ({
+      ...sales.slice(0, 2).map((row, index) => index === 1 && !approvalNote ? {
+        itemId: row.id, status: "held", recordId: recordIds[index],
+        reason: "These sales may be duplicates.",
+        duplicateReview: { recordIds: duplicateApproval.recordIds },
+      } : {
         itemId: row.id, status: "ready", digest: previewDigests[index],
         periodStart: row.values.sale_date, periodEnd: row.values.sale_date,
-        facts: { product: row.values.product_label, amount: row.values.sale_amount, currency: "RWF" },
+        facts: {
+          product: row.values.product_label, amount: row.values.sale_amount, currency: "RWF",
+          ...(index === 1 || hasProductChoice
+            ? { ...productChoice, canonicalProductName: "Whole chicken", sku: "0004" }
+            : {}),
+        },
+        productCandidates: index === 0 && !hasProductChoice
+          ? [{ ...productChoice, name: "Whole chicken", sku: "0004" }]
+          : undefined,
         recordId: index ? recordIds[index] : undefined,
-      })),
+        duplicateReview: index === 1 ? { recordIds: duplicateApproval.recordIds, approvalNote } : undefined,
+      }),
       { itemId: "713", status: "held", reason: "Quantity times price differs from the source amount." },
+      {
+        itemId: "714", status: "conflict", reason: "A saved record has a different product mapping.",
+        mappingChange: {
+          recordId: "51",
+          previous: { product: "Wholle chicken", productId: "52", sku: "A-9" },
+          proposed: { product: "Poulet entier", ...productChoice, sku: "0004" },
+        },
+      },
     ] } })
   })
 
@@ -453,18 +480,46 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
   const dialog = page.getByRole("dialog")
   await dialog.getByRole("button", { name: "Preview shop sales" }).click()
   await expect(dialog.getByText("Quantity times price differs from the source amount.", { exact: false })).toBeVisible()
-  await expect(dialog.getByText("Total 10000.45", { exact: false })).toBeVisible()
+  const duplicate = dialog.getByRole("group", { name: "Possible duplicate for Brochette", exact: true })
+  await expect(duplicate.getByRole("link", { name: "Open saved sale 65" })).toHaveAttribute(
+    "href", "/sales?tab=shop-sales&backfillCompany=9001&backfillRecord=65",
+  )
   expect(previews).toEqual([{
     companyId: 9001, module: "shop_sales", preview: true,
     rows: sales.map(row => ({ itemId: row.id, revision: row.revision })),
   }])
-  await dialog.getByRole("button", { name: "Save and verify 2 records" }).click()
+  await dialog.getByText("Compare product mapping", { exact: true }).click()
+  await expect(dialog.getByText("Wholle chicken", { exact: true })).toBeVisible()
+  await expect(dialog.getByRole("link", { name: "View history", exact: true })).toHaveAttribute(
+    "href", "/sales?tab=shop-sales&backfillCompany=9001&backfillRecord=51",
+  )
+  await duplicate.getByLabel("Administrator’s reason for keeping these sales separate").fill(duplicateApproval.note)
+  await dialog.getByLabel("Choose a catalog product for Inkoko").selectOption({ label: "Whole chicken · 0004" })
+  await expect(dialog.getByRole("button", { name: /Save and verify/ })).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Preview shop sales" }).click()
+  await expect(dialog.getByText("SKU 0004", { exact: false }).first()).toBeVisible()
+  await expect(dialog.getByText("Total 10000.45", { exact: false })).toBeVisible()
+  expect(previews[1]).toEqual({
+    companyId: 9001, module: "shop_sales", preview: true,
+    rows: sales.map(({ id, revision }, index) => ({
+      itemId: id, revision, ...(index === 0 ? productChoice : {}), ...(index === 1 ? { duplicateApproval } : {}),
+    })),
+  })
+  const save = dialog.getByRole("button", { name: "Save and verify 2 records" })
+  await expect(save).toBeDisabled()
+  const sharedMapping = dialog.getByRole("group", { name: "Different source names match the same catalog item" })
+  await expect(sharedMapping).toContainText("Inkoko, Brochette")
+  await sharedMapping.getByRole("checkbox", { name: "I checked that these names refer to the same catalog item." }).check()
+  await save.click()
   await expect(dialog.getByText("The server is processing this import.", { exact: false }).first()).toBeVisible()
   const approvedRows = sales.slice(0, 2).map((row) => ({ batchId: "71", itemId: row.id, revision: row.revision }))
   expect(enqueues).toEqual([{
     companyId: 9001, requestId: expect.stringMatching(/^[a-f0-9]{32}$/), adapter: "shop_sales",
     rows: approvedRows,
-    config: { rows: approvedRows.map((row, index) => ({ ...row, expectedDigest: previewDigests[index] })) },
+    config: { rows: approvedRows.map((row, index) => ({
+      ...row, expectedDigest: previewDigests[index],
+      ...(index === 0 ? productChoice : {}), ...(index === 1 ? { duplicateApproval } : {}),
+    })) },
   }])
   expect(savedTaskId).toBe(requests.body?.requestId)
   await expect.poll(() => runReads.length, { timeout: 15_000 }).toBeGreaterThan(0)
@@ -495,7 +550,7 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
   await expect(dialog.getByRole("link", { name: /Inkoko/ })).toHaveAttribute(
     "href", `/sales?tab=shop-sales&backfillCompany=9001&backfillRecord=${recordIds[0]}`,
   )
-  expect(previews).toHaveLength(1)
+  expect(previews).toHaveLength(2)
   expect(enqueues).toHaveLength(1)
   expect(requests.posts).toBe(1)
   expect(requests.businessWrites).toBe(0)

@@ -114,3 +114,32 @@ test("coverage never treats held operations, catalog presence or baseline code a
   assert.equal(keyed.get("historical_payments").savedTask.state, "evidence_only")
   assert.equal(keyed.get("bank_statement_staging").savedTask.state, "not_connected")
 })
+
+test("operations with durable saved-task runs cite both the caller and the execution owner", () => {
+  const durableOwners = [
+    {
+      operations: ["contact", "product", "stock_location"],
+      caller: "guided-import-wizard.tsx",
+      owner: "durable_master_data.rs",
+    },
+    {
+      operations: ["historical_expense_journals"],
+      caller: "import-task-execution-panel.tsx",
+      owner: "workflow/durable.rs",
+    },
+    {
+      operations: ["customer_sales_backfill", "inventory_count_backfill", "shop_sales_backfill"],
+      caller: "module-backfill-action.tsx",
+      owner: "module_backfill/durable.rs",
+    },
+  ]
+  for (const { operations, caller, owner } of durableOwners) {
+    const callerPath = `frontend/web/lib/${caller}`
+    const ownerPath = `api-server/src/routes/import_reviews/${owner}`
+    const recorded = alphaImportCoverage.filter(({ evidence }) => evidence.some(({ path }) => path === ownerPath))
+    assert.deepEqual(recorded.map(({ id }) => id).sort(), operations)
+    for (const { id, evidence } of recorded) {
+      assert.ok(evidence.some(({ path }) => path === callerPath), id)
+    }
+  }
+})
