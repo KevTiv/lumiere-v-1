@@ -266,6 +266,10 @@ pub(in crate::routes::import_reviews) async fn exercise_original_task(
 
     let mut client = pool.get().await?;
     let tx = client.transaction().await?;
+    tx.batch_execute(include_str!(
+        "../../../cold_tier/import_workflow_expand.sql"
+    ))
+    .await?;
     let viewer = StorageScope {
         organization: 8004,
         company: 9004,
