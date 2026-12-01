@@ -116,6 +116,33 @@
     "savedAt": "Ilihifadhiwa",
     "sourceRevision": "Toleo la {{revision}}"
   },
+  "alphaEvidence": {
+    "title": "Ushahidi",
+    "observed": "Imeonekana",
+    "blocked": "Inahitaji ukaguzi",
+    "ready": "Tayari kukaguliwa",
+    "verified": "Imethibitishwa",
+    "blockers": "Mambo ya kukagua",
+    "amountsNeedReview": "Kagua kiasi, bei kwa kipimo na jumla zilizorekodiwa.",
+    "sourceUnverified": "Toleo asili la hati halikuweza kuthibitishwa.",
+    "unitUnconfirmed": "Thibitisha kipimo kilichorekodiwa.",
+    "productUnconfirmed": "Tambua katika katalogi bidhaa inayolingana na iliyohifadhiwa.",
+    "skuUnconfirmed": "Thibitisha SKU katika katalogi.",
+    "summaryOnly": "Muhtasari huu unahusu kipindi kilichoripotiwa. Kila mstari mahususi wa mauzo unahitaji ushahidi wake wa chanzo.",
+    "locationMissing": "Eneo halikurekodiwa kwa hesabu hii ya awali.",
+    "countReferences": "Thibitisha bidhaa, kipimo chake cha kuhifadhi na eneo kabla ya kuanzisha hesabu mpya.",
+    "countUnavailable": "Ruhusa ulizo nazo hazikuruhusu kufungua mwongozo wa kuhesabu bidhaa.",
+    "setupUnavailable": "Usanidi wa ghala haukuweza kuthibitishwa.",
+    "locationRequired": "Eneo la ndani la kuhifadhi bidhaa linalotumika linahitajika.",
+    "warehouseRequired": "Kamilisha usanidi wa ghala katika kampuni inayotumika.",
+    "openLocations": "Fungua maeneo ya kuhifadhi bidhaa",
+    "openWarehouseSetup": "Fungua usanidi wa maghala",
+    "openCountWizard": "Fungua mwongozo wa kuhesabu bidhaa",
+    "currentStock": "Bidhaa zilizopo sasa",
+    "currentStockUnverified": "Taarifa za kiasi cha bidhaa lazima zisomwe na kuthibitishwa kando.",
+    "openPinnedDocument": "Fungua toleo asili la hati",
+    "sourceOpenFailed": "Hati asili haipatikani tena kwa mwoneko wa awali."
+  },
   "aiHarness": {
     "platformProfile": {
       "tab": "Wasifu wa AI",

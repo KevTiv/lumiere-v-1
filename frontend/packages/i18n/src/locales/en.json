@@ -78,6 +78,33 @@
     "savedAt": "Saved at",
     "sourceRevision": "Revision {{revision}}"
   },
+  "alphaEvidence": {
+    "title": "Evidence",
+    "observed": "Observed",
+    "blocked": "Needs review",
+    "ready": "Ready for review",
+    "verified": "Verified",
+    "blockers": "What needs attention",
+    "amountsNeedReview": "Check the recorded quantity, unit price, and total.",
+    "sourceUnverified": "The original document version could not be verified.",
+    "unitUnconfirmed": "Confirm the recorded unit of measure.",
+    "productUnconfirmed": "Resolve the saved product against the catalog.",
+    "skuUnconfirmed": "Confirm the catalog SKU.",
+    "summaryOnly": "This summary represents a reported period. Exact sale lines need their own source evidence.",
+    "locationMissing": "The historical count has no recorded location.",
+    "countReferences": "Confirm the product, stock unit, and location before starting a new count.",
+    "countUnavailable": "The current permissions do not allow opening the count wizard.",
+    "setupUnavailable": "Warehouse setup could not be verified.",
+    "locationRequired": "An active internal stock location is required.",
+    "warehouseRequired": "Complete warehouse setup in the active company.",
+    "openLocations": "Open stock locations",
+    "openWarehouseSetup": "Open warehouse setup",
+    "openCountWizard": "Open count wizard",
+    "currentStock": "Current stock",
+    "currentStockUnverified": "Requires a separate verified stock read.",
+    "openPinnedDocument": "Open original document version",
+    "sourceOpenFailed": "The original document is no longer available for preview."
+  },
   "activation": {
     "tasks": {
       "contact": "Add a contact",

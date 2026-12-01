@@ -35,6 +35,8 @@ export function serverRagUiActionOffers(
     (capability) => {
       if (!isWorkspaceSurfaceVisible("finance-alpha", capability.module))
         return false
+      // These explicit navigation commands rely on the current backfill read scope.
+      if (capability.requiresModuleBackfillRead) return false
       // Farm records are read directly from the scoped farm API. The gateway
       // has no corresponding retrieval snapshot for model-selected identities.
       if (capability.module === "farm-batches" &&

@@ -10,6 +10,11 @@
       "noFiles": "Nta file yo kwinjiza yongewemo."
     }
   },
+  "alphaEvidence": {
+    "sourceUnverified": "Verisiyo y’umwimerere ya file ntiyashoboye kugenzurwa.",
+    "openPinnedDocument": "Fungura verisiyo y’umwimerere ya file",
+    "sourceOpenFailed": "File y’umwimerere ntikiboneka ngo uyirebe."
+  },
   "moduleInsights": {
     "workspaces": {
       "lines": "Imirongo ya order",

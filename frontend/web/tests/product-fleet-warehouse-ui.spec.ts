@@ -3,6 +3,82 @@ import { writeFile } from "node:fs/promises";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 
+test("Alpha evidence reopens exact Warehouse and Sales observations without creating effects", async ({ page }) => {
+  test.setTimeout(120_000);
+  const taskId = "a".repeat(32);
+  const warehouseId = "9007199254740993";
+  const salesId = "9007199254740995";
+  const origin = { batchId: "71", itemId: "711", sourceRevision: 3, sourceFile: "archive.xlsx", sourceRow: 17 };
+  const counts = {
+    ...origin, id: warehouseId, sourceWorksheet: "Cycle counts", periodStart: "2024-04-12", periodEnd: "2024-04-12",
+    facts: { kind: "warehouse", product: "Archive stock item", pieces: "7", kilograms: "3.25", location: null },
+  };
+  const summary = {
+    ...origin, id: salesId, sourceWorksheet: "Customer sales", periodStart: "2024-04-01", periodEnd: "2024-04-30",
+    facts: { kind: "sales", product: "Archive sales item", customer: "Synthetic customer", quantity: "2", unit: "kg", unitPrice: "1800.25", amount: "3600.50", currency: "RWF", reportedPayment: null },
+  };
+  const exactReads: Array<{ module: string; company: string | null; record: string; task: string | null; source: boolean }> = [];
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/") && !["GET", "HEAD"].includes(request.method())) writes.push(path);
+  });
+  await page.route("**/api/module-backfill/**", async route => {
+    const url = new URL(route.request().url());
+    const module = url.pathname.split("/").at(-1)!;
+    const company = url.searchParams.get("companyId");
+    const record = url.searchParams.get("recordId");
+    const task = url.searchParams.get("taskId");
+    const source = url.searchParams.get("includeSource") === "true";
+    if (record) exactReads.push({ module, company, record, task, source });
+    const fixture = module === "warehouse" ? counts : summary;
+    if (company !== "11" || (record && record !== fixture.id) || (source && module === "warehouse")) {
+      await route.fulfill({ status: 403, json: { error: "Source unavailable" } });
+      return;
+    }
+    await route.fulfill({ json: {
+      data: record ? [fixture] : [],
+      nextBeforeId: null,
+      ...(source ? { sourceEvidence: null, sourceTaskId: taskId } : {}),
+    } });
+  });
+
+  await page.goto(`/alpha-observations?tab=recorded-counts&backfillCompany=11&backfillRecord=${warehouseId}&backfillTask=${taskId}`);
+  const warehouse = page.getByRole("dialog", { name: "Saved physical count" });
+  const countEvidence = warehouse.getByRole("region", { name: "Evidence" });
+  await expect(warehouse.getByText("Archive stock item", { exact: true })).toBeVisible();
+  await expect(warehouse.getByText("3.25", { exact: true })).toBeVisible();
+  await expect(countEvidence.getByText("The original document version could not be verified.")).toBeVisible();
+  await expect(countEvidence.getByRole("link", { name: "archive.xlsx / Cycle counts · row 17 · Revision 3" })).toHaveAttribute(
+    "href", "/settings?section=imports&sourceReview=71&sourceReviewCompany=11&sourceReviewItem=711&sourceReviewRevision=3#source-review-history",
+  );
+  await expect(countEvidence.getByRole("button", { name: "Open original document version" })).toHaveCount(0);
+  await expect(countEvidence.getByRole("link", { name: "Open stock locations" })).toHaveAttribute("href", "/warehouse?tab=locations");
+
+  await page.goto(`/alpha-observations?tab=customer-sales&backfillCompany=11&backfillRecord=${salesId}`);
+  const sales = page.getByRole("dialog", { name: "Saved customer sales summary" });
+  const salesEvidence = sales.getByRole("region", { name: "Evidence" });
+  await expect(sales.getByText("Archive sales item", { exact: true })).toBeVisible();
+  await expect(sales.getByText("3600.50", { exact: true })).toBeVisible();
+  await expect(salesEvidence.getByText("This summary represents a reported period. Exact sale lines need their own source evidence.")).toBeVisible();
+  await expect(salesEvidence.getByRole("link", { name: "Open saved results" })).toHaveAttribute(
+    "href", `/settings?section=imports&importTask=${taskId}&importCompany=11&importView=results#import-task`,
+  );
+  expect(exactReads).toEqual(expect.arrayContaining([
+    { module: "warehouse", company: "11", record: warehouseId, task: taskId, source: false },
+    { module: "warehouse", company: "11", record: warehouseId, task: taskId, source: true },
+    { module: "sales", company: "11", record: salesId, task: null, source: false },
+    { module: "sales", company: "11", record: salesId, task: null, source: true },
+  ]));
+
+  const readCount = exactReads.length;
+  await page.goto(`/alpha-observations?tab=customer-sales&backfillCompany=22&backfillRecord=${salesId}`);
+  await expect(page.getByText("Switch to the company used for this import to see its records.")).toBeVisible();
+  await expect(sales).toHaveCount(0);
+  expect(exactReads).toHaveLength(readCount);
+  expect(writes).toEqual([]);
+});
+
 test("Products opens scoped data quality findings from its toolbar and shared link", async ({ page }) => {
   test.setTimeout(120_000);
   const product = { organizationId: "7", type: "product", categId: "12", uomId: "13", active: true };

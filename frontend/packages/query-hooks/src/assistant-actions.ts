@@ -2,6 +2,10 @@ import {
   accountMoveHref,
   fleetVehicleHref,
   invoiceRecordPageHref,
+  isModuleBackfillRecordId,
+  moduleBackfillHref,
+  moduleBackfillRecordHref,
+  moduleBackfillTabs,
   moduleTabHref,
   ownerQueueHref,
   purchaseOrderRecordPageHref,
@@ -483,6 +487,8 @@ export interface AssistantCapability {
   entityType?: string
   label: string
   permission: { resource: string; action: "read" | "create" | "write" }
+  /** Also requires the native saved-observation tab to be visible to the current actor. */
+  requiresModuleBackfillRead?: true
 }
 
 const SURFACES: readonly AssistantSurface[] = [
@@ -508,6 +514,39 @@ const OWNER_QUEUE_ACTIONS = [
   { key: "accounting.draft_bills.navigate", queue: "draftBills", aliases: ["draft bills", "draft vendor bills"], label: "Open draft vendor bills", module: "accounting", resource: "account_move" },
   { key: "warehouse.low_stock.navigate", queue: "lowStockProducts", aliases: ["low stock", "low stock alerts", "low-stock alerts"], label: "Open low-stock alerts", module: "warehouse", resource: "module:inventory" },
 ] as const satisfies readonly { key: string; queue: OwnerQueue; aliases: readonly string[]; label: string; module: AssistantSurface; resource: string }[]
+
+const MODULE_BACKFILL_ACTIONS = [
+  {
+    key: "warehouse.recorded_counts.navigate",
+    recordKey: "warehouse.recorded_counts.open",
+    module: "warehouse",
+    backfill: "warehouse",
+    aliases: ["recorded counts", "recorded warehouse counts"],
+    recordAlias: "recorded count",
+    label: "Review recorded counts",
+    recordLabel: "Review recorded count",
+  },
+  {
+    key: "sales.customer_summaries.navigate",
+    recordKey: "sales.customer_summaries.open",
+    module: "sales",
+    backfill: "sales",
+    aliases: ["customer sales summaries"],
+    recordAlias: "customer sales summary",
+    label: "Review customer sales summaries",
+    recordLabel: "Review customer sales summary",
+  },
+  {
+    key: "sales.shop_sales.navigate",
+    recordKey: "sales.shop_sales.open",
+    module: "sales",
+    backfill: "shop_sales",
+    aliases: ["shop sales"],
+    recordAlias: "shop sale",
+    label: "Review shop sales",
+    recordLabel: "Review shop sale",
+  },
+] as const
 
 const capabilities: AssistantCapability[] = SURFACES.map((module) => ({
   key: assistantSurfaceNavigationKey(module),
@@ -536,6 +575,18 @@ capabilities.push({
 })
 for (const { key, label, module, resource } of OWNER_QUEUE_ACTIONS) {
   capabilities.push({ key, label, module, kind: "navigate", permission: { resource, action: "read" } })
+}
+for (const { key, recordKey, module, backfill, label, recordLabel } of MODULE_BACKFILL_ACTIONS) {
+  const base = {
+    module,
+    tab: moduleBackfillTabs[backfill],
+    permission: { resource: surfaceReadResource(module), action: "read" as const },
+    requiresModuleBackfillRead: true as const,
+  }
+  capabilities.push(
+    { ...base, key, label, kind: "navigate" },
+    { ...base, key: recordKey, label: recordLabel, kind: "open_record" },
+  )
 }
 for (const entity of ENTITIES) {
   const base = {
@@ -775,6 +826,12 @@ export function decodeAssistantAction(
   )
     return undefined
   if (
+    capability.requiresModuleBackfillRead &&
+    raw.kind === "open_record" &&
+    (!isModuleBackfillRecordId(raw.recordId) || !Number.isSafeInteger(Number(scope.companyId)))
+  )
+    return undefined
+  if (
     raw.prompt !== undefined &&
     (typeof raw.prompt !== "string" ||
       !raw.prompt.trim() ||
@@ -833,6 +890,17 @@ export function assistantActionHref(
   if (capability.key === "settings.imports.navigate") return "/settings?section=imports"
   if (capability.key === "products.catalog.quality")
     return "/products?reviewDataQuality=1"
+  const moduleBackfill = MODULE_BACKFILL_ACTIONS.find(
+    ({ key, recordKey }) => key === capability.key || recordKey === capability.key,
+  )
+  if (moduleBackfill) {
+    return action.kind === "open_record"
+      ? moduleBackfillRecordHref(moduleBackfill.backfill, {
+          companyId: Number(action.scope.companyId),
+          recordId: action.recordId,
+        })
+      : moduleBackfillHref(moduleBackfill.backfill)
+  }
   if (capability.module === "farm-batches") {
     if (action.kind === "open_form") return "/farm-batches?form=new-batch"
     if (!action.recordId) return "/farm-batches"
@@ -923,6 +991,8 @@ export interface AssistantRequestContext {
   module?: string | null
   selection?: { entityType: string; entityId?: string } | null
   allowedModules?: readonly string[]
+  /** Current authority for the saved observation tabs in addition to the destination module. */
+  canReadModuleBackfill?: boolean
   allowedPageModules?: readonly string[]
   page?: AssistantPageCatalog
 }
@@ -1018,7 +1088,7 @@ export function resolveAssistantActionRequest(
   const pageAction = resolvePageActionRequest(command, text.trim(), context)
   if (pageAction) return pageAction
   const match =
-    /^(?:(open|show(?: me)?|view|find|go to|take me to|navigate to)|(create|add|new|draft|prepare|generate|@create)|(submit|approve|confirm|post|pay|renew|amend|close|cancel|receive|validate|service|maintain|inspect|qualify|convert|review|reimburse|reject|edit|assign|reschedule|record|log))\s+(?:(?:a|an|the|new|existing)\s+)?(.+)$/i.exec(
+    /^(?:(open|show(?: me)?|view|find|go to|take me to|navigate to)|(create|add|new|draft|prepare|generate|@create)|(submit|approve|confirm|post|pay|renew|amend|close|cancel|receive|validate|service|maintain|inspect|qualify|convert|review|reimburse|reject|edit|assign|reschedule|record|log|reconcile(?=\s+(?:the\s+)?shop\s+sales[.!?]*$)))\s+(?:(?:a|an|the|new|existing)\s+)?(.+)$/i.exec(
       command,
     )
   if (!match) return { kind: "none" }
@@ -1043,6 +1113,8 @@ export function resolveAssistantActionRequest(
     const capability = getAssistantCapability(key)
     if (!capability)
       return { kind: "clarify", reason: "unsupported_action", candidates: [] }
+    if (capability.requiresModuleBackfillRead && context.canReadModuleBackfill !== true)
+      return { kind: "clarify", reason: "unavailable", candidates: [] }
     const action = decodeAssistantAction(
       {
         version: 1,
@@ -1067,6 +1139,18 @@ export function resolveAssistantActionRequest(
     (/^(?:product (?:catalog )?data quality|(?:product|catalog) duplicates|duplicate products)$/.test(target) ||
       (context.module === "products" && target === "data quality"))
   ) return finish("products.catalog.quality")
+  if (mode === "open" || verb === "review" || verb === "inspect" || verb === "reconcile") {
+    const requestedTarget = target.replace(/\s+/g, " ")
+    const list = MODULE_BACKFILL_ACTIONS.find(({ aliases }) =>
+      aliases.some((alias) => alias === requestedTarget),
+    )
+    if (list) return finish(list.key)
+    const exact = /^(.+?) #?([1-9][0-9]*)$/.exec(requestedTarget)
+    const entry = exact && MODULE_BACKFILL_ACTIONS.find(
+      ({ recordAlias }) => recordAlias === exact[1],
+    )
+    if (entry && exact) return finish(entry.recordKey, exact[2])
+  }
   const farmCommand = command.split(/:\s+/, 1)[0]!.replace(/\s+on\s+\d{4}-\d{2}-\d{2}[.!?]?$/i, "")
   const farmRequest = /^(record|log|add|prepare|show(?: me)?|open|view)\s+(?:a\s+|the\s+)?(.+?)(?:\s+(?:for|on)\s+(?:(?:the|this)\s+)?(?:flock|farm batch)(?:\s+#?([1-9][0-9]*))?)?[.!?]*$/i.exec(farmCommand)
   if (farmRequest) {

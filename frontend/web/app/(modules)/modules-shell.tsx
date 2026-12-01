@@ -110,7 +110,8 @@ type SelectionImportHandler = (files: File[], preparation: ImportPreparation) =>
 
 import { recordPageHref } from "@/lib/record-page-href"
 import { parseStoredImportTaskIds, scopedImportTaskStatuses } from "@/lib/import-task-status"
-import { dispatchAssistantPresentation } from "@/lib/assistant-presentation-dispatcher"
+import { dispatchAssistantPresentation, hasAssistantCapabilityPermission } from "@/lib/assistant-presentation-dispatcher"
+import { moduleBackfillReadScope } from "@/lib/module-backfill-navigation"
 import { assistantPresentationReply, modelNativeChatActions, parseNativeChatActions, withNativeActionsMetadata } from "@/lib/assistant-native-actions"
 import { useCurrentUserProfile } from "@lumiere/query-hooks/hooks/auth"
 import {
@@ -235,7 +236,8 @@ function ErpAiChatPanel({
   selectionDraft: DocumentSelectionDraft | null
   registerSelectionImport: (handler?: SelectionImportHandler) => () => void
 }) {
-  const { organizationId, identity } = useErpSession()
+  const session = useErpSession()
+  const { organizationId, identity } = session
   const { route, module, activeTab, selection } = useErpAiRouteContext()
   const selectionReporter = useErpAiSelectionReporter()
   const orgId = organizationId ?? 0
@@ -244,6 +246,8 @@ function ErpAiChatPanel({
   const router = useRouter()
   const workspaceProfile = useWorkspaceProfile()
   const { checkPermission, permissionsReady, isAdmin } = useRBAC()
+  const backfillScope = moduleBackfillReadScope(session, orgId, permissionsReady === true && isAdmin())
+  const canReadModuleBackfill = backfillScope !== null && backfillScope.companyId === operatingCompanyId
   const skillSetupCapability = getProductSurface("ai-skills").requiredCapability
   const canOpenSkillSetup = permissionsReady === true
     && (!firstOrgProfile || isFirstOrgRouteAdmitted("ai-skills", isAdmin()))
@@ -349,8 +353,8 @@ function ErpAiChatPanel({
   revealWorkspace.current = onRevealWorkspace
   const activeScope = useRef<string | null>(null)
   activeScope.current = actorHistoryScope
-  const currentActionContext = useRef({ actionScope, scopeKey: actorHistoryScope, checkPermission, permissionsReady, allowedModules: allowedActionModules, pageComposition })
-  currentActionContext.current = { actionScope, scopeKey: actorHistoryScope, checkPermission, permissionsReady, allowedModules: allowedActionModules, pageComposition }
+  const currentActionContext = useRef({ actionScope, scopeKey: actorHistoryScope, checkPermission, permissionsReady, canReadModuleBackfill, allowedModules: allowedActionModules, pageComposition })
+  currentActionContext.current = { actionScope, scopeKey: actorHistoryScope, checkPermission, permissionsReady, canReadModuleBackfill, allowedModules: allowedActionModules, pageComposition }
   const contextOptions = useMemo(
     () => aiWorkspaceScopesForProfile(workspaceProfile, farmOperationsEnabled),
     [workspaceProfile, farmOperationsEnabled],
@@ -874,12 +878,13 @@ function ErpAiChatPanel({
           module: workspaceScope.usesCurrentPage ? module : workspaceScope.pathname.split("/")[1],
           selection: workspaceScope.selection,
           allowedModules: allowedActionModules,
+          canReadModuleBackfill,
           allowedPageModules: ASSISTANT_PAGE_MODULES,
           page: turnPage,
         }) : undefined
       if (presentationResolution?.kind === "action") {
         const capability = getAssistantCapability(presentationResolution.action.capabilityKey)
-        if (!capability || !permissionsReady || !checkPermission(capability.permission.resource, capability.permission.action).allowed) {
+        if (!capability || !hasAssistantCapabilityPermission({ checkPermission, permissionsReady, canReadModuleBackfill }, capability)) {
           presentationResolution = { kind: "clarify", reason: "unavailable", candidates: [] }
         }
       }
@@ -964,7 +969,7 @@ function ErpAiChatPanel({
       const nativeActions = actionScope ? modelNativeChatActions(out?.ui_actions ?? [], actionScope, userText, turnPage)
         .filter(action => {
           const capability = action.nativeAction && getAssistantCapability(action.nativeAction.capabilityKey)
-          return capability && (isAssistantPageAction(action.nativeAction!) || allowedActionModules.includes(capability.module)) && permissionsReady && checkPermission(capability.permission.resource, capability.permission.action).allowed
+          return capability && (isAssistantPageAction(action.nativeAction!) || allowedActionModules.includes(capability.module)) && hasAssistantCapabilityPermission({ checkPermission, permissionsReady, canReadModuleBackfill }, capability)
         }) : []
       const actions = [...draftActions, ...nativeActions]
       const failureText = (phase: "answer" | "draft", failure: AssistantTurnFailure) =>
@@ -992,7 +997,7 @@ function ErpAiChatPanel({
       if (out && selectedReferences?.length && isCurrent()) clearReferences(sessionKey)
       return { content, attachmentsConsumed: turn.answer.kind === "ready" && !out?.contextRecovery, runId: out?.run_id, sources, guides, recoveryPath, contextRecovery: out?.contextRecovery, importTaskIds, importTasks: taskStatuses, actions: actions.length ? actions : undefined, earlierContextUnavailable: out?.earlierContextUnavailable }
     },
-    [orgId, orgReady, identity, operatingCompanyId, selectedAgent, requestedAgentId, companiesQuery.isLoading, sessionKey, actorHistoryScope, history.archived, availableHistory, historyRefs, clearReferences, ensureSession, buildRequestContext, rag, resolveActionDrafts, persistExchange, actionScope, workspaceScope, module, allowedActionModules, permissionsReady, checkPermission, pageComposition?.page, importTasks.focusedTask, scopedSelectionDraft, farmOperationsEnabled, runnerDiscovery?.enabled, selectedRunner, runnerReceiptKey, historyScope],
+    [orgId, orgReady, identity, operatingCompanyId, selectedAgent, requestedAgentId, companiesQuery.isLoading, sessionKey, actorHistoryScope, history.archived, availableHistory, historyRefs, clearReferences, ensureSession, buildRequestContext, rag, resolveActionDrafts, persistExchange, actionScope, workspaceScope, module, allowedActionModules, permissionsReady, checkPermission, canReadModuleBackfill, pageComposition?.page, importTasks.focusedTask, scopedSelectionDraft, farmOperationsEnabled, runnerDiscovery?.enabled, selectedRunner, runnerReceiptKey, historyScope],
   )
   const sendTurn = useCallback(async (text: string, onDelta?: (delta: string) => void, turnId?: string, guideRefs?: GuideReference[], guide?: GuideDraft, hasUnsavedGuideEdits = false, files: readonly File[] = [], restoredRunner?: RunnerReceipt, retryOfTurnId?: string) => {
     if (inFlight.current.has(historyScope) || inFlight.current.size >= 2) {

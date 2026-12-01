@@ -86,7 +86,8 @@ test("missing or foreign session policy produces no proposals and no hidden modu
   assert.deepEqual(
     all.map(({ capability_key }) => capability_key),
     ALPHA_ASSISTANT_CAPABILITIES.filter(
-      ({ module }) => module !== "farm-batches",
+      ({ module, requiresModuleBackfillRead }) =>
+        module !== "farm-batches" && !requiresModuleBackfillRead,
     ).map(({ key }) => key),
   )
   assert.ok(all.length <= 128)

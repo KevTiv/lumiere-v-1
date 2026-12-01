@@ -45,6 +45,7 @@ import {
   moduleBackfillSourceName,
   type ModuleBackfillRecord,
 } from '@/lib/module-backfill-record'
+import { ModuleBackfillEvidence, type BackfillWarehouseContext } from './module-backfill-evidence'
 
 type Page = {
   data: ModuleBackfillRecord[]
@@ -77,9 +78,11 @@ export function useCanReadModuleBackfill(organizationId: number) {
 export function ModuleBackfillRecords({
   organizationId,
   module,
+  warehouseContext,
 }: {
   organizationId: number
   module: BackfillModule
+  warehouseContext?: BackfillWarehouseContext
 }) {
   const scope = useModuleBackfillReadScope(organizationId)
   if (!scope) return null
@@ -92,6 +95,7 @@ export function ModuleBackfillRecords({
       companyId={companyId}
       identity={identity}
       module={module}
+      warehouseContext={warehouseContext}
     />
   )
 }
@@ -101,11 +105,13 @@ function Records({
   companyId,
   identity,
   module,
+  warehouseContext,
 }: {
   organizationId: number
   companyId: number
   identity: string
   module: BackfillModule
+  warehouseContext?: BackfillWarehouseContext
 }) {
   const { t, i18n } = useTranslation()
   const router = useRouter()
@@ -442,11 +448,20 @@ function Records({
                 </Button>
               </div>
             ) : selected.data ? (
-              <SavedRecord
-                record={selected.data}
-                companyId={companyId}
-                dateFormatter={dateFormatter}
-              />
+              <div className="space-y-4">
+                <ModuleBackfillEvidence
+                  key={selected.data.id}
+                  record={selected.data}
+                  module={module}
+                  companyId={companyId}
+                  organizationId={organizationId}
+                  identity={identity}
+                  taskId={taskId ?? undefined}
+                  warehouseContext={warehouseContext}
+                />
+                <HistoryFieldDiff fields={moduleBackfillSavedFields(selected.data.facts, (key) => t(key))} />
+                <SavedDuplicateApprovals record={selected.data} companyId={companyId} />
+              </div>
             ) : (
               <p role="status">
                 {t('moduleRecords.recordUnavailable')}
@@ -459,104 +474,37 @@ function Records({
   )
 }
 
-function SavedRecord({
+function SavedDuplicateApprovals({
   record,
   companyId,
-  dateFormatter,
 }: {
   record: ModuleBackfillRecord
   companyId: number
-  dateFormatter: Intl.DateTimeFormat
 }) {
-  const { t, i18n } = useTranslation()
-  const { periodStart, periodEnd, savedAt } = record
-  const start = new Date(`${periodStart}T00:00:00Z`)
-  const end = new Date(`${periodEnd}T00:00:00Z`)
-  const saveTime = savedAt ? new Date(savedAt) : null
-  const fields = moduleBackfillSavedFields(record.facts, (key) => t(key))
+  const { t } = useTranslation()
+  if (record.facts.kind !== 'shop_sale' || !record.facts.duplicateApprovals?.length) return null
   return (
-    <div className="space-y-4">
-      <dl className="grid gap-x-4 gap-y-3 rounded-md border border-border px-3 py-3 sm:grid-cols-2">
-        <div>
-          <dt className="text-xs font-medium text-muted-foreground">
-            {t({
-              sales: 'moduleRecords.period',
-              shop_sale: 'moduleRecords.saleDate',
-              warehouse: 'moduleRecords.countDate',
-            }[record.facts.kind])}
-          </dt>
-          <dd className="tabular-nums">
-            <time dateTime={periodStart}>{dateFormatter.format(start)}</time>
-            {periodStart !== periodEnd && (
-              <>
-                {' – '}
-                <time dateTime={periodEnd}>{dateFormatter.format(end)}</time>
-              </>
-            )}
-          </dd>
-        </div>
-        {saveTime && Number.isFinite(saveTime.getTime()) && (
-          <div>
-            <dt className="text-xs font-medium text-muted-foreground">
-              {t('moduleRecords.savedAt')}
-            </dt>
-            <dd className="tabular-nums">
-              <time dateTime={savedAt}>
-                {new Intl.DateTimeFormat(formattingLocale(i18n.language), {
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
-                }).format(saveTime)}
-              </time>
-            </dd>
-          </div>
-        )}
-        <div className="sm:col-span-2">
-          <dt className="text-xs font-medium text-muted-foreground">
-            {t('moduleRecords.source')}
-          </dt>
-          <dd>
-            <a
-              className="underline underline-offset-4"
-              href={sourceReviewHistoryHref(String(companyId), {
-                batchId: record.batchId,
-                itemId: record.itemId,
-                revision: record.sourceRevision,
-              })}
-            >
-              {t('moduleRecords.sourceRow', {
-                file: moduleBackfillSourceName(record),
-                row: record.sourceRow,
-              })}
-              {' · '}
-              {t('moduleRecords.sourceRevision', {
-                revision: record.sourceRevision,
-              })}
-            </a>
-          </dd>
-        </div>
-      </dl>
-      <HistoryFieldDiff fields={fields} />
-      {record.facts.kind === 'shop_sale' && record.facts.duplicateApprovals?.length ? (
-        <section className="space-y-2 rounded-md border p-3">
-          <h3 className="text-sm font-medium">{t('moduleRecords.savedDuplicateApprovals')}</h3>
-          <ul className="space-y-2">
-            {record.facts.duplicateApprovals.map(({ approvedAt, note, recordIds }) => (
-              <li key={approvedAt} className="space-y-1 text-sm">
-                <p className="whitespace-pre-wrap break-words">{note}</p>
-                <ul className="flex flex-wrap gap-x-3">
-                  {recordIds.filter(isModuleBackfillRecordId).map((id) => (
-                    <li key={id}>
-                      <a className="underline underline-offset-4" href={moduleBackfillRecordHref('shop_sales', { companyId, recordId: id })}>
-                        {t('moduleRecords.compareSavedSale', { id })}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-    </div>
+    <section className="space-y-2 rounded-md border p-3">
+      <h3 className="text-sm font-medium">{t('moduleRecords.savedDuplicateApprovals')}</h3>
+      <ul className="space-y-2">
+        {record.facts.duplicateApprovals.map(({ approvedAt, note, recordIds }) => (
+          <li key={approvedAt} className="space-y-1 text-sm">
+            <p className="whitespace-pre-wrap break-words">{note}</p>
+            <ul className="flex flex-wrap gap-x-3">
+              {recordIds.filter(isModuleBackfillRecordId).map((id) => (
+                <li key={id}>
+                  <a
+                    className="underline underline-offset-4"
+                    href={moduleBackfillRecordHref('shop_sales', { companyId, recordId: id })}
+                  >
+                    {t('moduleRecords.compareSavedSale', { id })}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

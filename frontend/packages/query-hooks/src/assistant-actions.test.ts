@@ -93,6 +93,85 @@ test("product data quality requests open the scoped catalog review", () => {
   assert.notEqual(request("Review data quality", "crm").kind, "action")
 })
 
+test("Warehouse and Sales observation review opens only available native tabs", () => {
+  for (const [prompt, capabilityKey, module, href, resource] of [
+    ["Review recorded counts", "warehouse.recorded_counts.navigate", "warehouse", "/warehouse?tab=recorded-counts", "module:inventory"],
+    ["Review customer sales summaries", "sales.customer_summaries.navigate", "sales", "/sales?tab=customer-sales", "module:sales"],
+    ["Reconcile shop sales", "sales.shop_sales.navigate", "sales", "/sales?tab=shop-sales", "module:sales"],
+  ] as const) {
+    const allowed = { scope, allowedModules: [module], canReadModuleBackfill: true }
+    const result = resolveAssistantActionRequest(prompt, allowed)
+    const expected = { version: 1, kind: "navigate", capabilityKey, scope }
+    assert.deepEqual(result, { kind: "action", action: expected })
+    if (result.kind !== "action") throw new Error("Expected observation navigation")
+    assert.equal(assistantActionHref(result.action), href)
+    assert.equal(getAssistantCapability(capabilityKey)?.requiresModuleBackfillRead, true)
+    assert.deepEqual(getAssistantCapability(capabilityKey)?.permission, { resource, action: "read" })
+    assert.deepEqual(
+      resolveAssistantActionRequest(prompt, { ...allowed, canReadModuleBackfill: false }),
+      { kind: "clarify", reason: "unavailable", candidates: [] },
+    )
+    assert.equal(resolveAssistantActionRequest(prompt, context).kind, "clarify")
+    assert.equal(resolveAssistantActionRequest(prompt, { ...allowed, allowedModules: ["crm"] }).kind, "clarify")
+    for (const foreignScope of [
+      { ...scope, actorId: "actor-B" },
+      { ...scope, organizationId: "2" },
+      { ...scope, companyId: "8" },
+    ]) {
+      assert.equal(decodeAssistantAction(result.action, foreignScope), undefined)
+    }
+    assert.equal(decodeAssistantAction({ ...expected, recordId: "42" }, scope), undefined)
+    assert.equal(decodeAssistantAction({ ...expected, kind: "prepare_workflow", recordId: "42" }, scope), undefined)
+    assert.equal(looksLikeActionDraftRequest(prompt), false)
+  }
+})
+
+test("exact saved observation review preserves BIGINT IDs and the active company", () => {
+  const maxRecordId = "9223372036854775807"
+  for (const [command, key, module, tab] of [
+    ["Review recorded count", "warehouse.recorded_counts.open", "warehouse", "recorded-counts"],
+    ["Review customer sales summary", "sales.customer_summaries.open", "sales", "customer-sales"],
+    ["Review shop sale", "sales.shop_sales.open", "sales", "shop-sales"],
+  ] as const) {
+    const allowed = { scope, allowedModules: [module], canReadModuleBackfill: true }
+    const prompt = `${command} #${maxRecordId}`
+    const result = resolveAssistantActionRequest(prompt, allowed)
+    const expected = { version: 1, kind: "open_record", capabilityKey: key, scope, recordId: maxRecordId }
+    assert.deepEqual(result, { kind: "action", action: expected })
+    if (result.kind !== "action") throw new Error("Expected exact observation navigation")
+    assert.equal(
+      assistantActionHref(result.action),
+      `/${module}?tab=${tab}&backfillCompany=7&backfillRecord=${maxRecordId}`,
+    )
+    assert.equal(getAssistantCapability(key)?.requiresModuleBackfillRead, true)
+    assert.equal(resolveAssistantActionRequest(prompt, { ...allowed, canReadModuleBackfill: false }).kind, "clarify")
+    assert.equal(resolveAssistantActionRequest(prompt, { ...allowed, allowedModules: ["crm"] }).kind, "clarify")
+    assert.equal(decodeAssistantAction(result.action, { ...scope, companyId: "8" }), undefined)
+    assert.equal(decodeAssistantAction({ ...expected, recordId: "9223372036854775808" }, scope), undefined)
+    assert.equal(decodeAssistantAction({ ...expected, recordId: "01" }, scope), undefined)
+    assert.equal(decodeAssistantAction({ ...expected, prompt: "Update value" }, scope), undefined)
+    const impreciseCompany = { ...scope, companyId: "9007199254740993" }
+    assert.equal(decodeAssistantAction({ ...expected, scope: impreciseCompany }, impreciseCompany), undefined)
+    assert.equal(looksLikeActionDraftRequest(prompt), false)
+  }
+})
+
+test("saved observation navigation does not treat record IDs or commands to write as list reviews", () => {
+  const available = { scope, canReadModuleBackfill: true }
+  for (const prompt of [
+    "Open recorded counts 42",
+    "Review recorded count -42",
+    "Review recorded count 0",
+    "Review recorded count 42 then post",
+    "Review customer sales summaries 42",
+    "Reconcile shop sales and post an invoice",
+    "Create a recorded count",
+    "Reconcile bank statement",
+  ]) {
+    assert.notEqual(resolveAssistantActionRequest(prompt, available).kind, "action", prompt)
+  }
+})
+
 test("native creation requests select existing module owners across the Alpha cohorts", () => {
   const cases = [
     [

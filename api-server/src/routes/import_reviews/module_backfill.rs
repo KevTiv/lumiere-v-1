@@ -19,10 +19,13 @@ mod durable;
 #[cfg(test)]
 mod durable_postgres_tests;
 mod reconciliation;
+mod source_evidence;
 
 pub(super) use durable::{execute_chunk, validate_durable_group};
 #[cfg(test)]
 pub(super) use durable_postgres_tests::exercise_shop_sales_volume;
+#[cfg(test)]
+pub(super) use source_evidence::exercise_original_task;
 
 #[cfg(test)]
 pub(super) use reconciliation::exercise_persistence;
@@ -100,10 +103,17 @@ pub(super) struct ReadQuery {
     task_id: Option<String>,
     from: Option<String>,
     through: Option<String>,
+    #[serde(default)]
+    include_source: bool,
 }
 
 impl ReadQuery {
     fn validate(&self) -> Result<(), ApiError> {
+        if self.include_source && self.record_id.is_none() {
+            return Err(ApiError::BadRequest(
+                "Source lookup requires an exact saved record ID".into(),
+            ));
+        }
         if let Some(record_id) = self.record_id {
             if record_id <= 0 {
                 return Err(ApiError::BadRequest("Invalid saved record ID".into()));
@@ -1174,7 +1184,29 @@ pub(super) async fn read(
         "savedAt":row.get::<_,String>("saved_at"),
         "itemId":row.get::<_,i64>("item_id").to_string(),"sourceRevision":row.get::<_,i32>("source_revision"),
     })).collect::<Vec<_>>();
-    Ok(Json(json!({"data":data,"nextBeforeId":next})))
+    drop(client);
+    let mut result = json!({"data":data,"nextBeforeId":next});
+    if let Some(record_id) = query.record_id.filter(|_| query.include_source) {
+        let evidence = if rows.len() == 1 {
+            source_evidence::read(
+                &state,
+                &session,
+                &ctx,
+                pool,
+                query.company_id,
+                module,
+                record_id,
+            )
+            .await
+            .unwrap_or_default()
+        } else {
+            source_evidence::Enrichment::default()
+        };
+        let evidence = serde_json::to_value(evidence).map_err(ApiError::internal)?;
+        result["sourceEvidence"] = evidence["sourceEvidence"].clone();
+        result["sourceTaskId"] = evidence["sourceTaskId"].clone();
+    }
+    Ok(Json(result))
 }
 
 #[cfg(test)]
@@ -1190,6 +1222,7 @@ mod tests {
             task_id: Some("a".repeat(32)),
             from: Some("2022-06-13".into()),
             through: Some("2022-06-13".into()),
+            include_source: false,
         };
         assert!(query.validate().is_ok());
         query.through = Some("2022-06-12".into());
@@ -1199,6 +1232,9 @@ mod tests {
         query.through = None;
         assert!(query.validate().is_ok());
         query.task_id = Some("invalid".into());
+        assert!(query.validate().is_err());
+        query.task_id = None;
+        query.include_source = true;
         assert!(query.validate().is_err());
     }
 
@@ -1211,6 +1247,7 @@ mod tests {
             task_id: Some("a".repeat(32)),
             from: None,
             through: None,
+            include_source: true,
         };
         assert!(query.validate().is_ok());
         query.before_id = Some(1);
