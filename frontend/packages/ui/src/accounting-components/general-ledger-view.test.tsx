@@ -13,6 +13,7 @@ import { accountMoveDetailHref, accountMoveHref } from "@lumiere/erp-shared/reco
 import { decodeAccountMovesQueryResponse } from "@lumiere/stdb/resource-reads"
 
 import { GeneralLedgerView } from "./general-ledger-view"
+import { ledgerProductSkus } from "../lib/accounting-ledger-references"
 
 const search = vi.hoisted(() => ({ params: null as URLSearchParams | null, replace: vi.fn() }))
 vi.mock("next/navigation", () => ({
@@ -39,6 +40,65 @@ afterEach(() => {
   search.params = null
   search.replace.mockClear()
   cleanup()
+})
+
+it("shows the saved reference and an exact current SKU without assigning it to other lines", () => {
+  const renderMoveSources = vi.fn(() => (
+    <button type="button">Ledger sources</button>
+  ))
+  const move = {
+    id: 7n,
+    companyId: 3n,
+    name: "Journal entry number",
+    ref_: "SUPPLIER-42",
+    state: "Posted",
+    moveType: "Entry",
+  }
+  const productSkus = ledgerProductSkus(
+    [
+      { id: 1, organizationId: 7, defaultCode: "SKU-001" },
+      { id: 2, organizationId: 8, defaultCode: "SKU-OTHER" },
+      { id: 3, organizationId: 7, defaultCode: "HIST-001" },
+      { id: 4, organizationId: 7, defaultCode: "SKU-AMBIGUOUS" },
+      { id: 4, organizationId: 7, defaultCode: "SKU-OTHER-AMBIGUOUS" },
+    ],
+    7n,
+  )
+  const line = { moveId: 7n, companyId: 3n }
+  render(
+    <GeneralLedgerView
+      moves={[move]}
+      moveLines={[
+        { ...line, id: 1n, name: "Product", productId: 1n, ref: "LINE-REF" },
+        { ...line, id: 2n, name: "Electricity" },
+        { ...line, id: 3n, name: "Other organization", productId: 2n },
+        { ...line, id: 4n, name: "Historic code", productId: 3n },
+        { ...line, id: 5n, name: "Ambiguous ID", productId: 4n },
+      ]}
+      productSkus={productSkus}
+      renderMoveSources={renderMoveSources}
+    />,
+  )
+
+  fireEvent.change(
+    screen.getByRole("textbox", {
+      name: "accounting.journalEntries.searchPlaceholder",
+    }),
+    {
+      target: { value: "supplier-42" },
+    },
+  )
+  expect(screen.getByText("SUPPLIER-42")).toBeTruthy()
+  expect(renderMoveSources).toHaveBeenCalledWith(move)
+  fireEvent.click(screen.getByRole("button", { name: "Journal entry number" }))
+  const detail = within(screen.getByRole("dialog"))
+  expect(detail.getByText("SUPPLIER-42")).toBeTruthy()
+  expect(detail.getByText("LINE-REF")).toBeTruthy()
+  expect(
+    detail.getByRole("link", { name: "SKU-001" }).getAttribute("href"),
+  ).toBe("/products?tab=products&filter=id%3A1")
+  expect(detail.getAllByRole("link")).toHaveLength(1)
+  expect(detail.getByRole("button", { name: "Ledger sources" })).toBeTruthy()
 })
 
 describe("GeneralLedgerView accounting migration actions", () => {

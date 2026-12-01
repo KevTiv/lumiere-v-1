@@ -74,6 +74,7 @@ for (const viewport of [{ width: 320, height: 844 }, { width: 390, height: 844 }
       await expect(invoiceDialog.getByText("Partial", { exact: true })).toBeVisible()
       await expect(invoiceDialog.locator("dt").filter({ hasText: /^Partner$/ }).locator("xpath=following-sibling::dd")).toHaveText("—")
       await invoiceDialog.getByRole("button", { name: "Close", exact: true }).click()
+      await expect(invoice).toBeFocused()
 
       const bill = page.getByRole("button", { name: "BILL/2026/0902" })
       await bill.press("Enter")

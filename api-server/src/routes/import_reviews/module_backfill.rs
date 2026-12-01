@@ -155,6 +155,8 @@ enum Facts<'a> {
     ShopSale {
         shop: &'a str,
         product: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        source_product: Option<&'a str>,
         #[serde(flatten)]
         catalog: Option<catalog::Mapping<'a>>,
         quantity: &'a str,
@@ -329,6 +331,13 @@ fn prepare_shop_sale(
     let product = row
         .value(&["product_label"], &[])
         .ok_or("Confirm the sold product")?;
+    let source_product = row
+        .original
+        .fields
+        .iter()
+        .find(|field| field.key == "product_label")
+        .and_then(|field| field.source_value.as_deref())
+        .filter(|label| !label.trim().is_empty() && label.trim() != product);
     let positive = |key| {
         row.number(&[key], &[])
             .filter(|value| decimal(value).is_some_and(|n| n > 0))
@@ -351,6 +360,7 @@ fn prepare_shop_sale(
         Facts::ShopSale {
             shop,
             product,
+            source_product,
             catalog: None,
             quantity,
             unit: row.value(&["source_unit"], &[]),
@@ -580,6 +590,18 @@ struct BackfillLookups {
     catalog: Catalog,
 }
 
+fn preview_digest(
+    evidence: (i64, i32, &str, &str, &Value),
+    approval: Option<&DuplicateApproval>,
+) -> Result<String, ApiError> {
+    let bytes = match approval {
+        Some(approval) => serde_json::to_vec(&(evidence, approval)),
+        None => serde_json::to_vec(&evidence),
+    }
+    .map_err(ApiError::internal)?;
+    Ok(hex::encode(Sha256::digest(bytes)))
+}
+
 async fn write_reviewed_rows(
     state: &AppState,
     ctx: &TrustedOperationContext,
@@ -771,6 +793,7 @@ async fn apply_reviewed_rows(
             }
         };
         let mut has_catalog_mapping = false;
+        let mut catalog_hold = None;
         if let Facts::ShopSale {
             product, catalog, ..
         } = &mut facts
@@ -785,27 +808,16 @@ async fn apply_reviewed_rows(
                     has_catalog_mapping = mapping.is_some();
                     *catalog = mapping;
                 }
-                Err(hold) => {
-                    let mut result =
-                        json!({"itemId":id.to_string(),"status":"held","reason":hold.reason});
-                    if body.preview && !hold.candidates.is_empty() {
-                        result["productCandidates"] = json!(hold.candidates);
-                    }
-                    results.push(result);
-                    continue;
-                }
+                Err(hold) => catalog_hold = Some(hold),
             }
         }
         let start = start.to_string();
         let end = end.to_string();
         let facts = serde_json::to_value(facts).map_err(ApiError::internal)?;
-        let evidence = (id, revision, &start, &end, &facts);
-        let digest_source = match &selection.duplicate_approval {
-            Some(approval) => serde_json::to_vec(&(evidence, approval)),
-            None => serde_json::to_vec(&evidence),
-        }
-        .map_err(ApiError::internal)?;
-        let digest = hex::encode(Sha256::digest(digest_source));
+        let digest = preview_digest(
+            (id, revision, &start, &end, &facts),
+            selection.duplicate_approval.as_ref(),
+        )?;
         let row = BackfillRow {
             organization: &org,
             company: &company,
@@ -815,7 +827,32 @@ async fn apply_reviewed_rows(
             period_end: &end,
             facts: &facts,
         };
-        if !body.preview && selection.expected_digest.as_deref() != Some(digest.as_str()) {
+        let expected = selection.expected_digest.as_deref();
+        let stale_preview = !body.preview && expected != Some(digest.as_str());
+        if (catalog_hold.is_some() || stale_preview)
+            && durable
+            && !body.preview
+            && selection.duplicate_approval.is_none()
+        {
+            if let Some(expected) = expected {
+                if let Some(record_id) = row
+                    .recover_commit(tx, batch, id, revision, expected)
+                    .await?
+                {
+                    results.push(json!({"itemId":id.to_string(),"status":"saved","recordId":record_id.to_string()}));
+                    continue;
+                }
+            }
+        }
+        if let Some(hold) = catalog_hold {
+            let mut result = json!({"itemId":id.to_string(),"status":"held","reason":hold.reason});
+            if body.preview && !hold.candidates.is_empty() {
+                result["productCandidates"] = json!(hold.candidates);
+            }
+            results.push(result);
+            continue;
+        }
+        if stale_preview {
             results.push(json!({"itemId":id.to_string(),"status":"held","reason":"The mapped record changed. Preview it again."}));
             continue;
         }

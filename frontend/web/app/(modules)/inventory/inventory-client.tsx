@@ -4,6 +4,8 @@ import { ModuleBackfillRecords, useCanReadModuleBackfill } from '../../../compon
 import { moduleBackfillEmptyHref, moduleBackfillTabs } from '@/lib/module-backfill-navigation';
 import { savedImportIntakeHref } from "@/lib/saved-import-intake-navigation";
 import { InventoryOpsPanel } from './inventory-ops-panel';
+import { CatalogQualityReviewDialog } from './catalog-quality-review-dialog';
+import { CATALOG_QUALITY_REVIEW_PARAM, catalogQualityProductId, catalogQualityReviewHref } from './catalog-quality-review';
 
 import { isInventoryWorkspaceReadEnabled } from '@lumiere/stdb/subscriptions';
 import { useStockMoveTabActions } from './stock-move-tab-actions';
@@ -533,6 +535,22 @@ function InventoryClientLoaded({
     return href && recordHrefWithListRoute(href, transfersReturnHref);
   }, [transfersReturnHref]);
   const router = useRouter();
+  const catalogScope = `${identity ?? 'anonymous'}:${sessionOrganizationId ?? 'no-organization'}:${organizationId}:${operatingCompanyId}`;
+  const [catalogReviewSelection, setCatalogReviewSelection] = useState<{ scope: string; ids: string[] } | null>(null);
+  const catalogReviewRequested = workspace === 'products' && activeTab === 'products'
+    && searchParams.get(CATALOG_QUALITY_REVIEW_PARAM) === '1';
+  const openCatalogReview = useCallback((rows: EntityRow[]) => {
+    const ids = rows.flatMap((row) => {
+      const id = catalogQualityProductId(row.id);
+      return id ? [id] : [];
+    });
+    setCatalogReviewSelection({ scope: catalogScope, ids });
+    router.replace(catalogQualityReviewHref(searchParams.toString(), true), { scroll: false });
+  }, [catalogScope, router, searchParams]);
+  const closeCatalogReview = useCallback(() => {
+    setCatalogReviewSelection(null);
+    router.replace(catalogQualityReviewHref(searchParams.toString(), false), { scroll: false });
+  }, [router, searchParams]);
   const lowStockQueue = workspace === 'warehouse' && isOwnerQueue('lowStockProducts', activeTab, searchParams.get('ownerQueue'));
   const [wizardCycleCountId, setWizardCycleCountId] = useState<ScalarId | ''>(
     '',
@@ -573,6 +591,12 @@ function InventoryClientLoaded({
   const referenceCategories = productCategoriesRead.state.status === 'ready' ? productCategories : NO_REFERENCE_ROWS;
   const referenceLocations = locationsRead.state.status === 'ready' ? locations : NO_REFERENCE_ROWS;
   const referenceUoms = uomsRead.state.status === 'ready' ? uoms : NO_REFERENCE_ROWS;
+  const showCatalogReview = catalogReviewRequested && productsRead.state.status === 'ready'
+    && permissionsReady !== false && checkPermission('product', 'read').allowed;
+  const catalogReviewRows = useMemo(
+    () => showCatalogReview ? productCatalogRows(referenceProducts, referenceCategories, referenceUoms) : NO_REFERENCE_ROWS,
+    [showCatalogReview, referenceProducts, referenceCategories, referenceUoms],
+  );
   const setup = warehouseSetup({
     organizationId: orgId,
     companyId: operatingCompanyId,
@@ -2331,6 +2355,13 @@ function InventoryClientLoaded({
             view: {
               ...v,
               actions: [
+                ...(workspace === 'products' ? [{
+                  id: 'review-catalog-quality',
+                  label: t('inventory.catalogReview.title', { defaultValue: 'Review data quality' }),
+                  icon: ListChecks,
+                  permission: { resource: 'product', action: 'read' as const },
+                  onClick: openCatalogReview,
+                }] : []),
                 {
                   id: 'csv-uom-category',
                   toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
@@ -2538,21 +2569,25 @@ function InventoryClientLoaded({
                           id: 'recordId',
                           name: 'recordId',
                           label: t('inventory.byRecord.variantId', { defaultValue: 'Variant ID' }),
-                          type: 'number',
+                          type: 'text',
                           required: true,
-                          min: 1,
                         },
                         { id: 'name', name: 'name', label: t('inventory.byRecord.name', { defaultValue: 'Name' }), type: 'text' },
+                        { id: 'defaultCode', name: 'defaultCode', label: t('inventory.forms.newProductVariant.fields.defaultCode'), type: 'text' },
                         { id: 'standardPrice', name: 'standardPrice', label: t('inventory.byRecord.standardPrice', { defaultValue: 'Standard price' }), type: 'number', min: 0, step: 0.01 },
                       ],
                     });
                     if (!values) return;
+                    const recordId = formText(values.recordId);
+                    const variantId = recordId && /^[1-9]\d*$/.test(recordId) ? catalogQualityProductId(recordId) : undefined;
+                    if (!variantId) throw new Error(t('inventory.byRecord.invalidVariantId', { defaultValue: 'Enter a valid variant ID.' }));
                     const name = formText(values.name);
+                    const defaultCode = formText(values.defaultCode);
                     const standardPrice = formNumber(values.standardPrice);
-                    if (name == null && standardPrice == null) return;
+                    if (name == null && defaultCode == null && standardPrice == null) return;
                     await updateProductVariant.mutateAsync({
-                      variantId: Number(values.recordId),
-                      params: { name, standardPrice },
+                      variantId,
+                      params: { name, defaultCode, standardPrice },
                     });
                   },
                 },
@@ -3282,6 +3317,7 @@ function InventoryClientLoaded({
     canReadBackfill,
     canStartSavedImport,
     router,
+    openCatalogReview,
     organizationId,
     orgId,
     setup.status,
@@ -3900,8 +3936,8 @@ function InventoryClientLoaded({
       )}
       {/* A record selection must not outlive its actor, organization, or company. */}
       <ModuleView
-        key={`${identity ?? 'anonymous'}:${sessionOrganizationId ?? 'no-organization'}:${organizationId}:${operatingCompanyId}`}
-        assistantFormBlocked={quickActionForm !== null || editProductRow !== null || editWarehouseRow !== null || partialTransferPicking !== null || assignPickingId !== null || supplierLineProductId !== null || packagingProductId !== null}
+        key={catalogScope}
+        assistantFormBlocked={showCatalogReview || quickActionForm !== null || editProductRow !== null || editWarehouseRow !== null || partialTransferPicking !== null || assignPickingId !== null || supplierLineProductId !== null || packagingProductId !== null}
         config={config}
         data={data}
         dataLoading={{
@@ -3918,6 +3954,15 @@ function InventoryClientLoaded({
         onDashboardTimeRangeChange={setDashboardTimeRange}
         onActiveTabChange={setActiveTab}
       />
+      {showCatalogReview && (
+        <CatalogQualityReviewDialog
+          key={catalogScope}
+          organizationId={orgId}
+          rows={catalogReviewRows}
+          selectedIds={catalogReviewSelection?.scope === catalogScope ? catalogReviewSelection.ids : []}
+          onClose={closeCatalogReview}
+        />
+      )}
       <FormModal
         open={createQualityAlertOpen && qualityUsable && qualityAlertsUsable}
         onOpenChange={setCreateQualityAlertOpen}

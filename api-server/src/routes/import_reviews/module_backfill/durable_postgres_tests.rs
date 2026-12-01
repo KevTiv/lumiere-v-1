@@ -63,9 +63,17 @@ pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
         .iter()
         .copied()
         .collect::<std::collections::BTreeMap<_, _>>();
-    let fields = values.iter().map(|(key, value)| {
-        json!({"key":key, "label":key, "kind":"text", "sourceValue":value, "required":true})
-    }).collect::<Vec<_>>();
+    let fields = values
+        .iter()
+        .map(|(key, value)| {
+            let value = if *key == "product_label" {
+                "Whole chiken"
+            } else {
+                value
+            };
+            json!({"key":key, "label":key, "kind":"text", "sourceValue":value, "required":true})
+        })
+        .collect::<Vec<_>>();
     let source = json!({
         "key":"shop-volume","label":"Shop sale","issue":"Reviewed",
         "source":{"file":"shop-sales.csv","row":1,"sha256":hash},
@@ -140,6 +148,7 @@ pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
                 ensure!(row["facts"]["productId"] == "11");
                 ensure!(row["facts"]["variantId"] == "12");
                 ensure!(row["facts"]["sku"] == "004907");
+                ensure!(row["facts"]["sourceProduct"] == "Whole chiken");
                 Ok(Selection {
                     item_id: row["itemId"]
                         .as_str()
@@ -230,9 +239,9 @@ pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
     let mut client = pool.get().await?;
     let tx = client.transaction().await?;
     ensure!(
-        apply_reviewed_rows(&tx, scope, batch, body(rows, false), binding(), &lookups).await?
+        apply_reviewed_rows(&tx, scope, batch, body(rows, false), binding(), &BackfillLookups::default()).await?
             == first_receipt,
-        "a lost chunk receipt must replay to its original exact records",
+        "a lost chunk receipt must replay to its original exact records even when the catalog is unavailable",
     );
     let mut distinct_ids = receipts
         .iter()

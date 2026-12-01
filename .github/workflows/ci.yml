@@ -281,6 +281,7 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::migrate::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::migrate::postgres_compatibility_tests:: -- --nocapture --test-threads=1
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::import_reviews:: -- --nocapture --test-threads=1
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::source_links::tests -- --nocapture --test-threads=1
           bash scripts/tests/test-ai-index-migration.sh
 
       - name: C5 manifest-driven finalization
@@ -542,7 +543,9 @@ jobs:
         run: pnpm --dir web test:assistant-guides
 
       - name: Unit tests (accounting and cross-module overview models)
-        run: pnpm --dir web test:accounting-ui:models
+        run: |
+          pnpm --dir web test:accounting-ui:models
+          pnpm --dir web exec node --import tsx --test 'app/(modules)/accounting/ledger-source-links.test.ts'
 
       - name: Unit tests (full-history dashboard ranges)
         run: pnpm --dir web test:history-ranges

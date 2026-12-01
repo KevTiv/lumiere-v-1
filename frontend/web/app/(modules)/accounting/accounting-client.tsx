@@ -21,12 +21,14 @@ import { agingShareRows, agingTotals, collectionRate, singleCurrencyId, revenueV
 import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
 import { formatChartValue, type ChartValueFormat } from "@lumiere/ui/lib/chart-format"
 import { AccountantOverview } from "./accountant-overview"
+import { LedgerSourceAction } from "./ledger-source-action"
 import { BillDocumentIntake } from "./bill-document-intake"
 import { currencyCatalogContainsId } from "@/lib/accounting-setup-reference"
 import { useInvoicePersonalization } from "@lumiere/query-hooks/hooks/invoice-personalization"
 import { useExplainErpError, useOpenErpAiChat } from "@/lib/erp-ai-context"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import type { AccountMove as LedgerMove } from "@lumiere/ui/lib/accounting-types"
+import { ledgerProductSkus } from "@lumiere/ui/lib/accounting-ledger-references"
 import { invoiceSellerFromCompany, invoiceSellerCompanyFromQueryRow, isInvoiceSellerIdentityReady } from "@lumiere/erp-shared/invoice-personalization"
 import { formatInvoiceMoney, resolveDraftInvoiceDocument } from "../../../../packages/ui/src/accounting-components/invoice-document"
 import { ReconciliationWorkbench, type ReconciliationOutcome, type ReconciliationStatusResult } from "../../../../packages/ui/src/accounting-components/reconciliation-workbench"
@@ -1412,6 +1414,30 @@ function AccountingClientReady({
       ]),
     [allMoves, saleOrders],
   )
+  const ledgerProductReadAllowed = checkPermission("product", "read").allowed && productsRead.state.status === "ready"
+  const ledgerSkus = useMemo(
+    () => ledgerProductSkus(ledgerProductReadAllowed ? products : [], BigInt(organizationId)),
+    [ledgerProductReadAllowed, products, organizationId],
+  )
+  const ledgerDocumentReadAllowed = companyAvailable
+    && checkPermission("document", "read").allowed
+    && checkPermission("document_version", "read").allowed
+  const renderLedgerSources = useCallback((resource: "account_move" | "account_move_line", recordId: unknown, companyId: unknown) => {
+    const id = parseStrictU64(recordId)
+    if (id == null || id === 0n || parseStrictU64(companyId) !== operatingCompanyId) return null
+    return <LedgerSourceAction
+      resource={resource}
+      recordId={String(id)}
+      companyId={String(operatingCompanyId)}
+      organizationId={BigInt(organizationId)}
+    />
+  }, [operatingCompanyId, organizationId])
+  const renderMoveSources = useCallback((move: LedgerMove) => (
+    renderLedgerSources("account_move", move.id, move.companyId)
+  ), [renderLedgerSources])
+  const renderLineSources = useCallback((line: { id?: unknown; companyId?: unknown }) => (
+    renderLedgerSources("account_move_line", line.id, line.companyId)
+  ), [renderLedgerSources])
 
   const openCreateAccountPayment = useCallback(
     () =>
@@ -1569,6 +1595,8 @@ function AccountingClientReady({
     const linesConfig = accountMoveLinesTableConfig(t, {
       accountLabelMap,
       sourceDocumentLabelMap,
+      productSkus: ledgerSkus,
+      renderSources: ledgerDocumentReadAllowed ? (row) => renderLedgerSources("account_move_line", row.id, row.companyId) : undefined,
     })
     return {
       titleKey: "name",
@@ -1603,7 +1631,7 @@ function AccountingClientReady({
         },
       ],
     }
-  }, [t, accountMoveLines, accountLabelMap, sourceDocumentLabelMap])
+  }, [t, accountMoveLines, accountLabelMap, sourceDocumentLabelMap, ledgerSkus, ledgerDocumentReadAllowed, renderLedgerSources])
 
   /**
    * Record sheet for invoices and bills: move overview + lines + audit trail,
@@ -3518,6 +3546,8 @@ function AccountingClientReady({
     const base = accountMoveLinesTableConfig(t, {
       accountLabelMap,
       sourceDocumentLabelMap,
+      productSkus: ledgerSkus,
+      renderSources: ledgerDocumentReadAllowed ? (row) => renderLedgerSources("account_move_line", row.id, row.companyId) : undefined,
     })
     const view = base.view as EntityTableConfig
     return {
@@ -3546,7 +3576,7 @@ function AccountingClientReady({
         ],
       },
     }
-  }, [t, deleteAccountMoveLine, organizationId, operatingCompanyId, accountLabelMap, sourceDocumentLabelMap, allMoves])
+  }, [t, deleteAccountMoveLine, organizationId, operatingCompanyId, accountLabelMap, sourceDocumentLabelMap, allMoves, ledgerSkus, ledgerDocumentReadAllowed, renderLedgerSources])
 
   // Helper to get intercompany rule active state
   const intercompanyRuleIsActive = useCallback((row: Record<string, unknown>): boolean => {
@@ -4844,6 +4874,9 @@ function AccountingClientReady({
                     moves={allMoves}
                     accountLabels={accountLabelMap}
                     partnerLabels={partnerLabelMap}
+                    productSkus={ledgerSkus}
+                    renderMoveSources={ledgerDocumentReadAllowed ? renderMoveSources : undefined}
+                    renderLineSources={ledgerDocumentReadAllowed ? renderLineSources : undefined}
                     moveLines={canUseModuleData(accountMoveLinesRead.state) ? accountMoveLines : undefined}
                     onImportMovesCsv={canImportCsv("accountMove") ? openAccountingMoveImport : undefined}
                     onImportOutstandingDocumentsCsv={
@@ -5481,6 +5514,10 @@ function AccountingClientReady({
       paymentRecordSheet,
       bankStatementRecordSheet,
       accountMoveRecordSheet,
+      ledgerSkus,
+      ledgerDocumentReadAllowed,
+      renderMoveSources,
+      renderLineSources,
       askAboutMove,
       paymentTermsEntityConfig,
       paymentTermLineFormConfig,

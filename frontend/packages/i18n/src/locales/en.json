@@ -4082,6 +4082,26 @@
       "copyDetails": "Copy review details",
       "copied": "Review details copied.",
       "copyUnavailable": "Clipboard is unavailable. Select and copy the review details above."
+    },
+    "ledger": {
+      "currentSku": "Current SKU",
+      "noViewableSources": "No viewable source documents.",
+      "sourceRow": "{{sheet}} · row {{row}}",
+      "sourceRows": "{{sheet}} · rows {{first}}–{{last}}",
+      "viewSource": "View source",
+      "attachSource": "Attach spreadsheet source",
+      "sourcesDescription": "Document versions and rows linked to this ledger record by a reviewer.",
+      "sourceDocument": "Spreadsheet",
+      "selectDocument": "Select a saved spreadsheet",
+      "selectVersion": "Select a file version",
+      "versionName": "Version {{version}}",
+      "sheet": "Sheet",
+      "selectSheet": "Select a sheet",
+      "firstRow": "First row",
+      "lastRow": "Last row",
+      "reviewReason": "Why does this source match the entry?",
+      "attachError": "The source link could not be verified. Check the selection and try again.",
+      "saveSource": "Save source link"
     }
   },
   "crm": {
@@ -7515,7 +7535,8 @@
       "uomConversionHint": "Both units must be in the same category.",
       "variantId": "Variant ID",
       "whatsappAccountId": "WhatsApp account ID",
-      "zone": "Zone"
+      "zone": "Zone",
+      "invalidVariantId": "Enter a valid variant ID."
     },
     "inlineEdit": {
       "nameRequired": "A product needs a name",
@@ -7592,6 +7613,20 @@
       "noWarehouses": "No active warehouses in this company.",
       "noZones": "No 3D zones are set up for this warehouse.",
       "selectWarehouse": "Select a warehouse"
+    },
+    "catalogReview": {
+      "title": "Review data quality",
+      "description": "Check SKU and product identity before editing the catalog. Similar names need confirmation of the product, variant, and unit.",
+      "duplicateSku": "Shared SKU",
+      "similarName": "Possible duplicate",
+      "historicalSku": "Historical SKU",
+      "missingSku": "Missing SKU",
+      "selectedScope": "{{selected}} selected · {{scanned}} products checked",
+      "scope": "{{scanned}} products checked",
+      "partial": "Partial catalog scan",
+      "empty": "No SKU or product identity issues found in the scanned records.",
+      "moreProducts": "{{count}} more products with this SKU",
+      "findingLimit": "Showing {{shown}} of {{total}} findings. Select specific products to narrow the review."
     }
   },
   "purchasing": {

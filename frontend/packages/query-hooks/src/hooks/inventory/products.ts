@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
+import { responseErrorMessage } from "@lumiere/api-client/response-error"
 import { apiFetch, fetchQueryList, coalesceQueryInitialData, type QueryRows, rqBigIntKey } from "../../http"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u64"
@@ -393,7 +394,7 @@ export function useUpdateProductVariant(
         params: stdbParamsToJson(params as object),
       });
       const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to update product variant');
+      if (!r.ok) throw new Error(await responseErrorMessage(r, 'Failed to update product variant'));
     },
     onSuccess: () => invalidateInventoryQueries(qc, organizationId),
   });

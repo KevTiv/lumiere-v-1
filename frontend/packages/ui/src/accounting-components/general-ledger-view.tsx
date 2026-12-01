@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -25,6 +25,10 @@ import {
 } from "@/components/ui/dialog"
 import { Search, Plus, Upload, Calculator, Sparkles, X } from "lucide-react"
 import type { AccountMove } from "../lib/accounting-types"
+import {
+  ledgerProductSku,
+  ledgerReference,
+} from "../lib/accounting-ledger-references"
 import {
   moveStateIsDraft,
   moveTypeIsInvoiceOrRefund,
@@ -64,6 +68,9 @@ type LedgerMoveLine = {
   companyCurrencyId?: AccountMove["currencyId"] | null
   debit?: number | null
   credit?: number | null
+  productId?: unknown
+  ref?: unknown
+  ref_?: unknown
 }
 
 interface GeneralLedgerViewProps {
@@ -71,6 +78,9 @@ interface GeneralLedgerViewProps {
   moveLines?: LedgerMoveLine[]
   partnerLabels?: ReadonlyMap<string, string>
   accountLabels?: ReadonlyMap<string, string>
+  productSkus?: ReadonlyMap<string, string>
+  renderMoveSources?: (move: AccountMove) => ReactNode
+  renderLineSources?: (line: LedgerMoveLine) => ReactNode
   onCreate?: (data: Record<string, unknown>) => void
   onImportMovesCsv?: () => void
   onImportOutstandingDocumentsCsv?: () => void
@@ -91,6 +101,9 @@ export function GeneralLedgerView({
   moveLines,
   partnerLabels,
   accountLabels,
+  productSkus,
+  renderMoveSources,
+  renderLineSources,
   onCreate,
   onImportMovesCsv,
   onImportOutstandingDocumentsCsv,
@@ -191,8 +204,8 @@ export function GeneralLedgerView({
     ) {
       return false
     }
-    const matchesSearch = [m.name, m.ref].some((value) =>
-      (value ?? "").toLowerCase().includes(query),
+    const matchesSearch = [m.name, ledgerReference(m.ref, m.ref_)].some(
+      (value) => (value ?? "").toLowerCase().includes(query),
     )
     const row = m as unknown as RowValueMap
     const matchesUrlFilters = activeUrlFilters.every(([key, value]) => {
@@ -248,6 +261,14 @@ export function GeneralLedgerView({
     lines:
       linesByMove.get(`${selectedMove.companyId}:${selectedMove.id}`) ?? [],
   }
+  const showLineReferences =
+    selected &&
+    selected.lines.some((line) => ledgerReference(line.ref, line.ref_))
+  const showLineSkus =
+    selected &&
+    selected.lines.some(
+      (line) => ledgerProductSku(line.productId, productSkus) !== undefined,
+    )
   return (
     <div className="min-w-0 space-y-6" data-testid="entity-table">
       <Card>
@@ -393,13 +414,16 @@ export function GeneralLedgerView({
                   {t("accounting.journalEntries.total")}
                 </TableHead>
                 <TableHead>{t("accounting.journalEntries.state")}</TableHead>
+                {renderMoveSources ? (
+                  <TableHead>{t("businessHistory.sources")}</TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={6}
+                    colSpan={renderMoveSources ? 7 : 6}
                     className="py-8 text-center text-muted-foreground"
                   >
                     {t("accounting.journalEntries.noResults")}
@@ -434,7 +458,7 @@ export function GeneralLedgerView({
                       </TableCell>
                       <TableCell>{formatTimestamp(move.date)}</TableCell>
                       <TableCell className="whitespace-normal text-muted-foreground [overflow-wrap:anywhere]">
-                        {move.ref || "—"}
+                        {ledgerReference(move.ref, move.ref_) ?? "—"}
                       </TableCell>
                       <TableCell className="whitespace-normal text-muted-foreground">
                         {accountingMoveType(move.moveType, t)}
@@ -445,6 +469,9 @@ export function GeneralLedgerView({
                       <TableCell>
                         <Badge variant={state.variant}>{state.label}</Badge>
                       </TableCell>
+                      {renderMoveSources ? (
+                        <TableCell>{renderMoveSources(move)}</TableCell>
+                      ) : null}
                     </TableRow>
                   )
                 })
@@ -484,7 +511,10 @@ export function GeneralLedgerView({
                   />
                   <LedgerDetail
                     label={t("accounting.journalEntries.ref")}
-                    value={selectedMove.ref || "—"}
+                    value={
+                      ledgerReference(selectedMove.ref, selectedMove.ref_) ??
+                      "—"
+                    }
                   />
                   <LedgerDetail
                     label={t("accounting.journalEntries.partner")}
@@ -537,6 +567,7 @@ export function GeneralLedgerView({
                     </>
                   ) : null}
                 </dl>
+                {renderMoveSources?.(selectedMove)}
                 {selected.lines.length > 0 ? (
                   <section
                     aria-labelledby="ledger-entry-lines"
@@ -559,41 +590,86 @@ export function GeneralLedgerView({
                           <TableHead>
                             {t("accounting.entities.moveLines.columns.name")}
                           </TableHead>
+                          {showLineReferences ? (
+                            <TableHead>
+                              {t("accounting.journalEntries.ref")}
+                            </TableHead>
+                          ) : null}
+                          {showLineSkus ? (
+                            <TableHead>
+                              {t("accounting.ledger.currentSku", {
+                                defaultValue: "Current SKU",
+                              })}
+                            </TableHead>
+                          ) : null}
                           <TableHead className="text-right">
                             {t("accounting.entities.moveLines.columns.debit")}
                           </TableHead>
                           <TableHead className="text-right">
                             {t("accounting.entities.moveLines.columns.credit")}
                           </TableHead>
+                          {renderLineSources ? (
+                            <TableHead>
+                              {t("businessHistory.sources")}
+                            </TableHead>
+                          ) : null}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {selected.lines.map((line, index) => (
-                          <TableRow
-                            key={line.id != null ? String(line.id) : index}
-                          >
-                            <TableCell className="min-w-28 whitespace-normal [overflow-wrap:anywhere]">
-                              {formatEntityReference(line.accountId, {
-                                labels: accountLabels,
-                              })}
-                            </TableCell>
-                            <TableCell className="min-w-28 whitespace-normal [overflow-wrap:anywhere]">
-                              {line.name || "—"}
-                            </TableCell>
-                            <TableCell className="text-right tabular-nums">
-                              {formatCurrency(
-                                line.debit,
-                                line.companyCurrencyId,
-                              )}
-                            </TableCell>
-                            <TableCell className="text-right tabular-nums">
-                              {formatCurrency(
-                                line.credit,
-                                line.companyCurrencyId,
-                              )}
-                            </TableCell>
-                          </TableRow>
-                        ))}
+                        {selected.lines.map((line, index) => {
+                          const product = ledgerProductSku(
+                            line.productId,
+                            productSkus,
+                          )
+                          return (
+                            <TableRow
+                              key={line.id != null ? String(line.id) : index}
+                            >
+                              <TableCell className="min-w-28 whitespace-normal [overflow-wrap:anywhere]">
+                                {formatEntityReference(line.accountId, {
+                                  labels: accountLabels,
+                                })}
+                              </TableCell>
+                              <TableCell className="min-w-28 whitespace-normal [overflow-wrap:anywhere]">
+                                {line.name || "—"}
+                              </TableCell>
+                              {showLineReferences ? (
+                                <TableCell>
+                                  {ledgerReference(line.ref, line.ref_) ?? "—"}
+                                </TableCell>
+                              ) : null}
+                              {showLineSkus ? (
+                                <TableCell>
+                                  {product ? (
+                                    <a
+                                      className="underline underline-offset-4"
+                                      href={product.href}
+                                    >
+                                      {product.sku}
+                                    </a>
+                                  ) : (
+                                    "—"
+                                  )}
+                                </TableCell>
+                              ) : null}
+                              <TableCell className="text-right tabular-nums">
+                                {formatCurrency(
+                                  line.debit,
+                                  line.companyCurrencyId,
+                                )}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {formatCurrency(
+                                  line.credit,
+                                  line.companyCurrencyId,
+                                )}
+                              </TableCell>
+                              {renderLineSources ? (
+                                <TableCell>{renderLineSources(line)}</TableCell>
+                              ) : null}
+                            </TableRow>
+                          )
+                        })}
                       </TableBody>
                     </Table>
                   </section>

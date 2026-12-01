@@ -87,6 +87,56 @@ const SAVED_FIELDS: &str =
 const MAX_SUSPECTED_DUPLICATES: i64 = 20;
 
 impl BackfillRow<'_> {
+    /// A retry can recover its exact committed result after a catalog edit, as
+    /// long as the persisted snapshot still hashes to the approved preview.
+    pub async fn recover_commit(
+        &self,
+        tx: &Transaction<'_>,
+        batch: i64,
+        item: i64,
+        revision: i32,
+        approved: &str,
+    ) -> Result<Option<i64>, ApiError> {
+        if !matches!(self.module, Module::ShopSales) {
+            return Ok(None);
+        }
+        let saved = tx
+            .query_opt(
+                "SELECT id, facts, period_start::text, period_end::text
+             FROM lumiere_platform.module_backfill_record
+             WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric
+               AND module='sales' AND facts->>'kind'='shop_sale'
+               AND batch_id=$3 AND item_id=$4 AND source_revision=$5
+               AND source_sha256=$6 AND source_worksheet=$7 AND source_row=$8",
+                &[
+                    &self.organization,
+                    &self.company,
+                    &batch,
+                    &item,
+                    &revision,
+                    &self.source.sha256,
+                    &self.worksheet(),
+                    &i64::from(self.source.row),
+                ],
+            )
+            .await
+            .map_err(ApiError::internal)?;
+        if let Some(saved) = saved {
+            let evidence = (
+                item,
+                revision,
+                saved.get::<_, &str>("period_start"),
+                saved.get::<_, &str>("period_end"),
+                &saved.get::<_, Value>("facts"),
+            );
+            let digest = super::preview_digest(evidence, None)?;
+            if digest == approved {
+                return Ok(Some(saved.get("id")));
+            }
+        }
+        Ok(None)
+    }
+
     pub fn business_key(&self) -> Result<Option<String>, ApiError> {
         let Some((issuer, reference)) = self.facts["saleLineIssuer"]
             .as_str()
@@ -311,7 +361,12 @@ fn same_facts(left: &Value, right: &Value) -> bool {
     let Some((left, right)) = left.as_object().zip(right.as_object()) else {
         return false;
     };
-    let is_data_field = |key: &str| !matches!(key, "canonicalProductName" | "duplicateApprovals");
+    let is_data_field = |key: &str| {
+        !matches!(
+            key,
+            "canonicalProductName" | "sourceProduct" | "duplicateApprovals"
+        )
+    };
     let mut left_fields = left.iter().filter(|(key, _)| is_data_field(key));
     left.get("kind").and_then(Value::as_str) == Some("shop_sale")
         && left_fields.clone().count() == right.keys().filter(|key| is_data_field(key)).count()

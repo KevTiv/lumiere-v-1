@@ -3,6 +3,43 @@ import { writeFile } from "node:fs/promises";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 
+test("Products opens scoped data quality findings from its toolbar and shared link", async ({ page }) => {
+  test.setTimeout(120_000);
+  const product = { organizationId: "7", type: "product", categId: "12", uomId: "13", active: true };
+  const resources: Record<string, unknown[]> = {
+    companies: [{ id: "11", organizationId: "7" }],
+    products: [
+      { ...product, id: "41", name: "Steak fillet", defaultCode: "STEAK-F" },
+      { ...product, id: "42", name: "Steak fllet", defaultCode: "HIST-42", active: false },
+      { ...product, id: "43", name: "Whole chicken", defaultCode: "CHICKEN" },
+    ],
+    "product-categories": [{ id: "12", organizationId: "7", name: "Meat" }],
+    uoms: [{ id: "13", organizationId: "7", name: "kg" }],
+  };
+  await page.route("**/api/query/**", async (route) => {
+    const resource = new URL(route.request().url()).pathname.split("/").at(-1)!;
+    await route.fulfill({ json: { data: resources[resource] ?? [] } });
+  });
+
+  await page.goto("/products");
+  await page.getByTestId("entity-row-42").getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Review data quality" }).click();
+  await expect(page).toHaveURL(/reviewDataQuality=1/);
+  const review = page.getByRole("dialog", { name: "Review data quality" });
+  await expect(review).toContainText("1 selected");
+  await expect(review.getByRole("heading", { name: "Possible duplicate" })).toBeVisible();
+  await expect(review.getByRole("heading", { name: "Historical SKU" })).toBeVisible();
+  await expect(review.getByRole("link", { name: "Steak fillet", exact: true })).toHaveAttribute("href", /filter=id%3A41/);
+  await expect(review.getByText("Whole chicken")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(review).toHaveCount(0);
+  await expect(page).toHaveURL(/\/products$/);
+
+  await page.goto("/products?reviewDataQuality=1");
+  await expect(review).toContainText("3 products checked");
+  await expect(review).toContainText("HIST-42");
+});
+
 test("Warehouse switches stock and its related sources together", async ({ page }) => {
   // The dev server prewarms /product-fleet, so the first visit here compiles Inventory.
   test.setTimeout(120_000);

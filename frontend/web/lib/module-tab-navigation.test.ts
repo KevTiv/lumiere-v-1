@@ -231,3 +231,35 @@ test("contextual history links require genuinely empty, ready native collections
     assert.equal(moduleBackfillEmptyHref("sales", { ...context, history }), undefined)
   }
 })
+
+test("reviewed shop sale details preserve the original label beside the catalog product", () => {
+  const fields = moduleBackfillSavedFields(
+    {
+      kind: "shop_sale",
+      shop: "Kicukiro",
+      product: "Whole chicken",
+      sourceProduct: "Whole chiken",
+      productId: "9007199254740993",
+      canonicalProductName: "Whole chicken",
+      sku: "CHK-1",
+      quantity: "1.00",
+      unit: null,
+      unitPrice: "5000",
+      amount: "5000.00",
+      currency: "RWF",
+    },
+    (key) => key,
+  )
+  assert.deepEqual(fields.find(({ id }) => id === "sourceProduct")?.after, {
+    kind: "value",
+    value: "Whole chiken",
+  })
+  assert.deepEqual(fields.find(({ id }) => id === "canonicalProductName")?.after, {
+    kind: "value",
+    value: "Whole chicken",
+  })
+  assert.deepEqual(fields.find(({ id }) => id === "sku")?.after, {
+    kind: "value",
+    value: "CHK-1",
+  })
+})

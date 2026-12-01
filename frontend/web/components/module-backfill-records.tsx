@@ -39,6 +39,7 @@ import {
   type BackfillModule,
 } from '@/lib/module-backfill-navigation'
 import {
+  moduleBackfillProductLabel,
   moduleBackfillSavedFields,
   moduleBackfillRecordKind,
   moduleBackfillSourceName,
@@ -324,16 +325,12 @@ function Records({
                     <>
                       <TableCell>{facts.kind === 'sales' ? facts.customer : facts.shop}</TableCell>
                       <TableCell>
-                        {facts.kind === 'shop_sale' ? (
-                          <>
-                            {facts.canonicalProductName ?? facts.product}
-                            {facts.sku && (
-                              <span className="block text-xs text-muted-foreground">
-                                {t('moduleRecords.sku')} {facts.sku}
-                              </span>
-                            )}
-                          </>
-                        ) : facts.product}
+                        {moduleBackfillProductLabel(facts)}
+                        {facts.kind === 'shop_sale' && facts.sku && (
+                          <span className="block text-xs text-muted-foreground">
+                            {t('moduleRecords.sku')} {facts.sku}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {[facts.quantity, facts.unit].filter(Boolean).join(' ')}

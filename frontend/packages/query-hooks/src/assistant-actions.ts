@@ -527,6 +527,13 @@ capabilities.push({
   label: "Open data import",
   permission: { resource: "dashboard:settings", action: "read" },
 })
+capabilities.push({
+  key: "products.catalog.quality",
+  kind: "navigate",
+  module: "products",
+  label: "Review product data quality",
+  permission: { resource: "product", action: "read" },
+})
 for (const { key, label, module, resource } of OWNER_QUEUE_ACTIONS) {
   capabilities.push({ key, label, module, kind: "navigate", permission: { resource, action: "read" } })
 }
@@ -824,6 +831,8 @@ export function assistantActionHref(
   if (!decodeAssistantAction(action, action.scope)) return undefined
   const capability = getAssistantCapability(action.capabilityKey)!
   if (capability.key === "settings.imports.navigate") return "/settings?section=imports"
+  if (capability.key === "products.catalog.quality")
+    return "/products?reviewDataQuality=1"
   if (capability.module === "farm-batches") {
     if (action.kind === "open_form") return "/farm-batches?form=new-batch"
     if (!action.recordId) return "/farm-batches"
@@ -1053,6 +1062,11 @@ export function resolveAssistantActionRequest(
       ? { kind: "action", action }
       : { kind: "clarify", reason: "unavailable", candidates: [] }
   }
+  if (
+    (mode === "open" || verb === "review" || verb === "inspect") &&
+    (/^(?:product (?:catalog )?data quality|(?:product|catalog) duplicates|duplicate products)$/.test(target) ||
+      (context.module === "products" && target === "data quality"))
+  ) return finish("products.catalog.quality")
   const farmCommand = command.split(/:\s+/, 1)[0]!.replace(/\s+on\s+\d{4}-\d{2}-\d{2}[.!?]?$/i, "")
   const farmRequest = /^(record|log|add|prepare|show(?: me)?|open|view)\s+(?:a\s+|the\s+)?(.+?)(?:\s+(?:for|on)\s+(?:(?:the|this)\s+)?(?:flock|farm batch)(?:\s+#?([1-9][0-9]*))?)?[.!?]*$/i.exec(farmCommand)
   if (farmRequest) {

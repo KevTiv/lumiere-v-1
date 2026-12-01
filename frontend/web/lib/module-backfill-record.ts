@@ -69,6 +69,7 @@ type Facts =
       | ({
           kind: 'shop_sale'
           shop: string
+          sourceProduct?: string
           duplicateApprovals?: (ShopSaleDuplicateApproval & {
             approvedAt: string
             approvedBy: string
@@ -103,6 +104,10 @@ export function moduleBackfillSourceName(
   return source.sourceWorksheet
     ? `${source.sourceFile} / ${source.sourceWorksheet}`
     : source.sourceFile
+}
+
+export function moduleBackfillProductLabel(facts: Facts): string {
+  return facts.kind === 'shop_sale' ? facts.canonicalProductName ?? facts.product : facts.product
 }
 
 const labels = {
@@ -169,6 +174,7 @@ export function moduleBackfillSavedFields(
           ['product', facts.product],
           ...(facts.kind === 'shop_sale'
             ? ([
+                ['sourceProduct', facts.sourceProduct],
                 ['canonicalProductName', facts.canonicalProductName],
                 ['productId', facts.productId],
                 ['variantId', facts.variantId],
@@ -186,7 +192,9 @@ export function moduleBackfillSavedFields(
         ]
   return fields.map(([id, value]) => ({
     id,
-    label: translate(id === 'product' && facts.kind === 'shop_sale' ? labels.sourceProduct : labels[id]),
+    label: translate(id === 'product' && facts.kind === 'shop_sale' && !facts.sourceProduct
+      ? labels.sourceProduct
+      : labels[id]),
     before: { kind: 'absent' },
     after:
       value === undefined ? { kind: 'unavailable' } : { kind: 'value', value },

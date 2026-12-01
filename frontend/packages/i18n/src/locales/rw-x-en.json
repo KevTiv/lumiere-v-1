@@ -262,6 +262,9 @@
     "authoring": {
       "account": "Account",
       "invoice": "Invoice"
+    },
+    "ledger": {
+      "selectVersion": "Hitamo verisiyo ya file"
     }
   },
   "crm": {

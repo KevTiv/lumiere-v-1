@@ -33,6 +33,7 @@ use crate::web_session::OrgSession;
 use crate::workflow_reads::bounded_windows::{BoundedIdReader, ID_WINDOW};
 
 mod general;
+mod source_links;
 mod sources;
 pub(super) use sources::verified_import_destination;
 #[cfg(test)]
@@ -492,6 +493,10 @@ pub(super) fn router() -> Router<Arc<AppState>> {
         .route(
             "/history/records/:resource/:id/sources",
             get(sources::record_sources_get),
+        )
+        .route(
+            "/history/records/:resource/:id/source-links",
+            get(source_links::list).post(source_links::attach),
         )
         .route_layer(middleware::from_fn(no_store))
 }
