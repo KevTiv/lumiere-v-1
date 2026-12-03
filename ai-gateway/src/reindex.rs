@@ -452,7 +452,19 @@ async fn run(
                 cap_reached = true;
                 break;
             }
-            Err(_) => bail!("reindex metering stopped; inspect native ledger before retrying"),
+            Err(error) => {
+                let diagnostic = crate::non_llm_spend::classify_metered_error(&error);
+                tracing::warn!(
+                    org_id = req.org,
+                    company_id = req.company,
+                    agent_id = agent.agent_id,
+                    reason = diagnostic.reason,
+                    stdb_status = diagnostic.stdb_status,
+                    detail = diagnostic.detail,
+                    "Reindex metered embedding unavailable"
+                );
+                bail!("reindex metering stopped; inspect native ledger before retrying")
+            }
         };
         let fresh = operator.read_current(req, bounds, id).await.map_err(|_| {
             anyhow::anyhow!("operator authorization or reindex publication readback unavailable")

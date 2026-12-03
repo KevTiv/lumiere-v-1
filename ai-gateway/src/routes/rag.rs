@@ -1364,12 +1364,14 @@ pub async fn post_rag(
             // Stop the chat turn when the skill has been disabled.
             return Err(AppError::SkillUnavailable(crate::error::SkillUnavailable));
         }
+        let diagnostic = super::context::query_embedding_diagnostic(error);
         tracing::warn!(
             org_id,
             company_id = req.company_id,
-            stage = error
-                .downcast_ref::<super::context::QueryEmbeddingStage>()
-                .map_or("unknown", |stage| stage.0),
+            stage = diagnostic.stage,
+            reason = diagnostic.reason,
+            stdb_status = diagnostic.stdb_status,
+            detail = diagnostic.detail,
             "Chat query embedding unavailable"
         );
     }

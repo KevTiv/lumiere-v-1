@@ -22,6 +22,7 @@ pub fn run_ai_owner_configuration_tests(ctx: &ReducerContext) -> Result<(), Stri
     chat_acceptance_test::test_fixture_versions_and_company_scope(ctx)?;
     owner_configuration_test::test_agent_action_preserves_configuration(ctx)?;
     platform_defaults_test::test_platform_defaults(ctx)?;
+    platform_defaults_test::test_legacy_sponsored_pool_rollover(ctx)?;
     company_defaults_test::test_company_defaults(ctx)?;
     owner_configuration_test::test_owner_configuration(ctx)?;
     owner_configuration_test::test_legacy_missing_period_and_recovery(ctx)
@@ -226,6 +227,7 @@ pub fn run_all_ai_tests(ctx: &ReducerContext) -> Result<(), String> {
     run_ai_spend_recovery_tests(ctx)?;
     run_ai_prepaid_tests(ctx)?;
     platform_defaults_test::test_platform_defaults(ctx)?;
+    platform_defaults_test::test_legacy_sponsored_pool_rollover(ctx)?;
     company_defaults_test::test_company_defaults(ctx)?;
     owner_configuration_test::test_owner_configuration(ctx)?;
     owner_configuration_test::test_legacy_missing_period_and_recovery(ctx)?;

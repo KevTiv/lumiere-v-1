@@ -442,3 +442,389 @@ pub fn test_platform_defaults(ctx: &ReducerContext) -> Result<(), String> {
     set_ai_platform_default(ctx, original_default)?;
     Ok(())
 }
+
+/// Manually provisioned sponsored pools (like company-scoped alpha pool org 4097 /
+/// agent 2 configured via `configure_ai_spend` without `ai_managed_enrollment`)
+/// must roll over cleanly at UTC month boundaries while preserving all negative
+/// security invariants (prepaid, inactive agent, unprovisioned pool, zero cap).
+pub fn test_legacy_sponsored_pool_rollover(ctx: &ReducerContext) -> Result<(), String> {
+    use crate::ai::agents::AiAgent;
+    use crate::ai::owner_configuration::current_period;
+    use crate::ai::prepaid::{ai_prepaid_account, AiPrepaidAccount};
+    use crate::ai::skills::ai_agent_run;
+    use crate::ai::spend::{
+        ai_price_snapshot, configure_ai_spend, reserve_ai_spend, AiSpendBudget,
+        ConfigureAiSpendParams, ReserveAiSpendParams,
+    };
+
+    ensure_test_superuser(ctx)?;
+    let period = current_period(ctx.timestamp)?;
+    let previous_month =
+        chrono::DateTime::from_timestamp_micros(ctx.timestamp.to_micros_since_unix_epoch())
+            .and_then(|now| now.checked_sub_months(chrono::Months::new(1)))
+            .ok_or("invalid rollover fixture timestamp")?
+            .format("%Y-%m")
+            .to_string();
+
+    // Helper: seed a company-scoped manually provisioned sponsored pool (no enrollment).
+    let seed_legacy_pool = |label: &str| -> Result<(u64, u64, u64, u64, u64, u64), String> {
+        let f = OrgFixture::seed_minimal(ctx)?;
+        let run_id = super::decision_events_test::seed_run(
+            ctx,
+            f.organization_id,
+            f.company_id,
+            &format!("legacy-rollover-{label}-{}", f.organization_id),
+        )?;
+        let agent_id = ctx
+            .db
+            .ai_agent_run()
+            .id()
+            .find(run_id)
+            .ok_or("fixture run missing")?
+            .agent_id;
+        let agent = ctx
+            .db
+            .ai_agent()
+            .id()
+            .find(agent_id)
+            .ok_or("fixture agent missing")?;
+        ctx.db.ai_agent().id().update(AiAgent {
+            allowed_models: vec!["mistral-large-latest".into(), "mistral-embed".into()],
+            allowed_actions: vec!["chat".into(), "embedding_query".into()],
+            ..agent
+        });
+        configure_ai_spend(
+            ctx,
+            f.organization_id,
+            agent_id,
+            ConfigureAiSpendParams {
+                billing_period: period.clone(),
+                currency: "USD".into(),
+                limit_units: 5_000_000,
+                provider: "mistral".into(),
+                model: "mistral-large-latest".into(),
+                input_units_per_1k: 100,
+                output_units_per_1k: 200,
+            },
+        )?;
+        configure_ai_metered_price(
+            ctx,
+            f.organization_id,
+            agent_id,
+            ConfigureAiMeteredPriceParams {
+                model: "mistral-embed".into(),
+                unit: "tokens".into(),
+                currency: "USD".into(),
+                units_per_1k: 111,
+            },
+        )?;
+        let budget = ctx
+            .db
+            .ai_spend_budget()
+            .ai_spend_budget_by_agent_period()
+            .filter((&agent_id, &period))
+            .next()
+            .ok_or("legacy fixture budget missing")?;
+        // Move the budget to the previous month with recorded prior spend/holds.
+        ctx.db.ai_spend_budget().id().update(AiSpendBudget {
+            billing_period: previous_month.clone(),
+            settled_units: 250_000,
+            outstanding_units: 50_000,
+            ..budget.clone()
+        });
+        let price_id = ctx
+            .db
+            .ai_price_snapshot()
+            .ai_price_snapshot_by_agent()
+            .filter(&agent_id)
+            .next()
+            .ok_or("legacy fixture price missing")?
+            .id;
+        Ok((
+            f.organization_id,
+            f.company_id,
+            agent_id,
+            run_id,
+            budget.id,
+            price_id,
+        ))
+    };
+
+    // 1. Positive: metered embedding reservation rolls over a company-scoped legacy pool.
+    let (org_m, company_m, agent_m, _run_m, old_budget_m, _price_m) = seed_legacy_pool("metered")?;
+    let writer_key = format!("legacy-rollover-writer-{org_m}");
+    ctx.db
+        .cold_tier_service_identity()
+        .insert(ColdTierServiceIdentity {
+            platform_id: writer_key.clone(),
+            organization_id: org_m,
+            service_name: "ai_spend_writer".into(),
+            identity: ctx.sender(),
+            is_active: true,
+            registered_by: ctx.sender(),
+            registered_at: ctx.timestamp,
+            retired_at: None,
+        });
+    reserve_ai_metered_spend(
+        ctx,
+        org_m,
+        ReserveAiMeteredSpendParams {
+            company_id: company_m,
+            agent_id: agent_m,
+            run_id: 0,
+            actor_identity: ctx.sender().to_hex().to_string(),
+            request_key: format!("legacy:embed:rollover:{org_m}"),
+            model: "mistral-embed".into(),
+            unit: "tokens".into(),
+            allowance: 1_000,
+        },
+    )?;
+    ctx.db
+        .cold_tier_service_identity()
+        .platform_id()
+        .delete(writer_key);
+    let current_m = ctx
+        .db
+        .ai_spend_budget()
+        .ai_spend_budget_by_agent_period()
+        .filter((&agent_m, &period))
+        .next()
+        .ok_or("legacy metered rollover did not create current period budget")?;
+    let prior_m = ctx
+        .db
+        .ai_spend_budget()
+        .id()
+        .find(old_budget_m)
+        .ok_or("legacy metered prior budget lost")?;
+    if current_m.limit_units != 5_000_000
+        || current_m.currency != "USD"
+        || current_m.settled_units != 0
+        || current_m.outstanding_units != 111
+        || prior_m.settled_units != 250_000
+        || prior_m.outstanding_units != 50_000
+    {
+        return Err(
+            "legacy metered rollover produced wrong cap/counters or altered prior month".into(),
+        );
+    }
+
+    // 2. Positive: ordinary LLM reservation rolls over a company-scoped legacy pool.
+    let (org_s, company_s, agent_s, run_s, old_budget_s, price_s) = seed_legacy_pool("spend")?;
+    reserve_ai_spend(
+        ctx,
+        org_s,
+        ReserveAiSpendParams {
+            company_id: company_s,
+            agent_id: agent_s,
+            run_id: run_s,
+            request_key: format!("legacy-spend-rollover-{org_s}"),
+            provider: "mistral".into(),
+            model: "mistral-large-latest".into(),
+            billing_period: period.clone(),
+            currency: "USD".into(),
+            price_snapshot_id: price_s,
+            input_token_allowance: 1_000,
+            output_token_allowance: 1_000,
+        },
+    )?;
+    let current_s = ctx
+        .db
+        .ai_spend_budget()
+        .ai_spend_budget_by_agent_period()
+        .filter((&agent_s, &period))
+        .next()
+        .ok_or("legacy spend rollover did not create current period budget")?;
+    let prior_s = ctx
+        .db
+        .ai_spend_budget()
+        .id()
+        .find(old_budget_s)
+        .ok_or("legacy spend prior budget lost")?;
+    if current_s.limit_units != 5_000_000
+        || current_s.currency != "USD"
+        || current_s.settled_units != 0
+        || current_s.outstanding_units != 300
+        || prior_s.settled_units != 250_000
+        || prior_s.outstanding_units != 50_000
+    {
+        return Err(
+            "legacy spend rollover produced wrong cap/counters or altered prior month".into(),
+        );
+    }
+
+    // 3. Positive: ensure_ai_managed_allowance opens the new period with 0/0 counters
+    //    and is idempotent without resetting spend.
+    let (org_e, _company_e, agent_e, _run_e, _old_budget_e, _price_e) = seed_legacy_pool("ensure")?;
+    ensure_ai_managed_allowance(ctx, org_e, agent_e)?;
+    let current_e = ctx
+        .db
+        .ai_spend_budget()
+        .ai_spend_budget_by_agent_period()
+        .filter((&agent_e, &period))
+        .next()
+        .ok_or("ensure_ai_managed_allowance did not roll over legacy sponsored pool")?;
+    if current_e.limit_units != 5_000_000
+        || current_e.currency != "USD"
+        || current_e.settled_units != 0
+        || current_e.outstanding_units != 0
+    {
+        return Err("ensure_ai_managed_allowance initialized wrong rollover budget".into());
+    }
+    ctx.db.ai_spend_budget().id().update(AiSpendBudget {
+        settled_units: 77,
+        outstanding_units: 33,
+        ..current_e.clone()
+    });
+    ensure_ai_managed_allowance(ctx, org_e, agent_e)?;
+    let after_e = ctx
+        .db
+        .ai_spend_budget()
+        .id()
+        .find(current_e.id)
+        .ok_or("budget missing after idempotent ensure")?;
+    if after_e.settled_units != 77 || after_e.outstanding_units != 33 {
+        return Err("idempotent ensure_ai_managed_allowance reset spend counters".into());
+    }
+
+    // 4. Negative: prepaid-enabled pool must NOT auto-renew a sponsored budget.
+    let (org_p, company_p, agent_p, run_p, _old_budget_p, price_p) = seed_legacy_pool("prepaid")?;
+    ctx.db.ai_prepaid_account().insert(AiPrepaidAccount {
+        id: 0,
+        pool_key: format!("{org_p}:{agent_p}"),
+        organization_id: org_p,
+        agent_id: agent_p,
+        currency: "USD".into(),
+        is_enabled: true,
+        opening_settled_units: 250_000,
+        created_by: ctx.sender(),
+        created_at: ctx.timestamp,
+        enabled_by: Some(ctx.sender()),
+        enabled_at: Some(ctx.timestamp),
+    });
+    ensure_ai_managed_allowance(ctx, org_p, agent_p)?;
+    let prepaid_res = reserve_ai_spend(
+        ctx,
+        org_p,
+        ReserveAiSpendParams {
+            company_id: company_p,
+            agent_id: agent_p,
+            run_id: run_p,
+            request_key: format!("legacy-prepaid-denied-{org_p}"),
+            provider: "mistral".into(),
+            model: "mistral-large-latest".into(),
+            billing_period: period.clone(),
+            currency: "USD".into(),
+            price_snapshot_id: price_p,
+            input_token_allowance: 1_000,
+            output_token_allowance: 1_000,
+        },
+    );
+    if prepaid_res.as_ref().err().map(String::as_str)
+        != Some("current period allowance has not been provisioned")
+        || ctx
+            .db
+            .ai_spend_budget()
+            .ai_spend_budget_by_agent_period()
+            .filter((&agent_p, &period))
+            .next()
+            .is_some()
+    {
+        return Err("prepaid-enabled pool unexpectedly auto-renewed sponsored allowance".into());
+    }
+
+    // 5. Negative: inactive agent must NOT auto-renew.
+    let (org_i, _company_i, agent_i, _run_i, _old_budget_i, _price_i) =
+        seed_legacy_pool("inactive")?;
+    set_ai_agent_active(ctx, org_i, agent_i, false)?;
+    ensure_ai_managed_allowance(ctx, org_i, agent_i)?;
+    if ctx
+        .db
+        .ai_spend_budget()
+        .ai_spend_budget_by_agent_period()
+        .filter((&agent_i, &period))
+        .next()
+        .is_some()
+    {
+        return Err("inactive legacy agent auto-renewed a monthly budget".into());
+    }
+
+    // 6. Negative: pool with no prior budget/ceiling rejects with unprovisioned error.
+    let (org_u, company_u, agent_u, run_u, old_budget_u, price_u) =
+        seed_legacy_pool("unprovisioned")?;
+    ctx.db.ai_spend_budget().id().delete(old_budget_u);
+    ensure_ai_managed_allowance(ctx, org_u, agent_u)?;
+    let unprovisioned_res = reserve_ai_spend(
+        ctx,
+        org_u,
+        ReserveAiSpendParams {
+            company_id: company_u,
+            agent_id: agent_u,
+            run_id: run_u,
+            request_key: format!("legacy-unprovisioned-{org_u}"),
+            provider: "mistral".into(),
+            model: "mistral-large-latest".into(),
+            billing_period: period.clone(),
+            currency: "USD".into(),
+            price_snapshot_id: price_u,
+            input_token_allowance: 1_000,
+            output_token_allowance: 1_000,
+        },
+    );
+    if unprovisioned_res.as_ref().err().map(String::as_str)
+        != Some("current period allowance has not been provisioned")
+        || ctx
+            .db
+            .ai_spend_budget()
+            .ai_spend_budget_by_agent_period()
+            .filter((&agent_u, &period))
+            .next()
+            .is_some()
+    {
+        return Err("unprovisioned pool without prior budget unexpectedly rolled over".into());
+    }
+
+    // 7. Negative: prior budget with limit_units == 0 must NOT auto-renew.
+    let (org_z, company_z, agent_z, run_z, old_budget_z, price_z) = seed_legacy_pool("zero")?;
+    let zero_row = ctx
+        .db
+        .ai_spend_budget()
+        .id()
+        .find(old_budget_z)
+        .ok_or("zero-limit fixture budget missing")?;
+    ctx.db.ai_spend_budget().id().update(AiSpendBudget {
+        limit_units: 0,
+        ..zero_row
+    });
+    ensure_ai_managed_allowance(ctx, org_z, agent_z)?;
+    let zero_res = reserve_ai_spend(
+        ctx,
+        org_z,
+        ReserveAiSpendParams {
+            company_id: company_z,
+            agent_id: agent_z,
+            run_id: run_z,
+            request_key: format!("legacy-zero-limit-{org_z}"),
+            provider: "mistral".into(),
+            model: "mistral-large-latest".into(),
+            billing_period: period.clone(),
+            currency: "USD".into(),
+            price_snapshot_id: price_z,
+            input_token_allowance: 1_000,
+            output_token_allowance: 1_000,
+        },
+    );
+    if zero_res.as_ref().err().map(String::as_str)
+        != Some("current period allowance has not been provisioned")
+        || ctx
+            .db
+            .ai_spend_budget()
+            .ai_spend_budget_by_agent_period()
+            .filter((&agent_z, &period))
+            .next()
+            .is_some()
+    {
+        return Err("zero-limit prior budget unexpectedly rolled over".into());
+    }
+
+    Ok(())
+}

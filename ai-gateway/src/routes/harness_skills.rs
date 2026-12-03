@@ -97,7 +97,27 @@ pub async fn post_governed_readiness(
         &req.intelligence_policy_ref,
     )
     .await
-    .map_err(|error| AppError::Unavailable(error.to_string()))?;
+    .map_err(|error| {
+        let code = error
+            .downcast_ref::<crate::orchestrator::governed_bootstrap::ReportReadinessBlocker>()
+            .copied()
+            .unwrap_or(
+                crate::orchestrator::governed_bootstrap::ReportReadinessBlocker::ReadinessUnavailable,
+            );
+        let diagnostic =
+            crate::orchestrator::governed_bootstrap::readiness_blocker_diagnostic(code, &error);
+        tracing::warn!(
+            org_id = req.org_id,
+            company_id = req.company_id,
+            agent_id = req.agent_id,
+            blocker = ?code,
+            reason = diagnostic.reason,
+            stdb_status = diagnostic.stdb_status,
+            detail = diagnostic.detail,
+            "Governed readiness check blocked"
+        );
+        AppError::Unavailable(error.to_string())
+    })?;
     Ok(Json(serde_json::json!({
         "configuration": readiness,
         "database": state.config.stdb_module,

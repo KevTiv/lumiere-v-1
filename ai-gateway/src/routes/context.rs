@@ -149,7 +149,83 @@ fn references(resources: &[ActivityReference]) -> Result<Vec<EntityRef>> {
 }
 #[derive(Debug, thiserror::Error)]
 #[error("query embedding failed at {0}")]
-pub(super) struct QueryEmbeddingStage(pub &'static str);
+pub(crate) struct QueryEmbeddingStage(pub &'static str);
+
+/// Sanitized, non-PII diagnostic summary for query embedding failures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct QueryEmbeddingDiagnostic {
+    pub stage: &'static str,
+    pub reason: &'static str,
+    pub stdb_status: Option<u16>,
+    pub detail: &'static str,
+}
+
+#[must_use]
+pub(crate) fn query_embedding_diagnostic(error: &anyhow::Error) -> QueryEmbeddingDiagnostic {
+    let stage = error
+        .downcast_ref::<QueryEmbeddingStage>()
+        .map_or("unknown", |stage| stage.0);
+    let metered = crate::non_llm_spend::classify_metered_error(error);
+    let (reason, stdb_status, detail) = match stage {
+        "metered_execution" | "unknown" => (metered.reason, metered.stdb_status, metered.detail),
+        "configuration_or_input_bound" => (
+            "embedding_disabled_or_input_bound",
+            None,
+            "query is empty exceeds 8192 bytes or embedding is disabled",
+        ),
+        "search_authority" if metered.reason != "unknown" => {
+            (metered.reason, metered.stdb_status, metered.detail)
+        }
+        "search_authority" => (
+            "search_authority_unavailable",
+            metered.stdb_status,
+            "failed to resolve actor capability grants",
+        ),
+        "search_grant" => (
+            "search_grant_denied",
+            None,
+            "actor lacks evidence retrieve and shared catalog search grants",
+        ),
+        "search_collections" => (
+            "search_collections_unavailable",
+            None,
+            "both activity and document vector collections are unready",
+        ),
+        "embedding_agent" if metered.reason != "unknown" => {
+            (metered.reason, metered.stdb_status, metered.detail)
+        }
+        "embedding_agent" => (
+            "embedding_agent_unavailable",
+            metered.stdb_status,
+            "embedding_query surface agent could not be resolved",
+        ),
+        "agent_action" => (
+            "agent_action_denied",
+            None,
+            "agent does not permit embedding_query action",
+        ),
+        "spend_reader" => (
+            "spend_reader_unconfigured",
+            None,
+            "AI_SPEND_READ_STDB_TOKEN spend reader client is not configured",
+        ),
+        "skill_recheck" if metered.reason != "unknown" => {
+            (metered.reason, metered.stdb_status, metered.detail)
+        }
+        "skill_recheck" => (
+            "skill_recheck_failed",
+            metered.stdb_status,
+            "failed to verify enabled generation skill before paid embedding",
+        ),
+        _ => (metered.reason, metered.stdb_status, metered.detail),
+    };
+    QueryEmbeddingDiagnostic {
+        stage,
+        reason,
+        stdb_status,
+        detail,
+    }
+}
 
 #[derive(Clone, Copy)]
 struct SearchGrants {
@@ -373,7 +449,21 @@ pub async fn post_search(
         None,
     )
     .await
-    .map_err(activity_search_error)?;
+    .map_err(|error| {
+        if !error.is::<AppError>() {
+            let diagnostic = query_embedding_diagnostic(&error);
+            tracing::warn!(
+                org_id = req.org_id,
+                company_id = req.company_id,
+                stage = diagnostic.stage,
+                reason = diagnostic.reason,
+                stdb_status = diagnostic.stdb_status,
+                detail = diagnostic.detail,
+                "Context search query embedding unavailable"
+            );
+        }
+        activity_search_error(error)
+    })?;
     let outcome = search_authorized_activity(
         &state,
         &actor,
@@ -1131,7 +1221,20 @@ async fn publish_activities(
             })
         })
         .await
-        .map_err(|_| unavailable("activity embedding admission or settlement unavailable"))?;
+        .map_err(|error| {
+            let diagnostic = crate::non_llm_spend::classify_metered_error(&error);
+            tracing::warn!(
+                org_id,
+                company_id,
+                agent_id = agent.agent_id,
+                shared_catalog,
+                reason = diagnostic.reason,
+                stdb_status = diagnostic.stdb_status,
+                detail = diagnostic.detail,
+                "Activity indexing embedding unavailable"
+            );
+            unavailable("activity embedding admission or settlement unavailable")
+        })?;
         if shared_catalog {
             require_catalog_owner(state, actor, org_id, company_id).await?;
         } else {
@@ -1588,5 +1691,49 @@ mod tests {
         ] {
             assert_ne!(key, other);
         }
+    }
+
+    #[test]
+    fn query_embedding_diagnostic_classifies_stages_and_sanitizes_details() {
+        use stdb_client::StdbClientError;
+
+        let budget_missing = anyhow::Error::new(StdbClientError::Http(
+            "400 Bad Request".into(),
+            "current period allowance has not been provisioned; query=top-secret-user-text".into(),
+        ))
+        .context("metered spend native operation failed")
+        .context(QueryEmbeddingStage("metered_execution"));
+        let diag = query_embedding_diagnostic(&budget_missing);
+        assert_eq!(diag.stage, "metered_execution");
+        assert_eq!(diag.reason, "budget_period_missing");
+        assert_eq!(diag.stdb_status, Some(400));
+        assert!(!diag.detail.contains("top-secret-user-text"));
+
+        let missing_price = anyhow::Error::new(StdbClientError::Http(
+            "400 Bad Request".into(),
+            "metered price is not configured".into(),
+        ))
+        .context(QueryEmbeddingStage("metered_execution"));
+        let diag = query_embedding_diagnostic(&missing_price);
+        assert_eq!(diag.stage, "metered_execution");
+        assert_eq!(diag.reason, "metered_price_missing");
+        assert_eq!(diag.stdb_status, Some(400));
+
+        let unconfigured_reader: anyhow::Error = QueryEmbeddingStage("spend_reader").into();
+        let diag = query_embedding_diagnostic(&unconfigured_reader);
+        assert_eq!(diag.stage, "spend_reader");
+        assert_eq!(diag.reason, "spend_reader_unconfigured");
+        assert_eq!(diag.stdb_status, None);
+
+        let missing_collections: anyhow::Error = QueryEmbeddingStage("search_collections").into();
+        let diag = query_embedding_diagnostic(&missing_collections);
+        assert_eq!(diag.stage, "search_collections");
+        assert_eq!(diag.reason, "search_collections_unavailable");
+
+        let denied_action =
+            anyhow::anyhow!("forbidden action").context(QueryEmbeddingStage("agent_action"));
+        let diag = query_embedding_diagnostic(&denied_action);
+        assert_eq!(diag.stage, "agent_action");
+        assert_eq!(diag.reason, "agent_action_denied");
     }
 }

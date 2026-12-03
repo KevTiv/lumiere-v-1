@@ -68,6 +68,480 @@ pub(crate) struct MeteredResult<T> {
 #[error("reindex spend cap reached")]
 pub(crate) struct SpendCapReached;
 
+/// Sanitized, non-PII diagnostic summary for metered spend failures.
+///
+/// All string fields are static allowlisted descriptions so prompts, document
+/// text, tokens, credentials, and arbitrary upstream bodies can never leak
+/// into operator logs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MeteredErrorDiagnostic {
+    pub reason: &'static str,
+    pub stdb_status: Option<u16>,
+    pub detail: &'static str,
+}
+
+impl MeteredErrorDiagnostic {
+    #[must_use]
+    pub(crate) const fn new(
+        reason: &'static str,
+        stdb_status: Option<u16>,
+        detail: &'static str,
+    ) -> Self {
+        Self {
+            reason,
+            stdb_status,
+            detail,
+        }
+    }
+}
+
+fn classify_stdb_http_domain(status: Option<u16>, body: &str) -> Option<MeteredErrorDiagnostic> {
+    let lower = body.to_ascii_lowercase();
+    let (reason, detail) = if lower.contains("current period allowance has not been provisioned") {
+        (
+            "budget_period_missing",
+            "current utc month spend budget row has not been provisioned",
+        )
+    } else if lower.contains("reservation period is not current utc month") {
+        (
+            "budget_period_mismatch",
+            "reservation billing period does not match current utc month",
+        )
+    } else if lower.contains("current period budget differs from managed allowance")
+        || lower.contains("managed ai allowance differs from approved platform funding")
+        || lower.contains("owner configuration and current budget differ")
+    {
+        (
+            "budget_policy_mismatch",
+            "current period budget differs from managed allowance configuration",
+        )
+    } else if lower.contains("current period budget identity is not unique") {
+        (
+            "budget_not_unique",
+            "multiple spend budget rows exist for agent and billing period",
+        )
+    } else if lower.contains("managed ai allowance missing")
+        || lower.contains("managed template missing")
+    {
+        (
+            "managed_allowance_missing",
+            "managed ai allowance or platform template is missing",
+        )
+    } else if lower.contains("budget exhausted") {
+        (
+            "budget_exhausted",
+            "current period ai spend budget is exhausted",
+        )
+    } else if lower.contains("metered price is not configured")
+        || lower.contains("metered price not found")
+    {
+        (
+            "metered_price_missing",
+            "metered price snapshot is not configured for agent model currency and unit",
+        )
+    } else if lower.contains("ai_spend_writer") {
+        (
+            "spend_writer_unregistered",
+            "gateway principal is not registered as active ai_spend_writer",
+        )
+    } else if lower.contains("metered model is not allowed")
+        || lower.contains("metered model is no longer admitted for dispatch")
+    {
+        (
+            "model_not_allowed",
+            "metered model is not allowed by active company agent",
+        )
+    } else if lower.contains("model does not support the requested usage meter")
+        || lower.contains("an exact model and supported usage meter are required")
+    {
+        (
+            "invalid_metered_model",
+            "metered model or usage unit is unsupported",
+        )
+    } else if lower.contains("prepaid credit is insufficient")
+        || lower.contains("prepaid credit has a deficit")
+    {
+        (
+            "prepaid_credit_insufficient",
+            "prepaid credit balance is insufficient for reservation",
+        )
+    } else if lower.contains("prepaid currency differs from reservation")
+        || lower.contains("organization uses another prepaid agent")
+        || lower.contains("organization prepaid pool is not unique")
+        || lower.contains("prepaid opening usage changed")
+    {
+        (
+            "prepaid_pool_misconfigured",
+            "organization prepaid pool configuration does not match reservation",
+        )
+    } else if lower.contains("organization uses another managed ai pool") {
+        (
+            "managed_pool_mismatch",
+            "organization uses a different managed ai agent pool",
+        )
+    } else if lower.contains("agent not found")
+        || lower.contains("metered agent is outside this company")
+        || lower.contains("managed agent is unavailable")
+    {
+        (
+            "agent_unavailable",
+            "metered agent is missing inactive or outside company scope",
+        )
+    } else if lower.contains("company not found")
+        || lower.contains("company does not belong")
+        || lower.contains("company is not in organization")
+    {
+        (
+            "company_scope_invalid",
+            "company is missing or does not belong to organization",
+        )
+    } else if lower.contains("organization not found") || lower.contains("organization is inactive")
+    {
+        (
+            "organization_unavailable",
+            "organization is missing or inactive",
+        )
+    } else if lower.contains("reconstruction") && lower.contains("fenc") {
+        (
+            "org_write_fenced",
+            "organization writes are fenced during reconstruction",
+        )
+    } else if lower.contains("metered request key was reused with different bindings")
+        || lower.contains("request key belongs to another spend kind")
+    {
+        (
+            "request_key_conflict",
+            "metered request key conflicts with an existing reservation",
+        )
+    } else if lower.contains("invalid metered scope")
+        || lower.contains("metered actor identity is invalid")
+    {
+        (
+            "invalid_metered_scope",
+            "metered reservation scope allowance actor or unit is invalid",
+        )
+    } else if lower.contains("metered cost overflow")
+        || lower.contains("outstanding spend overflow")
+        || lower.contains("budget total overflow")
+    {
+        ("spend_overflow", "metered spend calculation overflowed")
+    } else if lower.contains("no such table")
+        || lower.contains("unknown table")
+        || lower.contains("table does not exist")
+    {
+        (
+            "stdb_schema_missing",
+            "spacetimedb table or view is missing in published module",
+        )
+    } else if lower.contains("no such reducer") || lower.contains("unknown reducer") {
+        (
+            "stdb_reducer_missing",
+            "spacetimedb reducer is missing in published module",
+        )
+    } else if lower.contains("permission denied")
+        || lower.contains("user not found")
+        || lower.contains("user account is inactive")
+        || lower.contains("missing permission")
+        || lower.contains("does not have permission")
+    {
+        (
+            "spend_permission_denied",
+            "gateway principal lacks organization membership or required ai_spend permission",
+        )
+    } else {
+        return None;
+    };
+    Some(MeteredErrorDiagnostic::new(reason, status, detail))
+}
+
+fn classify_stdb_client_fallback(error: &stdb_client::StdbClientError) -> MeteredErrorDiagnostic {
+    match error {
+        stdb_client::StdbClientError::QueryByteLimit => MeteredErrorDiagnostic::new(
+            "stdb_query_byte_limit",
+            None,
+            "spacetimedb sql response exceeded byte bound",
+        ),
+        stdb_client::StdbClientError::Parse(_) => MeteredErrorDiagnostic::new(
+            "stdb_parse_error",
+            None,
+            "spacetimedb sql response could not be parsed",
+        ),
+        stdb_client::StdbClientError::Http(_, _) => {
+            let status = error.status_code();
+            match status {
+                Some(401 | 403) => MeteredErrorDiagnostic::new(
+                    "stdb_auth_rejected",
+                    status,
+                    "spacetimedb rejected authentication or authorization",
+                ),
+                Some(500..=599) => MeteredErrorDiagnostic::new(
+                    "stdb_server_error",
+                    status,
+                    "spacetimedb returned a server error",
+                ),
+                _ => MeteredErrorDiagnostic::new(
+                    "stdb_error",
+                    status,
+                    "spacetimedb rejected metered spend request",
+                ),
+            }
+        }
+    }
+}
+
+fn classify_provider_call_error(error: &anyhow::Error) -> (&'static str, &'static str) {
+    for cause in error.chain() {
+        if let Some(reqwest_err) = cause.downcast_ref::<reqwest::Error>() {
+            if reqwest_err.is_timeout() {
+                return ("provider_timeout", "metered provider request timed out");
+            }
+            if reqwest_err.is_connect() {
+                return (
+                    "provider_connect_error",
+                    "metered provider connection failed",
+                );
+            }
+            return (
+                "provider_transport_error",
+                "metered provider transport request failed",
+            );
+        }
+        let message = cause.to_string();
+        if message.contains("Mistral embedding request failed") {
+            return (
+                "provider_transport_error",
+                "mistral embedding transport request failed",
+            );
+        }
+        if message.contains("Mistral embedding provider rejected request") {
+            return (
+                "provider_rejected",
+                "mistral embedding provider returned non-success status",
+            );
+        }
+        if message.contains("Mistral embedding response unavailable") {
+            return (
+                "provider_response_unavailable",
+                "mistral embedding response body could not be read",
+            );
+        }
+        if message.contains("embedding response exceeds limit") {
+            return (
+                "provider_response_too_large",
+                "mistral embedding response exceeded byte bound",
+            );
+        }
+        if message.contains("invalid Mistral embedding response") {
+            return (
+                "provider_response_invalid",
+                "mistral embedding response could not be decoded",
+            );
+        }
+        if message.contains("omitted actual token usage")
+            || message.contains("missing embedding usage")
+            || message.contains("Mistral embedding usage is required")
+        {
+            return (
+                "provider_usage_missing",
+                "embedding provider omitted actual token usage",
+            );
+        }
+        if message.contains("unexpected vector count")
+            || message.contains("unexpected embedding count")
+            || message.contains("embedding response count mismatch")
+        {
+            return (
+                "provider_vector_count_mismatch",
+                "embedding provider returned unexpected vector count",
+            );
+        }
+    }
+    ("provider_error", "metered provider call failed")
+}
+
+/// Classify a metered spend / embedding error chain into a safe, static
+/// operator diagnostic without exposing prompts, text, tokens, or credentials.
+#[must_use]
+pub(crate) fn classify_metered_error(error: &anyhow::Error) -> MeteredErrorDiagnostic {
+    if error.chain().any(|cause| cause.is::<SpendCapReached>()) {
+        return MeteredErrorDiagnostic::new(
+            "spend_cap_reached",
+            None,
+            "per-invocation spend cap reached",
+        );
+    }
+
+    let stdb_error = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<stdb_client::StdbClientError>());
+    let stdb_status = stdb_error.and_then(stdb_client::StdbClientError::status_code);
+
+    if let Some(stdb_client::StdbClientError::Http(_, body)) = stdb_error {
+        if let Some(domain) = classify_stdb_http_domain(stdb_status, body) {
+            return domain;
+        }
+    }
+
+    for cause in error.chain() {
+        let message = cause.to_string();
+        if message.contains("the metered-spend contract release is required before activation") {
+            return MeteredErrorDiagnostic::new(
+                "contract_release_missing",
+                stdb_status,
+                "metered spend reducer missing from pinned stdb contract",
+            );
+        }
+        if message.contains("current reindex budget unavailable") {
+            return MeteredErrorDiagnostic::new(
+                "budget_period_missing",
+                stdb_status,
+                "current utc month spend budget row is unavailable",
+            );
+        }
+        if message.contains("reindex cap currency differs from budget") {
+            return MeteredErrorDiagnostic::new(
+                "budget_currency_mismatch",
+                stdb_status,
+                "spend cap currency differs from current spend budget",
+            );
+        }
+        if message.contains("current reindex price unavailable") {
+            return MeteredErrorDiagnostic::new(
+                "metered_price_missing",
+                stdb_status,
+                "metered price snapshot is unavailable for spend cap preflight",
+            );
+        }
+        if message.contains("metered provider outcome is uncertain") {
+            return MeteredErrorDiagnostic::new(
+                "provider_error",
+                stdb_status,
+                "embedding or metered provider call failed after dispatch claim",
+            );
+        }
+        if message.contains("metered usage exceeds its allowance") {
+            return MeteredErrorDiagnostic::new(
+                "allowance_exceeded",
+                stdb_status,
+                "actual provider usage exceeded reserved metered allowance",
+            );
+        }
+        if message.contains("provider completed but metered settlement requires recovery")
+            || message.contains("metered settlement readback")
+        {
+            return MeteredErrorDiagnostic::new(
+                "settlement_recovery_required",
+                stdb_status,
+                "provider completed but metered settlement or readback failed",
+            );
+        }
+        if message.contains("metered provider request is already claimed")
+            || message.contains("metered provider attempt already dispatched")
+            || message.contains("metered dispatch belongs to another invocation")
+        {
+            return MeteredErrorDiagnostic::new(
+                "metered_recovery_required",
+                stdb_status,
+                "existing metered request is already claimed or dispatched and requires reconciliation",
+            );
+        }
+        if message.contains("metered reservation readback is unavailable")
+            || message.contains("metered attempt readback is unavailable")
+            || message.contains("metered dispatch claim is unavailable")
+        {
+            return MeteredErrorDiagnostic::new(
+                "stdb_readback_unavailable",
+                stdb_status,
+                "metered spend row was not visible on spend reader after write",
+            );
+        }
+        if message.contains("metered provider call requires a complete trusted scope") {
+            return MeteredErrorDiagnostic::new(
+                "invalid_metered_scope",
+                stdb_status,
+                "metered scope validation failed before ledger lookup",
+            );
+        }
+        if message.contains("metered spend has ambiguous request identity")
+            || message.contains("metered result does not match")
+            || message.contains("metered provider attempt does not match")
+        {
+            return MeteredErrorDiagnostic::new(
+                "metered_binding_mismatch",
+                stdb_status,
+                "stored metered spend row did not match trusted request scope",
+            );
+        }
+    }
+
+    if let Some(stdb_err) = stdb_error {
+        return classify_stdb_client_fallback(stdb_err);
+    }
+
+    if let Some(reqwest_err) = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<reqwest::Error>())
+    {
+        if reqwest_err.is_timeout() {
+            return MeteredErrorDiagnostic::new(
+                "upstream_timeout",
+                None,
+                "upstream http request timed out",
+            );
+        }
+        if reqwest_err.is_connect() {
+            return MeteredErrorDiagnostic::new(
+                "upstream_connect_error",
+                None,
+                "upstream http connection failed",
+            );
+        }
+        return MeteredErrorDiagnostic::new(
+            "upstream_transport_error",
+            None,
+            "upstream http transport failed",
+        );
+    }
+
+    for cause in error.chain() {
+        let message = cause.to_string();
+        if message.contains("ensure managed allowance for metered preflight") {
+            return MeteredErrorDiagnostic::new(
+                "managed_allowance_renewal_failed",
+                None,
+                "ensure_ai_managed_allowance reducer failed during preflight",
+            );
+        }
+        if message.contains("read private metered spend") {
+            return MeteredErrorDiagnostic::new(
+                "spend_read_failed",
+                None,
+                "failed to query ai_metered_usage_read via spend reader",
+            );
+        }
+        if message.contains("metered spend native operation failed") {
+            return MeteredErrorDiagnostic::new(
+                "stdb_error",
+                None,
+                "metered spend native reducer call failed",
+            );
+        }
+    }
+
+    if error
+        .chain()
+        .any(|cause| cause.is::<MeteredRecoveryRequired>())
+    {
+        return MeteredErrorDiagnostic::new(
+            "metered_recovery_required",
+            None,
+            "metered operation requires explicit recovery before retry",
+        );
+    }
+
+    MeteredErrorDiagnostic::new("unknown", None, "unclassified metered execution failure")
+}
+
 /// Per-invocation ceiling in the named billing currency's microunits. Charge
 /// the entire native reservation before dispatch; never credit back savings or
 /// assume an uncertain provider outcome is free.
@@ -273,14 +747,29 @@ impl MeteredLedger for StdbMeteredLedger<'_> {
         let Some(cap) = self.cap else {
             return Ok(());
         };
-        let budget = SpendReader::new(self.reader)
-            .budget(
-                scope.organization_id,
-                scope.agent_id,
-                &ai_spend::billing_period(chrono::Utc::now()),
-            )
+        let period = ai_spend::billing_period(chrono::Utc::now());
+        let reader = SpendReader::new(self.reader);
+        let budget = match reader
+            .budget(scope.organization_id, scope.agent_id, &period)
             .await?
-            .context("current reindex budget unavailable")?;
+        {
+            Some(budget) => budget,
+            None => {
+                // Only the approved managed enrollment can renew its pinned allowance.
+                // This reducer never grants actions, creates agents or resets settled spend.
+                self.writer
+                    .call_reducer(stdb_client::reducer_call!(
+                        "ensure_ai_managed_allowance",
+                        json!([scope.organization_id, scope.agent_id]),
+                    ))
+                    .await
+                    .context("ensure managed allowance for metered preflight")?;
+                reader
+                    .budget(scope.organization_id, scope.agent_id, &period)
+                    .await?
+                    .context("current reindex budget unavailable")?
+            }
+        };
         anyhow::ensure!(
             budget.currency == cap.currency,
             "reindex cap currency differs from budget"
@@ -563,7 +1052,18 @@ where
         }
         let output = match call().await {
             Ok(output) => output,
-            Err(_) => {
+            Err(provider_error) => {
+                let (reason, detail) = classify_provider_call_error(&provider_error);
+                tracing::warn!(
+                    org_id = scope.organization_id,
+                    company_id = scope.company_id,
+                    agent_id = scope.agent_id,
+                    model = %scope.model,
+                    unit = scope.unit.as_str(),
+                    reason,
+                    detail,
+                    "Metered provider call failed; retaining reservation hold for reconciliation"
+                );
                 // Suppress provider payload/transport details; preserve the durable hold.
                 let _ = ledger.unknown(&scope, attempt.id).await;
                 bail!("metered provider outcome is uncertain; reconcile the existing request");
@@ -924,5 +1424,241 @@ mod tests {
         assert_eq!(recover_output::<String>(&row).unwrap(), "receipt text");
         assert_eq!(row.dispatch_claim, Some("c".repeat(32)));
         server.abort();
+    }
+
+    #[test]
+    fn classify_metered_error_pinpoints_root_causes_without_leaking_secrets() {
+        use stdb_client::StdbClientError;
+
+        let cases = [
+            (
+                anyhow::Error::new(StdbClientError::Http(
+                    "400 Bad Request".into(),
+                    "Reducer error: current period allowance has not been provisioned; bearer secret-token-123".into(),
+                ))
+                .context("metered spend native operation failed"),
+                "budget_period_missing",
+                Some(400),
+            ),
+            (
+                anyhow::Error::new(StdbClientError::Http(
+                    "400 Bad Request".into(),
+                    "budget exhausted".into(),
+                )),
+                "budget_exhausted",
+                Some(400),
+            ),
+            (
+                anyhow::Error::new(StdbClientError::Http(
+                    "400 Bad Request".into(),
+                    "metered price is not configured".into(),
+                )),
+                "metered_price_missing",
+                Some(400),
+            ),
+            (
+                anyhow::Error::new(StdbClientError::Http(
+                    "400 Bad Request".into(),
+                    "metered provider operations require the registered ai_spend_writer identity".into(),
+                )),
+                "spend_writer_unregistered",
+                Some(400),
+            ),
+            (
+                anyhow::Error::new(StdbClientError::Http(
+                    "400 Bad Request".into(),
+                    "metered model is not allowed in this company".into(),
+                )),
+                "model_not_allowed",
+                Some(400),
+            ),
+            (
+                anyhow::Error::new(StdbClientError::Http(
+                    "400 Bad Request".into(),
+                    "prepaid credit is insufficient".into(),
+                )),
+                "prepaid_credit_insufficient",
+                Some(400),
+            ),
+            (
+                anyhow::Error::new(StdbClientError::Http(
+                    "400 Bad Request".into(),
+                    "Permission denied: reserve on ai_spend".into(),
+                )),
+                "spend_permission_denied",
+                Some(400),
+            ),
+            (
+                anyhow::Error::new(StdbClientError::Http(
+                    "401 Unauthorized".into(),
+                    "invalid bearer secret-token-123".into(),
+                ))
+                .context("read private metered spend"),
+                "stdb_auth_rejected",
+                Some(401),
+            ),
+            (
+                anyhow::Error::new(StdbClientError::Http(
+                    "500 Internal Server Error".into(),
+                    "internal secret-prompt-text".into(),
+                ))
+                .context("metered spend native operation failed")
+                .context("provider completed but metered settlement requires recovery; do not redispatch")
+                .context(MeteredRecoveryRequired),
+                "settlement_recovery_required",
+                Some(500),
+            ),
+            (
+                anyhow::anyhow!("metered provider outcome is uncertain; reconcile the existing request")
+                    .context(MeteredRecoveryRequired),
+                "provider_error",
+                None,
+            ),
+            (
+                anyhow::Error::new(SpendCapReached),
+                "spend_cap_reached",
+                None,
+            ),
+            (
+                anyhow::Error::new(StdbClientError::QueryByteLimit),
+                "stdb_query_byte_limit",
+                None,
+            ),
+            (
+                anyhow::Error::new(StdbClientError::Parse("raw secret-prompt-text".into())),
+                "stdb_parse_error",
+                None,
+            ),
+            (
+                anyhow::anyhow!("secret-prompt-text")
+                    .context("the metered-spend contract release is required before activation"),
+                "contract_release_missing",
+                None,
+            ),
+            (
+                anyhow::anyhow!("current reindex budget unavailable"),
+                "budget_period_missing",
+                None,
+            ),
+        ];
+
+        for (error, expected_reason, expected_status) in cases {
+            let diagnostic = classify_metered_error(&error);
+            assert_eq!(diagnostic.reason, expected_reason);
+            assert_eq!(diagnostic.stdb_status, expected_status);
+            assert!(!diagnostic.detail.contains("secret-token-123"));
+            assert!(!diagnostic.detail.contains("secret-prompt-text"));
+        }
+    }
+
+    #[tokio::test]
+    async fn preflight_renews_managed_allowance_once_on_month_rollover() {
+        use axum::{extract::State, http::HeaderMap, routing::post, Json, Router};
+        use std::sync::Arc;
+
+        #[derive(Clone)]
+        struct Fixture {
+            writes: Arc<AtomicUsize>,
+            materialize_on_renew: bool,
+        }
+
+        async fn sql(
+            State(fixture): State<Fixture>,
+            headers: HeaderMap,
+            statement: String,
+        ) -> Json<Value> {
+            assert_eq!(headers["authorization"], "Bearer reader");
+            if statement.contains("FROM ai_spend_budget_read") {
+                let names = [
+                    "id",
+                    "organization_id",
+                    "agent_id",
+                    "billing_period",
+                    "currency",
+                    "limit_units",
+                    "settled_units",
+                    "outstanding_units",
+                ];
+                let period = ai_spend::billing_period(chrono::Utc::now());
+                let rows =
+                    if fixture.materialize_on_renew && fixture.writes.load(Ordering::SeqCst) > 0 {
+                        vec![json!([1, 1, 3, period, "USD", 10_000, 0, 0])]
+                    } else {
+                        vec![]
+                    };
+                return Json(json!([{
+                    "schema": {"elements": names.map(|name| json!({"name": {"some": name}}))},
+                    "rows": rows
+                }]));
+            }
+            if statement.contains("FROM ai_metered_price_read") {
+                let columns = [
+                    ("units_per_1k", json!({"U64": []})),
+                    ("version", json!({"U64": []})),
+                    ("currency", json!({"String": []})),
+                    ("model", json!({"String": []})),
+                    ("unit", json!({"String": []})),
+                ];
+                let elements: Vec<_> = columns
+                    .into_iter()
+                    .map(|(name, kind)| json!({"name": {"some": name}, "algebraic_type": kind}))
+                    .collect();
+                return Json(json!([{
+                    "schema": {"elements": elements},
+                    "rows": [[1_000, 1, "USD", "mistral-ocr-2603", "pages"]]
+                }]));
+            }
+            panic!("unexpected SQL during preflight: {statement}");
+        }
+
+        async fn renew(
+            State(fixture): State<Fixture>,
+            headers: HeaderMap,
+            Json(args): Json<Value>,
+        ) {
+            assert_eq!(headers["authorization"], "Bearer writer");
+            assert_eq!(args, json!([1, 3]));
+            fixture.writes.fetch_add(1, Ordering::SeqCst);
+        }
+
+        for materialize_on_renew in [true, false] {
+            let writes = Arc::new(AtomicUsize::new(0));
+            let fixture = Fixture {
+                writes: writes.clone(),
+                materialize_on_renew,
+            };
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://{}", listener.local_addr().unwrap());
+            let app = Router::new()
+                .route("/v1/database/fixture/sql", post(sql))
+                .route(
+                    "/v1/database/fixture/call/ensure_ai_managed_allowance",
+                    post(renew),
+                )
+                .with_state(fixture);
+            let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            let reader = StdbClient::new(base.clone(), "fixture".into(), "reader".into());
+            let writer = StdbClient::new(base, "fixture".into(), "writer".into());
+            let cap = SpendCap::new("USD".into(), 500);
+            let ledger = StdbMeteredLedger {
+                writer: &writer,
+                reader: &reader,
+                cap: Some(&cap),
+            };
+
+            if materialize_on_renew {
+                ledger.preflight(&scope()).await.unwrap();
+                ledger.preflight(&scope()).await.unwrap();
+                assert_eq!(writes.load(Ordering::SeqCst), 1);
+            } else {
+                let error = ledger.preflight(&scope()).await.unwrap_err();
+                assert_eq!(writes.load(Ordering::SeqCst), 1);
+                assert_eq!(
+                    classify_metered_error(&error).reason,
+                    "budget_period_missing"
+                );
+            }
+            server.abort();
+        }
     }
 }
