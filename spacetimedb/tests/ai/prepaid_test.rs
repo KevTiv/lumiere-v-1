@@ -609,3 +609,270 @@ pub fn test_prepaid_owner_limit_does_not_mint_credit(ctx: &ReducerContext) -> Re
     }
     Ok(())
 }
+
+/// Funded first-use renewal on UTC month rollover:
+/// - Prepaid-enabled tenants with `ai_owner_configuration` and sufficient credit
+///   atomically materialize the new current-month budget on first reservation
+///   (both LLM and metered embedding reservations) with an audit entry.
+/// - Insufficient credit, zero/deficit balance, or missing owner configuration
+///   fail closed without creating a budget row.
+pub fn test_prepaid_month_rollover_renewal(ctx: &ReducerContext) -> Result<(), String> {
+    use crate::ai::agents::AiAgent;
+    use crate::ai::metered_spend::{
+        configure_ai_metered_price, reserve_ai_metered_spend, ConfigureAiMeteredPriceParams,
+        ReserveAiMeteredSpendParams,
+    };
+    use crate::ai::owner_configuration::{set_ai_owner_limit, SetAiOwnerLimitParams};
+    use crate::core::audit::audit_log;
+    use crate::test_harness::ensure_test_superuser;
+
+    ensure_test_superuser(ctx)?;
+    let f = seed(ctx)?;
+    let prior_period = if f.period == "2001-01" {
+        "2000-01"
+    } else {
+        "2001-01"
+    };
+    let initial_budget = ctx
+        .db
+        .ai_spend_budget()
+        .ai_spend_budget_by_agent_period()
+        .filter((f.agent, &f.period))
+        .next()
+        .ok_or("initial budget missing")?;
+    // 1. Prepaid without ai_owner_configuration fails closed on month rollover.
+    bind_funder(ctx, &f);
+    create_ai_prepaid_account(ctx, f.org, f.agent, "USD".into())?;
+    let account = account_id(ctx, &f)?;
+    funding(ctx, &f, account, "rollover-grant-1", 100, None)?;
+    enable_ai_prepaid_account(ctx, f.org, account)?;
+    ctx.db.ai_spend_budget().id().update(AiSpendBudget {
+        billing_period: prior_period.into(),
+        settled_units: 25,
+        ..initial_budget.clone()
+    });
+    if reserve(ctx, &f, "rollover-no-owner-config", 10).is_ok()
+        || ctx
+            .db
+            .ai_spend_budget()
+            .ai_spend_budget_by_agent_period()
+            .filter((f.agent, &f.period))
+            .next()
+            .is_some()
+    {
+        return Err("prepaid rollover minted a budget without ai_owner_configuration".into());
+    }
+
+    // Restore current period momentarily so owner can set a recurring monthly cap.
+    let prior_row = ctx
+        .db
+        .ai_spend_budget()
+        .id()
+        .find(initial_budget.id)
+        .ok_or("prior budget missing")?;
+    ctx.db.ai_spend_budget().id().update(AiSpendBudget {
+        billing_period: f.period.clone(),
+        ..prior_row
+    });
+    set_ai_owner_limit(
+        ctx,
+        f.org,
+        f.agent,
+        SetAiOwnerLimitParams {
+            budget_id: initial_budget.id,
+            expected_revision: 0,
+            expected_limit_units: 1000,
+            limit_units: 2500,
+            request_key: "rollover-owner-cap".into(),
+            reason: "Set recurring prepaid monthly cap".into(),
+        },
+    )?;
+    let updated_prior = ctx
+        .db
+        .ai_spend_budget()
+        .id()
+        .find(initial_budget.id)
+        .ok_or("updated budget missing")?;
+    ctx.db.ai_spend_budget().id().update(AiSpendBudget {
+        billing_period: prior_period.into(),
+        ..updated_prior
+    });
+
+    // 2. Reservation exceeding available credit (101 > 100) must fail closed and
+    //    NOT create a current-month budget row.
+    if reserve(ctx, &f, "rollover-over-credit", 101).is_ok()
+        || ctx
+            .db
+            .ai_spend_budget()
+            .ai_spend_budget_by_agent_period()
+            .filter((f.agent, &f.period))
+            .next()
+            .is_some()
+    {
+        return Err("over-credit rollover reservation created a budget row".into());
+    }
+
+    // 3. First funded reservation on the new UTC month materializes the budget
+    //    atomically with the owner cap and an audit log entry.
+    let audits_before = ctx
+        .db
+        .audit_log()
+        .audit_by_org()
+        .filter(&f.org)
+        .filter(|a| {
+            a.table_name == "ai_spend_budget"
+                && a.action == "CREATE"
+                && a.changed_fields == vec!["prepaid_period_renewal".to_string()]
+        })
+        .count();
+    let res1 = reserve(ctx, &f, "rollover-funded-1", 40)?;
+    let current = ctx
+        .db
+        .ai_spend_budget()
+        .ai_spend_budget_by_agent_period()
+        .filter((f.agent, &f.period))
+        .collect::<Vec<_>>();
+    let [renewed] = current.as_slice() else {
+        return Err("prepaid rollover did not materialize exactly one current budget".into());
+    };
+    if renewed.limit_units != 2500
+        || renewed.settled_units != 0
+        || renewed.outstanding_units != 40
+        || renewed.currency != "USD"
+    {
+        return Err("renewed prepaid budget has unexpected cap or counters".into());
+    }
+    let prior_after = ctx
+        .db
+        .ai_spend_budget()
+        .id()
+        .find(initial_budget.id)
+        .ok_or("prior month budget was lost")?;
+    if prior_after.billing_period != prior_period || prior_after.settled_units != 25 {
+        return Err("prepaid rollover mutated prior month budget".into());
+    }
+    let audits_after = ctx
+        .db
+        .audit_log()
+        .audit_by_org()
+        .filter(&f.org)
+        .filter(|a| {
+            a.table_name == "ai_spend_budget"
+                && a.action == "CREATE"
+                && a.record_id == renewed.id
+                && a.changed_fields == vec!["prepaid_period_renewal".to_string()]
+        })
+        .count();
+    if audits_after != audits_before + 1 {
+        return Err("prepaid rollover did not write exactly one audit entry".into());
+    }
+
+    // 4. Subsequent reservation reuses the materialized budget and enforces remaining credit.
+    reserve(ctx, &f, "rollover-funded-2", 60)?;
+    if reserve(ctx, &f, "rollover-exhausted", 1).is_ok() {
+        return Err("prepaid rollover bypassed credit exhaustion".into());
+    }
+    if ctx
+        .db
+        .ai_spend_budget()
+        .ai_spend_budget_by_agent_period()
+        .filter((f.agent, &f.period))
+        .count()
+        != 1
+    {
+        return Err("subsequent reservation duplicated current budget".into());
+    }
+    settle_ai_spend(
+        ctx,
+        f.org,
+        SettleAiSpendParams {
+            reservation_id: res1,
+            input_tokens: 0,
+            output_tokens: 40,
+        },
+    )?;
+
+    // 5. Simulate another rollover when credit is 0 -> must fail closed with no new budget.
+    let exhausted_row = ctx
+        .db
+        .ai_spend_budget()
+        .id()
+        .find(renewed.id)
+        .ok_or("renewed budget missing")?;
+    ctx.db.ai_spend_budget().id().update(AiSpendBudget {
+        billing_period: "2002-01".into(),
+        ..exhausted_row
+    });
+    if reserve(ctx, &f, "rollover-zero-credit", 1).is_ok()
+        || ctx
+            .db
+            .ai_spend_budget()
+            .ai_spend_budget_by_agent_period()
+            .filter((f.agent, &f.period))
+            .next()
+            .is_some()
+    {
+        return Err("exhausted prepaid account opened a new period budget".into());
+    }
+
+    // 6. Top up prepaid credit and verify metered embedding reservation also renews atomically.
+    funding(ctx, &f, account, "rollover-grant-2", 500, None)?;
+    let agent = ctx
+        .db
+        .ai_agent()
+        .id()
+        .find(f.agent)
+        .ok_or("agent missing")?;
+    ctx.db.ai_agent().id().update(AiAgent {
+        allowed_models: vec!["prepaid-test".into(), "mistral-embed".into()],
+        ..agent
+    });
+    configure_ai_metered_price(
+        ctx,
+        f.org,
+        f.agent,
+        ConfigureAiMeteredPriceParams {
+            model: "mistral-embed".into(),
+            unit: "tokens".into(),
+            currency: "USD".into(),
+            units_per_1k: 200,
+        },
+    )?;
+    ctx.db
+        .cold_tier_service_identity()
+        .insert(ColdTierServiceIdentity {
+            platform_id: format!("prepaid-rollover-writer-{}", f.org),
+            organization_id: f.org,
+            service_name: "ai_spend_writer".into(),
+            identity: ctx.sender(),
+            is_active: true,
+            registered_by: ctx.sender(),
+            registered_at: ctx.timestamp,
+            retired_at: None,
+        });
+    reserve_ai_metered_spend(
+        ctx,
+        f.org,
+        ReserveAiMeteredSpendParams {
+            company_id: f.company,
+            agent_id: f.agent,
+            run_id: 0,
+            actor_identity: ctx.sender().to_hex().to_string(),
+            request_key: format!("embed_rollover_{}", f.org),
+            model: "mistral-embed".into(),
+            unit: "tokens".into(),
+            allowance: 1000,
+        },
+    )?;
+    let embed_budget = ctx
+        .db
+        .ai_spend_budget()
+        .ai_spend_budget_by_agent_period()
+        .filter((f.agent, &f.period))
+        .next()
+        .ok_or("metered embedding rollover did not open current budget")?;
+    if embed_budget.limit_units != 2500 || embed_budget.outstanding_units != 200 {
+        return Err("metered embedding rollover created wrong budget counters".into());
+    }
+    Ok(())
+}

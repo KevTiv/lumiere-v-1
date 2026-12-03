@@ -808,8 +808,7 @@ fn ensure_period(
         .ai_spend_budget()
         .ai_spend_budget_by_agent_period()
         .filter((&agent.id, &period))
-        .next()
-        .is_some()
+        .any(|row| row.organization_id == org)
     {
         return Ok(());
     }
