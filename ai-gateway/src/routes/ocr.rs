@@ -191,7 +191,17 @@ pub async fn post_ocr(
         })
     })
     .await
-    .map_err(|_| {
+    .map_err(|error| {
+        let diagnostic = crate::non_llm_spend::classify_metered_error(&error);
+        tracing::warn!(
+            org_id = actor.organization_id,
+            company_id = actor.company_id,
+            agent_id = agent.agent_id,
+            reason = diagnostic.reason,
+            stdb_status = diagnostic.stdb_status,
+            detail = diagnostic.detail,
+            "OCR metered execution unavailable"
+        );
         AppError::Unavailable(
             "OCR admission or result is unavailable; reconcile the exact request before retry"
                 .into(),

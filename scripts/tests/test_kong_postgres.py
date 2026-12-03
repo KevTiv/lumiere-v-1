@@ -103,6 +103,7 @@ def main():
                '  self.end_headers(); self.wfile.write(b"ok")\n'
                ' do_POST = do_GET\n'
                ' do_PUT = do_GET\n'
+               ' do_PATCH = do_GET\n'
                'HTTPServer(("0.0.0.0",8080),Handler).serve_forever()')
         with tempfile.TemporaryDirectory() as directory:
             template = Path(directory, 'kong.yml')
@@ -136,12 +137,21 @@ def main():
                 ('GET', '/api/ai/evidence/runs/history'),
                 ('POST', '/api/ai/skills/finance/unknown_review'),
                 ('POST', '/api/ai/skills/run'),
+                ('POST', '/api/ai/skills/sync'),
+                ('GET', '/api/ai/skills/config'),
+                ('POST', '/api/ai/skills/config'),
+                ('POST', '/api/ai/local-runner/devices'),
+                ('POST', '/api/ai/local-runner/pair'),
+                ('GET', '/api/ai/import/analyze'),
+                ('GET', '/api/ai/skills/import-mapping'),
                 ('GET', '/api/ai/rag'),
                 ('GET', '/api/ai/rag/stream'),
                 ('GET', '/api/ai/acceptance/session'),
                 ('GET', '/api/ai/context/ingest'),
+                ('POST', '/api/ai/context/document'),
                 ('GET', '/api/ai/evidence/ingestion/documents'),
                 ('POST', '/api/ai/search'),
+                ('POST', '/api/ai/skills/price-search'),
                 ('POST', '/api/ai/knowledge/skill-promotions/0/review'),
                 ('GET', '/api/ai/knowledge/skill-promotions/company/01'),
             ]:

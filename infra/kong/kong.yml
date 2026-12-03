@@ -393,6 +393,30 @@ services:
         methods: [POST]
         regex_priority: 10
         strip_path: false
+      - name: web-ai-alpha-local-runner-discovery
+        paths:
+          - '~/api/ai/local-runner/devices$'
+        methods: [GET]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-diagnostics
+        paths:
+          - '~/api/ai/health$'
+        methods: [GET]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-skills-catalog
+        paths:
+          - '~/api/ai/skills$'
+        methods: [GET]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-skill-config
+        paths:
+          - '~/api/ai/skills/config$'
+        methods: [PATCH]
+        regex_priority: 10
+        strip_path: false
       - name: web-ai-alpha-contextual-chat
         paths:
           - '~/api/ai/rag(?:/stream)?$'
@@ -416,6 +440,25 @@ services:
       - name: web-ai-alpha-document-evidence
         paths:
           - '~/api/ai/evidence/ingestion/documents(?:/lifecycle)?$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-import-mapping
+        paths:
+          - '~/api/ai/import/(?:analyze|preview)$'
+          - '~/api/ai/skills/import-mapping$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-operational-skills
+        paths:
+          - '~/api/ai/skills/(?:daily-briefing|insights-scan)$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-policy-evaluate
+        paths:
+          - '~/api/ai/policy/evaluate$'
         methods: [POST]
         regex_priority: 10
         strip_path: false

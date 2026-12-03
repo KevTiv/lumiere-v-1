@@ -104,6 +104,18 @@ pub async fn execute(ctx: &ToolContext, input: &Value) -> ToolResult {
         None,
     )
     .await;
+    if let Err(error) = &query_vector {
+        let diagnostic = crate::routes::context::query_embedding_diagnostic(error);
+        tracing::warn!(
+            org_id = ctx.org_id,
+            company_id = ctx.company_id,
+            stage = diagnostic.stage,
+            reason = diagnostic.reason,
+            stdb_status = diagnostic.stdb_status,
+            detail = diagnostic.detail,
+            "ERP search query embedding unavailable"
+        );
+    }
     let mut retrieval_degraded = false;
     let company_result = match &query_vector {
         Ok(query) if query.documents == DocumentSearch::Ready => {

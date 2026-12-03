@@ -774,29 +774,26 @@ pub(crate) fn ensure_managed_period(
     org: u64,
     agent_id: u64,
 ) -> Result<(), String> {
-    let Some(enrollment) = ctx
-        .db
-        .ai_managed_enrollment()
-        .organization_id()
-        .find(org)
-        .filter(|row| row.is_enabled && row.agent_id == agent_id)
-    else {
-        return Ok(());
-    };
-    let agent = ctx
-        .db
-        .ai_agent()
-        .id()
-        .find(agent_id)
-        .filter(|row| row.organization_id == org && row.company_id.is_none() && row.is_active)
-        .ok_or("managed agent is unavailable")?;
-    let template = ctx
-        .db
-        .ai_platform_template()
-        .id()
-        .find(enrollment.template_id)
-        .ok_or("managed template missing")?;
-    ensure_period(ctx, org, &agent, &template)
+    if let Some(enrollment) = ctx.db.ai_managed_enrollment().organization_id().find(org) {
+        if !enrollment.is_enabled || enrollment.agent_id != agent_id {
+            return Ok(());
+        }
+        let agent = ctx
+            .db
+            .ai_agent()
+            .id()
+            .find(agent_id)
+            .filter(|row| row.organization_id == org && row.company_id.is_none() && row.is_active)
+            .ok_or("managed agent is unavailable")?;
+        let template = ctx
+            .db
+            .ai_platform_template()
+            .id()
+            .find(enrollment.template_id)
+            .ok_or("managed template missing")?;
+        return ensure_period(ctx, org, &agent, &template);
+    }
+    ensure_legacy_sponsored_period(ctx, org, agent_id)
 }
 
 fn ensure_period(
@@ -818,7 +815,7 @@ fn ensure_period(
     }
     // Sponsored renewal is explicitly authorized by the immutable platform
     // template. A prepaid conversion delegates renewal to funded admission.
-    if super::prepaid::prepaid_enabled(ctx, org, agent.id) {
+    if super::prepaid::has_enabled_prepaid_account(ctx, org) {
         return Ok(());
     }
     let owner = ctx
@@ -829,6 +826,7 @@ fn ensure_period(
         .ok_or("managed AI allowance missing")?;
     if owner.organization_id != org
         || owner.currency != template.currency
+        || owner.monthly_limit_units == 0
         || owner.monthly_limit_units > template.monthly_limit_units
     {
         return Err("managed AI allowance differs from approved platform funding".into());
@@ -840,6 +838,194 @@ fn ensure_period(
         billing_period: period,
         currency: template.currency.clone(),
         limit_units: owner.monthly_limit_units,
+        settled_units: 0,
+        outstanding_units: 0,
+        write_uid: ctx.sender(),
+        write_date: ctx.timestamp,
+    });
+    audit(ctx, org, agent.id, "ai_spend_budget", "CREATE");
+    Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PriorBudgetCandidate<'a> {
+    billing_period: &'a str,
+    currency: &'a str,
+    limit_units: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct OwnerAllowanceCandidate<'a> {
+    organization_id: u64,
+    monthly_limit_units: u64,
+    sponsored_ceiling_units: u64,
+    currency: &'a str,
+}
+
+fn is_valid_billing_period(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 7
+        && bytes[4] == b'-'
+        && bytes[..4].iter().all(u8::is_ascii_digit)
+        && bytes[5..].iter().all(u8::is_ascii_digit)
+        && (1..=12).contains(&value[5..].parse::<u32>().unwrap_or(0))
+}
+
+fn is_valid_currency_code(value: &str) -> bool {
+    value.len() == 3 && value.bytes().all(|b| b.is_ascii_uppercase())
+}
+
+fn resolve_legacy_sponsored_rollover(
+    org: u64,
+    current_period: &str,
+    prior_budgets: &[PriorBudgetCandidate<'_>],
+    owner: Option<&OwnerAllowanceCandidate<'_>>,
+) -> Option<(u64, String)> {
+    if !is_valid_billing_period(current_period) {
+        return None;
+    }
+    let mut latest: Option<&PriorBudgetCandidate<'_>> = None;
+    let mut latest_ambiguous = false;
+    for candidate in prior_budgets {
+        if !is_valid_billing_period(candidate.billing_period)
+            || candidate.billing_period >= current_period
+        {
+            continue;
+        }
+        match latest {
+            None => {
+                latest = Some(candidate);
+                latest_ambiguous = false;
+            }
+            Some(current_latest) => {
+                match candidate.billing_period.cmp(current_latest.billing_period) {
+                    std::cmp::Ordering::Greater => {
+                        latest = Some(candidate);
+                        latest_ambiguous = false;
+                    }
+                    std::cmp::Ordering::Equal => {
+                        latest_ambiguous = true;
+                    }
+                    std::cmp::Ordering::Less => {}
+                }
+            }
+        }
+    }
+    if latest_ambiguous {
+        return None;
+    }
+    let prior = latest?;
+    if prior.limit_units == 0 || !is_valid_currency_code(prior.currency) {
+        return None;
+    }
+    if let Some(owner) = owner {
+        if owner.organization_id != org
+            || owner.currency != prior.currency
+            || owner.sponsored_ceiling_units == 0
+            || owner.monthly_limit_units == 0
+            || owner.monthly_limit_units > owner.sponsored_ceiling_units
+        {
+            return None;
+        }
+        return Some((owner.monthly_limit_units, owner.currency.to_string()));
+    }
+    Some((prior.limit_units, prior.currency.to_string()))
+}
+
+/// Insert-only UTC month rollover for manually provisioned sponsored pools
+/// (such as pre-enrollment alpha pools configured via `configure_ai_spend`).
+/// Never mints funding without an approved prior-period sponsored budget,
+/// never exceeds `sponsored_ceiling_units`, and never creates a sponsored
+/// period once prepaid funding is enabled.
+fn ensure_legacy_sponsored_period(
+    ctx: &ReducerContext,
+    org: u64,
+    agent_id: u64,
+) -> Result<(), String> {
+    let period = super::owner_configuration::current_period(ctx.timestamp)?;
+    if ctx
+        .db
+        .ai_spend_budget()
+        .ai_spend_budget_by_agent_period()
+        .filter((&agent_id, &period))
+        .next()
+        .is_some()
+    {
+        return Ok(());
+    }
+    let Some(agent) = ctx
+        .db
+        .ai_agent()
+        .id()
+        .find(agent_id)
+        .filter(|row| row.organization_id == org && row.is_active)
+    else {
+        return Ok(());
+    };
+    if let Some(company_id) = agent.company_id {
+        if require_company_in_organization(ctx, org, company_id).is_err() {
+            return Ok(());
+        }
+    }
+    if super::prepaid::has_enabled_prepaid_account(ctx, org) {
+        return Ok(());
+    }
+    if super::owner_configuration::require_single_pool(ctx, org, agent.id).is_err() {
+        return Ok(());
+    }
+    let org_budgets: Vec<_> = ctx
+        .db
+        .ai_spend_budget()
+        .ai_spend_budget_by_org()
+        .filter(&org)
+        .collect();
+    let another_active_current_pool = org_budgets.iter().any(|other| {
+        other.agent_id != agent.id
+            && other.billing_period == period
+            && (other.settled_units > 0
+                || other.outstanding_units > 0
+                || (other.limit_units > 0
+                    && ctx
+                        .db
+                        .ai_agent()
+                        .id()
+                        .find(other.agent_id)
+                        .is_some_and(|a| a.is_active)))
+    });
+    if another_active_current_pool {
+        return Ok(());
+    }
+    let prior_candidates: Vec<_> = org_budgets
+        .iter()
+        .filter(|row| row.agent_id == agent.id)
+        .map(|row| PriorBudgetCandidate {
+            billing_period: row.billing_period.as_str(),
+            currency: row.currency.as_str(),
+            limit_units: row.limit_units,
+        })
+        .collect();
+    let owner_row = ctx.db.ai_owner_configuration().agent_id().find(agent.id);
+    let owner_candidate = owner_row.as_ref().map(|row| OwnerAllowanceCandidate {
+        organization_id: row.organization_id,
+        monthly_limit_units: row.monthly_limit_units,
+        sponsored_ceiling_units: row.sponsored_ceiling_units,
+        currency: row.currency.as_str(),
+    });
+    let Some((limit_units, currency)) = resolve_legacy_sponsored_rollover(
+        org,
+        &period,
+        &prior_candidates,
+        owner_candidate.as_ref(),
+    ) else {
+        return Ok(());
+    };
+    ctx.db.ai_spend_budget().insert(AiSpendBudget {
+        id: 0,
+        organization_id: org,
+        agent_id: agent.id,
+        billing_period: period,
+        currency,
+        limit_units,
         settled_units: 0,
         outstanding_units: 0,
         write_uid: ctx.sender(),
@@ -1144,5 +1330,180 @@ mod tests {
         let mut p = valid;
         p.generation_profile.max_tokens = p.generation_profile.context_window;
         assert!(validate_template(&p).is_err());
+    }
+
+    #[test]
+    fn legacy_rollover_renews_latest_prior_sponsored_budget() {
+        let single = [PriorBudgetCandidate {
+            billing_period: "2026-11",
+            currency: "USD",
+            limit_units: 5_000_000,
+        }];
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &single, None),
+            Some((5_000_000, "USD".into()))
+        );
+        // Picks the latest strictly prior period and ignores future periods.
+        let multi = [
+            PriorBudgetCandidate {
+                billing_period: "2026-10",
+                currency: "USD",
+                limit_units: 3_000_000,
+            },
+            PriorBudgetCandidate {
+                billing_period: "2026-11",
+                currency: "USD",
+                limit_units: 5_000_000,
+            },
+            PriorBudgetCandidate {
+                billing_period: "2027-01",
+                currency: "USD",
+                limit_units: 9_000_000,
+            },
+        ];
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &multi, None),
+            Some((5_000_000, "USD".into()))
+        );
+        // Idle month gap (2026-10 -> 2026-12) still renews cleanly.
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &multi[..1], None),
+            Some((3_000_000, "USD".into()))
+        );
+    }
+
+    #[test]
+    fn legacy_rollover_respects_owner_cap_within_sponsored_ceiling() {
+        let prior = [PriorBudgetCandidate {
+            billing_period: "2026-11",
+            currency: "USD",
+            limit_units: 5_000_000,
+        }];
+        let lowered = OwnerAllowanceCandidate {
+            organization_id: 4097,
+            monthly_limit_units: 3_000_000,
+            sponsored_ceiling_units: 5_000_000,
+            currency: "USD",
+        };
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &prior, Some(&lowered)),
+            Some((3_000_000, "USD".into()))
+        );
+        let restored = OwnerAllowanceCandidate {
+            monthly_limit_units: 5_000_000,
+            ..lowered
+        };
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &prior, Some(&restored)),
+            Some((5_000_000, "USD".into()))
+        );
+    }
+
+    #[test]
+    fn legacy_rollover_rejects_unapproved_zero_or_ambiguous_states() {
+        let valid_owner = OwnerAllowanceCandidate {
+            organization_id: 4097,
+            monthly_limit_units: 5_000_000,
+            sponsored_ceiling_units: 5_000_000,
+            currency: "USD",
+        };
+        // Owner config without any prior provisioned budget cannot mint funds.
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &[], Some(&valid_owner)),
+            None
+        );
+        // Only future period present -> no prior budget.
+        let future_only = [PriorBudgetCandidate {
+            billing_period: "2027-01",
+            currency: "USD",
+            limit_units: 5_000_000,
+        }];
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &future_only, None),
+            None
+        );
+        // Zeroed latest prior period fails closed instead of falling back to an older month.
+        let zeroed_latest = [
+            PriorBudgetCandidate {
+                billing_period: "2026-10",
+                currency: "USD",
+                limit_units: 5_000_000,
+            },
+            PriorBudgetCandidate {
+                billing_period: "2026-11",
+                currency: "USD",
+                limit_units: 0,
+            },
+        ];
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &zeroed_latest, None),
+            None
+        );
+        // Duplicate rows for the latest prior period fail closed.
+        let duplicate_latest = [
+            PriorBudgetCandidate {
+                billing_period: "2026-11",
+                currency: "USD",
+                limit_units: 5_000_000,
+            },
+            PriorBudgetCandidate {
+                billing_period: "2026-11",
+                currency: "USD",
+                limit_units: 5_000_000,
+            },
+        ];
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &duplicate_latest, None),
+            None
+        );
+        let prior = [PriorBudgetCandidate {
+            billing_period: "2026-11",
+            currency: "USD",
+            limit_units: 5_000_000,
+        }];
+        // Owner cap exceeding sponsored ceiling cannot auto-renew.
+        let over_ceiling = OwnerAllowanceCandidate {
+            monthly_limit_units: 6_000_000,
+            sponsored_ceiling_units: 5_000_000,
+            ..valid_owner
+        };
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &prior, Some(&over_ceiling)),
+            None
+        );
+        // Zero ceiling or zero monthly limit cannot auto-renew.
+        let zero_ceiling = OwnerAllowanceCandidate {
+            sponsored_ceiling_units: 0,
+            ..valid_owner
+        };
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &prior, Some(&zero_ceiling)),
+            None
+        );
+        let zero_limit = OwnerAllowanceCandidate {
+            monthly_limit_units: 0,
+            ..valid_owner
+        };
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &prior, Some(&zero_limit)),
+            None
+        );
+        // Wrong organization or mismatched currency cannot auto-renew.
+        let foreign_org = OwnerAllowanceCandidate {
+            organization_id: 9999,
+            ..valid_owner
+        };
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &prior, Some(&foreign_org)),
+            None
+        );
+        let wrong_currency = OwnerAllowanceCandidate {
+            currency: "EUR",
+            ..valid_owner
+        };
+        assert_eq!(
+            resolve_legacy_sponsored_rollover(4097, "2026-12", &prior, Some(&wrong_currency)),
+            None
+        );
     }
 }

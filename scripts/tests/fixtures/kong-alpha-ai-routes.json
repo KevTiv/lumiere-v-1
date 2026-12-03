@@ -10,6 +10,12 @@
     "/api/ai/context/ingest",
     "/api/ai/evidence/ingestion/documents",
     "/api/ai/evidence/ingestion/documents/lifecycle",
+    "/api/ai/import/analyze",
+    "/api/ai/import/preview",
+    "/api/ai/skills/import-mapping",
+    "/api/ai/skills/daily-briefing",
+    "/api/ai/skills/insights-scan",
+    "/api/ai/policy/evaluate",
     "/api/ai/skills/certifications",
     "/api/ai/skills/provision-surfaces",
     "/api/ai/skills/published/42/run",
@@ -41,6 +47,9 @@
     "/api/ai/chat/references/resolve"
   ],
   "get": [
+    "/api/ai/local-runner/devices",
+    "/api/ai/health",
+    "/api/ai/skills",
     "/api/ai/harness/profile",
     "/api/ai/skills/certifications",
     "/api/ai/skills/certifications/42",
@@ -51,5 +60,8 @@
   ],
   "put": [
     "/api/ai/skills/user-access"
+  ],
+  "patch": [
+    "/api/ai/skills/config"
   ]
 }
