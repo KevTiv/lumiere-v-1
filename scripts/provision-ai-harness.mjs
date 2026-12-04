@@ -20,7 +20,7 @@ function label(value, name) {
 
 export function validateManifest(config) {
   const allowed = ['version', 'organizationId', 'companyId', 'agentName', 'policyKey', 'policyVersion',
-    'currency', 'monthlyLimitUnits', 'priceReviewedAt', 'primary', 'review']
+    'currency', 'monthlyLimitUnits', 'priceReviewedAt', 'primary', 'review', 'embeddingUnitsPer1k', 'renewalMode']
   requireValue(config && typeof config === 'object' && Object.keys(config).every(key => allowed.includes(key)), 'unknown manifest field')
   requireValue(config.version === 1, 'unsupported manifest version')
   positive(config.organizationId, 'organizationId')
@@ -32,6 +32,12 @@ export function validateManifest(config) {
   requireValue(/^[A-Z]{3}$/.test(config.currency), 'currency must be an ISO code')
   requireValue(typeof config.priceReviewedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(config.priceReviewedAt)
     && Number.isFinite(Date.parse(config.priceReviewedAt)), 'reviewed pricing date is required')
+  if (config.embeddingUnitsPer1k !== undefined) {
+    positive(config.embeddingUnitsPer1k, 'embeddingUnitsPer1k', 1_000_000_000_000)
+  }
+  if (config.renewalMode !== undefined) {
+    requireValue(['prepaid', 'managed', 'manual'].includes(config.renewalMode), 'invalid renewalMode')
+  }
   const fields = ['model', 'maxTokens', 'contextWindow', 'timeoutMs', 'maxConcurrency', 'inputUnitsPer1k', 'outputUnitsPer1k']
   for (const role of ['primary', 'review']) {
     const profile = config[role]
@@ -171,22 +177,46 @@ export async function provision(config, client, apply = false) {
   else missing.push('intelligence policy')
   const agents = await client.sql(`SELECT * FROM ai_agent WHERE organization_id = ${org} AND name = '${config.agentName}'`)
   requireValue(agents.length <= 1, 'agent name is ambiguous')
-  const models = [config.primary.model, config.review.model]
+  const hasEmbedding = config.embeddingUnitsPer1k !== undefined
+  const baseModels = [config.primary.model, config.review.model]
+  const models = hasEmbedding ? [...baseModels, 'mistral-embed'] : baseModels
+  const embedActions = ['embedding_query', 'embedding_index']
   const agent = {
     name: config.agentName, model: config.primary.model, provider: 'mistral',
     temperature: 0, max_tokens: Math.max(config.primary.maxTokens, config.review.maxTokens),
     context_window: Math.max(config.primary.contextWindow, config.review.contextWindow),
     rate_limit_per_minute: 10, cost_per_1_k_tokens: 0, top_p: 1,
     frequency_penalty: 0, presence_penalty: 0, is_active: true, is_default: false,
-    allowed_models: models, allowed_actions: ['skill_run'], description: none(),
+    allowed_models: models, allowed_actions: hasEmbedding ? ['skill_run', ...embedActions] : ['skill_run'], description: none(),
     api_key_reference: some('MISTRAL_API_KEY'), system_prompt: none(), monthly_budget: none(),
     metadata: some(JSON.stringify({ provisioner: 'mistral-pilot-v1' })),
   }
+  let needEmbedModel = false
+  const missingEmbedActions = []
   if (agents.length) {
     // Company setup may add built-in surface actions to the same funded agent.
-    const { allowed_actions: _actions, ...immutableAgent } = agent
+    const { allowed_actions: _actions, allowed_models: _models, ...immutableAgent } = agent
     matches(agents[0], { ...immutableAgent, company_id: some(config.companyId) }, 'pilot agent')
+    requireValue(Array.isArray(agents[0].allowed_models), 'pilot agent lacks allowed_models')
+    if (hasEmbedding) {
+      const nonEmbedModels = agents[0].allowed_models.filter(model => model !== 'mistral-embed')
+      requireValue(equal(nonEmbedModels, baseModels), 'pilot agent conflict at allowed_models; use a new immutable version')
+      if (!agents[0].allowed_models.includes('mistral-embed')) {
+        needEmbedModel = true
+        missing.push('model:mistral-embed')
+      }
+    } else {
+      requireValue(equal(agents[0].allowed_models, models), 'pilot agent conflict at allowed_models; use a new immutable version')
+    }
     requireValue(Array.isArray(agents[0].allowed_actions) && agents[0].allowed_actions.includes('skill_run'), 'pilot agent lacks skill_run')
+    if (hasEmbedding) {
+      for (const action of embedActions) {
+        if (!agents[0].allowed_actions.includes(action)) {
+          missingEmbedActions.push(action)
+          missing.push(`action:${action}`)
+        }
+      }
+    }
   }
   else missing.push('pilot agent')
   const configs = await client.sql(`SELECT * FROM ai_skill_config WHERE organization_id = ${org} AND skill_id = ${skillId}`)
@@ -227,18 +257,57 @@ export async function provision(config, client, apply = false) {
     return latest
   }
   for (const role of ['primary', 'review']) if (!await priceFor(config[role])) missing.push(`price:${role}`)
+  async function meteredEmbedPriceFor(targetAgentId) {
+    if (!targetAgentId) return null
+    const prices = await client.sql(`SELECT id, organization_id, agent_id, model, unit, currency, units_per_1_k, version FROM ai_metered_price_read WHERE organization_id = ${org} AND agent_id = ${targetAgentId} AND model = 'mistral-embed' AND unit = 'tokens'`, 'spend')
+    requireValue(prices.every(row => Number(row.organization_id) === org && Number(row.agent_id) === targetAgentId
+      && row.model === 'mistral-embed' && row.unit === 'tokens' && row.currency === config.currency), 'metered embedding price scope/currency mismatch')
+    requireValue(new Set(prices.map(row => Number(row.version))).size === prices.length, 'duplicate metered embedding price versions')
+    const latest = prices.reduce((a, b) => !a || Number(b.version) > Number(a.version) ? b : a, null)
+    requireValue(!latest || Number(latest.units_per_1_k) === config.embeddingUnitsPer1k, 'existing metered embedding price differs; review a separate pricing update')
+    return latest
+  }
+  if (hasEmbedding && !await meteredEmbedPriceFor(agentId)) missing.push('meter:mistral-embed:tokens')
+  if (config.renewalMode === 'prepaid' || config.renewalMode === 'managed') {
+    const owners = await client.sql(`SELECT agent_id, organization_id, monthly_limit_units, currency FROM ai_owner_configuration_read WHERE organization_id = ${org}`, 'spend')
+    requireValue(owners.length <= 1, 'duplicate owner configuration')
+    if (owners.length) {
+      requireValue(!agentId || Number(owners[0].agent_id) === agentId, 'organization uses another managed AI pool')
+      requireValue(owners[0].currency === config.currency && Number(owners[0].monthly_limit_units) === config.monthlyLimitUnits,
+        'existing owner configuration differs from reviewed manifest')
+    }
+    if (!agentId || owners.length === 0) missing.push('renewal:owner-configuration')
+    if (config.renewalMode === 'prepaid') {
+      const accounts = await client.sql(`SELECT agent_id, currency, is_enabled FROM ai_prepaid_account WHERE organization_id = ${org} AND is_enabled = true`)
+      if (!agentId || !accounts.some(row => Number(row.agent_id) === agentId && row.currency === config.currency)) {
+        missing.push('renewal:prepaid-account')
+      }
+    } else {
+      const enrollments = await client.sql(`SELECT agent_id, is_enabled FROM ai_managed_enrollment WHERE organization_id = ${org} AND is_enabled = true`)
+      if (!agentId || !enrollments.some(row => Number(row.agent_id) === agentId)) {
+        missing.push('renewal:managed-enrollment')
+      }
+    }
+  }
   const calibration = await client.sql(`SELECT id FROM ai_calibration_profile WHERE organization_id = ${org} AND profile_name = 'report-attention' AND profile_version = 1`)
   if (calibration.length !== 1) missing.push('governed bootstrap')
-  const plan = { organizationId: org, companyId: config.companyId, agentId, skillId, policyRef: ref, billingPeriod: period, provider: 'mistral', models, apiKeyRequired: true, generationSurfaces: surfaceSetup.surfaces }
+  const warnings = []
+  if (!hasEmbedding) warnings.push('metered embedding not configured (embeddingUnitsPer1k omitted): mistral-embed model and ai_metered_price are not provisioned')
+  if (!config.renewalMode || config.renewalMode === 'manual') warnings.push('automatic UTC month-rollover renewal not enforced (renewalMode omitted or manual): re-run --apply each UTC month or enable prepaid/managed renewal')
+  const plan = { organizationId: org, companyId: config.companyId, agentId, skillId, policyRef: ref, billingPeriod: period, provider: 'mistral', models, apiKeyRequired: true, generationSurfaces: surfaceSetup.surfaces, warnings }
   if (!apply) {
     if (!missing.length) await client.runtime({ orgId: org, companyId: config.companyId, agentId, intelligencePolicyRef: ref }, models)
     return { ...plan, applied: false, readyForKey: missing.length === 0, missing }
   }
+  const hadExistingAgent = Boolean(agentId)
   if (!agentId) {
     await client.call('create_ai_agent', [org, some(config.companyId), agent])
     const created = exactlyOne(await client.sql(`SELECT * FROM ai_agent WHERE organization_id = ${org} AND name = '${config.agentName}'`), 'created pilot agent')
     matches(created, { ...agent, company_id: some(config.companyId) }, 'created pilot agent')
     agentId = positive(Number(created.id), 'agent id')
+  } else if (hasEmbedding) {
+    if (needEmbedModel) await client.call('set_ai_agent_model', [org, agentId, 'mistral-embed', true])
+    for (const action of missingEmbedActions) await client.call('set_ai_agent_action', [org, agentId, action, true])
   }
   for (const expected of expectedProfiles) await client.call('register_ai_model_profile', [org, expected])
   await client.call('register_ai_intelligence_policy', [org, policy])
@@ -250,6 +319,11 @@ export async function provision(config, client, apply = false) {
       billing_period: period, currency: config.currency, limit_units: config.monthlyLimitUnits,
       provider: 'mistral', model: profile.model,
       input_units_per_1_k: profile.inputUnitsPer1k, output_units_per_1_k: profile.outputUnitsPer1k,
+    }])
+  }
+  if (hasEmbedding && (!hadExistingAgent || !await meteredEmbedPriceFor(agentId))) {
+    await client.call('configure_ai_metered_price', [org, agentId, {
+      model: 'mistral-embed', unit: 'tokens', currency: config.currency, units_per_1_k: config.embeddingUnitsPer1k,
     }])
   }
   await client.bootstrap({ orgId: org, intelligencePolicyRef: ref })
@@ -392,6 +466,10 @@ export async function verifyMistralCatalog(config, key, fetcher = fetch) {
     requireValue(Number.isSafeInteger(model.max_context_length) && model.max_context_length >= profile.contextWindow,
       `${role} model catalog context is below the reviewed profile`)
   }
+  if (config.embeddingUnitsPer1k !== undefined) {
+    const embed = catalog.data.find(model => model.id === 'mistral-embed' || model.aliases?.includes('mistral-embed'))
+    requireValue(Boolean(embed), 'mistral-embed model is unavailable in Mistral catalog')
+  }
   return { catalogVerified: true, billableCalls: 0 }
 }
 
@@ -451,7 +529,9 @@ async function main() {
   validateManifest(config)
   const result = mode === '--plan'
     ? { profiles: profilesFor(config), policy: policyFor(config), monthlyLimitUnits: config.monthlyLimitUnits,
-      currency: config.currency, priceReviewedAt: config.priceReviewedAt, billableCalls: 0 }
+      currency: config.currency, priceReviewedAt: config.priceReviewedAt,
+      ...(config.embeddingUnitsPer1k !== undefined ? { embeddingUnitsPer1k: config.embeddingUnitsPer1k } : {}),
+      renewalMode: config.renewalMode ?? 'manual', billableCalls: 0 }
     : mode === '--verify-key' ? await verifyMistralCatalog(config, process.env.MISTRAL_API_KEY)
     : mode === '--smoke' ? await smokePilot(config, httpClient(process.env), process.env)
     : await provision(config, httpClient(process.env), mode === '--apply')

@@ -493,12 +493,7 @@ pub fn reserve_ai_spend(
         &params.currency,
         reserved_units,
     )?;
-    ctx.db.ai_spend_budget().id().update(AiSpendBudget {
-        outstanding_units,
-        write_uid: ctx.sender(),
-        write_date: ctx.timestamp,
-        ..budget
-    });
+    super::owner_configuration::commit_reservation_budget(ctx, budget, outstanding_units);
     ctx.db.ai_spend_reservation().insert(AiSpendReservation {
         id: 0,
         organization_id,

@@ -249,5 +249,6 @@ pub fn run_ai_prepaid_tests(ctx: &ReducerContext) -> Result<(), String> {
     prepaid_test::test_funding_identity_and_reversal_bounds(ctx)?;
     prepaid_test::test_old_month_holds_and_release(ctx)?;
     prepaid_test::test_prepaid_owner_limit_does_not_mint_credit(ctx)?;
+    prepaid_test::test_prepaid_month_rollover_renewal(ctx)?;
     Ok(())
 }
