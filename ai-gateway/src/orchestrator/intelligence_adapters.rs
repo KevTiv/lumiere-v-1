@@ -369,14 +369,23 @@ fn rag_answer_tool_spec() -> ToolSpec {
             "type": "object", "additionalProperties": false,
             "required": ["content", "claims", "calculations"],
             "properties": {
-                "content": {"type": "string", "minLength": 1},
+                "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Complete plain-text answer. Must equal the claims[].text strings joined in order by single spaces, with no extra intro, headings, bullet prefixes, or trailing text."
+                },
                 "claims": {
                     "type": "array", "minItems": 1, "maxItems": 6,
+                    "description": "One to six non-overlapping segments that, joined in order by single spaces, equal content word-for-word.",
                     "items": {
                         "type": "object", "additionalProperties": false,
                         "required": ["text", "supportRefs", "passageSupport"],
                         "properties": {
-                            "text": {"type": "string", "minLength": 1},
+                            "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Exact verbatim segment of content. Every word in content must appear in exactly one claim in order."
+                            },
                             "supportRefs": {
                                 "type": "array", "minItems": 1,
                                 "items": {
