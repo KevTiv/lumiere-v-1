@@ -311,7 +311,26 @@ impl GenerationProvider for LlmGenerationAdapter<'_> {
         let content = if request.response_format == GenerationResponseFormat::RagAnswer {
             let call = single_call(&response.tool_calls, TOOL_SUBMIT_RAG_ANSWER)?;
             object_arguments(call)?;
-            let candidate = serde_json::to_string(&call.arguments)?;
+            let mut arguments = call.arguments.clone();
+            if let Some(map) = arguments.as_object_mut() {
+                if !map.contains_key("content") {
+                    let synthesized = map
+                        .get("claims")
+                        .and_then(Value::as_array)
+                        .map(|claims| {
+                            claims
+                                .iter()
+                                .filter_map(|claim| claim.get("text").and_then(Value::as_str))
+                                .map(str::trim)
+                                .filter(|text| !text.is_empty())
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        })
+                        .unwrap_or_default();
+                    map.insert("content".into(), Value::String(synthesized));
+                }
+            }
+            let candidate = serde_json::to_string(&arguments)?;
             super::text_answer_gate::validate_rag_generation(&candidate).map_err(|mut error| {
                 // The rejected attempt was already paid for; keep its usage.
                 error.input_tokens = response.input_tokens;
@@ -367,16 +386,11 @@ fn rag_answer_tool_spec() -> ToolSpec {
         description: "Submit a draft grounded in the supplied support references. This does not admit or publish the answer.".into(),
         parameters: json!({
             "type": "object", "additionalProperties": false,
-            "required": ["content", "claims", "calculations"],
+            "required": ["claims", "calculations"],
             "properties": {
-                "content": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Complete plain-text answer. Must equal the claims[].text strings joined in order by single spaces, with no extra intro, headings, bullet prefixes, or trailing text."
-                },
                 "claims": {
                     "type": "array", "minItems": 1, "maxItems": 6,
-                    "description": "One to six non-overlapping segments that, joined in order by single spaces, equal content word-for-word.",
+                    "description": "One to six clear, complete answer statements in reading order. The server renders these claim texts in order as the final answer.",
                     "items": {
                         "type": "object", "additionalProperties": false,
                         "required": ["text", "supportRefs", "passageSupport"],
@@ -384,7 +398,7 @@ fn rag_answer_tool_spec() -> ToolSpec {
                             "text": {
                                 "type": "string",
                                 "minLength": 1,
-                                "description": "Exact verbatim segment of content. Every word in content must appear in exactly one claim in order."
+                                "description": "One complete, readable statement grounded in its supportRefs. Rendered directly in order as part of the final answer."
                             },
                             "supportRefs": {
                                 "type": "array", "minItems": 1,
@@ -1711,6 +1725,46 @@ mod tests {
             requests[0].tools[0].parameters["properties"]["claims"]["minItems"],
             1
         );
+    }
+
+    #[tokio::test]
+    async fn rag_generation_synthesizes_content_from_claims_when_omitted() {
+        let mut response = base_response();
+        response.tool_calls = vec![tool_call(
+            TOOL_SUBMIT_RAG_ANSWER,
+            json!({
+                "claims": [
+                    {
+                        "text": "Catalog includes Broiler Feed.",
+                        "supportRefs": [{"kind": "passage", "id": "1"}],
+                        "passageSupport": []
+                    },
+                    {
+                        "text": "Catalog also includes Layer Mash.",
+                        "supportRefs": [{"kind": "passage", "id": "2"}],
+                        "passageSupport": []
+                    }
+                ],
+                "calculations": []
+            }),
+        )];
+        let transport = ScriptedLlm::new(vec![response]);
+        let adapter = LlmGenerationAdapter::new(
+            &transport,
+            "mistral".into(),
+            "mistral-small-2603".into(),
+            2048,
+        );
+        let generated = adapter.generate(rag_generation_request()).await.unwrap();
+        let parsed: Value = serde_json::from_str(&generated.content).unwrap();
+        assert_eq!(
+            parsed["content"],
+            "Catalog includes Broiler Feed.\nCatalog also includes Layer Mash."
+        );
+        let requests = transport.requests();
+        assert!(requests[0].tools[0].parameters["properties"]
+            .get("content")
+            .is_none());
     }
 
     #[tokio::test]
