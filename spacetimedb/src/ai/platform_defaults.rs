@@ -765,7 +765,7 @@ pub fn ensure_ai_managed_allowance(
     organization_id: u64,
     agent_id: u64,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
+    super::spend::authorize_ai_spend_writer(ctx, organization_id, "reserve")?;
     ensure_managed_period(ctx, organization_id, agent_id)
 }
 

@@ -8,7 +8,59 @@ use spacetimedb::{reducer, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::ai::agents::{ai_agent, ai_team_member};
 use crate::ai::skills::{ai_agent_run, ai_skill_config};
+use crate::core::cold_tier_identity::cold_tier_service_identity;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+
+const AI_SPEND_WRITER_SERVICE: &str = "ai_spend_writer";
+
+fn resolve_service_binding_match(
+    org_active: &[spacetimedb::Identity],
+    global_active: &[spacetimedb::Identity],
+    sender: spacetimedb::Identity,
+) -> bool {
+    if !org_active.is_empty() {
+        return org_active.len() == 1 && org_active[0] == sender;
+    }
+    global_active.len() == 1 && global_active[0] == sender
+}
+
+pub(super) fn is_registered_ai_spend_writer(ctx: &ReducerContext, organization_id: u64) -> bool {
+    let service = AI_SPEND_WRITER_SERVICE.to_string();
+    let org_active: Vec<_> = ctx
+        .db
+        .cold_tier_service_identity()
+        .cold_tier_service_identity_by_name()
+        .filter((organization_id, &service))
+        .filter(|binding| binding.is_active)
+        .map(|binding| binding.identity)
+        .collect();
+    if !org_active.is_empty() {
+        return resolve_service_binding_match(&org_active, &[], ctx.sender());
+    }
+    let global_active: Vec<_> = ctx
+        .db
+        .cold_tier_service_identity()
+        .cold_tier_service_identity_by_name()
+        .filter((0u64, &service))
+        .filter(|binding| binding.is_active)
+        .map(|binding| binding.identity)
+        .collect();
+    resolve_service_binding_match(&org_active, &global_active, ctx.sender())
+}
+
+/// Authorize spend reservation/settlement for either the registered `ai_spend_writer`
+/// service identity (per-org or global platform binding, with no fake org membership
+/// required) or an explicitly granted `ai_spend/<action>` organization principal.
+pub(super) fn authorize_ai_spend_writer(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    action: &str,
+) -> Result<(), String> {
+    if is_registered_ai_spend_writer(ctx, organization_id) {
+        return Ok(());
+    }
+    check_permission(ctx, organization_id, "ai_spend", action)
+}
 
 const MAX_PERIOD_LEN: usize = 7;
 const MAX_CURRENCY_LEN: usize = 3;
@@ -364,7 +416,7 @@ pub fn reserve_ai_spend(
 ) -> Result<(), String> {
     // `ai_spend/reserve` is provisioned only to the trusted gateway principal;
     // ordinary run writers must not be able to mint budget reservations.
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
+    authorize_ai_spend_writer(ctx, organization_id, "reserve")?;
     validate_common(
         &params.billing_period,
         &params.currency,
@@ -531,7 +583,7 @@ pub fn settle_ai_spend(
 ) -> Result<(), String> {
     // Settlement is a separate trusted capability. It remains callable after
     // a terminal run so ambiguous provider outcomes can be reconciled.
-    check_permission(ctx, organization_id, "ai_spend", "settle")?;
+    authorize_ai_spend_writer(ctx, organization_id, "settle")?;
     let reservation = ctx
         .db
         .ai_spend_reservation()
@@ -625,7 +677,7 @@ pub fn accept_ai_provider_attempt(
     organization_id: u64,
     params: AcceptAiProviderAttemptParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
+    authorize_ai_spend_writer(ctx, organization_id, "reserve")?;
     if params.request_key.trim().is_empty() || params.request_key.len() > MAX_REQUEST_KEY_LEN {
         return Err("invalid request key".into());
     }
@@ -719,7 +771,7 @@ pub fn mark_ai_provider_attempt_dispatched(
     organization_id: u64,
     attempt_id: u64,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
+    authorize_ai_spend_writer(ctx, organization_id, "reserve")?;
     let attempt = load_attempt(ctx, organization_id, attempt_id)?;
     if ctx
         .db
@@ -762,7 +814,7 @@ pub fn record_ai_provider_attempt_result(
     organization_id: u64,
     params: RecordAiProviderAttemptResultParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
+    authorize_ai_spend_writer(ctx, organization_id, "reserve")?;
     let attempt = load_attempt(ctx, organization_id, params.attempt_id)?;
     validate_note(params.failure_reason.as_deref())?;
     if ctx
@@ -1557,5 +1609,22 @@ mod tests {
         assert!(validate_note(None).is_ok());
         assert!(validate_note(Some(&"x".repeat(MAX_ATTEMPT_NOTE_LEN))).is_ok());
         assert!(validate_note(Some(&"x".repeat(MAX_ATTEMPT_NOTE_LEN + 1))).is_err());
+    }
+
+    #[test]
+    fn service_binding_match_prefers_org_scope_and_falls_back_to_global() {
+        let writer = spacetimedb::Identity::from_byte_array([1u8; 32]);
+        let other = spacetimedb::Identity::from_byte_array([2u8; 32]);
+        // Global binding authorizes when no org-specific binding exists.
+        assert!(resolve_service_binding_match(&[], &[writer], writer));
+        assert!(!resolve_service_binding_match(&[], &[writer], other));
+        // Ambiguous global or org bindings fail closed.
+        assert!(!resolve_service_binding_match(&[], &[writer, other], writer));
+        assert!(!resolve_service_binding_match(&[writer, other], &[writer], writer));
+        // Per-org binding overrides global binding.
+        assert!(resolve_service_binding_match(&[other], &[writer], other));
+        assert!(!resolve_service_binding_match(&[other], &[writer], writer));
+        // Empty bindings fail closed.
+        assert!(!resolve_service_binding_match(&[], &[], writer));
     }
 }
