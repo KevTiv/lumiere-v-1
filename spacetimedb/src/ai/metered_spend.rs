@@ -14,7 +14,6 @@ use super::{
         AiSpendBudget, AiSpendReservation,
     },
 };
-use crate::core::cold_tier_identity::cold_tier_service_identity;
 use crate::core::users::find_user_profile_for_identity;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 
@@ -43,15 +42,7 @@ pub(super) fn latest_metered_price(
 }
 
 fn require_metered_writer(ctx: &ReducerContext, organization_id: u64) -> Result<(), String> {
-    let service = "ai_spend_writer".to_string();
-    let bindings: Vec<_> = ctx
-        .db
-        .cold_tier_service_identity()
-        .cold_tier_service_identity_by_name()
-        .filter((organization_id, &service))
-        .filter(|binding| binding.is_active)
-        .collect();
-    if bindings.len() != 1 || bindings[0].identity != ctx.sender() {
+    if !spend::is_registered_ai_spend_writer(ctx, organization_id) {
         return Err(
             "metered provider operations require the registered ai_spend_writer identity".into(),
         );
@@ -272,7 +263,6 @@ pub fn reserve_ai_metered_spend(
     params: ReserveAiMeteredSpendParams,
 ) -> Result<(), String> {
     require_metered_writer(ctx, organization_id)?;
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
     validate_meter(&params.model, &params.unit)?;
     if params.company_id == 0
         || params.allowance == 0
@@ -462,7 +452,6 @@ pub fn claim_ai_metered_dispatch(
     claim_id: String,
 ) -> Result<(), String> {
     require_metered_writer(ctx, organization_id)?;
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
     if claim_id.len() != 32 || !claim_id.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("invalid metered dispatch claim".into());
     }
@@ -554,7 +543,6 @@ pub fn settle_ai_metered_spend(
     params: SettleAiMeteredSpendParams,
 ) -> Result<(), String> {
     require_metered_writer(ctx, organization_id)?;
-    check_permission(ctx, organization_id, "ai_spend", "settle")?;
     settle_meter(ctx, organization_id, params, None)
 }
 
