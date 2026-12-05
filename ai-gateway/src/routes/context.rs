@@ -1187,7 +1187,7 @@ async fn publish_activities(
             actor_identity: actor.identity_hex.clone(),
             request_key: request_digest(
                 if shared_catalog {
-                    "catalog-index"
+                    "catalog_index"
                 } else {
                     "index"
                 },
@@ -1690,6 +1690,13 @@ mod tests {
             request_digest("index", 7, 9, "actor", "mistral-embed", b"changed"),
         ] {
             assert_ne!(key, other);
+        }
+        for label in ["index", "catalog_index", "query", "reindex"] {
+            let generated = request_digest(label, 7, 9, "actor", "mistral-embed", b"content");
+            assert!(
+                crate::ai_spend::validate_request_key(&generated).is_ok(),
+                "request_digest({label}) must satisfy validate_request_key: {generated}"
+            );
         }
     }
 

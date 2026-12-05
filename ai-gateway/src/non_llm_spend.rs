@@ -462,6 +462,15 @@ pub(crate) fn classify_metered_error(error: &anyhow::Error) -> MeteredErrorDiagn
                 "metered scope validation failed before ledger lookup",
             );
         }
+        if message.contains("request key contains unsupported characters")
+            || message.contains("request key must be")
+        {
+            return MeteredErrorDiagnostic::new(
+                "invalid_request_key",
+                stdb_status,
+                "metered request key failed format validation",
+            );
+        }
         if message.contains("metered spend has ambiguous request identity")
             || message.contains("metered result does not match")
             || message.contains("metered provider attempt does not match")
