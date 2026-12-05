@@ -1619,8 +1619,16 @@ mod tests {
         assert!(resolve_service_binding_match(&[], &[writer], writer));
         assert!(!resolve_service_binding_match(&[], &[writer], other));
         // Ambiguous global or org bindings fail closed.
-        assert!(!resolve_service_binding_match(&[], &[writer, other], writer));
-        assert!(!resolve_service_binding_match(&[writer, other], &[writer], writer));
+        assert!(!resolve_service_binding_match(
+            &[],
+            &[writer, other],
+            writer
+        ));
+        assert!(!resolve_service_binding_match(
+            &[writer, other],
+            &[writer],
+            writer
+        ));
         // Per-org binding overrides global binding.
         assert!(resolve_service_binding_match(&[other], &[writer], other));
         assert!(!resolve_service_binding_match(&[other], &[writer], writer));
