@@ -112,13 +112,15 @@ async function responseJson(response) {
 }
 
 const generationSurfaces = ['rag_generation', 'form_suggestion', 'action_draft_generation']
+const embeddingSurfaces = ['activity_indexing', 'document_embeddings', 'embedding_query']
 
 // Read-only setup verification; custom/disabled bindings remain administrator-owned.
-async function missingSurfaceBindings(client, org, companyId) {
+async function missingSurfaceBindings(client, org, companyId, includeEmbeddingSurfaces = false) {
   const rows = await client.sql(`SELECT * FROM ai_skill WHERE organization_id = ${org} OR organization_id = 0`)
   const configs = await client.sql(`SELECT * FROM ai_skill_config WHERE organization_id = ${org}`)
   const missing = []
   const surfaces = []
+  const embeddingBindingsToCreate = []
   for (const key of generationSurfaces) {
     const candidates = rows.filter(row => row.skill_key === key)
     const local = candidates.filter(row => Number(row.organization_id) === org)
@@ -145,7 +147,29 @@ async function missingSurfaceBindings(client, org, companyId) {
       surfaces.push({ key, status: 'configured' })
     }
   }
-  return { missing, surfaces }
+  if (includeEmbeddingSurfaces) {
+    for (const key of embeddingSurfaces) {
+      const candidates = rows.filter(row => row.skill_key === key)
+      const local = candidates.filter(row => Number(row.organization_id) === org)
+      const scoped = local.length ? local : candidates.filter(row => Number(row.organization_id) === 0)
+      requireValue(scoped.length <= 1, `ambiguous ${key} catalog`)
+      const skill = scoped[0]
+      if (!skill || skill.is_active === false) continue
+      const skillConfigs = configs.filter(row => Number(row.skill_id) === Number(skill.id))
+      const bindings = skillConfigs.filter(row => Number(unwrap(row.company_id)) === companyId)
+      const inherited = skillConfigs.filter(row => unwrap(row.company_id) == null)
+      requireValue(bindings.length <= 1 && inherited.length <= 1, `duplicate ${key} company binding`)
+      const binding = bindings[0] ?? inherited[0]
+      if (binding?.is_enabled === false) continue
+      const settings = binding ? JSON.parse(binding.config_json) : {}
+      requireValue(settings && typeof settings === 'object' && !Array.isArray(settings), `invalid ${key} settings`)
+      if (!(settings.defaultAgentId ?? settings.default_agent_id)) {
+        missing.push(`surface:${key}`)
+        embeddingBindingsToCreate.push({ key, skillId: positive(Number(skill.id), `${key} skill id`), previous: binding, settings })
+      }
+    }
+  }
+  return { missing, surfaces, embeddingBindingsToCreate }
 }
 
 // Check all immutable and scope prerequisites before the first write. An apply
@@ -162,7 +186,8 @@ export async function provision(config, client, apply = false) {
   const skillId = positive(Number(skill.id), 'skill id')
   requireValue(skill.skill_key === 'report_analysis' && skill.is_active === true, 'report_analysis skill is inactive or invalid')
   const expectedProfiles = profilesFor(config)
-  const surfaceSetup = await missingSurfaceBindings(client, org, config.companyId)
+  const hasEmbedding = config.embeddingUnitsPer1k !== undefined
+  const surfaceSetup = await missingSurfaceBindings(client, org, config.companyId, hasEmbedding)
   const missing = surfaceSetup.missing
   for (const expected of expectedProfiles) {
     const existing = await client.sql(`SELECT * FROM ai_model_profile WHERE organization_id = ${org} AND profile_key = '${expected.profile_key}' AND profile_version = ${expected.profile_version}`)
@@ -177,7 +202,6 @@ export async function provision(config, client, apply = false) {
   else missing.push('intelligence policy')
   const agents = await client.sql(`SELECT * FROM ai_agent WHERE organization_id = ${org} AND name = '${config.agentName}'`)
   requireValue(agents.length <= 1, 'agent name is ambiguous')
-  const hasEmbedding = config.embeddingUnitsPer1k !== undefined
   const baseModels = [config.primary.model, config.review.model]
   const models = hasEmbedding ? [...baseModels, 'mistral-embed'] : baseModels
   const embedActions = ['embedding_query', 'embedding_index']
@@ -296,7 +320,7 @@ export async function provision(config, client, apply = false) {
   if (!config.renewalMode || config.renewalMode === 'manual') warnings.push('automatic UTC month-rollover renewal not enforced (renewalMode omitted or manual): re-run --apply each UTC month or enable prepaid/managed renewal')
   const plan = { organizationId: org, companyId: config.companyId, agentId, skillId, policyRef: ref, billingPeriod: period, provider: 'mistral', models, apiKeyRequired: true, generationSurfaces: surfaceSetup.surfaces, warnings }
   if (!apply) {
-    if (!missing.length) await client.runtime({ orgId: org, companyId: config.companyId, agentId, intelligencePolicyRef: ref }, models)
+    if (!missing.length) await client.runtime({ orgId: org, companyId: config.companyId, agentId, intelligencePolicyRef: ref }, baseModels)
     return { ...plan, applied: false, readyForKey: missing.length === 0, missing }
   }
   const hadExistingAgent = Boolean(agentId)
@@ -337,6 +361,19 @@ export async function provision(config, client, apply = false) {
   // this already funded harness profile in one scoped, retry-safe reducer.
   // The reducer preserves custom bindings and explicit disablement.
   await client.call('provision_ai_company_defaults', [org, config.companyId, agentId, ref])
+  if (hasEmbedding) {
+    const postBootstrap = await missingSurfaceBindings(client, org, config.companyId, true)
+    for (const item of postBootstrap.embeddingBindingsToCreate) {
+      const nextSettings = { ...item.settings, defaultAgentId: agentId, intelligencePolicyRef: ref }
+      await client.call('upsert_ai_skill_config', [org, {
+        company_id: some(config.companyId), skill_id: item.skillId, is_enabled: true,
+        config_json: JSON.stringify(nextSettings),
+        custom_instructions: item.previous?.custom_instructions ?? none(),
+        tool_overrides: item.previous?.tool_overrides ?? [],
+        metadata: item.previous?.metadata ?? none(),
+      }])
+    }
+  }
   const verified = await provision(config, client, false)
   requireValue(verified.readyForKey, `provisioning read-back incomplete: ${verified.missing.join(', ')}`)
   return { ...verified, applied: true }

@@ -23,15 +23,20 @@ async fn catalog_get(
     }: OrgSession,
 ) -> Result<Json<Value>, ApiError> {
     let context = TrustedOperationContext::for_resource_read(&state, &session)?;
-    let data = context
+    let mut data = context
         .client()
         .query_sql(&format!(
             "SELECT pack_key, country_code, name, region, version, acceptance_status, \
              effective_from, effective_to, is_active, metadata \
-             FROM country_pack_definition WHERE organization_id = {organization_id} ORDER BY name"
+             FROM country_pack_definition WHERE organization_id = {organization_id}"
         ))
         .await
         .map_err(ApiError::internal)?;
+    data.sort_by(|left, right| {
+        let left_name = left.get("name").and_then(Value::as_str).unwrap_or("");
+        let right_name = right.get("name").and_then(Value::as_str).unwrap_or("");
+        left_name.cmp(right_name)
+    });
     Ok(Json(json!({ "data": data })))
 }
 
