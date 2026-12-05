@@ -125,6 +125,15 @@ pub fn share_ai_owner_agent(
 }
 
 /// Limit-only edit: modifies the exact existing current UTC period, never prices.
+fn is_platform_bootstrap_limit_init(
+    expected_revision: u64,
+    expected_limit_units: u64,
+    limit_units: u64,
+    has_existing_config: bool,
+) -> bool {
+    expected_revision == 0 && expected_limit_units == limit_units && !has_existing_config
+}
+
 #[reducer]
 pub fn set_ai_owner_limit(
     ctx: &ReducerContext,
@@ -132,7 +141,32 @@ pub fn set_ai_owner_limit(
     agent_id: u64,
     params: SetAiOwnerLimitParams,
 ) -> Result<(), String> {
-    authorize(ctx, organization_id)?;
+    let has_existing_config = ctx
+        .db
+        .ai_owner_configuration()
+        .agent_id()
+        .find(agent_id)
+        .is_some();
+    let is_platform_init = is_platform_bootstrap_limit_init(
+        params.expected_revision,
+        params.expected_limit_units,
+        params.limit_units,
+        has_existing_config,
+    );
+    let is_platform_replay = params.expected_revision == 0
+        && params.expected_limit_units == params.limit_units
+        && ctx
+            .db
+            .ai_owner_configuration_receipt()
+            .ai_owner_configuration_receipt_by_key()
+            .filter((&organization_id, &params.request_key))
+            .next()
+            .is_some();
+    if !((is_platform_init || is_platform_replay)
+        && super::metered_spend::require_platform_superuser(ctx).is_ok())
+    {
+        authorize(ctx, organization_id)?;
+    }
     validate_request(&params.request_key, &params.reason)?;
     let hash = request_hash(
         ctx,
@@ -786,5 +820,22 @@ mod tests {
         // Zero limit or currency mismatch fails closed.
         assert!(validate_prepaid_renewal_policy(true, Some((0, "USD")), Some("USD")).is_err());
         assert!(validate_prepaid_renewal_policy(true, Some((5_000, "USD")), Some("EUR")).is_err());
+    }
+
+    #[test]
+    fn platform_bootstrap_limit_init_preserves_existing_cap_and_requires_missing_config() {
+        assert!(is_platform_bootstrap_limit_init(
+            0, 5_000_000, 5_000_000, false
+        ));
+        // Any cap change, non-zero revision, or existing config requires normal owner auth.
+        assert!(!is_platform_bootstrap_limit_init(
+            0, 5_000_000, 6_000_000, false
+        ));
+        assert!(!is_platform_bootstrap_limit_init(
+            1, 5_000_000, 5_000_000, false
+        ));
+        assert!(!is_platform_bootstrap_limit_init(
+            0, 5_000_000, 5_000_000, true
+        ));
     }
 }
