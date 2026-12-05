@@ -322,8 +322,10 @@ pub(super) async fn recipients(
     .await?;
     // Publish only eligible display names and stable IDs. This task-specific
     // roster never opens the general administration user directory.
-    let profiles = context
-        .client()
+    // `user_profile` is a private SpacetimeDB table, so it must be read with
+    // the server authority client (`state.stdb`) constrained to this org.
+    let profiles = state
+        .stdb
         .query_sql(&format!(
             "SELECT identity,name FROM user_profile WHERE organization_id={org} AND is_active=true"
         ))
@@ -350,13 +352,14 @@ pub(super) async fn recipients(
         }
     }
     let context = &context;
+    let authority = &state.stdb;
     let mut people: Vec<(String, String)> = stream::iter(
         candidates
             .into_iter()
             .filter_map(|(id, name)| Some((id, name?))),
     )
     .map(|(id, name)| async move {
-        if recipient_allowed(context, scope, &id).await? {
+        if recipient_allowed(context, authority, scope, &id).await? {
             Ok::<_, ApiError>(Some((id, name)))
         } else {
             Ok(None)
@@ -389,10 +392,11 @@ pub(super) async fn recipients(
 
 async fn recipient_allowed(
     context: &TrustedOperationContext,
+    authority: &stdb_client::StdbClient,
     scope: StorageScope<'_>,
     identity: &str,
 ) -> Result<bool, ApiError> {
-    let access = load_field_access_context(context.client(), identity, scope.organization)
+    let access = load_field_access_context(authority, identity, scope.organization)
         .await
         .map_err(ApiError::Internal)?;
     if !access.as_ref().is_some_and(full_administrator) {
@@ -457,7 +461,7 @@ pub(super) async fn update(
         {
             return Err(ApiError::BadRequest("invalid handoff recipient".into()));
         }
-        if !recipient_allowed(&context, scope, recipient).await? {
+        if !recipient_allowed(&context, &state.stdb, scope, recipient).await? {
             return Err(ApiError::Forbidden(
                 "recipient lacks company source review authority".into(),
             ));
