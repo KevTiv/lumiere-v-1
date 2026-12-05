@@ -736,7 +736,10 @@ impl EvidenceGatedAnswerAdmission<'_> {
                     .map(|reference| {
                         request_sources.iter().find(|source| {
                             source.id == 0
-                                && source.kind == "user_attachment"
+                                && matches!(
+                                    source.kind.as_str(),
+                                    "user_attachment" | "live_snapshot"
+                                )
                                 && source.kind == reference.kind
                                 && source.source_key == reference.id
                         })
@@ -787,11 +790,16 @@ impl EvidenceGatedAnswerAdmission<'_> {
                 .filter_map(|support| resolved.get(support))
                 .collect();
             if let Some(sources) = request_text {
+                let has_user_attachment = sources
+                    .iter()
+                    .any(|source| source.kind == "user_attachment");
                 passages.extend(sources);
-                findings.add(
-                    Severity::Qualified,
-                    "user-provided attachment contents have not been verified against ERP records",
-                );
+                if has_user_attachment {
+                    findings.add(
+                        Severity::Qualified,
+                        "user-provided attachment contents have not been verified against ERP records",
+                    );
+                }
             }
             let mut passage_ids: Vec<u64> = passages
                 .iter()

@@ -91,6 +91,7 @@ const services = [
   ['STDB_PROJECT_WORKER_TOKEN', 'project_integration_worker'],
   ['STDB_IOT_GATEWAY_TOKEN', 'iot_gateway'],
   ['AI_SPEND_READ_STDB_TOKEN', 'ai_spend_reader'],
+  ['STDB_TOKEN', 'ai_spend_writer'],
 ].map(([tokenName, service]) => ({ tokenName, service, token: required(values, tokenName) }))
 
 const distinctTokens = new Set([adminToken, ...services.map(({ token }) => token)])
@@ -167,6 +168,32 @@ try {
         { __identity__: `0x${identity}` },
       ])
       changed += 1
+    }
+    const writerIdentity = identityByTokenName.get('STDB_TOKEN')
+    if (writerIdentity) {
+      const companies = (
+        await sql(adminToken, `SELECT id FROM company WHERE organization_id = ${organizationId} LIMIT 1`)
+      ).rows
+      const defaultCompanyId = companies.length ? Number(companies[0].id) : null
+      try {
+        await reducer(adminToken, 'add_org_member', [
+          { __identity__: `0x${writerIdentity}` },
+          organizationId,
+          {
+            role_name: 'admin',
+            company_id: defaultCompanyId ? { some: defaultCompanyId } : { none: [] },
+            job_title: { some: 'AI Gateway Service' },
+            department_id: { none: [] },
+            employee_id: { none: [] },
+            is_active: true,
+            is_default: true,
+            metadata: { none: [] },
+          },
+        ])
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        if (!message.toLowerCase().includes('already')) throw error
+      }
     }
   }
 

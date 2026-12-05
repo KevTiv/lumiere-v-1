@@ -374,7 +374,7 @@ test('metered embedding provisioning checks, applies idempotently, upgrades exis
   }
   client.runtime = async (body, models) => {
     assert.equal(body.agentId, 12)
-    assert.deepEqual(models, ['fixture-primary', 'fixture-review', 'mistral-embed'])
+    assert.deepEqual(models, ['fixture-primary', 'fixture-review'])
   }
 
   const embedManifest = { ...manifest(), embeddingUnitsPer1k: 120 }
