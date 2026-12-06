@@ -102,7 +102,7 @@ class WorkbookExtractionTests(unittest.TestCase):
         self.assertEqual(result["csvText"], '"Name"\n"Acme"\n')
         self.assertEqual(result["sheetName"], "Ledger")
         self.assertEqual(result["sourceSha256"], hashlib.sha256(data).hexdigest())
-        self.assertEqual(result["policyVersion"], "xlsx-static-seccomp-v1")
+        self.assertEqual(result["policyVersion"], "xlsx-static-seccomp-v2")
 
     def test_signed_numbers_phone_and_quoted_multiline_remain_data(self):
         sheet = f'<worksheet xmlns="{NS}"><sheetData><row><c r="A1" t="inlineStr"><is><t>Value</t></is></c></row><row><c r="A2"><v>-42.50</v></c></row><row><c r="A3" t="inlineStr"><is><t>+31612345678</t></is></c></row><row><c r="A4" t="inlineStr"><is><t>first&#10;&quot;second&quot;</t></is></c></row></sheetData></worksheet>'

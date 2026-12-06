@@ -12,6 +12,8 @@ from unittest import mock
 import zipfile
 from xml.sax.saxutils import escape
 
+from test_workbook_extract import NS, PKG, RID, run_worker, workbook as workbook_package
+
 
 SCRIPT = Path(__file__).parents[1] / "import-task-prepare.py"
 spec = importlib.util.spec_from_file_location("import_task_prepare", SCRIPT)
@@ -30,17 +32,27 @@ def csv_source(name, rows):
     return source(name, output.getvalue())
 
 
-def workbook(rows_xml, *, sheet_count=1, shared_strings=None):
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
-        sheets = "".join(f'<sheet name="Sheet {number}" sheetId="{number}" r:id="rId{number}"/>'
-                         for number in range(1, sheet_count + 1))
-        archive.writestr("xl/workbook.xml", '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets + "</sheets></workbook>")
-        archive.writestr("xl/_rels/workbook.xml.rels", '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>')
-        archive.writestr("xl/worksheets/sheet1.xml", "<worksheet><sheetData>" + rows_xml + "</sheetData></worksheet>")
-        if shared_strings:
-            archive.writestr("xl/sharedStrings.xml", shared_strings)
-    return output.getvalue()
+def workbook(rows_xml, *, sheet_count=1, shared_strings=None, styles=None, dates1904=False):
+    numbers = range(1, sheet_count + 1)
+    sheets = "".join(f'<sheet name="Sheet {number}" sheetId="{number}" r:id="rId{number}"/>'
+                     for number in numbers)
+    relationships = "".join(
+        f'<Relationship Id="rId{number}" Type="{RID}/worksheet" Target="worksheets/sheet{number}.xml"/>'
+        for number in numbers
+    )
+    properties = '<workbookPr date1904="1"/>' if dates1904 else ""
+    extra = {"xl/_rels/workbook.xml.rels": f'<Relationships xmlns="{PKG}">{relationships}</Relationships>'}
+    for number in range(2, sheet_count + 1):
+        extra[f"xl/worksheets/sheet{number}.xml"] = f'<worksheet xmlns="{NS}"><sheetData/></worksheet>'
+    if shared_strings:
+        extra["xl/sharedStrings.xml"] = shared_strings
+    if styles:
+        extra["xl/styles.xml"] = styles
+    return workbook_package(
+        f'<worksheet xmlns="{NS}"><sheetData>{rows_xml}</sheetData></worksheet>',
+        extra=extra,
+        workbook_xml=f'<workbook xmlns="{NS}" xmlns:r="{RID}">{properties}<sheets>{sheets}</sheets></workbook>',
+    )
 
 
 def daily_shop_report(title="AUDIT KIMIRONKO 12/4/2024 Frw", *, amount="32,500", subtotal="32500.01"):
@@ -591,23 +603,50 @@ class PreparationTests(unittest.TestCase):
     def test_xlsx_preserves_sparse_worksheet_rows_and_shared_strings(self):
         data = workbook('<row r="3"><c r="A3" t="s"><v>0</v></c><c r="B3" t="inlineStr"><is><t>email</t></is></c></row>'
                         '<row r="9"><c r="A9" t="inlineStr"><is><t>Alice</t></is></c><c r="B9" t="inlineStr"><is><t>alice@example.test</t></is></c></row>',
-                        shared_strings="<sst><si><t>name</t></si></sst>")
+                        shared_strings=f'<sst xmlns="{NS}"><si><t>name</t></si></sst>')
         item = self.prepare(source("contacts.xlsx", data))["datasets"][0]["items"][0]
         self.assertEqual(item["source"]["row"], 9)
         self.assertEqual(item["source"]["rowBasis"], "import_row")
         self.assertEqual(item["proposed"]["source_worksheet"], "Sheet 1")
         self.assertEqual(item["source"]["sha256"], hashlib.sha256(data).hexdigest())
 
-    def test_xlsx_formulas_multi_sheet_and_entity_declarations_are_rejected(self):
-        sources = [workbook('<row r="1"><c r="A1"><f>1+1</f><v>2</v></c></row>'), workbook("", sheet_count=2)]
-        for data in sources:
-            with self.subTest(data=len(data)), self.assertRaises(module.PreparationError):
-                self.prepare(source("source.xlsx", data))
+    def test_xlsx_formulas_and_entity_declarations_are_rejected(self):
+        with self.assertRaisesRegex(module.PreparationError, "values-only"):
+            self.prepare(source("source.xlsx", workbook('<row r="1"><c r="A1"><f>1+1</f><v>2</v></c></row>')))
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w") as archive:
             archive.writestr("xl/workbook.xml", '<!DOCTYPE x [<!ENTITY data "secret">]><workbook>&data;</workbook>')
         with self.assertRaises(module.PreparationError):
             self.prepare(source("source.xlsx", data.getvalue()))
+
+    def test_excel_cells_agree_across_default_worksheet_and_document_selections(self):
+        styles = (
+            f'<styleSheet xmlns="{NS}"><numFmts><numFmt numFmtId="164" formatCode="000000"/></numFmts>'
+            '<cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/></cellXfs></styleSheet>'
+        )
+        rows = ('<row r="7"><c r="A7" s="1"><v>46000</v></c><c r="B7" s="2"><v>12</v></c>'
+                '<c r="C7"><v>0</v></c><c r="E7" t="inlineStr"><is><t>0089</t></is></c></row>')
+        selection = {"documentId": "3", "versionId": "4", "current": False, "sheetName": "Sheet 1",
+                     "firstRow": 7, "lastRow": 7, "firstColumn": 1, "lastColumn": 5}
+        for dates1904, date in ((False, "2025-12-09"), (True, "2029-12-10")):
+            data = workbook(rows, styles=styles, dates1904=dates1904)
+            status, admitted = run_worker(data)
+            self.assertEqual(status, 0)
+            expected = [date, "000012", "0", "", "0089"]
+            self.assertEqual(list(csv.reader(io.StringIO(admitted["csvText"]))), [expected])
+            file = source("ledger.xlsx", data)
+            digest = hashlib.sha256(data).hexdigest()
+            for options in ({}, {"worksheetNames": ["Sheet 1"]}, {"managedSelection": selection}):
+                with self.subTest(date=date, options=options):
+                    result = module.prepare({
+                        "mode": "inspect_only", "files": [file], "preparation": {"version": 1, "files": [{
+                            "fileName": file["fileName"], "sourceSha256": digest, **options,
+                        }]},
+                    })
+                    batch, = result["datasets"]
+                    item, = batch["items"]
+                    self.assertEqual(json.loads(item["proposed"]["source_cells"]), expected)
+                    self.assertEqual((item["source"]["sheet"], item["source"]["row"]), ("Sheet 1", 7))
 
     def test_csv_semicolon_and_blank_leading_rows(self):
         batch = self.prepare(source("contacts.csv", "\nname;email\nAlice;alice@example.test\n"))["datasets"][0]

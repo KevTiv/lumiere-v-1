@@ -13,7 +13,7 @@ use tokio::{
 use crate::error::ApiError;
 
 pub(crate) const VIEWER_POLICY_VERSION: &str = "xlsx-viewer-seccomp-v1";
-pub(crate) const XLSX_POLICY_VERSION: &str = "xlsx-static-seccomp-v1";
+pub(crate) const XLSX_POLICY_VERSION: &str = "xlsx-static-seccomp-v2";
 pub(crate) const MAX_WORKBOOK_BYTES: usize = 5_000_000;
 pub(crate) const OFFICE_PREVIEW_POLICY_VERSION: &str = "office-static-seccomp-v1";
 pub(crate) const XLSX_MIME: &str =

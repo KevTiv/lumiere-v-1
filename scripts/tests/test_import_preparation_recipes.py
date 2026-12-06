@@ -122,22 +122,24 @@ class PreparationRecipeTests(unittest.TestCase):
         self.assertEqual(file_coverage["sections"][0]["firstColumn"], 2)
 
     def test_managed_workbook_uses_exact_sheet_and_leaves_formulas_outside_selection(self):
-        contents = workbook('<row r="2"><c r="A2"><f>NOW()</f></c>'
-                            '<c r="B2" t="inlineStr"><is><t>chosen</t></is></c></row>'
-                            '<row r="9"><c r="A9" t="inlineStr"><is><t>outside</t></is></c></row>',
+        contents = workbook('<row r="30002"><c r="A30002"><f>NOW()</f></c>'
+                            '<c r="B30002" t="inlineStr"><is><t>chosen</t></is></c></row>'
+                            '<row r="30009"><c r="A30009" t="inlineStr"><is><t>outside</t></is></c></row>',
                             sheet_count=2)
         file = source("two-sheets.xlsx", contents)
         selection = {"documentId": "81", "versionId": "93", "current": True,
-                     "sheetName": "Sheet 1", "firstRow": 2, "lastRow": 2,
+                     "sheetName": "Sheet 1", "firstRow": 30002, "lastRow": 30002,
                      "firstColumn": 2, "lastColumn": 2}
         result = prepare([file], [config(file, managedSelection=selection)])
         batch, = result["datasets"]
         self.assertEqual(batch["targetEntity"], "source_observation")
-        self.assertEqual(batch["items"][0]["source"]["row"], 2)
+        self.assertEqual(batch["items"][0]["source"]["row"], 30002)
         self.assertEqual(batch["items"][0]["proposed"]["source_cells"], '["chosen"]')
         self.assertEqual(result["coverage"]["files"][0]["worksheet"], "Sheet 1")
         with self.assertRaisesRegex(module.PreparationError, "missing or ambiguous"):
             prepare([file], [config(file, managedSelection={**selection, "sheetName": "Missing"})])
+        with self.assertRaisesRegex(module.PreparationError, "values-only"):
+            prepare([file], [config(file, managedSelection={**selection, "firstColumn": 1})])
 
     def test_held_file_has_exact_original_identity_and_never_claims_record_coverage(self):
         broken = source("broken.csv", 'name,email\n"unfinished')

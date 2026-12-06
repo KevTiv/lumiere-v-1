@@ -516,6 +516,13 @@ pub const MIGRATIONS: &[Migration] = &[
         phase: MigrationPhase::Expand,
         sql: include_str!("record_source_links_expand.sql"),
     },
+    Migration {
+        version: 58,
+        name: "import_assessment",
+        change_set: 47,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_assessment_expand.sql"),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.

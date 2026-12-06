@@ -54,7 +54,8 @@ export function savedImportOperatorState({
 }): { queue: SavedImportQueue; action: SavedImportAction } {
   const pending = task.reviews.some(review => review.pending > 0)
   const runs = progress?.runs ?? []
-  if (runs.some(run => run.status === "queued" || run.status === "running")) return { queue: "running", action: "check" }
+  if ((task.status === "saved" && task.backgroundPreparation)
+    || runs.some(run => run.status === "queued" || run.status === "running")) return { queue: "running", action: "check" }
   if (pendingAnswer) return { queue: "needs-me", action: "check" }
   if (!pending && progress?.coverage.complete) return { queue: "done", action: "results" }
   if (task.handoff?.recipient && !task.handoff.canReview) return { queue: "with-reviewer", action: "handoff" }

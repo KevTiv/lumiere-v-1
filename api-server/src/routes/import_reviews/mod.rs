@@ -16,6 +16,7 @@ mod postgres_tests;
 mod recipes;
 pub(crate) mod rollout_guard;
 mod tasks;
+pub(crate) use tasks::assessment::start as start_import_assessments;
 mod workflow;
 
 pub(crate) use import_binding::{read_review_binding, record_review_binding};
