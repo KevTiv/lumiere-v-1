@@ -418,6 +418,8 @@ test("assessment explains source product matches and held variants", async ({ pa
 })
 
 test("Shop Sales queues only ready rows and resumes the same run after reload", async ({ page }) => {
+  test.slow()
+  await page.clock.install()
   let reviewedRecords: ChatImportReviewedRecords | undefined
   const requests = await mockTasks(page, { reviewedRecords: () => reviewedRecords })
   await mockSourceReview(page)
@@ -626,6 +628,8 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
     more: false,
   }
   finished = true
+  // Advance the browser through the saved run polling interval.
+  await page.clock.fastForward(8_000)
   await expect.poll(() => runReads.length, { timeout: 15_000 }).toBeGreaterThan(readsWhileRunning)
   await expect(dialog.getByText("2 source rows verified", { exact: true })).toBeVisible()
   expect(runReads.every(({ taskId, runId: observed }) => taskId === savedTaskId && observed === runId)).toBe(true)
