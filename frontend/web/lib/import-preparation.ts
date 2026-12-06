@@ -303,6 +303,18 @@ const coverageSource = z.object({
   itemKey: z.string(),
   worksheet: text(255).optional(),
 })
+const productLabels = z.array(bytes(300).refine(label => label.length > 0)).min(1).max(10)
+const productEvidence = z.object({
+  kind: z.enum(["source_sku", "source_barcode", "reviewed_alias"]),
+  value: text(2000),
+  labels: productLabels,
+}).refine(({ kind, value }) =>
+  kind === "reviewed_alias" || new TextEncoder().encode(value).length <= 160)
+
+const productConflict = z.object({
+  kind: z.enum(["unconfirmed_label", "conflicting_identifiers", "conflicting_variant"]),
+  labels: productLabels,
+})
 const sourceRow = z.number().int().min(1).max(5_000_000)
 const controlDecimal = z.string().regex(/^-?\d{1,32}(?:\.\d{1,18})?$/)
 const reportControl = z.object({
@@ -386,9 +398,13 @@ export const importCoverageSchema = z.object({
         identitySha256: sha256.nullable(),
         sources: z.array(coverageSource).min(1).max(25_000),
         retainedSource: coverageSource.optional(),
+        productEvidence: productEvidence.optional(),
+        productConflict: productConflict.optional(),
       }).refine(({ status, sources, retainedSource }) => !retainedSource ||
         (status === "same_record" && sources.length > 1 &&
-          sources.some(source => JSON.stringify(source) === JSON.stringify(retainedSource)))),
+          sources.some(source => JSON.stringify(source) === JSON.stringify(retainedSource))))
+        .refine(group => !group.productEvidence || group.retainedSource !== undefined)
+        .refine(group => !group.productConflict || group.status === "conflicting_version"),
     )
     .max(25_000),
 })

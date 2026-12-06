@@ -14,6 +14,7 @@ export type ShopSaleProductCandidate = {
   variantId?: string
   name: string
   sku?: string
+  reason?: "similar_wording"
 }
 
 export type ShopSaleMappingChange = {

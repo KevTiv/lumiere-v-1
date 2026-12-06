@@ -440,20 +440,26 @@ def parse_date(raw: str, order: str = "iso") -> dict[str, str]:
         return {"precision": "invalid", "raw": raw}
 
 
-def apply_text_rules(value: str | None, field: str, section: Section) -> str | None:
+def text_rule_result(value: str | None, field: str, section: Section) -> tuple[str | None, bool]:
     if value is None:
-        return None
+        return None, False
     candidate = value
     for rule in section.transforms:
         if rule["field"] == field:
             candidate = {"trim": str.strip, "uppercase": str.upper, "lowercase": str.lower}[rule["operation"]](candidate)
+    alias_applied = False
     for rule in section.aliases:
         if rule["field"] == field and rule["from"] == candidate:
+            alias_applied = candidate != rule["to"]
             candidate = rule["to"]
             break
     if len(candidate.encode("utf-8")) > 2000:
         raise PreparationError("A transformed value exceeds the source review field limit.")
-    return candidate
+    return candidate, alias_applied
+
+
+def apply_text_rules(value: str | None, field: str, section: Section) -> str | None:
+    return text_rule_result(value, field, section)[0]
 
 
 def reconcile_identities(records: list[dict]) -> list[dict]:
