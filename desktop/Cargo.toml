@@ -1,0 +1,25 @@
+[package]
+name = "lumiere-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+resolver = "3"
+members = ["auth", "client", "credentials"]
+
+[dependencies]
+gpui = "=0.2.2"
+lumiere-desktop-auth = { path = "auth" }
+lumiere-desktop-client = { path = "client" }
+lumiere-desktop-credentials = { path = "credentials" }
+tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+url = "2"
+zeroize = "1"
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
