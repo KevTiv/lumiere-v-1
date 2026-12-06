@@ -1,11 +1,18 @@
 use chrono::{DateTime, Utc};
-use lumiere_desktop_client::expense_reports::{
-    ExpenseReport, ExpenseReportError, ExpenseReportSubmission,
+use lumiere_desktop_client::{
+    DesktopClient,
+    expense_reports::{
+        ExpenseReport, ExpenseReportDecisionCheckpoint, ExpenseReportDecisionEffect,
+        ExpenseReportError, ExpenseReportSubmission,
+    },
 };
 use serde::{Deserialize, Serialize};
 
 use super::*;
 use crate::ui::view::{Column, ColumnKind, DetailBuilder, ViewRow};
+
+mod decisions;
+use decisions::{DecisionEditor, read_pending_decision, report_decision_store};
 
 type ReportStore = super::super::checkpoint::CheckpointStore<ReportCheckpoint>;
 
@@ -19,6 +26,7 @@ pub(crate) struct ReportCheckpoint {
 pub(super) struct ReportWorkspace {
     rows: Load<Vec<ExpenseReport>>,
     pending: Load<Option<ReportCheckpoint>>,
+    pending_decision: Load<Option<ExpenseReportDecisionCheckpoint>>,
     can_retry: bool,
 }
 
@@ -27,12 +35,16 @@ pub(super) struct ReportEditor {
     report: Load<Scoped<ExpenseReport>>,
     confirming: bool,
     error: Option<String>,
+    decision: Option<DecisionEditor>,
+    decision_notice: Option<String>,
+    queued_task: Option<u64>,
 }
 
 pub(crate) enum ReportEvent {
     List {
         rows: Result<Vec<ExpenseReport>, ClientError>,
         pending: Result<Option<ReportCheckpoint>, String>,
+        pending_decision: Result<Option<ExpenseReportDecisionCheckpoint>, String>,
         detail: Option<(u64, Result<Scoped<ExpenseReport>, ClientError>)>,
     },
     Detail(u64, Result<Scoped<ExpenseReport>, ClientError>),
@@ -40,6 +52,11 @@ pub(crate) enum ReportEvent {
         id: u64,
         result: Result<ReportOutcome, String>,
         pending: Result<Option<ReportCheckpoint>, String>,
+    },
+    DecisionChecked {
+        id: u64,
+        result: Result<Option<Scoped<ExpenseReportDecisionEffect>>, String>,
+        pending: Result<Option<ExpenseReportDecisionCheckpoint>, String>,
     },
 }
 
@@ -60,12 +77,14 @@ impl DesktopWindow {
         };
         self.workspace.expense_reports.rows = Load::Loading;
         self.workspace.expense_reports.pending = Load::Loading;
+        self.workspace.expense_reports.pending_decision = Load::Loading;
         self.workspace.expense_reports.can_retry = false;
         self.run(cx, window, |send| async move {
             let store = report_store(&service, &session);
-            let (result, pending, detail) = tokio::join!(
+            let (result, pending, pending_decision, detail) = tokio::join!(
                 service.client.read_expense_reports(EXPENSE_ROWS),
                 read_pending_report(store),
+                read_pending_decision(report_decision_store(&service, &session)),
                 async {
                     match id {
                         Some(id) => Some((id, service.client.read_expense_report(id).await)),
@@ -79,6 +98,7 @@ impl DesktopWindow {
                 WorkspaceEvent::ExpenseReports(ReportEvent::List {
                     rows: result.map(|v| v.data),
                     pending,
+                    pending_decision,
                     detail,
                 }),
                 send,
@@ -145,6 +165,10 @@ impl DesktopWindow {
         if self.workspace.saving
             || !can_submit_report(&session)
             || !matches!(self.workspace.expense_reports.pending, Load::Ready(None))
+            || !matches!(
+                self.workspace.expense_reports.pending_decision,
+                Load::Ready(None)
+            )
         {
             return;
         }
@@ -176,6 +200,10 @@ impl DesktopWindow {
         if self.workspace.saving
             || !self.workspace.expense_reports.can_retry
             || !can_submit_report(&session)
+            || !matches!(
+                self.workspace.expense_reports.pending_decision,
+                Load::Ready(None)
+            )
         {
             return;
         }
@@ -220,6 +248,15 @@ impl DesktopWindow {
                     None => writer.begin(&written),
                 }))
                 .await?;
+                if !matches!(
+                    read_pending_decision(report_decision_store(&service, &session)).await,
+                    Ok(None)
+                ) {
+                    if begin {
+                        clear_report_checkpoint(store, checkpoint).await?;
+                    }
+                    return Err("Check the saved report decision before submitting.".into());
+                }
                 let outcome = service.client.submit_expense_report(id, scope).await;
                 if !matches!(outcome, Err(ExpenseReportError::Unconfirmed)) {
                     clear_report_checkpoint(store, checkpoint).await?;
@@ -303,15 +340,25 @@ impl DesktopWindow {
             ReportEvent::List {
                 rows,
                 pending,
+                pending_decision,
                 detail,
             } => {
                 self.workspace.expense_reports.rows = Load::from_result(rows);
                 self.workspace.expense_reports.pending = Load::from_result(pending);
+                self.workspace.expense_reports.pending_decision =
+                    Load::from_result(pending_decision);
                 if let Some((id, result)) = detail {
                     self.apply_report_detail(id, result);
                 }
             }
             ReportEvent::Detail(id, result) => self.apply_report_detail(id, result),
+            ReportEvent::DecisionChecked {
+                id,
+                result,
+                pending,
+            } => {
+                self.apply_report_decision(id, result, pending);
+            }
             ReportEvent::Checked {
                 id,
                 result,
@@ -330,6 +377,8 @@ impl DesktopWindow {
                         row.state.clone_from(&confirmed.data.state);
                         row.total_amount.clone_from(&confirmed.data.total_amount);
                         row.can_submit = confirmed.data.can_submit;
+                        row.can_approve = confirmed.data.can_approve;
+                        row.can_refuse = confirmed.data.can_refuse;
                     }
                     self.workspace.notice = Some(
                         if matches!(result, Ok(ReportOutcome::Confirmed(_))) {
@@ -355,7 +404,10 @@ impl DesktopWindow {
                         ReportOutcome::Confirmed(mut report) | ReportOutcome::Changed(mut report),
                     ) = result
                     {
-                        if let Load::Ready(previous) = &editor.report {
+                        if let Load::Ready(previous) = &editor.report
+                            && report.data.currency_code.is_none()
+                            && report.data.currency_id == previous.data.currency_id
+                        {
                             report
                                 .data
                                 .currency_code
@@ -404,7 +456,12 @@ impl DesktopWindow {
                         )
                     })
                     .when(
-                        self.workspace.expense_reports.can_retry && !self.workspace.saving,
+                        self.workspace.expense_reports.can_retry
+                            && !self.workspace.saving
+                            && matches!(
+                                self.workspace.expense_reports.pending_decision,
+                                Load::Ready(None)
+                            ),
                         |row| {
                             row.child(
                                 page_button(
@@ -427,7 +484,12 @@ impl DesktopWindow {
             ),
             _ => None,
         };
-        let body = div().flex().flex_col().gap_3().children(recovery);
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .children(recovery)
+            .children(self.report_decision_recovery(cx));
         let rows = &self.workspace.expense_reports.rows;
         let Load::Ready(rows) = rows else {
             return body.child(load_message(
@@ -490,7 +552,7 @@ impl DesktopWindow {
             ));
         };
         let row = &report.data;
-        let body = DetailBuilder::new()
+        let details = DetailBuilder::new()
             .columns(2)
             .field("Status", report_state(row))
             .field("Total", report_total(row))
@@ -502,15 +564,41 @@ impl DesktopWindow {
             )
             .field("Notes", row.notes.clone().unwrap_or_else(|| "—".into()))
             .build();
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(details)
+            .child(report_lines(row))
+            .children(
+                editor
+                    .decision_notice
+                    .as_ref()
+                    .map(|message| div().text_sm().child(message.clone())),
+            )
+            .children(
+                editor
+                    .decision
+                    .as_ref()
+                    .filter(|_| self.can_start_report_decision() && !self.workspace.saving)
+                    .and_then(|decision| decision.render_reason(focus, cx)),
+            );
         let mut modal = ModalViewBuilder::new(report_name(row)).body(body);
         let id = editor.id;
         let host = cx.entity().downgrade();
+        if self.has_pending_report_decision(id) {
+            return self.report_decision_recovery_footer(modal, dialog, editor, focus, cx);
+        }
         if matches!(&self.workspace.expense_reports.pending, Load::Ready(Some(pending)) if pending.id == id)
         {
             if !self.workspace.saving {
                 focus.push(dialog.actions[0].clone());
             }
-            let retry = self.workspace.expense_reports.can_retry;
+            let retry = self.workspace.expense_reports.can_retry
+                && matches!(
+                    self.workspace.expense_reports.pending_decision,
+                    Load::Ready(None)
+                );
             return modal
                 .description(
                     editor.error.clone().unwrap_or_else(|| {
@@ -541,6 +629,10 @@ impl DesktopWindow {
                 ));
         }
         if let Some(error) = &editor.error {
+            if editor.decision.is_some() && self.can_start_report_decision() {
+                modal = modal.description(error.clone());
+                return self.report_decision_footer(modal, dialog, editor, row, focus, cx);
+            }
             focus.push(dialog.actions[0].clone());
             return modal.description(error.clone()).footer(modal_button(
                 "check-expense-report",
@@ -561,6 +653,10 @@ impl DesktopWindow {
         }
         if row.can_submit
             && matches!(self.workspace.expense_reports.pending, Load::Ready(None))
+            && matches!(
+                self.workspace.expense_reports.pending_decision,
+                Load::Ready(None)
+            )
             && matches!(&self.screen, Screen::Workspace(session) if can_submit_report(session))
         {
             if !self.workspace.saving {
@@ -585,8 +681,9 @@ impl DesktopWindow {
                     let _ = host.update(cx, |this, cx| this.submit_report(id, window, cx));
                 },
             ));
+            return modal;
         }
-        modal
+        self.report_decision_footer(modal, dialog, editor, row, focus, cx)
     }
 }
 
@@ -597,6 +694,9 @@ impl ReportEditor {
             report: Load::Loading,
             confirming: false,
             error: None,
+            decision: None,
+            decision_notice: None,
+            queued_task: None,
         }
     }
 }
@@ -648,8 +748,11 @@ fn can_submit_report(session: &SessionSnapshot) -> bool {
 }
 
 fn report_date(report: &ExpenseReport) -> String {
-    report
-        .accounting_date_micros
+    date_text(report.accounting_date_micros)
+}
+
+fn date_text(micros: Option<i64>) -> String {
+    micros
         .and_then(DateTime::<Utc>::from_timestamp_micros)
         .map_or_else(|| "—".into(), |date| date.format("%Y-%m-%d").to_string())
 }
@@ -666,12 +769,82 @@ fn report_state(report: &ExpenseReport) -> String {
 }
 
 fn report_total(report: &ExpenseReport) -> String {
-    match (
+    amount_text(
         report.total_amount.as_deref(),
         report.currency_code.as_deref(),
-    ) {
+    )
+}
+
+fn amount_text(amount: Option<&str>, currency: Option<&str>) -> String {
+    match (amount, currency) {
         (Some(amount), Some(currency)) => format!("{amount} {currency}"),
         (Some(amount), None) => amount.into(),
         _ => "—".into(),
+    }
+}
+
+fn report_lines(report: &ExpenseReport) -> Div {
+    let rows = div().flex().flex_col().gap_2().child(
+        div()
+            .text_sm()
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .child("Expenses in this report"),
+    );
+    let Some(lines) = &report.lines else {
+        return rows.child(ViewBuilder::message("Report expenses unavailable", ""));
+    };
+    rows.child(
+        ViewBuilder::new(
+            "expense-report-lines",
+            vec![
+                Column::new("Expense", ColumnKind::Text, 175.),
+                Column::new("Date", ColumnKind::Date, 100.),
+                Column::new("Status", ColumnKind::Status, 108.),
+                Column::new("Amount", ColumnKind::Money, 130.),
+                Column::new("Receipt", ColumnKind::Text, 90.),
+            ],
+        )
+        .rows(
+            lines
+                .iter()
+                .map(|line| {
+                    ViewRow::new(
+                        line.id,
+                        [
+                            line.name
+                                .clone()
+                                .unwrap_or_else(|| format!("Expense {}", line.id)),
+                            date_text(line.date_micros),
+                            line.state.clone().unwrap_or_else(|| "—".into()),
+                            amount_text(
+                                line.total_amount.as_deref(),
+                                line.currency_code.as_deref(),
+                            ),
+                            match line.has_receipt {
+                                Some(true) => "Attached",
+                                Some(false) => "Missing",
+                                None => "—",
+                            }
+                            .into(),
+                        ],
+                    )
+                })
+                .collect(),
+        )
+        .empty("No expenses in this report")
+        .build_read_only(),
+    )
+}
+
+async fn refresh_report(
+    client: &DesktopClient,
+    scope: lumiere_desktop_client::Scope,
+    report: &mut ExpenseReport,
+) {
+    if client.is_current(scope)
+        && let Ok(refreshed) = client.read_expense_report(report.id).await
+        && refreshed.scope == scope
+    {
+        *report = refreshed.data;
     }
 }

@@ -13,6 +13,8 @@ use lumiere_desktop_client::documents::{
 use super::*;
 use crate::ui::view::{Column, ColumnKind, DetailBuilder, ViewRow};
 
+mod preview;
+
 const DOCUMENT_ROWS: usize = 25;
 const MISSING: &str = "—";
 
@@ -29,6 +31,7 @@ pub(super) struct DocumentEditor {
     selected_version: Option<u64>,
     version_focus: Vec<FocusHandle>,
     transfer: FileTransfer,
+    preview: Option<preview::DocumentPreview>,
 }
 
 struct DownloadSelection<'a> {
@@ -61,6 +64,10 @@ pub(crate) enum DocumentsEvent {
     Downloaded {
         ticket: Uuid,
         result: Result<String, String>,
+    },
+    Preview {
+        ticket: Uuid,
+        result: Result<preview::Content, String>,
     },
 }
 
@@ -172,6 +179,7 @@ impl DesktopWindow {
             editor.detail = Load::Loading;
             editor.version_focus.clear();
             editor.transfer = FileTransfer::Idle;
+            editor.preview = None;
         }
         self.run(cx, window, |send| async move {
             let result = service
@@ -235,6 +243,9 @@ impl DesktopWindow {
                         Err(error) => FileTransfer::Failed(error),
                     };
                 }
+            }
+            DocumentsEvent::Preview { ticket, result } => {
+                self.apply_document_preview(ticket, result, cx);
             }
         }
         cx.notify();
@@ -590,6 +601,9 @@ impl DesktopWindow {
         cx: &Context<Self>,
     ) -> ModalViewBuilder {
         focus.clear();
+        if let Some(preview) = &editor.preview {
+            return self.document_preview_dialog(dialog, preview, focus, cx);
+        }
         let host = cx.entity().downgrade();
         let Load::Ready(detail) = &editor.detail else {
             let mut modal = ModalViewBuilder::new("File details").body(load_message(
@@ -654,6 +668,7 @@ impl DesktopWindow {
                         let _ = host.update(cx, |this, cx| this.show_document_metadata(window, cx));
                     },
                 ))
+                .children(self.document_preview_button(dialog, editor, focus, cx))
                 .children(self.document_download_button(dialog, editor, focus, cx));
             return ModalViewBuilder::new(title)
                 .description(document_name(&detail.document))
@@ -720,9 +735,12 @@ impl DesktopWindow {
         }
 
         let modal = ModalViewBuilder::new(document_name(&detail.document)).body(body);
-        match self.document_download_button(dialog, editor, focus, cx) {
-            Some(button) => modal.footer(button),
-            None => modal,
+        let preview = self.document_preview_button(dialog, editor, focus, cx);
+        let download = self.document_download_button(dialog, editor, focus, cx);
+        if preview.is_some() || download.is_some() {
+            modal.footer(div().flex().gap_2().children(preview).children(download))
+        } else {
+            modal
         }
     }
 }
@@ -735,6 +753,7 @@ impl DocumentEditor {
             selected_version,
             version_focus: Vec::new(),
             transfer: FileTransfer::Idle,
+            preview: None,
         }
     }
 

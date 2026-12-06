@@ -2,13 +2,21 @@
 
 use std::collections::{HashMap, HashSet};
 
-use reqwest::StatusCode;
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderValue};
+use reqwest::{Response, StatusCode};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::wire::{Data, aliased, option_id, row_id};
 use crate::{ClientError, DesktopClient, Scoped, SessionSnapshot};
+
+mod preview;
+
+pub use preview::{OfficeDocumentPreview, OfficePreviewSheet, OfficeWordBlock};
+
+const XLSX_MIME: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const DOCX_MIME: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const MAX_OFFICE_SOURCE_BYTES: usize = 5_000_000;
 
 /// Live files visible to the actor through the selected company.
 #[derive(Clone, Debug)]
@@ -65,6 +73,14 @@ pub struct DocumentDownload {
 struct ReadDocument {
     detail: DocumentDetail,
     files: HashMap<Option<u64>, BlobSource>,
+    current_version_id: Option<Option<u64>>,
+}
+
+impl ReadDocument {
+    fn same_selection(&self, refreshed: &Self, version_id: Option<u64>) -> bool {
+        self.files.get(&version_id) == refreshed.files.get(&version_id)
+            && (version_id.is_some() || self.current_version_id == refreshed.current_version_id)
+    }
 }
 
 struct VisibleDocument {
@@ -159,7 +175,7 @@ impl DesktopClient {
             let refreshed = self
                 .read_document(&bearer, &session, company_id, id)
                 .await?;
-            if refreshed.files.get(&version_id) != Some(source) {
+            if !document.same_selection(&refreshed, version_id) {
                 return Err(ClientError::InvalidResponse);
             }
             Ok(DocumentDownload {
@@ -245,6 +261,7 @@ impl DesktopClient {
                 versions,
             },
             files,
+            current_version_id: current_id,
         })
     }
 
@@ -268,53 +285,77 @@ impl DesktopClient {
         bearer: &str,
         source: &BlobSource,
     ) -> Result<Vec<u8>, ClientError> {
-        let mut url = self.origin.clone();
-        url.set_path(&source.path);
-        url.query_pairs_mut()
-            .append_pair("sha256", &source.checksum);
-        let mut authorization = HeaderValue::from_maybe_shared(format!("Bearer {bearer}"))
-            .map_err(|_| ClientError::InvalidCredential)?;
-        authorization.set_sensitive(true);
-        let mut response = self
-            .http
-            .get(url)
-            .header(AUTHORIZATION, authorization)
-            .header(ACCEPT, &source.mime_type)
-            .send()
-            .await
-            .map_err(|_| ClientError::Transport)?;
-        match response.status() {
-            StatusCode::OK => {}
-            StatusCode::UNAUTHORIZED => return Err(ClientError::Unauthenticated),
-            StatusCode::FORBIDDEN => return Err(ClientError::Denied),
-            other => return Err(ClientError::Http(other.as_u16())),
-        }
-        let mime = response
-            .headers()
-            .get(CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .map(|value| value.split(';').next().unwrap_or_default().trim());
-        if !mime.is_some_and(|mime| mime.eq_ignore_ascii_case(&source.mime_type))
-            || response
-                .content_length()
-                .is_some_and(|size| size != source.size as u64)
-        {
+        let response = self
+            .get_document_blob(bearer, source, &source.mime_type, &[])
+            .await?;
+        if !has_content_type(&response, &source.mime_type) {
             return Err(ClientError::InvalidResponse);
         }
 
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|_| ClientError::Transport)? {
-            if chunk.len() > source.size - bytes.len() {
-                return Err(ClientError::InvalidResponse);
-            }
-            bytes.extend_from_slice(&chunk);
-        }
+        let bytes = read_bounded_body(response, source.size).await?;
         if bytes.len() != source.size || format!("{:x}", Sha256::digest(&bytes)) != source.checksum
         {
             return Err(ClientError::InvalidResponse);
         }
         Ok(bytes)
     }
+
+    async fn get_document_blob(
+        &self,
+        bearer: &str,
+        source: &BlobSource,
+        accept: &str,
+        parameters: &[(&str, String)],
+    ) -> Result<Response, ClientError> {
+        let mut url = self.origin.clone();
+        url.set_path(&source.path);
+        url.query_pairs_mut()
+            .append_pair("sha256", &source.checksum)
+            .extend_pairs(parameters);
+        let mut authorization = HeaderValue::from_maybe_shared(format!("Bearer {bearer}"))
+            .map_err(|_| ClientError::InvalidCredential)?;
+        authorization.set_sensitive(true);
+        let response = self
+            .http
+            .get(url)
+            .header(AUTHORIZATION, authorization)
+            .header(ACCEPT, accept)
+            .send()
+            .await
+            .map_err(|_| ClientError::Transport)?;
+        match response.status() {
+            StatusCode::OK => Ok(response),
+            StatusCode::UNAUTHORIZED => Err(ClientError::Unauthenticated),
+            StatusCode::FORBIDDEN => Err(ClientError::Denied),
+            other => Err(ClientError::Http(other.as_u16())),
+        }
+    }
+}
+
+fn has_content_type(response: &Response, expected: &str) -> bool {
+    response
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case(expected))
+}
+
+async fn read_bounded_body(mut response: Response, maximum: usize) -> Result<Vec<u8>, ClientError> {
+    if response
+        .content_length()
+        .is_some_and(|size| size > maximum as u64)
+    {
+        return Err(ClientError::InvalidResponse);
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| ClientError::Transport)? {
+        if chunk.len() > maximum - bytes.len() {
+            return Err(ClientError::InvalidResponse);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
 }
 
 fn document_parameters(session: &SessionSnapshot, company_id: u64) -> [(&'static str, String); 2] {
@@ -509,14 +550,8 @@ fn file_size_allowed(file_name: &str, mime_type: &str, size: usize) -> bool {
         "png" => ("image/png", 20 * 1024 * 1024),
         "jpg" | "jpeg" => ("image/jpeg", 20 * 1024 * 1024),
         "webp" => ("image/webp", 20 * 1024 * 1024),
-        "xlsx" => (
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            5_000_000,
-        ),
-        "docx" => (
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            5_000_000,
-        ),
+        "xlsx" => (XLSX_MIME, MAX_OFFICE_SOURCE_BYTES),
+        "docx" => (DOCX_MIME, MAX_OFFICE_SOURCE_BYTES),
         _ => return false,
     };
     mime_type == expected && (1..=maximum).contains(&size)

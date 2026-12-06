@@ -7,6 +7,10 @@ mod catalog_view;
 mod documents;
 mod expense_reports;
 mod expenses;
+mod imports;
+mod imports_view;
+mod payments;
+mod purchase_orders;
 mod record_link;
 
 use std::time::Duration;
@@ -20,6 +24,7 @@ use lumiere_desktop_client::{
     catalog::{CatalogDetail, CatalogKind},
     expenses::{ExpenseCheckpoint, ExpenseError, ExpenseOptions, ExpenseRow, StandardExpenseInput},
     ledger::{JournalEntry, LedgerFilter, LedgerLine, LedgerPeriod, LedgerSnapshot},
+    payments::AccountingPaymentDetail,
 };
 use lumiere_policy_core::{Grant, allows, allows_in_module};
 use tokio::sync::mpsc;
@@ -49,10 +54,12 @@ enum Page {
     #[default]
     Accounting,
     AccountingDocument(AccountingDocumentKind),
+    Payments,
     Expenses,
     ExpenseReports,
     Approvals,
     Documents,
+    Imports,
     Catalog(CatalogKind),
 }
 
@@ -64,10 +71,12 @@ impl Page {
                 "Customer invoices"
             }
             Self::AccountingDocument(AccountingDocumentKind::VendorBill) => "Vendor bills",
+            Self::Payments => "Payments",
             Self::Expenses => "Expenses",
             Self::ExpenseReports => "Expense reports",
             Self::Approvals => "Approvals",
             Self::Documents => "Documents",
+            Self::Imports => "Data import",
             Self::Catalog(kind) => kind.label(),
         }
     }
@@ -79,17 +88,21 @@ impl Page {
                 "customer-invoices"
             }
             Self::AccountingDocument(AccountingDocumentKind::VendorBill) => "vendor-bills",
+            Self::Payments => "payments",
             Self::Expenses => "expenses",
             Self::ExpenseReports => "expense-reports",
             Self::Approvals => "approvals",
             Self::Documents => "documents",
+            Self::Imports => "import-history",
             Self::Catalog(kind) => kind.resource(),
         }
     }
 
     fn navigation_group(self) -> (&'static str, &'static str) {
         match self {
-            Self::Accounting | Self::AccountingDocument(_) => ("accounting", "Accounting"),
+            Self::Accounting | Self::AccountingDocument(_) | Self::Payments => {
+                ("accounting", "Accounting")
+            }
             Self::Expenses | Self::ExpenseReports => ("expenses", "Expenses"),
             _ => (self.key(), self.label()),
         }
@@ -111,6 +124,14 @@ impl Page {
                 &session.role_permissions,
                 &grants,
                 "account_move",
+                "read",
+                Some("accounting"),
+            ),
+            Self::Payments => allows_in_module(
+                session.is_superuser,
+                &session.role_permissions,
+                &grants,
+                "account_payment",
                 "read",
                 Some("accounting"),
             ),
@@ -138,6 +159,7 @@ impl Page {
                 "read",
                 Some("documents"),
             ),
+            Self::Imports => can_read_import_jobs(session) || Self::Documents.visible(session),
             Self::Approvals => {
                 let resources = ["workflow", "workflows", "module:workflows"];
                 session.is_superuser
@@ -172,10 +194,12 @@ fn pages() -> impl Iterator<Item = Page> {
         Page::Accounting,
         Page::AccountingDocument(AccountingDocumentKind::CustomerInvoice),
         Page::AccountingDocument(AccountingDocumentKind::VendorBill),
+        Page::Payments,
         Page::Expenses,
         Page::ExpenseReports,
         Page::Approvals,
         Page::Documents,
+        Page::Imports,
     ]
     .into_iter()
     .chain(CatalogKind::ALL.iter().copied().map(Page::Catalog))
@@ -212,6 +236,21 @@ fn can_create_expense(session: &SessionSnapshot) -> bool {
         "create",
         Some("expenses"),
     )
+}
+
+fn can_read_import_jobs(session: &SessionSnapshot) -> bool {
+    let grants = grants(session);
+    let resources = ["import_job", "import-jobs"];
+    session.is_superuser
+        || (!grants.iter().any(|grant| {
+            !grant.allow
+                && resources.iter().any(|resource| {
+                    lumiere_policy_core::resource_matches(grant.resource, resource)
+                        && matches!(lumiere_policy_core::action(grant.action), "read" | "*")
+                })
+        }) && resources
+            .iter()
+            .any(|resource| has(session, &grants, resource, "read")))
 }
 
 #[derive(Default)]
@@ -269,6 +308,19 @@ enum DialogBody {
     DocumentsSearch {
         form: Form,
     },
+    ImportJob(imports::ImportJobDialog),
+    ImportAssessment(imports::ImportAssessmentDialog),
+    ImportsSearch {
+        form: Form,
+    },
+    Payment {
+        id: u64,
+        data: Load<AccountingPaymentDetail>,
+    },
+    PaymentFilter {
+        form: Form,
+    },
+    NewPurchaseOrder(purchase_orders::PurchaseOrderEditor),
     Approval(approvals::ApprovalEditor),
     CatalogRecord {
         kind: CatalogKind,
@@ -309,6 +361,9 @@ pub(super) struct Workspace {
     approvals: approvals::ApprovalsWorkspace,
     catalog: catalog::CatalogWorkspace,
     documents: documents::DocumentsWorkspace,
+    imports: imports::ImportsWorkspace,
+    payments: payments::PaymentsWorkspace,
+    purchase_orders: purchase_orders::PurchaseOrderWorkspace,
     checkpoint: Load<Option<ExpenseCheckpoint>>,
     expense_draft: Option<ExpenseEditor>,
     can_retry_checkpoint: bool,
@@ -353,6 +408,9 @@ pub(crate) enum WorkspaceEvent {
     Approvals(approvals::ApprovalsEvent),
     Catalog(catalog::CatalogEvent),
     Documents(documents::DocumentsEvent),
+    Imports(imports::ImportsEvent),
+    Payments(payments::PaymentsEvent),
+    PurchaseOrders(purchase_orders::PurchaseOrderEvent),
     ExpenseChecked {
         result: Result<Option<u64>, String>,
         receipt_file_required: bool,
@@ -412,6 +470,8 @@ impl DesktopWindow {
         self.task = None;
         self.workspace.catalog = catalog::CatalogWorkspace::default();
         self.workspace.documents = documents::DocumentsWorkspace::default();
+        self.workspace.imports = imports::ImportsWorkspace::default();
+        self.workspace.payments = payments::PaymentsWorkspace::default();
         self.workspace.accounting_documents =
             accounting_documents::AccountingDocumentsWorkspace::default();
         self.workspace.live_task = None;
@@ -443,6 +503,7 @@ impl DesktopWindow {
                 });
             }
             Page::AccountingDocument(kind) => self.load_accounting_documents(kind, window, cx),
+            Page::Payments => self.load_payments(window, cx),
             Page::Expenses => {
                 self.workspace.expenses = Load::Loading;
                 self.workspace.checkpoint = Load::Loading;
@@ -460,6 +521,7 @@ impl DesktopWindow {
             Page::ExpenseReports => self.load_expense_reports(window, cx),
             Page::Approvals => self.load_approvals(window, cx),
             Page::Documents => self.load_documents(window, cx),
+            Page::Imports => self.load_imports(window, cx),
             Page::Catalog(kind) => self.load_catalog(kind, window, cx),
         }
         cx.notify();
@@ -519,6 +581,9 @@ impl DesktopWindow {
             WorkspaceEvent::ExpenseReports(event) => self.apply_expense_reports(event, cx),
             WorkspaceEvent::Catalog(event) => self.apply_catalog(event),
             WorkspaceEvent::Documents(event) => self.apply_documents(event, window, cx),
+            WorkspaceEvent::Imports(event) => self.apply_imports(event),
+            WorkspaceEvent::Payments(event) => self.apply_payment_event(event),
+            WorkspaceEvent::PurchaseOrders(event) => self.apply_purchase_order(event, window, cx),
             WorkspaceEvent::ExpenseChecked {
                 result,
                 checkpoint,
@@ -572,11 +637,15 @@ impl DesktopWindow {
             | DialogBody::CatalogFilter { .. }
             | DialogBody::AccountingDocumentsFilter { .. }
             | DialogBody::DocumentsSearch { .. }
+            | DialogBody::ImportsSearch { .. }
+            | DialogBody::PaymentFilter { .. }
             | DialogBody::RecordLink { .. } => 1,
             DialogBody::NewExpense(_) => 4,
             DialogBody::Approval(_) => 7,
-            DialogBody::ExpenseReport(_) => 1,
+            DialogBody::ExpenseReport(_) => 2,
             DialogBody::Document(_) => 4,
+            DialogBody::ImportJob(_) => 2,
+            DialogBody::NewPurchaseOrder(_) => 1,
             _ => 0,
         };
         let actions: Vec<_> = (0..count).map(|_| cx.focus_handle()).collect();
@@ -585,6 +654,8 @@ impl DesktopWindow {
             | DialogBody::CatalogFilter { form }
             | DialogBody::AccountingDocumentsFilter { form }
             | DialogBody::DocumentsSearch { form }
+            | DialogBody::ImportsSearch { form }
+            | DialogBody::PaymentFilter { form }
             | DialogBody::RecordLink { form, .. } => form.focus_handles(cx).into_iter().next(),
             DialogBody::NewExpense(editor) => editor
                 .form
@@ -763,10 +834,17 @@ impl DesktopWindow {
             Page::AccountingDocument(kind) => {
                 page.content(self.render_accounting_documents(kind, cx))
             }
+            Page::Payments => page.content(self.render_payments(cx)),
             Page::ExpenseReports => page.content(self.render_expense_reports(cx)),
             Page::Approvals => page.content(self.render_approvals(cx)),
             Page::Documents => page.content(self.render_documents(cx)),
-            Page::Catalog(kind) => page.content(self.render_catalog(kind, cx)),
+            Page::Imports => page.content(self.render_imports(cx)),
+            Page::Catalog(kind) => {
+                if kind == CatalogKind::PurchaseOrders {
+                    page = self.purchase_order_actions(page, snapshot, cx);
+                }
+                page.content(self.render_catalog(kind, cx))
+            }
             Page::Expenses => {
                 if can_create_expense(snapshot)
                     && matches!(self.workspace.checkpoint, Load::Ready(None))
@@ -813,6 +891,18 @@ impl DesktopWindow {
             DialogBody::Document(editor) => self.document_dialog(dialog, editor, &mut focus, cx),
             DialogBody::DocumentsSearch { form } => {
                 self.documents_search_dialog(dialog, form, &mut focus, cx)
+            }
+            DialogBody::ImportJob(job) => self.import_job_dialog(dialog, job, &mut focus, cx),
+            DialogBody::ImportAssessment(assessment) => self.import_assessment_dialog(assessment),
+            DialogBody::ImportsSearch { form } => {
+                self.imports_search_dialog(dialog, form, &mut focus, cx)
+            }
+            DialogBody::Payment { id, data } => self.payment_dialog(*id, data),
+            DialogBody::PaymentFilter { form } => {
+                self.payment_filter_dialog(dialog, form, &mut focus, cx)
+            }
+            DialogBody::NewPurchaseOrder(editor) => {
+                self.purchase_order_dialog(dialog, editor, &mut focus, cx)
             }
             DialogBody::CatalogRecord { kind, id: _, data } => self.catalog_dialog(*kind, data),
             DialogBody::CatalogFilter { form } => {

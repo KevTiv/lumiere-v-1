@@ -10,6 +10,7 @@ members = ["auth", "client", "credentials"]
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["std"] }
+csv = "1.4"
 dirs = "5"
 lumiere-policy-core = { path = "../crates/policy-core" }
 serde = { version = "1", features = ["derive"] }
@@ -19,6 +20,7 @@ tempfile = "3"
 unicode-segmentation = "1"
 uuid = { version = "1", features = ["v4"] }
 gpui = "=0.2.2"
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 lumiere-desktop-auth = { path = "auth" }
 lumiere-desktop-client = { path = "client" }
 lumiere-desktop-credentials = { path = "credentials" }

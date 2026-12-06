@@ -1,5 +1,6 @@
 use lumiere_desktop_client::catalog::CatalogSnapshot;
 
+use super::purchase_orders::PendingPurchaseOrder;
 use super::*;
 
 const PAGE_SIZE: usize = 25;
@@ -15,12 +16,14 @@ pub(crate) enum CatalogEvent {
     List {
         kind: CatalogKind,
         result: Result<CatalogSnapshot, ClientError>,
+        order_checkpoint: Option<PendingPurchaseOrder>,
     },
     LinkedRecord {
         kind: CatalogKind,
         id: u64,
         list: Result<CatalogSnapshot, ClientError>,
         detail: Result<CatalogDetail, ClientError>,
+        order_checkpoint: Option<PendingPurchaseOrder>,
     },
     Detail {
         kind: CatalogKind,
@@ -40,16 +43,22 @@ impl DesktopWindow {
             return;
         };
         self.workspace.catalog.records = Load::Loading;
+        if kind == CatalogKind::PurchaseOrders {
+            self.workspace.purchase_orders.restoring();
+        }
         self.run(cx, window, |send| async move {
-            let result = service
-                .client
-                .load_catalog(kind)
-                .await
-                .map(|response| response.data);
+            let (result, order_checkpoint) = tokio::join!(
+                service.client.load_catalog(kind),
+                catalog_order_checkpoint(kind, &service, &session),
+            );
             send_workspace(
                 service,
                 session,
-                WorkspaceEvent::Catalog(CatalogEvent::List { kind, result }),
+                WorkspaceEvent::Catalog(CatalogEvent::List {
+                    kind,
+                    result: result.map(|response| response.data),
+                    order_checkpoint,
+                }),
                 send,
             )
             .await;
@@ -58,16 +67,28 @@ impl DesktopWindow {
 
     pub(super) fn apply_catalog(&mut self, event: CatalogEvent) {
         match event {
-            CatalogEvent::List { kind, result } if self.workspace.page == Page::Catalog(kind) => {
+            CatalogEvent::List {
+                kind,
+                result,
+                order_checkpoint,
+            } if self.workspace.page == Page::Catalog(kind) => {
                 self.workspace.catalog.records = Load::from_result(result);
+                if let Some(result) = order_checkpoint {
+                    self.workspace.purchase_orders.restore(result);
+                }
             }
             CatalogEvent::LinkedRecord {
                 kind,
                 id,
                 list,
                 detail,
+                order_checkpoint,
             } => {
-                self.apply_catalog(CatalogEvent::List { kind, result: list });
+                self.apply_catalog(CatalogEvent::List {
+                    kind,
+                    result: list,
+                    order_checkpoint,
+                });
                 self.apply_catalog(CatalogEvent::Detail {
                     kind,
                     id,
@@ -107,6 +128,9 @@ impl DesktopWindow {
         self.close_dialog(window, cx);
         self.prepare_page(Page::Catalog(kind));
         self.workspace.catalog.records = Load::Loading;
+        if kind == CatalogKind::PurchaseOrders {
+            self.workspace.purchase_orders.restoring();
+        }
         self.open_dialog(
             DialogBody::CatalogRecord {
                 kind,
@@ -117,9 +141,10 @@ impl DesktopWindow {
             cx,
         );
         self.run(cx, window, |send| async move {
-            let (list, detail) = tokio::join!(
+            let (list, detail, order_checkpoint) = tokio::join!(
                 service.client.load_catalog(kind),
                 service.client.load_catalog_detail(kind, id),
+                catalog_order_checkpoint(kind, &service, &session),
             );
             send_workspace(
                 service,
@@ -129,6 +154,7 @@ impl DesktopWindow {
                     id,
                     list: list.map(|result| result.data),
                     detail: detail.map(|result| result.data),
+                    order_checkpoint,
                 }),
                 send,
             )
@@ -348,5 +374,17 @@ impl DesktopWindow {
                     let _ = host.update(cx, |this, cx| this.apply_catalog_filter(window, cx));
                 },
             ))
+    }
+}
+
+async fn catalog_order_checkpoint(
+    kind: CatalogKind,
+    service: &SessionService,
+    session: &SessionSnapshot,
+) -> Option<PendingPurchaseOrder> {
+    if kind == CatalogKind::PurchaseOrders {
+        Some(purchase_orders::load_pending_order(service, session).await)
+    } else {
+        None
     }
 }

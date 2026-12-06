@@ -9,6 +9,7 @@ use url::Url;
 use zeroize::Zeroizing;
 
 const ALPHA_ORIGIN: &str = "https://api-gateway-production-d680.up.railway.app";
+const ALPHA_WEB_ORIGIN: &str = "https://web-production-f02fe.up.railway.app";
 const ALPHA_CLIENT_ID: &str = "client_01KMT8XH1SA1219X73982GXEFF";
 const VAULT_UNAVAILABLE: &str = "Secure storage unavailable. Sign-in is temporary.";
 
@@ -18,6 +19,7 @@ pub(crate) struct SessionService {
     workos: WorkOs,
     pub(crate) environment: String,
     pub(crate) origin: Url,
+    pub(crate) web_origin: Option<Url>,
     vault: Arc<CredentialVault>,
     refresh_token: Arc<Mutex<Option<Zeroizing<String>>>>,
 }
@@ -49,12 +51,20 @@ impl SessionService {
     pub(crate) fn from_env() -> Result<Self, String> {
         let origin = std::env::var("LUMIERE_API_ORIGIN").unwrap_or_else(|_| ALPHA_ORIGIN.into());
         let client = DesktopClient::new(&origin).map_err(|error| error.to_string())?;
-        let url = Url::parse(&origin).map_err(|_| "Enter a valid Lumiere API origin.")?;
+        let url = DesktopClient::parse_origin(&origin)
+            .map_err(|_| "Enter a valid Lumiere API origin.")?;
+        let alpha = url.as_str().trim_end_matches('/') == ALPHA_ORIGIN;
+        let web_origin = std::env::var("LUMIERE_WEB_ORIGIN")
+            .ok()
+            .or_else(|| alpha.then(|| ALPHA_WEB_ORIGIN.into()))
+            .map(|origin| {
+                DesktopClient::parse_origin(&origin)
+                    .map_err(|_| "Enter a valid Lumiere web origin.")
+            })
+            .transpose()?;
         let client_id = std::env::var("LUMIERE_WORKOS_CLIENT_ID")
             .ok()
-            .or_else(|| {
-                (url.as_str().trim_end_matches('/') == ALPHA_ORIGIN).then(|| ALPHA_CLIENT_ID.into())
-            })
+            .or_else(|| alpha.then(|| ALPHA_CLIENT_ID.into()))
             .ok_or(
                 "Set LUMIERE_WORKOS_CLIENT_ID to the public WorkOS client ID for this environment.",
             )?;
@@ -66,6 +76,7 @@ impl SessionService {
             workos,
             environment: format!("{}|{client_id}", url.origin().ascii_serialization()),
             origin: url,
+            web_origin,
             vault: Arc::new(vault),
             refresh_token: Arc::default(),
         })

@@ -6,8 +6,10 @@ use super::*;
 pub(super) enum RecordRoute {
     Catalog(CatalogKind),
     AccountingDocument,
+    Payment,
     ExpenseReport,
     Document,
+    ImportJob,
 }
 
 impl RecordRoute {
@@ -17,6 +19,7 @@ impl RecordRoute {
             "purchase_order" => Some(Self::Catalog(CatalogKind::PurchaseOrders)),
             "hr_expense_sheet" => Some(Self::ExpenseReport),
             "account_move" => Some(Self::AccountingDocument),
+            "account_payment" => Some(Self::Payment),
             _ => None,
         }
     }
@@ -29,6 +32,8 @@ impl RecordRoute {
             }
             Self::ExpenseReport => Page::ExpenseReports,
             Self::Document => Page::Documents,
+            Self::Payment => Page::Payments,
+            Self::ImportJob => return can_read_import_jobs(session),
         }
         .visible(session)
     }
@@ -37,6 +42,7 @@ impl RecordRoute {
 fn resolve_record_link(
     raw: &str,
     origin: &Url,
+    web_origin: Option<&Url>,
     company_id: u64,
     organization_id: u64,
 ) -> Result<(RecordRoute, u64), &'static str> {
@@ -48,14 +54,16 @@ fn resolve_record_link(
     }
     .map_err(|_| "Enter a Lumiere record link.")?;
 
-    if url.origin() != origin.origin() || !url.username().is_empty() || url.password().is_some() {
+    let trusted_origin = url.origin() == origin.origin()
+        || web_origin.is_some_and(|origin| url.origin() == origin.origin());
+    if !trusted_origin || !url.username().is_empty() || url.password().is_some() {
         return Err("Use a record link from this Lumiere environment.");
     }
 
     for (name, value) in url.query_pairs() {
         let expected = match name.as_ref() {
-            "company" | "companyId" => company_id,
-            "organizationId" => organization_id,
+            "company" | "companyId" | "company_id" => company_id,
+            "organizationId" | "organization_id" => organization_id,
             _ => continue,
         };
         if value.parse::<u64>().ok() != Some(expected) {
@@ -64,6 +72,21 @@ fn resolve_record_link(
     }
 
     let path = url.path().trim_end_matches('/');
+    if path == "/accounting" {
+        let params: Vec<_> = url.query_pairs().collect();
+        let mut tabs = params.iter().filter(|(name, _)| name == "tab");
+        let mut filters = params.iter().filter(|(name, _)| name == "filter");
+        if tabs.next().is_some_and(|(_, value)| value == "payments")
+            && let Some(id) = filters
+                .next()
+                .and_then(|(_, value)| value.strip_prefix("id:"))
+            && tabs.next().is_none()
+            && filters.next().is_none()
+        {
+            return record_id(id).map(|id| (RecordRoute::Payment, id));
+        }
+        return Err("Use a link to an exact accounting record.");
+    }
     let (parent, id) = path
         .rsplit_once('/')
         .ok_or("Enter a Lumiere record link.")?;
@@ -71,6 +94,7 @@ fn resolve_record_link(
         "/accounting/invoices" => RecordRoute::AccountingDocument,
         "/expenses/reports" => RecordRoute::ExpenseReport,
         "/documents" => RecordRoute::Document,
+        "/settings/import-jobs" => RecordRoute::ImportJob,
         "/sales/orders" => RecordRoute::Catalog(CatalogKind::SalesOrders),
         "/purchasing/orders" => RecordRoute::Catalog(CatalogKind::PurchaseOrders),
         "/fleet/vehicles" => RecordRoute::Catalog(CatalogKind::FleetVehicles),
@@ -78,12 +102,15 @@ fn resolve_record_link(
         "/inventory/transfers" => RecordRoute::Catalog(CatalogKind::StockTransfers),
         _ => return Err("This record type is unavailable in the desktop app."),
     };
-    let id = id
+    record_id(id).map(|id| (route, id))
+}
+
+fn record_id(value: &str) -> Result<u64, &'static str> {
+    value
         .parse::<u64>()
         .ok()
         .filter(|id| *id != 0)
-        .ok_or("The link has an invalid record ID.")?;
-    Ok((route, id))
+        .ok_or("The link has an invalid record ID.")
 }
 
 impl DesktopWindow {
@@ -105,6 +132,8 @@ impl DesktopWindow {
             RecordRoute::AccountingDocument => self.show_linked_accounting_document(id, window, cx),
             RecordRoute::ExpenseReport => self.show_linked_expense_report(id, window, cx),
             RecordRoute::Document => self.show_linked_document(id, None, window, cx),
+            RecordRoute::Payment => self.show_linked_payment(id, window, cx),
+            RecordRoute::ImportJob => self.show_linked_import_job(id, window, cx),
         }
     }
 
@@ -133,6 +162,7 @@ impl DesktopWindow {
                 resolve_record_link(
                     &form.value("record-link", cx).unwrap_or_default(),
                     &service.origin,
+                    service.web_origin.as_ref(),
                     company,
                     session.organization_id,
                 )
@@ -197,29 +227,86 @@ mod tests {
     fn record_links_preserve_large_ids_and_reject_a_different_scope() {
         let origin = Url::parse("https://lumiere.example.test").unwrap();
         assert_eq!(
-            resolve_record_link("/sales/orders/9007199254740993?companyId=5", &origin, 5, 6),
+            resolve_record_link(
+                "/sales/orders/9007199254740993?companyId=5",
+                &origin,
+                None,
+                5,
+                6
+            ),
             Ok((
                 RecordRoute::Catalog(CatalogKind::SalesOrders),
                 9_007_199_254_740_993
             )),
         );
-        assert!(resolve_record_link("/purchasing/orders/9?company=2", &origin, 5, 6).is_err());
         assert!(
-            resolve_record_link("https://other.example.test/fleet/vehicles/9", &origin, 5, 6)
-                .is_err()
+            resolve_record_link("/purchasing/orders/9?company=2", &origin, None, 5, 6).is_err()
         );
-        assert!(resolve_record_link("/sales/orders/0", &origin, 5, 6).is_err());
+        assert!(
+            resolve_record_link(
+                "https://other.example.test/fleet/vehicles/9",
+                &origin,
+                None,
+                5,
+                6
+            )
+            .is_err()
+        );
+        assert!(resolve_record_link("/sales/orders/0", &origin, None, 5, 6).is_err());
         assert_eq!(
-            resolve_record_link("/inventory/transfers/11?tab=operations", &origin, 5, 6),
+            resolve_record_link(
+                "/inventory/transfers/11?tab=operations",
+                &origin,
+                None,
+                5,
+                6
+            ),
             Ok((RecordRoute::Catalog(CatalogKind::StockTransfers), 11)),
         );
         assert_eq!(
-            resolve_record_link("/expenses/reports/12", &origin, 5, 6),
+            resolve_record_link("/expenses/reports/12", &origin, None, 5, 6),
             Ok((RecordRoute::ExpenseReport, 12))
         );
         assert_eq!(
-            resolve_record_link("/documents/13?tab=versions", &origin, 5, 6),
+            resolve_record_link("/documents/13?tab=versions", &origin, None, 5, 6),
             Ok((RecordRoute::Document, 13))
+        );
+    }
+
+    #[test]
+    fn paired_web_links_open_exact_payments_and_import_jobs() {
+        let api = Url::parse("https://api.example.test").unwrap();
+        let web = Url::parse("https://web.example.test").unwrap();
+        let payment =
+            "https://web.example.test/accounting?tab=payments&filter=id%3A9007199254740993";
+        assert_eq!(
+            resolve_record_link(payment, &api, Some(&web), 5, 6),
+            Ok((RecordRoute::Payment, 9_007_199_254_740_993))
+        );
+        assert!(resolve_record_link(payment, &api, None, 5, 6).is_err());
+        assert!(
+            resolve_record_link(
+                "/accounting?tab=payments&filter=id%3A1&filter=id%3A2",
+                &api,
+                Some(&web),
+                5,
+                6
+            )
+            .is_err()
+        );
+        assert!(
+            resolve_record_link(
+                "/accounting?tab=payments&filter=id%3A1&companyId=8",
+                &api,
+                Some(&web),
+                5,
+                6
+            )
+            .is_err()
+        );
+        assert_eq!(
+            resolve_record_link("/settings/import-jobs/14", &api, Some(&web), 5, 6),
+            Ok((RecordRoute::ImportJob, 14))
         );
     }
 }

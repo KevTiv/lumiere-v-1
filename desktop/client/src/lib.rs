@@ -10,7 +10,10 @@ pub mod catalog;
 pub mod documents;
 pub mod expense_reports;
 pub mod expenses;
+pub mod imports;
 pub mod ledger;
+pub mod payments;
+pub mod purchase_orders;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -119,20 +122,20 @@ impl SessionState {
     }
 }
 
-impl DesktopClient {
-    /// Connects to the public gateway, which forwards API requests to the Rust server.
-    pub fn new(origin: &str) -> Result<Self, ClientError> {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT_CLIENT: AtomicU64 = AtomicU64::new(1);
+fn is_loopback(url: &Url) -> bool {
+    match url.host() {
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
+        _ => false,
+    }
+}
 
+impl DesktopClient {
+    /// Validate a Lumiere deployment origin without opening a connection.
+    pub fn parse_origin(origin: &str) -> Result<Url, ClientError> {
         let origin = Url::parse(origin).map_err(|_| ClientError::InvalidOrigin)?;
-        let loopback = match origin.host() {
-            Some(Host::Ipv4(ip)) => ip.is_loopback(),
-            Some(Host::Ipv6(ip)) => ip.is_loopback(),
-            _ => false,
-        };
         if origin.host().is_none()
-            || !(origin.scheme() == "https" || (origin.scheme() == "http" && loopback))
+            || !(origin.scheme() == "https" || (origin.scheme() == "http" && is_loopback(&origin)))
             || !origin.username().is_empty()
             || origin.password().is_some()
             || origin.path() != "/"
@@ -141,12 +144,20 @@ impl DesktopClient {
         {
             return Err(ClientError::InvalidOrigin);
         }
+        Ok(origin)
+    }
 
+    /// Connects to the public gateway, which forwards API requests to the Rust server.
+    pub fn new(origin: &str) -> Result<Self, ClientError> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT_CLIENT: AtomicU64 = AtomicU64::new(1);
+
+        let origin = Self::parse_origin(origin)?;
         let mut builder = Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .retry(reqwest::retry::never())
             .timeout(Duration::from_secs(20));
-        if loopback {
+        if is_loopback(&origin) {
             builder = builder.no_proxy();
         }
         let http = builder.build().map_err(|_| ClientError::Transport)?;

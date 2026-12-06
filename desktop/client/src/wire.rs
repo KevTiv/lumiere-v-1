@@ -176,6 +176,19 @@ pub(crate) fn row_id(row: &Value, camel: &str, snake: &str) -> Result<Option<u64
     }
 }
 
+pub(crate) fn identity_value(value: &Value) -> Option<String> {
+    normalized_identity(value.get("__identity__").unwrap_or(value).as_str()?)
+}
+
+pub(crate) fn normalized_identity(value: &str) -> Option<String> {
+    let value = value
+        .trim()
+        .trim_start_matches("0x")
+        .trim_start_matches("0X");
+    (value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| value.to_ascii_lowercase())
+}
+
 pub(crate) fn aliased<'a>(
     row: &'a Value,
     camel: &str,

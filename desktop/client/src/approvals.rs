@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
-use crate::wire::{Data, aliased, row_id};
+use crate::wire::{Data, aliased, identity_value, normalized_identity, row_id};
 use crate::{ClientError, DesktopClient, Scope, Scoped, SessionSnapshot};
 
 const BOARD: &str = "/api/query/workflow-human-tasks";
@@ -999,18 +999,4 @@ fn enum_tag(value: &Value) -> Option<&str> {
     (fields.len() == 1)
         .then(|| fields.keys().next().map(String::as_str))
         .flatten()
-}
-
-fn normalized_identity(value: &str) -> Option<String> {
-    let value = value
-        .trim()
-        .trim_start_matches("0x")
-        .trim_start_matches("0X");
-    (value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .then(|| value.to_ascii_lowercase())
-}
-
-fn identity_value(value: &Value) -> Option<String> {
-    let value = value.get("__identity__").unwrap_or(value);
-    normalized_identity(value.as_str()?)
 }

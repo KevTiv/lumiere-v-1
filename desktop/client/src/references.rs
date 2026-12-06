@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use tokio::time::timeout;
 
 use crate::wire::{Data, deserialize_id, deserialize_optional_id};
@@ -40,7 +40,7 @@ impl DesktopClient {
             ("companyId", company_id.to_string()),
         ];
         let rows = self
-            .reference_rows(bearer, "/api/query/account-accounts", &parameters)
+            .reference_rows::<ReferenceRow>(bearer, "/api/query/account-accounts", &parameters)
             .await?;
         Ok(unique_references(rows.into_iter().filter(|row| {
             row.organization_id == Some(organization_id) && row.company_id == Some(company_id)
@@ -56,7 +56,7 @@ impl DesktopClient {
         // This is the web's authenticated tenant-wide currency catalog.
         // Its positive IDs exclude the pre-tenant code-only catalog.
         let rows = self
-            .reference_rows(bearer, "/api/bootstrap/currencies", &[])
+            .reference_rows::<ReferenceRow>(bearer, "/api/bootstrap/currencies", &[])
             .await?;
         let currencies = unique_references(rows.into_iter().filter(|row| {
             row.organization_id.is_none_or(|id| id == organization_id)
@@ -71,15 +71,15 @@ impl DesktopClient {
             .collect())
     }
 
-    async fn reference_rows(
+    pub(crate) async fn reference_rows<T: DeserializeOwned>(
         &self,
         bearer: &str,
         path: &str,
         parameters: &[(&str, String)],
-    ) -> Result<Vec<ReferenceRow>, ClientError> {
+    ) -> Result<Vec<T>, ClientError> {
         let result = timeout(
             Duration::from_secs(3),
-            self.get::<Data<Vec<ReferenceRow>>>(bearer, path, parameters),
+            self.get::<Data<Vec<T>>>(bearer, path, parameters),
         )
         .await;
         match result {

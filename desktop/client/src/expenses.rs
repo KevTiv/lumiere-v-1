@@ -474,11 +474,11 @@ impl DesktopClient {
         let parameters = scoped_parameters(snapshot, company_id);
         let (employees, pricelists) = tokio::try_join!(
             self.get::<Data<Vec<Value>>>(bearer, "/api/query/employees", &parameters),
-            self.get::<Data<Vec<Value>>>(bearer, "/api/query/pricelists", &parameters),
+            self.pricelist_choices(bearer, snapshot, company_id),
         )?;
         let mut options = ExpenseOptions {
             employees: Vec::new(),
-            pricelists: Vec::new(),
+            pricelists,
         };
         let mut employee_ids = HashSet::new();
         for row in employees.data {
@@ -492,8 +492,25 @@ impl DesktopClient {
                 options.employees.push(ExpenseEmployee { id, name });
             }
         }
+        Ok(options)
+    }
+
+    pub(crate) async fn pricelist_choices(
+        &self,
+        bearer: &str,
+        snapshot: &SessionSnapshot,
+        company_id: u64,
+    ) -> Result<Vec<ExpensePricelist>, ClientError> {
+        let rows = self
+            .get::<Data<Vec<Value>>>(
+                bearer,
+                "/api/query/pricelists",
+                &scoped_parameters(snapshot, company_id),
+            )
+            .await?;
+        let mut choices = Vec::new();
         let mut pricelist_ids = HashSet::new();
-        for row in pricelists.data {
+        for row in rows.data {
             if row_id(&row, "organizationId", "organization_id")? != Some(snapshot.organization_id)
                 || aliased(&row, "companyId", "company_id")?.is_none()
                 || row_id(&row, "companyId", "company_id")?.is_some_and(|id| id != company_id)
@@ -509,14 +526,14 @@ impl DesktopClient {
                 if !pricelist_ids.insert(id) {
                     return Err(ClientError::InvalidResponse);
                 }
-                options.pricelists.push(ExpensePricelist {
+                choices.push(ExpensePricelist {
                     id,
                     name,
                     currency_id,
                 });
             }
         }
-        Ok(options)
+        Ok(choices)
     }
 
     async fn read_expense_effect(
