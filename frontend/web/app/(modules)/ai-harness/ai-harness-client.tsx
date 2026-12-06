@@ -7,6 +7,7 @@ import { WorkspaceNav } from "@lumiere/ui/pages/workspace-nav"
 import type { ModuleTab } from "@lumiere/ui/lib/module-types"
 import { moduleTabHref } from "@lumiere/ui/lib/workspace-navigation"
 import { useModuleTab } from "@/hooks/use-module-tab"
+import { useCalendarTimezone } from "@/lib/use-calendar-timezone"
 import { DashboardHeader } from "@lumiere/ui"
 
 import { ReportAnalysisPanel } from "./report-analysis-panel"
@@ -31,6 +32,7 @@ export function AiHarnessClient({
   canManagePlatformProfile = false,
 }: AiHarnessClientProps) {
   const { t } = useTranslation()
+  const calendarTimezone = useCalendarTimezone()
   const searchParams = useSearchParams()
   const savedRunId = Number(searchParams.get("runId"))
   const savedCompanyId = Number(searchParams.get("companyId"))
@@ -106,7 +108,7 @@ export function AiHarnessClient({
         </TabsContent>
 
         <TabsContent value="run-lifecycle">
-          <RunLifecyclePanel companies={companies} />
+          <RunLifecyclePanel companies={companies} timeZone={calendarTimezone.timeZone} />
         </TabsContent>
         <TabsContent value="search-indexing">
           <SearchIndexingPanel companies={companies} />
