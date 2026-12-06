@@ -21,10 +21,11 @@ function DropdownMenuTrigger({
   onKeyDown,
   ...props
 }: MenuPrimitive.Trigger.Props & { asChild?: boolean }) {
-  const handleKeyDown: React.KeyboardEventHandler<HTMLButtonElement> = (event) => {
+  const handleKeyDown: MenuPrimitive.Trigger.Props["onKeyDown"] = (event) => {
     onKeyDown?.(event)
     if (
       !event.defaultPrevented &&
+      !event.baseUIHandlerPrevented &&
       (event.key === "Enter" || event.key === " ") &&
       event.currentTarget.getAttribute("aria-expanded") !== "true"
     ) {
@@ -116,13 +117,14 @@ function DropdownMenuContent({
   className,
   align = "start",
   alignOffset = 0,
+  collisionPadding,
   side = "bottom",
   sideOffset = 4,
   onCloseAutoFocus,
   finalFocus,
   ...props
 }: MenuPrimitive.Popup.Props &
-  Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset"> & {
+  Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "collisionPadding" | "side" | "sideOffset"> & {
     onCloseAutoFocus?: (event: Event) => void
   }) {
   const resolvedFinalFocus = onCloseAutoFocus
@@ -138,6 +140,7 @@ function DropdownMenuContent({
       <MenuPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}
+        collisionPadding={collisionPadding}
         side={side}
         sideOffset={sideOffset}
         className="isolate z-50"
