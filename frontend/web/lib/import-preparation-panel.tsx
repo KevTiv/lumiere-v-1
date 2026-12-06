@@ -1427,6 +1427,53 @@ function ReportControls({ files }: { files: CoverageFile[] }) {
   )
 }
 
+function ReconciliationProductDetails({
+  evidence,
+  conflict,
+}: {
+  evidence?: ImportCoverage["reconciliation"][number]["productEvidence"]
+  conflict?: ImportCoverage["reconciliation"][number]["productConflict"]
+}) {
+  const { t } = useTranslation()
+  const details = evidence ?? conflict
+  if (!details) return null
+
+  const reason = "value" in details ? {
+    source_sku: t("settings.importPreparation.matchingSourceSku", {
+      defaultValue: "Matching source SKU {{value}}", value: details.value,
+    }),
+    source_barcode: t("settings.importPreparation.matchingSourceBarcode", {
+      defaultValue: "Matching source barcode {{value}}", value: details.value,
+    }),
+    reviewed_alias: t("settings.importPreparation.reviewedProductAlias", {
+      defaultValue: "Reviewed product alias · {{value}}", value: details.value,
+    }),
+  }[details.kind] : {
+    unconfirmed_label: t("settings.importPreparation.unconfirmedProductLabel", {
+      defaultValue: "These labels need a matching SKU, barcode, or reviewed product alias.",
+    }),
+    conflicting_identifiers: t("settings.importPreparation.conflictingProductIdentifiers", {
+      defaultValue: "Check the different product identifiers in the source rows.",
+    }),
+    conflicting_variant: t("settings.importPreparation.conflictingProductVariant", {
+      defaultValue: "Check which product variant was sold. The source rows describe different variants.",
+    }),
+  }[details.kind]
+  return (
+    <div className="mt-1 space-y-1">
+      <p className="break-words">{reason}</p>
+      <p className="text-muted-foreground">{t("settings.importPreparation.originalProductLabels", {
+        defaultValue: "Original product labels",
+      })}</p>
+      <ul className="list-disc space-y-1 pl-5">
+        {details.labels.map((label, index) => (
+          <li key={index} className="whitespace-pre-wrap break-words">{label}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function ReconciliationCoverage({
   groups,
   files,
@@ -1484,11 +1531,12 @@ function ReconciliationCoverage({
         })}
       </p>
       <ul className="space-y-2">
-        {groups.slice(page * 50, (page + 1) * 50).map(({ retainedSource, sources, status }, index) => (
+        {groups.slice(page * 50, (page + 1) * 50).map(({ retainedSource, sources, status, productEvidence, productConflict }, index) => (
           <li key={page * 50 + index} className="rounded border p-2">
             <p className="font-medium">{retainedSource
               ? t("settings.importPreparation.reconciledRecord", { defaultValue: "Matching rows counted once" })
               : statusLabel(status)}</p>
+            <ReconciliationProductDetails evidence={productEvidence} conflict={productConflict} />
             <ul className="mt-2 grid gap-2 sm:grid-cols-2">
               {(retainedSource
                 ? [retainedSource, ...sources.filter(source => JSON.stringify(source) !== JSON.stringify(retainedSource)).slice(0, 9)]

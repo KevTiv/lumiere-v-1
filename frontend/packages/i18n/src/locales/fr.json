@@ -90,6 +90,8 @@
     "catalogVariantId": "ID de la variante du catalogue",
     "sku": "Référence (SKU)",
     "chooseCatalogProduct": "Choisir un produit du catalogue pour {{source}}",
+    "chooseCatalogMatch": "Choisir une correspondance dans le catalogue",
+    "similarCatalogProductWording": "Libellé similaire · {{product}}",
     "matchBySource": "Utiliser les valeurs sources",
     "compareProductMapping": "Comparer les correspondances du produit",
     "savedProductMapping": "Correspondance enregistrée",
@@ -4804,6 +4806,13 @@
       "errorRows": "Erreurs"
     },
     "importPreparation": {
+      "matchingSourceSku": "Même référence source (SKU) {{value}}",
+      "matchingSourceBarcode": "Même code-barres source {{value}}",
+      "reviewedProductAlias": "Alias produit validé · {{value}}",
+      "unconfirmedProductLabel": "Pour relier ces libellés, vérifiez une référence ou un code-barres commun, ou utilisez un alias produit validé.",
+      "conflictingProductIdentifiers": "Vérifiez les identifiants produit qui diffèrent dans les lignes sources.",
+      "conflictingProductVariant": "Vérifiez la variante vendue. Les lignes sources décrivent des variantes différentes.",
+      "originalProductLabels": "Libellés produit d’origine",
       "computedTotal": "Somme des lignes chiffrées",
       "controlCurrency": "Devise",
       "controlRow": "Ligne {{row}}",

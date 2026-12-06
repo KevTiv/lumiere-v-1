@@ -8,7 +8,7 @@ import base64
 import binascii
 import csv
 from collections import Counter, defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal, DecimalException
 from fractions import Fraction
@@ -617,6 +617,35 @@ def is_stable_sale_reference(value):
             and not any(ord(character) < 32 or 127 <= ord(character) <= 159 for character in value))
 
 
+PRODUCT_CODES = ("internal_reference", "barcode")
+PRODUCT_LABELS = {
+    "poulet entier": "whole chicken",
+    "inkoko yose": "whole chicken",
+    "demi poulet": "half chicken",
+    "poitrine de poulet": "chicken breast",
+}
+PRODUCT_CUTS = {
+    "whole": "whole", "entier": "whole", "yose": "whole",
+    "half": "half", "demi": "half", "igice": "portion",
+    "breast": "breast", "poitrine": "breast",
+    "thigh": "thigh", "cuisse": "thigh",
+    "wing": "wing", "wings": "wing", "aile": "wing", "ailes": "wing",
+}
+PACK_NUMBER = re.compile(r"[0-9]+(?:[.,][0-9]+)?(?:\s*(kg|g|lb|oz|ml|l|cl)\b)?", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class SaleLineEvidence:
+    identity: str
+    facts: dict
+    source: dict
+    original_label: str
+    proposed_label: str
+    original_codes: dict
+    alias_applied: bool
+    complete: bool
+
+
 def sale_line_evidence(file, section, item):
     values = {key: (value or "").strip() for key, value in item["proposed"].items()}
     issuer, reference = (values.get(key, "") for key in rules.SALE_LINE_IDENTITY)
@@ -626,28 +655,79 @@ def sale_line_evidence(file, section, item):
     identity = rules.fingerprint({"shop": shop.lower(), "issuer": issuer, "reference": reference})
     # Compare business values, independently of worksheet coordinates or display precision.
     facts = {key: values.get(key, "") for key in (
-        "sale_date", "product_label", "source_unit", "currency_code", "internal_reference", "barcode",
-        *rules.SHOP_SALE_AMOUNTS,
+        "sale_date", "source_unit", "currency_code", *rules.SHOP_SALE_AMOUNTS,
     )}
-    complete = prepared_sale_amount(item) is not None
-    source = identity_source(file, section, item)
-    file["sale_lines"].append((identity, facts, complete, source))
+    originals = {field["key"]: field["sourceValue"] or "" for field in item["fields"]}
+    original_label = originals["product_label"]
+    _, alias_applied = rules.text_rule_result(original_label, "product_label", section)
+    original_codes = {key: originals.get(key, "").strip() for key in PRODUCT_CODES}
+    complete = prepared_sale_amount(item) is not None and all(
+        values.get(key, "") == originals.get(key, "").strip()
+        for key in (*PRODUCT_CODES, *rules.SALE_LINE_IDENTITY)
+    )
+    file["sale_lines"].append(SaleLineEvidence(
+        identity, facts, identity_source(file, section, item), original_label,
+        values["product_label"], original_codes, alias_applied, complete,
+    ))
 
 
-def reconcile_sale_lines(files):
+def pack_signature(label):
+    return tuple(re.sub(r"\s+", "", match[0].lower()).replace(",", ".")
+                 for match in PACK_NUMBER.finditer(label))
+
+
+def known_product_cuts(label):
+    return frozenset(PRODUCT_CUTS[word] for word in label.split() if word in PRODUCT_CUTS)
+
+
+def comparable_source_code(value):
+    return value if is_stable_sale_reference(value) and not re.match(r"^hist(?:$|[-_:])", value, re.I) else ""
+
+
+def compare_sale_products(matches):
+    labels = list(dict.fromkeys(match.original_label for match in matches))
+    samples = list(dict.fromkeys(clipped(label, 300) for label in labels[:10]))
+    normalized = [rules.normalized_header(label) for label in labels]
+    cuts = {known for label in normalized if (known := known_product_cuts(label))}
+    if len(cuts) > 1 or len({pack_signature(label) for label in labels}) > 1:
+        return False, {"productConflict": {"kind": "conflicting_variant", "labels": samples}}
+    codes = {key: {match.original_codes[key] for match in matches} for key in PRODUCT_CODES}
+    if any(len({value for value in values if value}) > 1 for values in codes.values()):
+        return False, {"productConflict": {"kind": "conflicting_identifiers", "labels": samples}}
+    proposed = {match.proposed_label for match in matches}
+    if any(match.alias_applied for match in matches):
+        if len(proposed) == 1:
+            return True, {"productEvidence": {"kind": "reviewed_alias", "value": next(iter(proposed)), "labels": samples}}
+        return False, {"productConflict": {"kind": "unconfirmed_label", "labels": samples}}
+    if len({label.strip() for label in labels}) == len(proposed) == 1 and all(
+        len(values) == 1 for values in codes.values()
+    ):
+        return True, {}
+    if len({PRODUCT_LABELS.get(label, label) for label in normalized}) == 1:
+        for key, kind in (("barcode", "source_barcode"), ("internal_reference", "source_sku")):
+            if len(codes[key]) == 1 and (value := comparable_source_code(next(iter(codes[key])))):
+                return True, {"productEvidence": {"kind": kind, "value": value, "labels": samples}}
+    return False, {"productConflict": {"kind": "unconfirmed_label", "labels": samples}}
+
+
+def reconcile_sale_lines(files, uncertain_identities):
     groups = defaultdict(list)
     for file in files:
-        for identity, facts, complete, source in file["sale_lines"]:
-            groups[identity].append((facts, complete, source))
+        for match in file["sale_lines"]:
+            groups[match.identity].append(match)
     for identity, matches in sorted(groups.items()):
         if len(matches) < 2:
             continue
-        facts, _, retained = matches[0]
-        same = all(complete and other == facts for other, complete, _ in matches)
+        facts = matches[0].facts
+        eligible = all(match.complete and match.facts == facts
+                       and reconciliation_item_key(match.source) not in uncertain_identities for match in matches)
+        same, details = compare_sale_products(matches) if eligible else (False, {})
         result = {"status": "same_record" if same else "conflicting_version",
-                  "identitySha256": identity, "sources": [source for _, _, source in matches]}
+                  "identitySha256": identity, "sources": [match.source for match in matches], **details}
         if same:
-            result["retainedSource"] = retained
+            result["retainedSource"] = max(
+                matches, key=lambda match: sum(bool(comparable_source_code(code)) for code in match.original_codes.values())
+            ).source
         yield result
 
 
@@ -718,6 +798,8 @@ def prepare_sections(file, mode, duplicate, *, detected_sales=None):
         rows = []
         control_rows = []
         sales = section.target_entity == "source_observation" and rules.SHOP_SALE_REQUIRED <= set(headers)
+        classified_sales = (sales and "observation_kind" not in headers
+                            and len(headers) + (3 if file["sheet"] else 2) <= 32)
         product_column = headers.index("product_label") if sales else None
         for record in range(section.first_record, section.last_record + 1):
             number, full_cells = file["rows"][record - 1]
@@ -739,14 +821,14 @@ def prepare_sections(file, mode, duplicate, *, detected_sales=None):
         if mode == "inspect_only" or duplicate:
             items = [raw_observation(file, number, cells) for number, cells in rows]
         elif target == "source_observation":
-            items = mapped_observation_items(file, headers, rows, section, classified_sales=detected_sales is not None)
+            items = mapped_observation_items(file, headers, rows, section, classified_sales=classified_sales)
         else:
             items = standard_items(file, headers, target, rows, section)
         if sales:
             add_mapped_sales_controls(file, section, headers, rows, control_rows)
         for item in items:
             item["key"] = f"{section.key}-{item['key']}"
-            if detected_sales and mode != "inspect_only" and not duplicate:
+            if classified_sales and mode != "inspect_only" and not duplicate:
                 sale_line_evidence(file, section, item)
             if section.identity_fields and mode != "inspect_only" and not duplicate:
                 file["identities"].append({
@@ -1526,7 +1608,9 @@ def prepare(payload):
         counts = Counter(decision["status"] for decision in reconciliation)
         for status, count in sorted(counts.items()):
             warnings.add(f"Business identity review: {count} {status.replace('_', ' ')} group(s). Affected rows remain evidence until their identity is resolved.")
-    sales_reconciliation = list(reconcile_sale_lines(file for file, _ in prepared_files))
+    sales_reconciliation = list(reconcile_sale_lines(
+        (file for file, _ in prepared_files), uncertain_identities,
+    ))
     reconciled_sales = {}
     for group in sales_reconciliation:
         retained = group.get("retainedSource")

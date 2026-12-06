@@ -16,6 +16,7 @@ async function mockTasks(page: Page, options: {
   seedPendingTask?: boolean
   waitForScan?: Promise<void>
   reviewedRecords?: () => ChatImportReviewedRecords | undefined
+  coverage?: (task: Task) => Task["coverage"]
 } = {}) {
   const tasks = new Map<string, Task>()
   const pending = ({
@@ -66,6 +67,7 @@ async function mockTasks(page: Page, options: {
       id: "71", title: preparing ? "Synthetic farm history" : "Synthetic file inspection",
       targetEntity: "source_observation", total: 15, pending: 15, confirmed: 0, excluded: 0,
     }]
+    if (preparing && options.coverage) task.coverage = options.coverage(task)
   }
   await page.route("**/api/import-tasks**", async route => {
     const url = new URL(route.request().url())
@@ -356,6 +358,65 @@ test("a prepared task opens its exact source in the existing review workspace", 
   expect(requests.businessWrites).toBe(0)
 })
 
+test("assessment explains source product matches and held variants", async ({ page }) => {
+  const requests = await mockTasks(page, { coverage: task => {
+    const sources = task.files.map((file, index) => ({
+      fileName: file.fileName, sourceSha256: file.sha256, record: 2,
+      rowStart: 2, rowEnd: 2, sectionKey: "sales", itemKey: `sales-${index}`,
+    }))
+    const variants = sources.map(source => ({
+      ...source, record: 3, rowStart: 3, rowEnd: 3, itemKey: `${source.itemKey}-variant`,
+    }))
+    const files = task.files.map((file, index) => ({
+      fileName: file.fileName, sourceSha256: file.sha256, byteCount: file.size, worksheet: null,
+      status: "prepared" as const, recordCount: 3, reviewRecords: 2, blankRecords: 0, headerRecords: 1,
+      records: [
+        { record: 1, rowStart: 1, rowEnd: 1, columns: 2, sectionKeys: ["sales"], disposition: "header" as const, itemKeys: [] },
+        ...[sources[index], variants[index]].map(({ record, rowStart, rowEnd, itemKey }) => ({
+          record, rowStart, rowEnd, columns: 2, sectionKeys: ["sales"], disposition: "review" as const, itemKeys: [itemKey],
+        })),
+      ],
+      sections: [{
+        key: "sales", targetEntity: "source_observation", headerRecord: 1, firstRecord: 2, lastRecord: 3,
+        firstColumn: 1, lastColumn: 2, headerSha256: null,
+      }],
+      layoutSha256: null, error: null,
+    }))
+    return {
+      version: 1, complete: true, files, reconciliation: [
+        {
+          status: "same_record", identitySha256: "1".repeat(64), sources, retainedSource: sources[0],
+          productEvidence: { kind: "source_sku", value: "000042", labels: ["Whole chicken", "Poulet entier"] },
+        },
+        {
+          status: "conflicting_version", identitySha256: "2".repeat(64), sources: variants,
+          productConflict: { kind: "conflicting_variant", labels: ["Whole chicken 1 kg", "Poulet entier 2 kg"] },
+        },
+      ],
+    }
+  } })
+  await mockSourceReview(page)
+  await openChat(page)
+  await page.getByTestId("erp-ai-chat-file-input").setInputFiles([
+    { name: "register.csv", mimeType: "text/csv", buffer: Buffer.from("product,sku\nWhole chicken,000042\nWhole chicken 1 kg,000099\n") },
+    { name: "ventes.csv", mimeType: "text/csv", buffer: Buffer.from("produit,code\nPoulet entier,000042\nPoulet entier 2 kg,000099\n") },
+  ])
+  await page.getByRole("button", { name: "Review Synthetic farm history", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("tab", { name: "Sources", exact: true }).click()
+  await dialog.getByText("2 source overlap or identity groups", { exact: true }).click()
+  const matched = dialog.getByRole("listitem").filter({ has: page.getByText("Matching source SKU 000042", { exact: true }) })
+  await expect(matched).toContainText("Whole chicken")
+  await expect(matched).toContainText("Poulet entier")
+  await expect(matched).toContainText("Kept as duplicate evidence")
+  const held = dialog.getByRole("listitem").filter({
+    has: page.getByText("Check which product variant was sold. The source rows describe different variants.", { exact: true }),
+  })
+  await expect(held).toContainText("Whole chicken 1 kg")
+  await expect(held).toContainText("Poulet entier 2 kg")
+  expect(requests.businessWrites).toBe(0)
+})
+
 test("Shop Sales queues only ready rows and resumes the same run after reload", async ({ page }) => {
   let reviewedRecords: ChatImportReviewedRecords | undefined
   const requests = await mockTasks(page, { reviewedRecords: () => reviewedRecords })
@@ -452,6 +513,10 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
         itemId: row.id, status: "held", recordId: recordIds[index],
         reason: "These sales may be duplicates.",
         duplicateReview: { recordIds: duplicateApproval.recordIds },
+      } : index === 0 && !hasProductChoice ? {
+        itemId: row.id, status: "held",
+        reason: "Confirm the catalog product for the source wording.",
+        productCandidates: [{ ...productChoice, name: "Whole chicken", sku: "0004", reason: "similar_wording" }],
       } : {
         itemId: row.id, status: "ready", digest: previewDigests[index],
         periodStart: row.values.sale_date, periodEnd: row.values.sale_date,
@@ -461,9 +526,6 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
             ? { ...productChoice, canonicalProductName: "Whole chicken", sku: "0004" }
             : {}),
         },
-        productCandidates: index === 0 && !hasProductChoice
-          ? [{ ...productChoice, name: "Whole chicken", sku: "0004" }]
-          : undefined,
         recordId: index ? recordIds[index] : undefined,
         duplicateReview: index === 1 ? { recordIds: duplicateApproval.recordIds, approvalNote } : undefined,
       }),
@@ -510,8 +572,14 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
   await expect(dialog.getByRole("link", { name: "View history", exact: true })).toHaveAttribute(
     "href", "/sales?tab=shop-sales&backfillCompany=9001&backfillRecord=51",
   )
+  const productMatch = dialog.getByLabel("Choose a catalog product for Inkoko")
+  await expect(productMatch).toHaveValue("")
+  await expect(productMatch).toHaveAccessibleDescription("Source product · Inkoko")
+  const wordingSuggestion = productMatch.getByRole("option", { name: "Similar wording · Whole chicken · 0004" })
+  await expect(wordingSuggestion).toHaveCount(1)
+  expect(enqueues).toHaveLength(0)
   await duplicate.getByLabel("Administrator’s reason for keeping these sales separate").fill(duplicateApproval.note)
-  await dialog.getByLabel("Choose a catalog product for Inkoko").selectOption({ label: "Whole chicken · 0004" })
+  await productMatch.selectOption({ label: "Similar wording · Whole chicken · 0004" })
   await expect(dialog.getByRole("button", { name: /Save and verify/ })).toHaveCount(0)
   await dialog.getByRole("button", { name: "Preview shop sales" }).click()
   await expect(dialog.getByText("SKU 0004", { exact: false }).first()).toBeVisible()
