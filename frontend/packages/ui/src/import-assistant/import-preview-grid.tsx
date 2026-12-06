@@ -33,7 +33,7 @@ export function ImportPreviewGrid({ preview, viewportLabel }: ImportPreviewGridP
     [t],
   )
 
-  const previewColumns = useMemo<ErpGridColumn<Record<string, unknown>>[]>(
+  const previewColumns = useMemo<ErpGridColumn<ImportPreviewResponse["rows"][number]>[]>(
     () =>
       Object.keys(preview.rows[0] ?? {})
         .slice(0, 6)
