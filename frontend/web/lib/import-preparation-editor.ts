@@ -309,11 +309,22 @@ export function prunePreparationSection(
 export function savedPreparationRules(
   task: ChatImportTask,
 ): Record<string, ImportPreparationRules> {
-  return Object.fromEntries(
+  const rules: Record<string, ImportPreparationRules> = Object.fromEntries(
     (task.preparation?.files ?? []).map(
       ({ fileName, sourceSha256: _digest, ...options }) => [fileName, options],
     ),
   )
+  if (task.initialMode !== "assess_import") return rules
+  for (const { fileName } of task.files) {
+    if (rules[fileName]?.worksheetNames) continue
+    const worksheetNames = task.coverage?.files.flatMap((entry) =>
+      entry.fileName === fileName && entry.availableWorksheets && entry.worksheet !== null
+        ? [entry.worksheet]
+        : [],
+    )
+    if (worksheetNames?.length) rules[fileName] = { ...rules[fileName], worksheetNames }
+  }
+  return rules
 }
 
 function hasRules(options: ImportPreparationRules): boolean {

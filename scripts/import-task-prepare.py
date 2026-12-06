@@ -18,13 +18,9 @@ import io
 import json
 import os
 from pathlib import Path
-import posixpath
 import re
 import subprocess
 import sys
-import zipfile
-import zlib
-import xml.etree.ElementTree as ET
 
 MAX_FILES = 20
 MAX_FILE_BYTES = 5_000_000
@@ -34,8 +30,6 @@ MAX_OUTPUT_BYTES = 7_500_000
 MAX_ROWS = 25_000
 MAX_CELLS = 100_000
 MAX_COLUMNS = 200
-MAX_XML_BYTES = 10_000_000
-MAX_ZIP_BYTES = 25_000_000
 MAX_VALUE = 2000
 
 _spec = importlib.util.spec_from_file_location(
@@ -52,10 +46,6 @@ sys.modules[_rule_spec.name] = rules
 _rule_spec.loader.exec_module(rules)
 
 PreparationError = rules.PreparationError
-
-
-class WorksheetSelectionRequired(PreparationError):
-    """A saved workbook needs an explicit worksheet selection."""
 
 
 class SelectedWorksheetMissing(PreparationError):
@@ -193,121 +183,12 @@ def csv_rows(data, delimiter=None, selected_encoding=None):
         fail(f"CSV record starting at line {start} is malformed. Check its quoting and save it again.")
 
 
-def xml_document(archive, name):
-    try:
-        info = archive.getinfo(name)
-    except KeyError:
-        fail("The workbook is missing a required XML part.")
-    if info.file_size > MAX_XML_BYTES:
-        fail("A workbook part exceeds the 10 MB expansion limit.")
-    content = archive.read(info)
-    if b"\x00" in content or b"<!DOCTYPE" in content.upper() or b"<!ENTITY" in content.upper():
-        fail("Workbook XML entity declarations are unsupported.")
-    try:
-        return ET.fromstring(content)
-    except ET.ParseError:
-        fail("The workbook contains malformed XML.")
-
-
-def local_tag(element):
-    return element.tag.rsplit("}", 1)[-1]
-
-
-def xlsx_rows(data, selection=None):
-    try:
-        archive = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile:
-        fail("The XLSX file is not a valid workbook.")
-    with archive:
-        entries = archive.infolist()
-        if (len(entries) > 1000 or len({entry.filename for entry in entries}) != len(entries)
-                or sum(entry.file_size for entry in entries) > MAX_ZIP_BYTES
-                or any(entry.flag_bits & 1 for entry in entries)):
-            fail("The workbook exceeds safe expansion limits or is encrypted.")
-        workbook = xml_document(archive, "xl/workbook.xml")
-        sheets = [node for node in workbook.iter() if local_tag(node) == "sheet"]
-        multiple_worksheets = len(sheets) > 1
-        if selection:
-            sheets = [sheet for sheet in sheets if sheet.attrib.get("name") == selection.sheet_name]
-        if len(sheets) != 1:
-            if not selection and len(sheets) > 1:
-                raise WorksheetSelectionRequired("Choose which visible worksheets to prepare.")
-            fail("The selected worksheet is missing or ambiguous." if selection else
-                 "The workbook needs an importable worksheet.")
-        sheet = sheets[0]
-        relationship = next((value for key, value in sheet.attrib.items() if key.endswith("}id")), None)
-        relationships = xml_document(archive, "xl/_rels/workbook.xml.rels")
-        target = next((node.attrib.get("Target") for node in relationships
-                       if node.attrib.get("Id") == relationship and node.attrib.get("TargetMode") != "External"), None)
-        if not target:
-            fail("The workbook worksheet relationship is invalid.")
-        sheet_path = posixpath.normpath(target.lstrip("/") if target.startswith("/") else "xl/" + target)
-        if not sheet_path.startswith("xl/worksheets/"):
-            fail("The workbook worksheet path is unsupported.")
-        shared = []
-        if "xl/sharedStrings.xml" in archive.namelist():
-            shared = ["".join(node.itertext()) for node in xml_document(archive, "xl/sharedStrings.xml")
-                      if local_tag(node) == "si"]
-        document = xml_document(archive, sheet_path)
-        rows = []
-        previous_row = 0
-        max_column = 0
-        for row in document.iter():
-            if local_tag(row) != "row":
-                continue
-            row_number = row.attrib.get("r", str(previous_row + 1))
-            if not row_number.isdigit() or not previous_row < int(row_number) <= 1_048_576:
-                fail("The workbook has invalid or repeated worksheet row numbers.")
-            previous_row = int(row_number)
-            selected_row = not selection or selection.includes_row(previous_row)
-            cells = []
-            previous_column = 0
-            for cell in row:
-                if local_tag(cell) != "c":
-                    continue
-                reference = cell.attrib.get("r", "")
-                match = re.fullmatch(r"([A-Z]+)([1-9][0-9]*)", reference)
-                if not match or int(match[2]) != previous_row:
-                    fail("The workbook has an invalid cell reference.")
-                index = 0
-                for letter in match[1]:
-                    index = index * 26 + ord(letter) - 64
-                if not previous_column < index <= (16_384 if selection else MAX_COLUMNS):
-                    fail("Workbook cells must be ordered within the column limit.")
-                previous_column = index
-                max_column = max(max_column, index)
-                if selection and (not selected_row or not selection.first_column <= index <= selection.last_column):
-                    continue
-                cells.extend([""] * (index - len(cells)))
-                if any(local_tag(node) == "f" for node in cell):
-                    fail("Workbook formulas require review. Export calculated values as CSV and retry.")
-                value = next((node.text or "" for node in cell if local_tag(node) == "v"), "")
-                kind = cell.attrib.get("t", "n")
-                if kind == "s":
-                    if not value.isdigit() or int(value) >= len(shared):
-                        fail("The workbook has an invalid shared-string reference.")
-                    value = shared[int(value)]
-                elif kind == "inlineStr":
-                    value = "".join(node.text or "" for node in cell.iter() if local_tag(node) == "t")
-                elif kind in {"e", "b"}:
-                    # Preserve errors and booleans as literal source text, never numbers.
-                    value = ("TRUE" if value == "1" else "FALSE") if kind == "b" else value
-                cells[-1] = value
-            if selected_row:
-                rows.append((previous_row, cells))
-            if len(rows) > MAX_ROWS:
-                fail("The workbook exceeds the 25,000-row preparation limit.")
-        if selection and (previous_row < selection.last_row or max_column < selection.last_column):
-            fail("The selected cell range is outside the worksheet.")
-        return rows, checked_value(sheet.attrib.get("name", "Worksheet")), multiple_worksheets
-
-
-def import_workbook(data, worksheets=()):
+def import_workbook(data, *arguments):
     """Inspect original bytes in the same isolated worker used for workbook admission."""
     worker = os.environ.get("LUMIERE_WORKBOOK_EXTRACT_SCRIPT") or str(Path(__file__).resolve().with_name("workbook-extract.py"))
     try:
         result = subprocess.run(
-            ["/usr/bin/python3", "-I", "-S", worker, "--import-worksheets", *worksheets],
+            ["/usr/bin/python3", "-I", "-S", worker, *arguments],
             input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             env={}, cwd="/", timeout=8, check=False,
         )
@@ -321,10 +202,12 @@ def import_workbook(data, worksheets=()):
         if error == "workbook_formula_requires_values_only_copy":
             fail("Workbook formulas require a values-only copy. Save calculated values as XLSX or CSV and retry.")
         if error == "workbook_import_worksheet_selection":
-            raise SelectedWorksheetMissing("A selected worksheet is missing. Review the worksheets in this workbook and choose again.")
+            raise SelectedWorksheetMissing("The selected worksheet is missing or ambiguous. Review the workbook and choose again.")
+        if error == "workbook_import_range_bounds":
+            fail("The selected cell range is outside the worksheet.")
         fail("The workbook exceeds supported worksheet limits or contains unsupported content. Upload a visible values-only XLSX or CSV.")
     if (extraction.get("sourceSha256") != hashlib.sha256(data).hexdigest()
-            or extraction.get("policyVersion") != "xlsx-static-seccomp-v1"):
+            or extraction.get("policyVersion") != "xlsx-static-seccomp-v2"):
         fail("Workbook inspection did not match the saved original file.")
     return extraction
 
@@ -720,6 +603,82 @@ def is_sale_control(cells, product_column):
                for index in {0, product_column})
 
 
+def identity_source(file, section, item):
+    record = file["record_numbers"][item["source"]["row"]]
+    start, end = file["coordinates"][record - 1]
+    return {"fileName": file["name"], "sourceSha256": file["sha256"],
+            "record": record, "rowStart": start, "rowEnd": end,
+            "sectionKey": section.key, "itemKey": item["key"],
+            **({"worksheet": file["sheet"]} if file["sheet"] else {})}
+
+
+def is_stable_sale_reference(value):
+    return (bool(value) and value.lower() != "unknown" and len(value.encode("utf-8")) <= 160
+            and not any(ord(character) < 32 or 127 <= ord(character) <= 159 for character in value))
+
+
+def sale_line_evidence(file, section, item):
+    values = {key: (value or "").strip() for key, value in item["proposed"].items()}
+    issuer, reference = (values.get(key, "") for key in rules.SALE_LINE_IDENTITY)
+    shop = values["shop"]
+    if not shop or not all(map(is_stable_sale_reference, (issuer, reference))):
+        return
+    identity = rules.fingerprint({"shop": shop.lower(), "issuer": issuer, "reference": reference})
+    # Compare business values, independently of worksheet coordinates or display precision.
+    facts = {key: values.get(key, "") for key in (
+        "sale_date", "product_label", "source_unit", "currency_code", "internal_reference", "barcode",
+        *rules.SHOP_SALE_AMOUNTS,
+    )}
+    complete = prepared_sale_amount(item) is not None
+    source = identity_source(file, section, item)
+    file["sale_lines"].append((identity, facts, complete, source))
+
+
+def reconcile_sale_lines(files):
+    groups = defaultdict(list)
+    for file in files:
+        for identity, facts, complete, source in file["sale_lines"]:
+            groups[identity].append((facts, complete, source))
+    for identity, matches in sorted(groups.items()):
+        if len(matches) < 2:
+            continue
+        facts, _, retained = matches[0]
+        same = all(complete and other == facts for other, complete, _ in matches)
+        result = {"status": "same_record" if same else "conflicting_version",
+                  "identitySha256": identity, "sources": [source for _, _, source in matches]}
+        if same:
+            result["retainedSource"] = retained
+        yield result
+
+
+def reconciliation_item_key(source):
+    return source["fileName"], source.get("worksheet"), source["itemKey"]
+
+
+def prepared_sale_amount(item):
+    facts = item["proposed"]
+    if facts.get("observation_kind") != "historical_shop_sale":
+        return None
+    if any((facts.get(key) or "").strip().lower() in {"", "unknown"} for key in rules.SHOP_SALE_REQUIRED):
+        return None
+    date = item.get("businessDate", {})
+    if date.get("precision") != "day" or date.get("from") != facts["sale_date"]:
+        return None
+    issuer, reference = ((facts.get(key) or "").strip() for key in rules.SALE_LINE_IDENTITY)
+    if (issuer or reference) and not all(map(is_stable_sale_reference, (issuer, reference))):
+        return None
+    return facts["currency_code"], Decimal(facts["sale_amount"])
+
+
+def retain_sale_source_evidence(item, issue):
+    fields = [field for field in item["fields"] if field["key"] in {
+        "source_cells", "source_worksheet", *rules.SALE_LINE_IDENTITY,
+    }]
+    item["fields"] = fields
+    item["proposed"] = {field["key"]: item["proposed"][field["key"]] for field in fields}
+    item["issue"] = issue
+
+
 def prepare_sections(file, mode, duplicate, *, detected_sales=None):
     """Apply only exact, source-bound sections; unselected cells stay in review."""
     batches = []
@@ -787,19 +746,16 @@ def prepare_sections(file, mode, duplicate, *, detected_sales=None):
             add_mapped_sales_controls(file, section, headers, rows, control_rows)
         for item in items:
             item["key"] = f"{section.key}-{item['key']}"
+            if detected_sales and mode != "inspect_only" and not duplicate:
+                sale_line_evidence(file, section, item)
             if section.identity_fields and mode != "inspect_only" and not duplicate:
-                record = file["record_numbers"][item["source"]["row"]]
-                start, end = file["coordinates"][record - 1]
                 file["identities"].append({
                     "namespace": section.identity_namespace, "targetEntity": target,
                     "identityFields": list(section.identity_fields),
                     "identityValues": [item["proposed"].get(key) for key in section.identity_fields],
                     "facts": {key: value for key, value in item["proposed"].items()
                               if key not in {"source_cells", "source_worksheet"}},
-                    "source": {"fileName": file["name"], "sourceSha256": file["sha256"],
-                               "record": record, "rowStart": start, "rowEnd": end,
-                               "sectionKey": section.key, "itemKey": item["key"],
-                               **({"worksheet": file["sheet"]} if file["sheet"] else {})},
+                    "source": identity_source(file, section, item),
                 })
         if items:
             batches.append((target, items))
@@ -1358,42 +1314,25 @@ def observation_items(file, blocks, *, inspection_only=False, duplicate=False):
     return items
 
 
-def source_rows(name, data, options=None):
-    suffix = Path(name).suffix.lower()
-    sheet = None
-    multiple_worksheets = False
-    selection = options.managed_selection if options else None
+def prepare_csv_source(name, data, digest, options, selection):
+    if selection and (selection.encoding is None or options.delimiter is None):
+        fail("An exact CSV selection requires the viewer encoding and delimiter.")
+    rows, coordinates = csv_rows(data, options.delimiter if options else None,
+                                 selection.encoding if selection else None)
     selection_header = None
-    if suffix == ".csv":
-        if selection and (selection.encoding is None or options.delimiter is None):
-            fail("An exact CSV selection requires the viewer encoding and delimiter.")
-        rows, coordinates = csv_rows(data, options.delimiter if options else None,
-                                     selection.encoding if selection else None)
-        if selection:
-            if (selection.last_row > len(rows)
-                    or selection.last_column > max((len(cells) for _, cells in rows), default=0)):
-                fail("The selected cell range is outside the CSV.")
-            indices = [index for index in range(len(rows)) if selection.includes_row(index + 1)]
-            selection_header = rows[selection.header_row - 1][0] if selection.header_row else None
-            rows = [rows[index] for index in indices]
-            coordinates = [coordinates[index] for index in indices]
-    elif suffix == ".xlsx":
-        try:
-            if selection and (selection.encoding or options.delimiter):
-                fail("CSV parsing options cannot be applied to a worksheet.")
-            rows, sheet, multiple_worksheets = xlsx_rows(data, selection)
-            coordinates = [(number, number) for number, _ in rows]
-            selection_header = selection.header_row if selection else None
-        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OverflowError, EOFError, zlib.error):
-            fail("The XLSX workbook could not be read safely. Save it as CSV and retry.")
-    else:
-        fail("Only CSV and XLSX sources are supported.")
     if selection:
+        if (selection.last_row > len(rows)
+                or selection.last_column > max((len(cells) for _, cells in rows), default=0)):
+            fail("The selected cell range is outside the CSV.")
+        indices = [index for index in range(len(rows)) if selection.includes_row(index + 1)]
+        selection_header = rows[selection.header_row - 1][0] if selection.header_row else None
+        coordinates = [coordinates[index] for index in indices]
         start, end = selection.first_column - 1, selection.last_column
+        rows = [rows[index] for index in indices]
         rows = [(number, (cells[start:end] + [""] * (end - start))[:end - start])
                 for number, cells in rows]
     validate_source_rows(rows)
-    return rows, sheet, coordinates, selection_header, multiple_worksheets
+    return prepared_source(name, digest, len(data), rows, None, coordinates, options, selection_header)
 
 
 def validate_source_rows(rows):
@@ -1409,37 +1348,55 @@ def prepared_source(name, digest, byte_count, rows, sheet, coordinates, options,
             "sheet": sheet, "coordinates": coordinates, "options": options,
             "selection_header": selection_header,
             "record_numbers": {number: index for index, (number, _) in enumerate(rows, 1)},
-            "sections": [], "identities": [], "controls": defaultdict(list)}
+            "sections": [], "identities": [], "sale_lines": [], "controls": defaultdict(list)}
 
 
-def read_original_sources(name, data, digest, options, available_worksheets):
-    if options and options.worksheet_names:
+def read_original_sources(name, data, digest, options, available_worksheets, *, auto_select_worksheets=False):
+    suffix = Path(name).suffix.lower()
+    selection = options.managed_selection if options else None
+    if suffix == ".csv":
+        return [prepare_csv_source(name, data, digest, options, selection)]
+    if suffix != ".xlsx":
+        fail("Only CSV and XLSX sources are supported.")
+
+    worksheet_names = options.worksheet_names if options else ()
+    if selection:
+        if selection.encoding or options.delimiter:
+            fail("CSV parsing options cannot be applied to a worksheet.")
+        bounds = (
+            selection.first_row, selection.last_row, selection.first_column, selection.last_column,
+            selection.header_row or 0,
+        )
+        workbook = import_workbook(data, "--import-range", selection.sheet_name, *map(str, bounds))
+    elif worksheet_names:
         try:
-            workbook = import_workbook(data, options.worksheet_names)
+            workbook = import_workbook(data, "--import-worksheets", *worksheet_names)
         except SelectedWorksheetMissing:
-            available_worksheets[name] = import_workbook(data)["worksheetNames"]
+            available_worksheets[name] = import_workbook(data, "--import-worksheets")["worksheetNames"]
             raise
+    else:
+        mode = "--import-visible" if auto_select_worksheets else "--import-single-sheet"
+        workbook = import_workbook(data, mode)
+
+    if not selection and (worksheet_names or workbook["multiWorksheet"]):
         available_worksheets[name] = workbook["worksheetNames"]
-        sources = []
-        for sheet in workbook["worksheets"]:
-            rows = sheet["rows"]
-            validate_source_rows(rows)
+    if not workbook["worksheets"]:
+        fail("Choose which visible worksheets to prepare.")
+    sources = []
+    for sheet in workbook["worksheets"]:
+        rows = sheet["rows"]
+        validate_source_rows(rows)
+        selected_options = options
+        if options and not selection:
             selected_options = replace(options, sections=tuple(
                 section for section in options.sections if section.worksheet_name in {None, sheet["name"]}
             ))
-            source = prepared_source(name, digest, len(data), rows, sheet["name"],
-                                     [(number, number) for number, _ in rows], selected_options)
-            source["multi_worksheet"] = workbook["multiWorksheet"]
-            sources.append(source)
-        return sources
-    try:
-        rows, sheet, coordinates, selection_header, multiple_worksheets = source_rows(name, data, options)
-    except WorksheetSelectionRequired:
-        available_worksheets[name] = import_workbook(data)["worksheetNames"]
-        raise
-    source = prepared_source(name, digest, len(data), rows, sheet, coordinates, options, selection_header)
-    source["multi_worksheet"] = multiple_worksheets
-    return [source]
+        source = prepared_source(name, digest, len(data), rows, sheet["name"],
+                                 [(number, number) for number, _ in rows], selected_options,
+                                 selection.header_row if selection else None)
+        source["multi_worksheet"] = workbook["multiWorksheet"]
+        sources.append(source)
+    return sources
 
 
 def coverage_held(original, message, worksheet=None):
@@ -1455,7 +1412,11 @@ def prepare(payload):
     files = payload.get("files") if isinstance(payload, dict) else None
     if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
         fail("Choose between 1 and 20 source files.")
-    rules.object_keys(payload, {"mode", "files", "preparation"}, {"mode", "files"}, "Preparation request")
+    rules.object_keys(payload, {"mode", "files", "preparation", "autoSelectWorksheets"}, {"mode", "files"},
+                      "Preparation request")
+    auto_select_worksheets = payload.get("autoSelectWorksheets", False)
+    if type(auto_select_worksheets) is not bool or (auto_select_worksheets and mode != "prepare_import"):
+        fail("Automatic worksheet selection requires import assessment.")
     preparation = payload.get("preparation")
     file_options = rules.parse_preparation(preparation)
     decoded, names, errors, available_worksheets = [], set(), {}, {}
@@ -1486,7 +1447,8 @@ def prepare(payload):
             fail("Preparation options refer to different source bytes. Review this version before continuing.")
         originals.append({"fileName": name, "sourceSha256": digest, "byteCount": len(data)})
         try:
-            sources = read_original_sources(name, data, digest, options, available_worksheets)
+            sources = read_original_sources(name, data, digest, options, available_worksheets,
+                                            auto_select_worksheets=auto_select_worksheets)
         except PreparationError as error:
             errors[(name, None)] = str(error)
             continue
@@ -1558,25 +1520,49 @@ def prepare(payload):
     reconciliation = rules.reconcile_identities([record for file, _ in prepared_files for record in file["identities"]])
     if mode != "inspect_only":
         reconciliation.extend(reconcile_report_periods([file for file, _ in prepared_files if not (file.get("options") and file["options"].sections)]))
-    uncertain_identities = {(source["fileName"], source.get("worksheet"), source["itemKey"])
+    uncertain_identities = {reconciliation_item_key(source)
                             for decision in reconciliation for source in decision["sources"]}
     if reconciliation:
         counts = Counter(decision["status"] for decision in reconciliation)
         for status, count in sorted(counts.items()):
             warnings.add(f"Business identity review: {count} {status.replace('_', ' ')} group(s). Affected rows remain evidence until their identity is resolved.")
+    sales_reconciliation = list(reconcile_sale_lines(file for file, _ in prepared_files))
+    reconciled_sales = {}
+    for group in sales_reconciliation:
+        retained = group.get("retainedSource")
+        for source in group["sources"]:
+            if source != retained:
+                reconciled_sales[reconciliation_item_key(source)] = (
+                    "This sale line matches another source row with the same stable reference and sale facts. "
+                    "The matching source row is listed in the reconciliation coverage."
+                    if retained else
+                    "This sale line reference has conflicting or incomplete facts across source rows. "
+                    "Use the reconciliation coverage to review the alternatives and prepare a corrected selection."
+                )
+    reconciliation.extend(sales_reconciliation)
     datasets, coverage_files = [], {}
+    sale_counts, sale_totals = Counter(), defaultdict(Decimal)
     for file, prepared_batches in prepared_files:
         batches = []
         for target, items in prepared_batches:
             ready, held = [], []
             for item in items:
-                if (file["name"], file["sheet"], item["key"]) in uncertain_identities:
+                source_key = (file["name"], file["sheet"], item["key"])
+                if source_key in reconciled_sales:
+                    retain_sale_source_evidence(item, reconciled_sales[source_key])
+                    ready.append(item)
+                elif source_key in uncertain_identities:
                     item["issue"] = clipped("Resolve the repeated, conflicting or missing business identity before creating records. " + item["issue"], 2000)
                     for value in item["fields"]:
                         value["export"] = False
                     (ready if target == "source_observation" else held).append(item)
                 else:
                     ready.append(item)
+                    sale = prepared_sale_amount(item)
+                    if sale is not None:
+                        currency, amount = sale
+                        sale_counts[currency] += 1
+                        sale_totals[currency] += amount
             if ready:
                 batches.append((target, ready))
             if held:
@@ -1598,6 +1584,10 @@ def prepare(payload):
     warnings.update(f"{name}{f' · {sheet}' if sheet else ''} — held. {error}"
                     for (name, sheet), error in errors.items())
     coverage = {"version": 1, "complete": not errors, "files": [], "reconciliation": reconciliation}
+    if sale_counts:
+        coverage["shopSalesTotals"] = [{"currency": currency, "rows": sale_counts[currency],
+                                        "amount": format(sale_totals[currency], "f")}
+                                       for currency in sorted(sale_counts)]
     for original in originals:
         name = original["fileName"]
         worksheets = available_worksheets.get(name)

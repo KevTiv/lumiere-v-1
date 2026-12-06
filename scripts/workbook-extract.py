@@ -27,7 +27,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 import zlib  # Load the extension before filesystem access is removed.
 
-POLICY_VERSION = "xlsx-static-seccomp-v1"
+POLICY_VERSION = "xlsx-static-seccomp-v2"
 VIEWER_POLICY_VERSION = "xlsx-viewer-seccomp-v1"
 MAX_VIEWER_SHEETS = 100
 MAX_VIEWER_MERGES = 2_000
@@ -300,24 +300,26 @@ def bounded_text(node: ET.Element) -> str:
     return value
 
 
-def date_styles(styles: ET.Element | None) -> set[int]:
+def import_number_styles(styles: ET.Element | None):
     if styles is None:
-        return set()
+        return set(), {}
     custom = {}
     for node in styles.iter():
         if local_name(node.tag) == "numFmt":
             custom[int(node.attrib.get("numFmtId", "0"))] = node.attrib.get("formatCode", "")
-    result = set()
+    dates, padded_identifiers = set(), {}
     xfs = styles.find("{%s}cellXfs" % SHEET_NS)
     for index, node in enumerate(xfs if xfs is not None else []):
         number = int(node.attrib.get("numFmtId", "0"))
         code = re.sub(r'"[^\"]*"|\[[^\]]*\]|\\.', "", custom.get(number, "")).lower()
         if 14 <= number <= 22 or 45 <= number <= 47 or re.search("[ymdhis]", code):
-            result.add(index)
-    return result
+            dates.add(index)
+        elif re.fullmatch(r"0{2,255}", custom.get(number, "")):
+            padded_identifiers[index] = len(code)
+    return dates, padded_identifiers
 
 
-def workbook_parts(documents, seen, preview=False, visible_selection=False):
+def workbook_parts(documents, seen, preview=False, visible_selection=False, sheet_limit=PREVIEW_SHEETS):
     required = ("[content_types].xml", "xl/workbook.xml", "xl/_rels/workbook.xml.rels")
     if not all(name in seen for name in required):
         raise Rejected("workbook_required_parts")
@@ -334,7 +336,7 @@ def workbook_parts(documents, seen, preview=False, visible_selection=False):
     if preview and (not sheets or len(sheets) != len(worksheet_names) or
                     any(sheet.attrib.get("state", "visible") not in allowed_states for sheet in sheets)):
         raise Rejected("workbook_visible_sheets_required")
-    if preview and len(sheets) > (IMPORT_SHEETS if visible_selection else PREVIEW_SHEETS):
+    if preview and len(sheets) > sheet_limit:
         raise Rejected("sheet_budget")
     if preview:
         if relationships.tag != "{%s}Relationships" % REL_NS:
@@ -379,10 +381,60 @@ def workbook_parts(documents, seen, preview=False, visible_selection=False):
     if strings_root is not None and len(strings_root) > MAX_CELLS:
         raise Rejected("shared_strings_budget")
     strings = [] if strings_root is None else [bounded_text(node) for node in strings_root]
-    styles = date_styles(documents.get("xl/styles.xml"))
+    styles = import_number_styles(documents.get("xl/styles.xml"))
     properties = workbook.find("{%s}workbookPr" % SHEET_NS)
     dates1904 = properties is not None and properties.attrib.get("date1904") in ("1", "true")
     return sheet_parts, strings, styles, dates1904
+
+
+def import_cell_value(node, strings, styles, dates1904):
+    if any(local_name(child.tag) == "f" for child in node):
+        raise Rejected("workbook_formula_requires_values_only_copy")
+    value_nodes = node.findall("{%s}v" % SHEET_NS)
+    if len(value_nodes) > 1:
+        raise Rejected("workbook_cell_structure")
+    value_node = value_nodes[0] if value_nodes else None
+    value = "" if value_node is None else value_node.text or ""
+    cell_type = node.attrib.get("t", "n")
+    if cell_type == "inlineStr":
+        inline = node.findall("{%s}is" % SHEET_NS)
+        if len(inline) != 1:
+            raise Rejected("workbook_string_structure")
+        value = bounded_text(inline[0])
+    elif cell_type == "s":
+        if not value.isdecimal() or int(value) >= len(strings):
+            raise Rejected("shared_string_reference")
+        value = strings[int(value)]
+    elif cell_type == "b":
+        if value not in ("0", "1"):
+            raise Rejected("boolean_cell")
+        value = "TRUE" if value == "1" else "FALSE"
+    elif cell_type == "e":
+        raise Rejected("workbook_error_cell")
+    elif cell_type not in ("n", "str", "d"):
+        raise Rejected("unsupported_cell_type")
+    elif cell_type == "n" and value:
+        dates, padded_identifiers = styles
+        style = int(node.attrib.get("s", "0"))
+        if style in dates:
+            serial = float(value)
+            if not math.isfinite(serial) or (not dates1904 and 60 <= serial < 61):
+                raise Rejected("date_cell")
+            epoch = (datetime.datetime(1904, 1, 1) if dates1904
+                     else datetime.datetime(1899, 12, 31 if serial < 60 else 30))
+            try:
+                date = epoch + datetime.timedelta(days=serial)
+            except OverflowError as error:
+                raise Rejected("date_cell") from error
+            value = (date.date().isoformat() if serial.is_integer()
+                     else date.isoformat(timespec="milliseconds").removesuffix(".000") + "Z")
+        elif style in padded_identifiers:
+            integer = re.fullmatch(r"([+-]?)([0-9]+)(?:\.0+)?", value)
+            if integer:
+                value = integer[1] + integer[2].zfill(padded_identifiers[style])
+    if len(value.encode("utf-8")) > MAX_CELL or "\x00" in value:
+        raise Rejected("cell_budget")
+    return value
 
 
 def worksheet_values(sheet, strings, styles, dates1904, preview=False, preserve_blank_rows=False):
@@ -437,40 +489,7 @@ def worksheet_values(sheet, strings, styles, dates1904, preview=False, preserve_
         row = int(match[2])
         if row > MAX_ROWS:
             raise Rejected("row_budget")
-        if any(local_name(child.tag) == "f" for child in node):
-            raise Rejected("workbook_formula_requires_values_only_copy")
-        value_nodes = node.findall("{%s}v" % SHEET_NS)
-        if len(value_nodes) > 1:
-            raise Rejected("workbook_cell_structure")
-        value_node = value_nodes[0] if value_nodes else None
-        value = "" if value_node is None else value_node.text or ""
-        cell_type = node.attrib.get("t", "n")
-        if cell_type == "inlineStr":
-            inline = node.findall("{%s}is" % SHEET_NS)
-            if len(inline) != 1:
-                raise Rejected("workbook_string_structure")
-            value = bounded_text(inline[0])
-        elif cell_type == "s":
-            if not value.isdecimal() or int(value) >= len(strings):
-                raise Rejected("shared_string_reference")
-            value = strings[int(value)]
-        elif cell_type == "b":
-            if value not in ("0", "1"):
-                raise Rejected("boolean_cell")
-            value = "TRUE" if value == "1" else "FALSE"
-        elif cell_type == "e":
-            raise Rejected("workbook_error_cell")
-        elif cell_type not in ("n", "str", "d"):
-            raise Rejected("unsupported_cell_type")
-        elif cell_type == "n" and int(node.attrib.get("s", "-1")) in styles and value:
-            serial = float(value)
-            if not math.isfinite(serial):
-                raise Rejected("date_cell")
-            epoch = datetime.datetime(1904, 1, 1) if dates1904 else datetime.datetime(1899, 12, 30)
-            date = epoch + datetime.timedelta(days=serial)
-            value = date.date().isoformat() if serial.is_integer() else date.isoformat(timespec="milliseconds").replace(".000", "") + "Z"
-        if len(value.encode("utf-8")) > MAX_CELL or "\x00" in value:
-            raise Rejected("cell_budget")
+        value = import_cell_value(node, strings, styles, dates1904)
         rows.setdefault(row, {})[column - 1] = value
         width = max(width, column)
         if len(rows) * width > MAX_MATRIX:
@@ -498,18 +517,23 @@ def extract(data: bytes) -> dict[str, str]:
             "policyVersion": POLICY_VERSION}
 
 
-def extract_import_worksheets(data, selected_names):
-    """Return workbook structure or exact original rows from explicitly selected sheets."""
+def extract_import_worksheets(data, selected_names, *, automatic=None):
+    """Return workbook structure or exact original rows from selected sheets."""
     if len(selected_names) > IMPORT_SHEETS or len(set(selected_names)) != len(selected_names):
         raise Rejected("workbook_import_worksheet_selection")
     documents, seen = unpack(data)
-    sheets, strings, styles, dates1904 = workbook_parts(documents, seen, preview=True, visible_selection=True)
+    sheets, strings, styles, dates1904 = workbook_parts(
+        documents, seen, preview=True, visible_selection=True, sheet_limit=IMPORT_SHEETS,
+    )
     available_names = [name for name, _ in sheets]
+    multi_worksheet = len([part for part in documents if re.fullmatch(r"xl/worksheets/[^/]+\.xml", part)]) > 1
     if any(any(ord(character) < 32 or ord(character) == 127 for character in name)
            for name in available_names):
         raise Rejected("sheet_name_budget")
     if set(selected_names) - set(available_names):
         raise Rejected("workbook_import_worksheet_selection")
+    if automatic == "visible" or (automatic == "single" and not multi_worksheet):
+        selected_names = available_names
 
     selected = []
     total_matrix = total_cells = total_rows = total_output = 0
@@ -532,6 +556,59 @@ def extract_import_worksheets(data, selected_names):
             raise Rejected("csv_output_budget")
         selected.append({"name": name, "rows": matrix})
     return {"worksheetNames": available_names, "worksheets": selected,
+            "multiWorksheet": multi_worksheet,
+            "sourceSha256": hashlib.sha256(data).hexdigest(), "policyVersion": POLICY_VERSION}
+
+
+def extract_import_range(data, sheet_name, bounds):
+    """Read an exact viewer selection without interpreting cells outside it."""
+    first_row, last_row, first_column, last_column, header_row = bounds
+    if (not 1 <= first_row <= last_row <= MAX_VIEWER_ROWS
+            or not 1 <= first_column <= last_column <= MAX_COLUMNS
+            or not 0 <= header_row <= first_row
+            or (last_row - first_row + 1) * (last_column - first_column + 1) > 5000):
+        raise Rejected("workbook_import_range_bounds")
+    # A formula in another cell may be present in the viewer. Only the exact
+    # selection becomes data. Package-level checks still apply to every part.
+    documents, seen = unpack(data, viewer=True)
+    sheets, strings, styles, dates1904 = workbook_parts(
+        documents, seen, preview=True, visible_selection=True, sheet_limit=MAX_VIEWER_SHEETS,
+    )
+    matching = [sheet for name, sheet in sheets if name == sheet_name]
+    if len(matching) != 1:
+        raise Rejected("workbook_import_worksheet_selection")
+    sheet = matching[0]
+    data_nodes = sheet.findall("{%s}sheetData" % SHEET_NS)
+    if sheet.tag != "{%s}worksheet" % SHEET_NS or len(data_nodes) != 1:
+        raise Rejected("workbook_sheet_structure")
+    rows = []
+    previous_row = max_column = 0
+    for row_node in data_nodes[0]:
+        if row_node.tag != "{%s}row" % SHEET_NS:
+            raise Rejected("workbook_sheet_structure")
+        row = int(row_node.attrib.get("r", str(previous_row + 1)))
+        if not previous_row < row <= MAX_VIEWER_ROWS:
+            raise Rejected("row_budget")
+        previous_row = row
+        selected = row == header_row or first_row <= row <= last_row
+        cells = [""] * (last_column - first_column + 1) if selected else []
+        previous_column = 0
+        for node in row_node.findall("{%s}c" % SHEET_NS):
+            cell_row, cell_column = coordinate(node.attrib.get("r", ""))
+            column = cell_column + 1
+            if cell_row + 1 != row or column <= previous_column:
+                raise Rejected("cell_coordinate")
+            previous_column = column
+            if selected and first_column <= column <= last_column:
+                cells[column - first_column] = import_cell_value(node, strings, styles, dates1904)
+        max_column = max(max_column, previous_column)
+        if selected:
+            rows.append([row, cells])
+    if previous_row < last_row or max_column < last_column:
+        raise Rejected("workbook_import_range_bounds")
+    if len(json.dumps(rows, ensure_ascii=True, separators=(",", ":")).encode("utf-8")) > MAX_CSV:
+        raise Rejected("csv_output_budget")
+    return {"worksheets": [{"name": sheet_name, "rows": rows}],
             "multiWorksheet": len([part for part in documents if re.fullmatch(r"xl/worksheets/[^/]+\.xml", part)]) > 1,
             "sourceSha256": hashlib.sha256(data).hexdigest(), "policyVersion": POLICY_VERSION}
 
@@ -1006,6 +1083,11 @@ def main() -> int:
             result = preview(sys.stdin.buffer.read(MAX_INPUT + 1), sys.argv[1][10:])
         elif sys.argv[1:2] == ["--import-worksheets"]:
             result = extract_import_worksheets(sys.stdin.buffer.read(MAX_INPUT + 1), sys.argv[2:])
+        elif sys.argv[1:] in (["--import-single-sheet"], ["--import-visible"]):
+            automatic = "single" if sys.argv[1] == "--import-single-sheet" else "visible"
+            result = extract_import_worksheets(sys.stdin.buffer.read(MAX_INPUT + 1), (), automatic=automatic)
+        elif sys.argv[1:2] == ["--import-range"] and len(sys.argv) == 8:
+            result = extract_import_range(sys.stdin.buffer.read(MAX_INPUT + 1), sys.argv[2], list(map(int, sys.argv[3:])))
         elif sys.argv[1:]:
             raise Rejected("invalid_protocol")
         else:

@@ -436,11 +436,15 @@ export function useAssistantHistoryReferences({
       decisionId: receipt.decisionId,
       revision: receipt.revision,
     }
+    const assessment = task.initialMode === "assess_import" && receipt.revision === 2
     return (
       <section className="rounded-md border p-3 text-sm">
-        <div className="font-medium">{label(reference)}</div>
+        <div className="font-medium">{assessment ? t("aiChat.import.savedAssessment", { defaultValue: "Saved assessment" }) : label(reference)}</div>
         <p className="text-xs text-muted-foreground">
-          {t("aiChat.history.decisionReceipt", {
+          {assessment ? t("aiChat.import.assessmentStarted", {
+            defaultValue: "Assessment started · {{date}}",
+            date: sourceDate(receipt.createdAt),
+          }) : t("aiChat.history.decisionReceipt", {
             defaultValue: "You confirmed revision {{revision}} · {{date}}",
             revision: receipt.revision,
             date: sourceDate(receipt.createdAt),

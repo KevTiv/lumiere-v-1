@@ -242,6 +242,21 @@ function PreparationEditor({
           )}
         </p>
       )}
+      {!!task.coverage?.shopSalesTotals?.length && (
+        <div className="space-y-1 text-sm">
+          <h4 className="font-medium">{t("settings.importPreparation.shopSalesTotals", { defaultValue: "Prepared Shop Sales totals" })}</h4>
+          <ul className="space-y-1">
+            {task.coverage.shopSalesTotals.map(({ currency, rows, amount }) => (
+              <li key={currency}>
+                {t("settings.importPreparation.shopSalesTotal", {
+                  defaultValue: "{{currency}} {{amount}} · {{count}} source rows",
+                  currency, amount, count: rows,
+                })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {task.coverage?.files.some((file) => file.error) && (
         <ul className="list-disc pl-5 text-sm">
           {task.coverage.files
@@ -1458,22 +1473,27 @@ function ReconciliationCoverage({
       <summary className="cursor-pointer font-medium">
         {t("settings.importPreparation.reconciliationGroups", {
           defaultValue:
-            "{{count}} source overlap or identity groups need review",
+            "{{count}} source overlap or identity groups",
           count: groups.length,
         })}
       </summary>
       <p>
         {t("settings.importPreparation.reconciliationBoundary", {
           defaultValue:
-            "These comparisons hold source rows for review. They do not establish a payment, overwrite existing records, or combine report totals.",
+            "Matching records with a retained row count once in the proposal. Other groups need review.",
         })}
       </p>
       <ul className="space-y-2">
-        {groups.slice(page * 50, (page + 1) * 50).map((group, index) => (
+        {groups.slice(page * 50, (page + 1) * 50).map(({ retainedSource, sources, status }, index) => (
           <li key={page * 50 + index} className="rounded border p-2">
-            <p className="font-medium">{statusLabel(group.status)}</p>
+            <p className="font-medium">{retainedSource
+              ? t("settings.importPreparation.reconciledRecord", { defaultValue: "Matching rows counted once" })
+              : statusLabel(status)}</p>
             <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-              {group.sources.slice(0, 10).map((source) => {
+              {(retainedSource
+                ? [retainedSource, ...sources.filter(source => JSON.stringify(source) !== JSON.stringify(retainedSource)).slice(0, 9)]
+                : sources.slice(0, 10)
+              ).map((source) => {
                 const key = JSON.stringify([
                   source.fileName,
                   source.sourceSha256,
@@ -1506,6 +1526,9 @@ function ReconciliationCoverage({
                       {" · "}
                       {source.sourceSha256.slice(0, 12)}
                     </p>
+                    {retainedSource ? <p>{source === retainedSource
+                      ? t("settings.importPreparation.retainedSource", { defaultValue: "Used in the proposal" })
+                      : t("settings.importPreparation.repeatedSource", { defaultValue: "Kept as duplicate evidence" })}</p> : null}
                     {controls.map((control) => (
                       <div
                         key={JSON.stringify([control.sectionKey, control.row])}
@@ -1518,12 +1541,12 @@ function ReconciliationCoverage({
                 )
               })}
             </ul>
-            {group.sources.length > 10 && (
+            {sources.length > 10 && (
               <p>
                 {t("settings.importPreparation.otherRecords", {
                   defaultValue:
                     "Plus {{count}} other source records in this group.",
-                  count: group.sources.length - 10,
+                  count: sources.length - 10,
                 })}
               </p>
             )}

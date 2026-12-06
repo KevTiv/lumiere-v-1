@@ -116,6 +116,26 @@ function task(): ChatImportTask {
   }
 }
 
+test("editing an assessed workbook starts with the worksheets already assessed", () => {
+  const assessment = task()
+  assessment.initialMode = "assess_import"
+  assessment.preparation = undefined
+  const original = { ...assessment.files[0]!, fileName: "sales.xlsx" }
+  assessment.files = [original, assessment.files[1]!]
+  const availableWorksheets = ["East", "West", "Skipped"]
+  const coverage = assessment.coverage!
+  const entries = ["East", "West"].map(worksheet => ({
+    ...coverage.files[0]!,
+    fileName: original.fileName,
+    worksheet,
+    availableWorksheets,
+  }))
+  assessment.coverage = { ...coverage, files: entries }
+  assert.deepEqual(savedPreparationRules(assessment), {
+    "sales.xlsx": { worksheetNames: ["East", "West"] },
+  })
+})
+
 test("named field menus exactly match the actual worker's bounded preparation contracts", () => {
   const worker = fileURLToPath(
     new URL("../../../scripts/import-task-prepare.py", import.meta.url),
