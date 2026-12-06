@@ -108,7 +108,7 @@ function FormControl({
 }: React.HTMLAttributes<HTMLElement> & { children: React.ReactNode }) {
   const { error, formItemId, formDescriptionId, formMessageId } = useFormField()
 
-  if (!React.isValidElement<Record<string, unknown>>(children)) {
+  if (!React.isValidElement<React.HTMLAttributes<HTMLElement> & { 'data-slot'?: string }>(children)) {
     return <>{children}</>
   }
 
