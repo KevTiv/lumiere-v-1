@@ -2439,7 +2439,7 @@ packages:
     resolution: {integrity: sha512-31FiUrU7z9+d/ElGQLJFXl+dKOdx0jALlP3KEOsGTex8mvj+SoE1FgItcHWK/axkxCHGUSpqIHt6JAWfWu9Rhg==}
 
   '@lumiere/contracts@file:vendor/lumiere-contracts-0.3.188.tgz':
-    resolution: {integrity: sha512-njVxG7zhbFHy8bNvgdgmk7S6NgCyRRntg6XDDK4QzBpXnIJjPhyzpamgTU9ayLoeklOZ9NJbmUy0RWuHUZWthg==}
+    resolution: {integrity: sha512-njVxG7zhbFHy8bNvgdgmk7S6NgCyRRntg6XDDK4QzBpXnIJjPhyzpamgTU9ayLoeklOZ9NJbmUy0RWuHUZWthg==, tarball: file:vendor/lumiere-contracts-0.3.188.tgz}
     version: 0.3.188
 
   '@marijn/find-cluster-break@1.0.2':
