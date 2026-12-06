@@ -659,7 +659,11 @@ export function SavedImportWorkspace({
             />
           ) : (
             <p className="text-sm text-muted-foreground">
-              {preparationApproved
+              {task.initialMode === "assess_import"
+                ? (task.status === "saved" && task.backgroundPreparation
+                  ? t("aiChat.import.assessmentPending", { defaultValue: "Files saved · preparing assessment" })
+                  : t("aiChat.import.assessmentReview", { defaultValue: "Review the proposed records before confirming an import." }))
+                : preparationApproved
                 ? t("aiChat.import.preparationApproved", {
                     defaultValue:
                       "You approved import preparation. Creating business records still requires a separate review and confirmation.",

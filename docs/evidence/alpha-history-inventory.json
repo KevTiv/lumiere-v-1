@@ -542,11 +542,11 @@
     },
     {
       "path": "api-server/src/routes/import_reviews/mod.rs",
-      "sha256": "7b16bfb917b89c4bbbc5ef8c0c3d25a87997a2551d2b061b728040d9b4ccff9b"
+      "sha256": "425210429a3828a27badb0885716fed91f2aed11e6b2424130977e7ccf045c85"
     },
     {
       "path": "api-server/src/routes/import_reviews/tasks.rs",
-      "sha256": "fe2e37ed0337e3bf4c7e52c24f9ed37ed03070cd56c41c85f6516aee2509abfe"
+      "sha256": "cabf6acaa02da762adb398e68649b071f3a38eaa894145d95fc8c29a1e819501"
     },
     {
       "path": "frontend/packages/ui/src/lib/product-surface-catalog.ts",
@@ -1605,7 +1605,7 @@
       "surface": "settings",
       "source": "api-server/src/routes/import_reviews/mod.rs",
       "function": "create",
-      "line": 176,
+      "line": 177,
       "owner": "source-review/import API",
       "authority": "existing-service-owner-not-a-new-native-operation",
       "history_policy": "review-store-or-exact-native-receipt-owner-review-required",
@@ -1618,7 +1618,7 @@
       "surface": "settings",
       "source": "api-server/src/routes/import_reviews/mod.rs",
       "function": "decide",
-      "line": 260,
+      "line": 261,
       "owner": "source-review/import API",
       "authority": "existing-service-owner-not-a-new-native-operation",
       "history_policy": "review-store-or-exact-native-receipt-owner-review-required",
@@ -1631,7 +1631,7 @@
       "surface": "settings",
       "source": "api-server/src/routes/import_reviews/mod.rs",
       "function": "decide_bulk",
-      "line": 379,
+      "line": 380,
       "owner": "source-review/import API",
       "authority": "existing-service-owner-not-a-new-native-operation",
       "history_policy": "review-store-or-exact-native-receipt-owner-review-required",
@@ -1644,7 +1644,7 @@
       "surface": "settings",
       "source": "api-server/src/routes/import_reviews/tasks.rs",
       "function": "finish",
-      "line": 636,
+      "line": 698,
       "owner": "source-review/import API",
       "authority": "existing-service-owner-not-a-new-native-operation",
       "history_policy": "review-store-or-exact-native-receipt-owner-review-required",

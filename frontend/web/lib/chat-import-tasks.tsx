@@ -17,7 +17,7 @@ import { SavedImportTaskPicker, useSavedImportTaskList } from "./saved-import-ta
 import { importTaskHref, pendingImportReviewId, type ImportTaskView } from "./import-task-navigation"
 import type { ImportPreparation } from "./import-preparation"
 import {
-  canPrepareInspectedImport, chatImportReceiptKey, chatImportScopeKey, listChatImportTasks, parseChatImportTask,
+  canPrepareInspectedImport, chatImportReceiptKey, chatImportScopeKey, IMPORT_PREPARATION_REFRESH_MS, listChatImportTasks, parseChatImportTask,
   readChatImportTask, recoverChatImportPointer, recoverChatImportDecision,
   retryChatImportDecision, submitChatImportDecision, submitChatImportFiles,
   type ChatImportDecisionAnswer, type ChatImportDecisionPointer, type ChatImportPointer, type ChatImportScope, type ChatImportTask,
@@ -123,6 +123,32 @@ export function useChatImportTasks(args: {
     void reload()
   }, [key, epoch, reload])
 
+  useEffect(() => {
+    if (!scope || args.readonly || !state.available || state.busy || state.epoch !== epoch
+      || !state.tasks.some(task => task.status === "saved" && task.backgroundPreparation)) return
+
+    const version = loadVersion.current
+    let active = true
+    const current = () => active && isCurrent() && loadVersion.current === version
+    const refresh = async () => {
+      if (!current()) return
+      try {
+        const tasks = await listChatImportTasks(apiFetch, scope)
+        if (current()) setState(previous => ({ ...previous, tasks }))
+      } catch (error) {
+        if (current()) {
+          authorization.current = { epoch, available: false }
+          setState(previous => ({ ...previous, tasks: [], available: false, error: error instanceof Error ? error.message : "Saved imports could not be checked." }))
+        }
+      }
+    }
+    const timer = window.setTimeout(() => { void refresh() }, IMPORT_PREPARATION_REFRESH_MS)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [scope, args.readonly, epoch, isCurrent, state.available, state.busy, state.epoch, state.tasks])
+
   const importFiles = useCallback(async (files: File[], intent?: ChatImportInitialMode | ImportPreparation) => {
     if (!scope || !isCurrent() || running.current?.epoch === epoch || authorization.current.epoch !== epoch || !authorization.current.available) throw new Error("Check access to saved imports and wait for the current submission before adding files.")
     const operation = { epoch, version: ++loadVersion.current }
@@ -130,7 +156,7 @@ export function useChatImportTasks(args: {
     const current = () => isCurrent() && running.current === operation && loadVersion.current === operation.version
     setState(previous => ({ ...previous, busy: true, error: null }))
     const preparation = typeof intent === "object" ? intent : undefined
-    const initialMode = typeof intent === "string" ? intent : preparation ? "prepare_import" : "inspect_only"
+    const initialMode = typeof intent === "string" ? intent : preparation ? "prepare_import" : "assess_import"
     try {
       const task = await submitChatImportFiles({
         files, scope, storage: window.localStorage, fetcher: apiFetch, isCurrent: current,
@@ -140,7 +166,7 @@ export function useChatImportTasks(args: {
       if (!current()) return
       setState(previous => ({ ...previous, tasks: mergeTask(previous.tasks, task), pointer: null }))
       setFocus({ key: key!, epoch, taskId: task.requestId })
-      if (task.status === "saved") {
+      if (task.status === "saved" && !task.backgroundPreparation) {
         const scanned = await resumeImportTask(scope, task, current)
         if (current()) setState(previous => ({ ...previous, tasks: mergeTask(previous.tasks, scanned) }))
       }
@@ -282,13 +308,14 @@ export function useChatImportTasks(args: {
     {visible.pointer ? <p role="status" className="text-sm">{t("aiChat.import.uncertain", { defaultValue: "An upload has no confirmed result yet. Check again, or select the same original files in the same order to retry its saved request." })}</p> : null}
     {(visible.error || visible.pointer || visible.tasks.length > 0) && <Button type="button" variant="outline" size="sm" disabled={visible.busy} onClick={() => void reload()}>{t("aiChat.import.check", { defaultValue: "Check saved imports" })}</Button>}
     {visible.tasks.map(task => <article key={task.requestId} data-testid={`chat-import-task-${task.requestId}`} className="space-y-2 rounded-lg border bg-background p-3 text-sm">
-      <p className="font-medium">{task.status === "awaiting_decision"
+      <p className="font-medium" aria-live={task.initialMode === "assess_import" ? "polite" : undefined}>{task.status === "awaiting_decision"
         ? t("aiChat.import.awaitingDecision", { defaultValue: "Files saved · choose what happens next" })
         : task.status === "inspection_ready" ? t("aiChat.import.inspectionReady", { defaultValue: "Inspection ready · no import proposal created" })
         : task.status === "needs_review"
         ? t("aiChat.import.ready", { defaultValue: "Import prepared for review" })
         : task.status === "failed" ? t("aiChat.import.preparationFailed", { defaultValue: "Files saved · preparation needs attention" })
-          : task.decision.selectedOptionId === "inspect_only" ? t("aiChat.import.inspectionSaved", { defaultValue: "Files saved · inspection can be resumed" })
+          : task.backgroundPreparation ? t("aiChat.import.assessmentPending", { defaultValue: "Files saved · preparing assessment" })
+            : task.decision.selectedOptionId === "inspect_only" ? t("aiChat.import.inspectionSaved", { defaultValue: "Files saved · inspection can be resumed" })
             : t("aiChat.import.saved", { defaultValue: "Files saved · preparation can be resumed" })}</p>
       {task.status !== "needs_review" ? <p className="text-xs text-muted-foreground">{t("aiChat.import.noRecords", { defaultValue: "Preparation creates no business records. Review the source before importing." })}</p> : null}
       <ul className="space-y-2">{task.files.map(file => <li key={file.ordinal} className="min-w-0 [overflow-wrap:anywhere]">
@@ -317,9 +344,11 @@ export function useChatImportTasks(args: {
       </li>)}</ul>
       {task.warnings.map((warning, i) => <p key={i} className="text-muted-foreground">{warning}</p>)}
       {task.error ? <p role="alert" className="text-destructive">{task.error}</p> : null}
-      {task.decision.status === "approved" ? <p className="text-muted-foreground">{task.decision.selectedOptionId === "inspect_only"
+      {task.decision.status === "approved" && (task.initialMode !== "assess_import" || task.status === "needs_review") ? <p className="text-muted-foreground">{task.decision.selectedOptionId === "inspect_only"
         ? t("aiChat.import.inspectionApproved", { defaultValue: "You approved inspection only. No business-record import was authorized." })
-        : t("aiChat.import.preparationApproved", { defaultValue: "You approved import preparation. Creating business records still requires a separate review and confirmation." })}</p> : null}
+        : task.initialMode === "assess_import"
+          ? t("aiChat.import.assessmentReview", { defaultValue: "Review the proposed records before confirming an import." })
+          : t("aiChat.import.preparationApproved", { defaultValue: "You approved import preparation. Creating business records still requires a separate review and confirmation." })}</p> : null}
       {args.renderHistoryDecision?.(task)}
       {task.decisionHistory.some(answer => answer.optionId === "other") ? <p className="text-muted-foreground">{t("aiChat.import.instructionsSaved", { defaultValue: "Your instructions are saved as a note. Custom instructions are not applied automatically when you choose a supported action." })}</p> : null}
       {task.decision.selectedOptionId === "other" && task.decision.otherText ? <p className="whitespace-pre-wrap">{task.decision.otherText}</p> : null}
@@ -339,7 +368,7 @@ export function useChatImportTasks(args: {
         }}
         onSubmit={answer => answerTask(task, answer)}
       /> : null}
-      {task.status === "saved" ? <Button type="button" variant="outline" size="sm" disabled={visible.busy} onClick={() => void resume(task)}>{task.decision.selectedOptionId === "inspect_only" ? t("aiChat.import.resumeInspection", { defaultValue: "Resume inspection" }) : t("aiChat.import.resume", { defaultValue: "Resume preparation" })}</Button> : null}
+      {task.status === "saved" && !task.backgroundPreparation ? <Button type="button" variant="outline" size="sm" disabled={visible.busy} onClick={() => void resume(task)}>{task.decision.selectedOptionId === "inspect_only" ? t("aiChat.import.resumeInspection", { defaultValue: "Resume inspection" }) : t("aiChat.import.resume", { defaultValue: "Resume preparation" })}</Button> : null}
       {canPrepareInspectedImport(task) && !visible.decisionPointers[task.requestId] ? <Button type="button" size="sm"
         disabled={visible.busy}
         onClick={() => void answerTask(task, {

@@ -322,6 +322,11 @@ const reportControl = z.object({
 export const importCoverageSchema = z.object({
   version: z.literal(1),
   complete: z.boolean(),
+  shopSalesTotals: z.array(z.object({
+    currency: z.string().regex(/^[A-Z]{3}$/),
+    rows: z.number().int().positive().max(25_000),
+    amount: controlDecimal,
+  })).max(25_000).optional(),
   files: z
     .array(
       z.object({
@@ -380,7 +385,10 @@ export const importCoverageSchema = z.object({
         ]),
         identitySha256: sha256.nullable(),
         sources: z.array(coverageSource).min(1).max(25_000),
-      }),
+        retainedSource: coverageSource.optional(),
+      }).refine(({ status, sources, retainedSource }) => !retainedSource ||
+        (status === "same_record" && sources.length > 1 &&
+          sources.some(source => JSON.stringify(source) === JSON.stringify(retainedSource)))),
     )
     .max(25_000),
 })
