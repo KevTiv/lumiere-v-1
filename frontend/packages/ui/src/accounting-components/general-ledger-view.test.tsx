@@ -186,7 +186,7 @@ describe("GeneralLedgerView accounting migration actions", () => {
       name: "accounting.csvImport.toolbarHistoricalDocumentsForPaymentReplay",
     })).toBeNull()
     fireEvent.click(outstanding)
-    expect(onImportOutstandingDocumentsCsv).toHaveBeenCalledOnce()
+    await waitFor(() => expect(onImportOutstandingDocumentsCsv).toHaveBeenCalledOnce())
   })
   it("posts a selected draft vendor bill using the ledger action", () => {
     const onPostMove = vi.fn()

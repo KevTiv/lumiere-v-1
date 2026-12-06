@@ -15,6 +15,7 @@ import {
 import { Textarea } from "@lumiere/ui/components/textarea"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { DatePicker } from "@lumiere/ui/components/date-picker"
+import styles from "./purchasing-blanket-workspace.module.css"
 
 type Row = Record<string, unknown>
 type DraftLine = {
@@ -411,7 +412,7 @@ export function PurchasingBlanketWorkspace({
   }
 
   const createHeaderFields = (
-    <div className="grid gap-3 @min-[32rem]/blanket:grid-cols-2">
+    <div className={`grid gap-3 ${styles.fields}`}>
       <Field id={`${id}-name`} label={t("purchasing.blanket.fields.name")}>
         <Input id={`${id}-name`} value={name} onChange={(event) => setName(event.target.value)} />
       </Field>
@@ -421,7 +422,7 @@ export function PurchasingBlanketWorkspace({
       <Field id={`${id}-currency`} label={t("purchasing.blanket.fields.currency")}>
         <NativeSelect id={`${id}-currency`} value={currencyId} onChange={setCurrencyId} placeholder={t("purchasing.blanket.placeholders.currency")} options={currencies} kind="currency" t={t} />
       </Field>
-      <div className="grid gap-3 @min-[19rem]/blanket:grid-cols-2">
+      <div className={`grid gap-3 ${styles.dates}`}>
         <Field id={`${id}-start`} label={t("purchasing.blanket.fields.start")}>
           <DatePicker id={`${id}-start`} value={dateStart} onChange={setDateStart} />
         </Field>
@@ -432,7 +433,7 @@ export function PurchasingBlanketWorkspace({
     </div>
   )
   const releaseFields = (
-    <div className="grid items-start gap-3 @min-[32rem]/blanket:grid-cols-2">
+    <div className={`grid items-start gap-3 ${styles.fields}`}>
       <Field id={`${id}-release-notes`} label={t("purchasing.blanket.fields.releaseNotes")}>
         <Textarea id={`${id}-release-notes`} rows={2} placeholder={t("purchasing.blanket.placeholders.notesOptional")} value={releaseNotes} onChange={(event) => setReleaseNotes(event.target.value)} />
       </Field>
@@ -444,7 +445,7 @@ export function PurchasingBlanketWorkspace({
 
   if (embedded) {
     return (
-      <section className="@container/blanket min-w-0 space-y-3 rounded-md border p-3" data-testid="purchasing-blanket-ops-form">
+      <section className={`min-w-0 space-y-3 rounded-md border p-3 ${styles.workspace}`} data-testid="purchasing-blanket-ops-form">
         {createOpen ? <>
           <h4 className="font-medium">{t("purchasing.blanket.newOrder", { defaultValue: "New blanket order" })}</h4>
           {createHeaderFields}
@@ -465,7 +466,7 @@ export function PurchasingBlanketWorkspace({
   }
 
   return (
-    <section className="@container/blanket min-w-0 space-y-4" data-testid="purchasing-blanket-workspace">
+    <section className={`min-w-0 space-y-4 ${styles.workspace}`} data-testid="purchasing-blanket-workspace">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{t("purchasing.blanket.title", { defaultValue: "Blanket orders" })}</h2>
@@ -499,7 +500,7 @@ export function PurchasingBlanketWorkspace({
         <div className={workspaceStyles.actions}><Button disabled={createPending || selectableVendors.length === 0 || selectableProducts.length === 0 || uoms.length === 0 || currencies.length === 0} onClick={() => void submitCreate()}>{createPending ? t("purchasing.blanket.actions.creating", { defaultValue: "Creating…" }) : t("purchasing.blanket.actions.create", { defaultValue: "Create blanket order" })}</Button><Button type="button" variant="outline" onClick={() => { resetCreate(); setCreateOpen(false) }}>{t("purchasing.blanket.actions.discardDraft")}</Button></div>
       </div> : null}
 
-      <div className="grid min-w-0 grid-cols-1 items-start gap-4 @min-[56rem]/blanket:grid-cols-[minmax(18rem,0.9fr)_minmax(0,1.4fr)]">
+      <div className={`grid min-w-0 items-start gap-4 ${styles.details}`}>
         <div className="min-w-0 overflow-hidden rounded-md border"><div className="border-b px-3 py-2 text-sm font-medium">{t("purchasing.blanket.orders", { defaultValue: "Orders" })}</div><div className="max-h-[32rem] overflow-auto">{blanketOrders.length === 0 ? <p className="p-3 text-sm text-muted-foreground">{t("purchasing.blanket.empty", { defaultValue: "No blanket orders yet." })}</p> : blanketOrders.map((order) => <button key={rowId(order)} type="button" aria-pressed={rowId(order) === selectedBlanketId} className={`w-full border-b px-3 py-3 text-left text-sm [overflow-wrap:anywhere] hover:bg-muted ${rowId(order) === selectedBlanketId ? "bg-muted" : ""}`} onClick={() => { setSelectedBlanketId(rowId(order)); closeRelease() }}><span className="block font-medium">{String(order.name ?? t("purchasing.blanket.fallback.blanket", { defaultValue: "Blanket {{id}}", id: rowId(order) }))}</span><span className="block text-muted-foreground">{blanketStateLabel(t, order.state ?? "draft")} · {t("purchasing.blanket.releaseCount", { defaultValue: "{{count}} releases", count: Number(order.releaseCount ?? order.release_count ?? 0) })}</span></button>)}</div></div>
         <div className="min-w-0 space-y-4 rounded-md border p-4 [overflow-wrap:anywhere]">
           {!selectedOrder ? <p className="text-sm text-muted-foreground">{t("purchasing.blanket.selectOrder", { defaultValue: "Select a blanket order to view its details." })}</p> : <>
@@ -527,7 +528,7 @@ function DraftLineEditor({ line, index, products, uoms, onProductChange, onChang
   const id = useId()
   const lineNumber = index + 1
   return (
-    <div className="grid min-w-0 items-end gap-3 rounded-md border p-3 @min-[28rem]/blanket:grid-cols-2 @min-[50rem]/blanket:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,.7fr)_minmax(0,.7fr)_auto]">
+    <div className={`grid min-w-0 items-end gap-3 rounded-md border p-3 ${styles.line}`}>
       <Field id={`${id}-product`} label={t("purchasing.blanket.fields.product")}>
         <Select value={line.productId} onValueChange={onProductChange}>
           <SelectTrigger id={`${id}-product`} aria-label={t("purchasing.blanket.fields.productForLine", { line: lineNumber })}>
