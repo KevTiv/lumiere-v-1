@@ -539,6 +539,7 @@ export function GeneralLedgerView({
                       {t("accounting.tabs.moveLines")}
                     </h3>
                     <ErpDataGrid
+                      aria-labelledby="ledger-entry-lines"
                       rows={selected.lines}
                       getRowId={(line, index) => (line.id != null ? String(line.id) : String(index))}
                       viewportLabel={t("accounting.tabs.moveLines")}
