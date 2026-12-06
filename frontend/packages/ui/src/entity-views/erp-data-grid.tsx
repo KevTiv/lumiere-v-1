@@ -50,6 +50,7 @@ export interface ErpDataGridProps<T> {
   columns: readonly ErpGridColumn<T>[]
   getRowId: (row: T, index: number) => string
   viewportLabel: string
+  "aria-labelledby"?: string
   /** Enables built-in table pagination (defaults to false so callers control paging or virtualization). */
   pagination?: boolean
   bounded?: boolean
@@ -112,6 +113,7 @@ export function ErpDataGrid<T>({
   columns,
   getRowId,
   viewportLabel,
+  "aria-labelledby": labelledBy,
   pagination = false,
   bounded,
   virtualize = false,
@@ -261,6 +263,7 @@ export function ErpDataGrid<T>({
         pagination={pagination}
         bounded={isBounded}
         viewportLabel={viewportLabel}
+        aria-labelledby={labelledBy}
         viewportRef={viewportRef}
         className={tableClassName}
       >
