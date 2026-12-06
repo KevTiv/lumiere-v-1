@@ -1326,7 +1326,7 @@ export function EntityTable({
                                 <MoreHorizontal className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" collisionPadding={8} className="max-w-[min(20rem,var(--radix-dropdown-menu-content-available-width))]">
+                            <DropdownMenuContent align="end" collisionPadding={8} className="max-w-[min(20rem,var(--available-width))]">
                               {rowActions.map((action) => {
                                 const Icon = action.icon
                                 return (
