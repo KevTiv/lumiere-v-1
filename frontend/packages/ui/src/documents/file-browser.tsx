@@ -276,7 +276,7 @@ export function FileBrowser({
     onOpenFile?.(file.id)
   }
 
-  const sectionTitle = openFolder ? openFolder.name : t("documents.browser.allFiles")
+  const sectionTitle = openFolder ? t("documents.browser.files") : t("documents.browser.allFiles")
 
   return (
     <div className={cn("space-y-6", className)} data-testid="file-browser">
@@ -315,12 +315,16 @@ export function FileBrowser({
         </div>
       </div>
       {onUpload ? (
-        <div id={uploadHintId} className="-mt-3 space-y-1 text-xs text-muted-foreground">
-          <p>
-            {t("documents.browser.uploadHint", {
-              defaultValue: "Uploads start as soon as you choose or drop files. PDF up to 16 MiB; PNG, JPEG or WebP up to 20 MiB; XLSX up to 5 MB; CSV, text or JSON up to 2 MB.",
-            })}
-          </p>
+        <div className="-mt-3 space-y-1 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <p id={uploadHintId}>{t("documents.browser.uploadHint")}</p>
+            <details className="min-w-0">
+              <summary className="w-fit cursor-pointer rounded-sm underline underline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11">
+                {t("documents.browser.uploadLimitsLabel")}
+              </summary>
+              <p className="mt-1">{t("documents.browser.uploadLimits")}</p>
+            </details>
+          </div>
           <p role="status" className="empty:hidden">{uploading ? t("documents.browser.uploading") : null}</p>
         </div>
       ) : null}
@@ -351,7 +355,7 @@ export function FileBrowser({
         </div>
       ) : null}
 
-      <nav aria-label={t("documents.browser.folders")}>
+      <nav className={openFolder ? undefined : "sr-only"} aria-label={t("documents.browser.folders")}>
         <ol className="flex flex-wrap items-center gap-1 text-sm">
           <li>
             {openFolder ? (

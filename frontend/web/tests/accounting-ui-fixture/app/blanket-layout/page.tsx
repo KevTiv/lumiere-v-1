@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { I18nProvider } from "@lumiere/i18n"
 import { PurchasingBlanketWorkspace } from "../../../../app/(modules)/purchasing/purchasing-blanket-workspace"
 
@@ -14,9 +15,11 @@ const products = [{ id: 4, name: "Replacement part", purchaseOk: true, uomPoId: 
 const uoms = [{ id: 5, name: "Units", categoryId: 6 }]
 
 export default function Page() {
+  const [hydrated, setHydrated] = useState(false)
+  useEffect(() => setHydrated(true), [])
   return (
     <I18nProvider language="en">
-      <main className="mx-auto w-full max-w-7xl p-4" data-testid="blanket-layout-fixture">
+      <main className="mx-auto w-full max-w-7xl p-4" data-testid="blanket-layout-fixture" data-hydrated={hydrated}>
         <PurchasingBlanketWorkspace
           blanketOrders={blanketOrders}
           blanketLines={blanketLines}

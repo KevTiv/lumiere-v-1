@@ -466,7 +466,7 @@ export function ModuleView({
           (activeTabConfig?.type === "dashboard" || activeTabConfig == null ? config.description : undefined)
         }
         primaryAction={showHeaderCreate ? (
-          <Button onClick={() => openCreateForm(activeTab)} data-testid={`module-create-${config.id}-${activeTab}`}>
+          <Button variant="outline" size="sm" onClick={() => openCreateForm(activeTab)} data-testid={`module-create-${config.id}-${activeTab}`}>
             <Plus className="h-4 w-4" />
             {activeTabConfig.createLabel ?? "New"}
           </Button>

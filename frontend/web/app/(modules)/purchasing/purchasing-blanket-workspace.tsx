@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import type { TFunction } from "i18next"
 import { useTranslation } from "@lumiere/i18n"
 import { Button, Input, Label } from "@lumiere/ui"
@@ -12,7 +12,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Textarea } from "@lumiere/ui/components/textarea"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { DatePicker } from "@lumiere/ui/components/date-picker"
+import styles from "./purchasing-blanket-workspace.module.css"
 
 type Row = Record<string, unknown>
 type DraftLine = {
@@ -163,7 +166,9 @@ export function PurchasingBlanketWorkspace({
   onOpenPurchaseOrder,
 }: PurchasingBlanketWorkspaceProps) {
   const { t } = useTranslation()
+  const id = useId()
   const [createOpen, setCreateOpen] = useState(false)
+  const [draftHidden, setDraftHidden] = useState(false)
   const [createPending, setCreatePending] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
   const [name, setName] = useState("")
@@ -270,6 +275,7 @@ export function PurchasingBlanketWorkspace({
   }
 
   const resetCreate = () => {
+    setDraftHidden(false)
     setName("")
     setPartnerId("")
     setCurrencyId("")
@@ -405,22 +411,54 @@ export function PurchasingBlanketWorkspace({
     }
   }
 
+  const createHeaderFields = (
+    <div className={`grid gap-3 ${styles.fields}`}>
+      <Field id={`${id}-name`} label={t("purchasing.blanket.fields.name")}>
+        <Input id={`${id}-name`} value={name} onChange={(event) => setName(event.target.value)} />
+      </Field>
+      <Field id={`${id}-vendor`} label={t("purchasing.blanket.fields.vendor")}>
+        <NativeSelect id={`${id}-vendor`} value={partnerId} onChange={setPartnerId} placeholder={t("purchasing.blanket.placeholders.activeVendor")} options={selectableVendors} kind="vendor" t={t} />
+      </Field>
+      <Field id={`${id}-currency`} label={t("purchasing.blanket.fields.currency")}>
+        <NativeSelect id={`${id}-currency`} value={currencyId} onChange={setCurrencyId} placeholder={t("purchasing.blanket.placeholders.currency")} options={currencies} kind="currency" t={t} />
+      </Field>
+      <div className={`grid gap-3 ${styles.dates}`}>
+        <Field id={`${id}-start`} label={t("purchasing.blanket.fields.start")}>
+          <DatePicker id={`${id}-start`} value={dateStart} onChange={setDateStart} />
+        </Field>
+        <Field id={`${id}-end`} label={t("purchasing.blanket.fields.end")}>
+          <DatePicker id={`${id}-end`} value={dateEnd} onChange={setDateEnd} />
+        </Field>
+      </div>
+    </div>
+  )
+  const releaseFields = (
+    <div className={`grid items-start gap-3 ${styles.fields}`}>
+      <Field id={`${id}-release-notes`} label={t("purchasing.blanket.fields.releaseNotes")}>
+        <Textarea id={`${id}-release-notes`} rows={2} placeholder={t("purchasing.blanket.placeholders.notesOptional")} value={releaseNotes} onChange={(event) => setReleaseNotes(event.target.value)} />
+      </Field>
+      <Field id={`${id}-planned-date`} label={t("purchasing.blanket.fields.plannedDate")}>
+        <DatePicker id={`${id}-planned-date`} value={releaseDate} onChange={setReleaseDate} />
+      </Field>
+    </div>
+  )
+
   if (embedded) {
     return (
-      <section className="space-y-3 rounded-md border p-3" data-testid="purchasing-blanket-ops-form">
+      <section className={`min-w-0 space-y-3 rounded-md border p-3 ${styles.workspace}`} data-testid="purchasing-blanket-ops-form">
         {createOpen ? <>
           <h4 className="font-medium">{t("purchasing.blanket.newOrder", { defaultValue: "New blanket order" })}</h4>
-          <div className="grid gap-2 md:grid-cols-2"><Field label={t("purchasing.blanket.fields.name", { defaultValue: "Name" })}><Input value={name} onChange={(event) => setName(event.target.value)} /></Field><Field label={t("purchasing.blanket.fields.vendor", { defaultValue: "Vendor" })}><NativeSelect value={partnerId} onChange={setPartnerId} placeholder={t("purchasing.blanket.placeholders.activeVendor", { defaultValue: "Select an active vendor" })} options={selectableVendors} kind="vendor" t={t} /></Field><Field label={t("purchasing.blanket.fields.currency", { defaultValue: "Currency" })}><NativeSelect value={currencyId} onChange={setCurrencyId} placeholder={t("purchasing.blanket.placeholders.currency", { defaultValue: "Select a currency" })} options={currencies} kind="currency" t={t} /></Field><div className="grid grid-cols-2 gap-2"><Field label={t("purchasing.blanket.fields.start", { defaultValue: "Start" })}><DatePicker value={dateStart} onChange={(value) => setDateStart(value)} /></Field><Field label={t("purchasing.blanket.fields.end", { defaultValue: "End" })}><DatePicker value={dateEnd} onChange={(value) => setDateEnd(value)} /></Field></div></div>
+          {createHeaderFields}
           {draftLines.map((line, index) => <DraftLineEditor key={line.key} line={line} index={index} products={selectableProducts} uoms={compatibleUoms(line.productId)} onProductChange={(productId) => changeLineProduct(line, productId)} onChange={(update) => updateLine(line.key, update)} onRemove={() => setDraftLines((lines) => lines.filter((candidate) => candidate.key !== line.key))} canRemove={draftLines.length > 1} t={t} />)}
-          <div className="flex gap-2"><Button type="button" size="sm" variant="outline" onClick={() => { setDraftLines((lines) => [...lines, newDraftLine(nextLineKey)]); setNextLineKey((key) => key + 1) }}>{t("purchasing.blanket.actions.addLine", { defaultValue: "Add line" })}</Button><Button size="sm" disabled={createPending || selectableVendors.length === 0 || selectableProducts.length === 0 || uoms.length === 0 || currencies.length === 0} onClick={() => void submitCreate()}>{createPending ? t("purchasing.blanket.actions.creating", { defaultValue: "Creating…" }) : t("purchasing.blanket.actions.createShort", { defaultValue: "Create blanket" })}</Button><Button type="button" size="sm" variant="outline" onClick={() => { resetCreate(); setCreateOpen(false) }}>{t("purchasing.blanket.actions.cancel", { defaultValue: "Cancel" })}</Button></div>
+          <div className={workspaceStyles.actions}><Button type="button" size="sm" variant="outline" onClick={() => { setDraftLines((lines) => [...lines, newDraftLine(nextLineKey)]); setNextLineKey((key) => key + 1) }}>{t("purchasing.blanket.actions.addLine", { defaultValue: "Add line" })}</Button><Button size="sm" disabled={createPending || selectableVendors.length === 0 || selectableProducts.length === 0 || uoms.length === 0 || currencies.length === 0} onClick={() => void submitCreate()}>{createPending ? t("purchasing.blanket.actions.creating", { defaultValue: "Creating…" }) : t("purchasing.blanket.actions.createShort", { defaultValue: "Create blanket" })}</Button><Button type="button" size="sm" variant="outline" onClick={() => { resetCreate(); setCreateOpen(false) }}>{t("purchasing.blanket.actions.discardDraft")}</Button></div>
           {createError ? <p className="text-sm text-destructive" role="alert">{createError}</p> : null}
         </> : null}
         {releaseOpen ? <>
           <h4 className="font-medium">{t("purchasing.blanket.release.title", { defaultValue: "Release blanket to purchase order" })}</h4>
-          <Field label={t("purchasing.blanket.release.eligibleBlanket", { defaultValue: "Eligible blanket" })}><Select value={selectedBlanketId} onValueChange={selectReleaseBlanket}><SelectTrigger><SelectValue placeholder={t("purchasing.blanket.placeholders.eligibleBlanket", { defaultValue: "Select eligible blanket" })} /></SelectTrigger><SelectContent>{eligibleOrders.map((order) => <SelectItem key={rowId(order)} value={rowId(order)}>{t("purchasing.blanket.release.option", { defaultValue: "{{name}} · {{vendor}} · ends {{endDate}} · {{remaining}} remaining", name: String(order.name ?? t("purchasing.blanket.fallback.blanket", { defaultValue: "Blanket {{id}}", id: rowId(order) })), vendor: vendorNames.get(String(order.partnerId ?? order.partner_id ?? "")) ?? t("purchasing.blanket.fields.vendor", { defaultValue: "Vendor" }), endDate: dateValue(order.dateEnd ?? order.date_end), remaining: remainingForOrder(rowId(order)).toLocaleString() })}</SelectItem>)}</SelectContent></Select></Field>
+          <Field id={`${id}-eligible`} label={t("purchasing.blanket.release.eligibleBlanket", { defaultValue: "Eligible blanket" })}><Select value={selectedBlanketId} onValueChange={selectReleaseBlanket}><SelectTrigger id={`${id}-eligible`}><SelectValue placeholder={t("purchasing.blanket.placeholders.eligibleBlanket", { defaultValue: "Select eligible blanket" })} /></SelectTrigger><SelectContent>{eligibleOrders.map((order) => <SelectItem key={rowId(order)} value={rowId(order)}>{t("purchasing.blanket.release.option", { defaultValue: "{{name}} · {{vendor}} · ends {{endDate}} · {{remaining}} remaining", name: String(order.name ?? t("purchasing.blanket.fallback.blanket", { defaultValue: "Blanket {{id}}", id: rowId(order) })), vendor: vendorNames.get(String(order.partnerId ?? order.partner_id ?? "")) ?? t("purchasing.blanket.fields.vendor", { defaultValue: "Vendor" }), endDate: dateValue(order.dateEnd ?? order.date_end), remaining: remainingForOrder(rowId(order)).toLocaleString() })}</SelectItem>)}</SelectContent></Select></Field>
           {!selectedOrder ? <p className="text-sm text-muted-foreground">{t("purchasing.blanket.release.chooseOrder", { defaultValue: "Choose an eligible blanket order to enter release quantities." })}</p> : releasableLines.map((line) => { const remaining = Number(line.committedQuantity ?? line.committed_quantity ?? 0) - Number(line.releasedQuantity ?? line.released_quantity ?? 0); return <div key={rowId(line)} className="grid grid-cols-[minmax(0,1fr)_minmax(0,9rem)] items-center gap-2"><Label htmlFor={`ops-release-${rowId(line)}`}>{t("purchasing.blanket.release.lineLabel", { defaultValue: "{{product}} ({{remaining}} remaining)", product: productNames.get(String(line.productId ?? line.product_id ?? "")) ?? t("purchasing.blanket.unavailableProduct", { defaultValue: "Unavailable product" }), remaining: remaining.toLocaleString() })}</Label><Input id={`ops-release-${rowId(line)}`} type="number" min={QUANTITY_TOLERANCE} max={remaining + QUANTITY_TOLERANCE} step="any" value={releaseQuantities[rowId(line)] ?? ""} onChange={(event) => setReleaseQuantities((quantities) => ({ ...quantities, [rowId(line)]: event.target.value }))} /></div> })}
-          <div className="grid gap-2 md:grid-cols-2"><Input aria-label={t("purchasing.blanket.fields.releaseNotes", { defaultValue: "Release notes" })} placeholder={t("purchasing.blanket.placeholders.notesOptional", { defaultValue: "Notes (optional)" })} value={releaseNotes} onChange={(event) => setReleaseNotes(event.target.value)} /><DatePicker aria-label={t("purchasing.blanket.fields.plannedDate", { defaultValue: "Planned date" })} value={releaseDate} onChange={(value) => setReleaseDate(value)} /></div>
-          <div className="flex gap-2"><Button size="sm" disabled={releasePending || !canRelease} onClick={() => void submitRelease()}>{releasePending ? t("purchasing.blanket.actions.releasing", { defaultValue: "Releasing…" }) : t("purchasing.blanket.actions.releaseToPo", { defaultValue: "Release to PO" })}</Button><Button type="button" size="sm" variant="outline" disabled={releasePending} onClick={closeRelease}>{t("purchasing.blanket.actions.cancel", { defaultValue: "Cancel" })}</Button></div>
+          {releaseFields}
+          <div className={workspaceStyles.actions}><Button size="sm" disabled={releasePending || !canRelease} onClick={() => void submitRelease()}>{releasePending ? t("purchasing.blanket.actions.releasing", { defaultValue: "Releasing…" }) : t("purchasing.blanket.actions.releaseToPo", { defaultValue: "Release to PO" })}</Button><Button type="button" size="sm" variant="outline" disabled={releasePending} onClick={closeRelease}>{t("purchasing.blanket.actions.cancel", { defaultValue: "Cancel" })}</Button></div>
           {releaseError ? <p className="text-sm text-destructive" role="alert">{releaseError}</p> : null}
         </> : null}
       </section>
@@ -428,37 +466,48 @@ export function PurchasingBlanketWorkspace({
   }
 
   return (
-    <section className="@container/blanket min-w-0 space-y-4" data-testid="purchasing-blanket-workspace">
+    <section className={`min-w-0 space-y-4 ${styles.workspace}`} data-testid="purchasing-blanket-workspace">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{t("purchasing.blanket.title", { defaultValue: "Blanket orders" })}</h2>
           <p className="text-sm text-muted-foreground">{t("purchasing.blanket.description", { defaultValue: "Commit vendor pricing and release remaining quantities to purchase orders." })}</p>
         </div>
-        <Button data-testid="purchasing-blanket-create" onClick={() => setCreateOpen((open) => !open)}>{createOpen ? t("purchasing.blanket.actions.closeCreateForm", { defaultValue: "Close create form" }) : t("purchasing.blanket.newOrder", { defaultValue: "New blanket order" })}</Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={createOpen ? "ghost" : "outline"}
+          aria-expanded={createOpen}
+          data-testid="purchasing-blanket-create"
+          onClick={() => {
+            setDraftHidden(createOpen)
+            setCreateOpen(!createOpen)
+          }}
+        >
+          {createOpen
+            ? t("purchasing.blanket.actions.hideDraft")
+            : draftHidden
+              ? t("purchasing.blanket.actions.resumeDraft")
+              : t("purchasing.blanket.newOrder")}
+        </Button>
       </div>
 
       {createOpen ? <div className="space-y-4 rounded-md border p-4" data-testid="purchasing-blanket-create-form">
-        <div className="grid gap-3 md:grid-cols-2">
-          <Field label={t("purchasing.blanket.fields.name", { defaultValue: "Name" })}><Input value={name} onChange={(event) => setName(event.target.value)} /></Field>
-          <Field label={t("purchasing.blanket.fields.vendor", { defaultValue: "Vendor" })}><NativeSelect value={partnerId} onChange={setPartnerId} placeholder={t("purchasing.blanket.placeholders.activeVendor", { defaultValue: "Select an active vendor" })} options={selectableVendors} kind="vendor" t={t} /></Field>
-          <Field label={t("purchasing.blanket.fields.currency", { defaultValue: "Currency" })}><NativeSelect value={currencyId} onChange={setCurrencyId} placeholder={t("purchasing.blanket.placeholders.currency", { defaultValue: "Select a currency" })} options={currencies} kind="currency" t={t} /></Field>
-          <div className="grid grid-cols-2 gap-3"><Field label={t("purchasing.blanket.fields.start", { defaultValue: "Start" })}><DatePicker value={dateStart} onChange={(value) => setDateStart(value)} /></Field><Field label={t("purchasing.blanket.fields.end", { defaultValue: "End" })}><DatePicker value={dateEnd} onChange={(value) => setDateEnd(value)} /></Field></div>
-        </div>
+        {createHeaderFields}
         <div className="space-y-2"><div className="flex items-center justify-between"><h3 className="font-medium">{t("purchasing.blanket.committedLines", { defaultValue: "Committed lines" })}</h3><Button type="button" size="sm" variant="outline" onClick={() => { setDraftLines((lines) => [...lines, newDraftLine(nextLineKey)]); setNextLineKey((key) => key + 1) }}>{t("purchasing.blanket.actions.addLine", { defaultValue: "Add line" })}</Button></div>
           {draftLines.map((line, index) => <DraftLineEditor key={line.key} line={line} index={index} products={selectableProducts} uoms={compatibleUoms(line.productId)} onProductChange={(productId) => changeLineProduct(line, productId)} onChange={(update) => updateLine(line.key, update)} onRemove={() => setDraftLines((lines) => lines.filter((candidate) => candidate.key !== line.key))} canRemove={draftLines.length > 1} t={t} />)}
         </div>
         {createError ? <p className="text-sm text-destructive" role="alert">{createError}</p> : null}
-        <div className="flex gap-2"><Button disabled={createPending || selectableVendors.length === 0 || selectableProducts.length === 0 || uoms.length === 0 || currencies.length === 0} onClick={() => void submitCreate()}>{createPending ? t("purchasing.blanket.actions.creating", { defaultValue: "Creating…" }) : t("purchasing.blanket.actions.create", { defaultValue: "Create blanket order" })}</Button><Button type="button" variant="outline" onClick={() => { resetCreate(); setCreateOpen(false) }}>{t("purchasing.blanket.actions.cancel", { defaultValue: "Cancel" })}</Button></div>
+        <div className={workspaceStyles.actions}><Button disabled={createPending || selectableVendors.length === 0 || selectableProducts.length === 0 || uoms.length === 0 || currencies.length === 0} onClick={() => void submitCreate()}>{createPending ? t("purchasing.blanket.actions.creating", { defaultValue: "Creating…" }) : t("purchasing.blanket.actions.create", { defaultValue: "Create blanket order" })}</Button><Button type="button" variant="outline" onClick={() => { resetCreate(); setCreateOpen(false) }}>{t("purchasing.blanket.actions.discardDraft")}</Button></div>
       </div> : null}
 
-      <div className="grid min-w-0 grid-cols-1 items-start gap-4 @min-[56rem]/blanket:grid-cols-[minmax(18rem,0.9fr)_minmax(0,1.4fr)]">
+      <div className={`grid min-w-0 items-start gap-4 ${styles.details}`}>
         <div className="min-w-0 overflow-hidden rounded-md border"><div className="border-b px-3 py-2 text-sm font-medium">{t("purchasing.blanket.orders", { defaultValue: "Orders" })}</div><div className="max-h-[32rem] overflow-auto">{blanketOrders.length === 0 ? <p className="p-3 text-sm text-muted-foreground">{t("purchasing.blanket.empty", { defaultValue: "No blanket orders yet." })}</p> : blanketOrders.map((order) => <button key={rowId(order)} type="button" aria-pressed={rowId(order) === selectedBlanketId} className={`w-full border-b px-3 py-3 text-left text-sm [overflow-wrap:anywhere] hover:bg-muted ${rowId(order) === selectedBlanketId ? "bg-muted" : ""}`} onClick={() => { setSelectedBlanketId(rowId(order)); closeRelease() }}><span className="block font-medium">{String(order.name ?? t("purchasing.blanket.fallback.blanket", { defaultValue: "Blanket {{id}}", id: rowId(order) }))}</span><span className="block text-muted-foreground">{blanketStateLabel(t, order.state ?? "draft")} · {t("purchasing.blanket.releaseCount", { defaultValue: "{{count}} releases", count: Number(order.releaseCount ?? order.release_count ?? 0) })}</span></button>)}</div></div>
         <div className="min-w-0 space-y-4 rounded-md border p-4 [overflow-wrap:anywhere]">
           {!selectedOrder ? <p className="text-sm text-muted-foreground">{t("purchasing.blanket.selectOrder", { defaultValue: "Select a blanket order to view its details." })}</p> : <>
             <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-medium">{String(selectedOrder.name ?? t("purchasing.blanket.fallback.order", { defaultValue: "Blanket order" }))}</h3><p className="text-sm text-muted-foreground">{t("purchasing.blanket.effectiveDates", { defaultValue: "Effective {{start}} – {{end}}", start: dateValue(selectedOrder.dateStart ?? selectedOrder.date_start), end: dateValue(selectedOrder.dateEnd ?? selectedOrder.date_end) })}</p></div><Button size="sm" disabled={!canRelease} onClick={openRelease}>{t("purchasing.blanket.actions.releaseToPo", { defaultValue: "Release to PO" })}</Button></div>
             {!isReleaseWindowOpen(selectedOrder) ? <p className="text-sm text-muted-foreground">{t("purchasing.blanket.release.windowClosed", { defaultValue: "This blanket is not currently within its release window." })}</p> : null}
             <div><h4 className="mb-2 text-sm font-medium">{t("purchasing.blanket.authoritativeLines", { defaultValue: "Authoritative lines" })}</h4><div className="space-y-2">{selectedLines.length === 0 ? <p className="text-sm text-muted-foreground">{t("purchasing.blanket.noCommittedLines", { defaultValue: "No committed lines." })}</p> : selectedLines.map((line) => <AuthoritativeLine key={rowId(line)} line={line} product={productById.get(String(line.productId ?? line.product_id ?? ""))} uom={uomById.get(String(line.productUom ?? line.product_uom ?? ""))} uomById={uomById} t={t} />)}</div></div>
-            {releaseOpen ? <div className="space-y-3 rounded border border-primary/40 p-3" data-testid="purchasing-blanket-release-form"><div><h4 className="font-medium">{t("purchasing.blanket.release.selectedQuantities", { defaultValue: "Release selected quantities" })}</h4><p className="text-xs text-muted-foreground">{t("purchasing.blanket.release.retryHelp", { defaultValue: "Retries use the same secure idempotency key until this attempt succeeds or is cancelled." })}</p></div>{releasableLines.map((line) => { const remaining = Number(line.committedQuantity ?? line.committed_quantity ?? 0) - Number(line.releasedQuantity ?? line.released_quantity ?? 0); return <div key={rowId(line)} className="grid grid-cols-[minmax(0,1fr)_minmax(0,9rem)] items-center gap-2"><Label htmlFor={`release-${rowId(line)}`}>{productNames.get(String(line.productId ?? line.product_id ?? "")) ?? t("purchasing.blanket.unavailableProduct", { defaultValue: "Unavailable product" })} <span className="text-muted-foreground">{t("purchasing.blanket.remainingParenthetical", { defaultValue: "({{remaining}} remaining)", remaining: remaining.toLocaleString() })}</span></Label><Input id={`release-${rowId(line)}`} type="number" min={QUANTITY_TOLERANCE} max={remaining + QUANTITY_TOLERANCE} step="any" value={releaseQuantities[rowId(line)] ?? ""} onChange={(event) => setReleaseQuantities((quantities) => ({ ...quantities, [rowId(line)]: event.target.value }))} /></div> })}<div className="grid gap-2 md:grid-cols-2"><Input aria-label={t("purchasing.blanket.fields.releaseNotes", { defaultValue: "Release notes" })} placeholder={t("purchasing.blanket.placeholders.notesOptional", { defaultValue: "Notes (optional)" })} value={releaseNotes} onChange={(event) => setReleaseNotes(event.target.value)} /><DatePicker aria-label={t("purchasing.blanket.fields.plannedDate", { defaultValue: "Planned date" })} value={releaseDate} onChange={(value) => setReleaseDate(value)} /></div>{releaseError ? <p className="text-sm text-destructive" role="alert">{releaseError}</p> : null}<div className="flex gap-2"><Button disabled={releasePending} onClick={() => void submitRelease()}>{releasePending ? t("purchasing.blanket.actions.releasing", { defaultValue: "Releasing…" }) : t("purchasing.blanket.actions.release", { defaultValue: "Release to purchase order" })}</Button><Button type="button" variant="outline" disabled={releasePending} onClick={closeRelease}>{t("purchasing.blanket.actions.cancel", { defaultValue: "Cancel" })}</Button></div></div> : null}
+            {releaseOpen ? <div className="space-y-3 rounded border border-primary/40 p-3" data-testid="purchasing-blanket-release-form"><div><h4 className="font-medium">{t("purchasing.blanket.release.selectedQuantities", { defaultValue: "Release selected quantities" })}</h4><p className="text-xs text-muted-foreground">{t("purchasing.blanket.release.retryHelp", { defaultValue: "Retries use the same secure idempotency key until this attempt succeeds or is cancelled." })}</p></div>{releasableLines.map((line) => { const remaining = Number(line.committedQuantity ?? line.committed_quantity ?? 0) - Number(line.releasedQuantity ?? line.released_quantity ?? 0); return <div key={rowId(line)} className="grid grid-cols-[minmax(0,1fr)_minmax(0,9rem)] items-center gap-2"><Label htmlFor={`release-${rowId(line)}`}>{productNames.get(String(line.productId ?? line.product_id ?? "")) ?? t("purchasing.blanket.unavailableProduct", { defaultValue: "Unavailable product" })} <span className="text-muted-foreground">{t("purchasing.blanket.remainingParenthetical", { defaultValue: "({{remaining}} remaining)", remaining: remaining.toLocaleString() })}</span></Label><Input id={`release-${rowId(line)}`} type="number" min={QUANTITY_TOLERANCE} max={remaining + QUANTITY_TOLERANCE} step="any" value={releaseQuantities[rowId(line)] ?? ""} onChange={(event) => setReleaseQuantities((quantities) => ({ ...quantities, [rowId(line)]: event.target.value }))} /></div> })}{releaseFields}{releaseError ? <p className="text-sm text-destructive" role="alert">{releaseError}</p> : null}<div className={workspaceStyles.actions}><Button disabled={releasePending} onClick={() => void submitRelease()}>{releasePending ? t("purchasing.blanket.actions.releasing", { defaultValue: "Releasing…" }) : t("purchasing.blanket.actions.release", { defaultValue: "Release to purchase order" })}</Button><Button type="button" variant="outline" disabled={releasePending} onClick={closeRelease}>{t("purchasing.blanket.actions.cancel", { defaultValue: "Cancel" })}</Button></div></div> : null}
             <div><h4 className="mb-2 text-sm font-medium">{t("purchasing.blanket.release.history", { defaultValue: "Release history" })}</h4>{selectedReleases.length === 0 ? <p className="text-sm text-muted-foreground">{t("purchasing.blanket.release.emptyHistory", { defaultValue: "No purchase orders have been released from this blanket." })}</p> : <div className="space-y-2">{selectedReleases.map((release) => { const poId = String(release.purchaseOrderId ?? release.purchase_order_id ?? ""); return <div key={rowId(release)} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm"><span>{t("purchasing.blanket.release.historyEntry", { defaultValue: "PO #{{id}} · {{date}}", id: poId || "—", date: dateValue(release.createDate ?? release.create_date) })}</span><Button size="sm" variant="outline" disabled={!poId} onClick={() => onOpenPurchaseOrder(poId)}>{t("purchasing.blanket.actions.openPo", { defaultValue: "Open PO #{{id}}", id: poId })}</Button></div> })}</div>}</div>
           </>}
         </div>
@@ -467,16 +516,44 @@ export function PurchasingBlanketWorkspace({
   )
 }
 
-function Field({ label: text, children }: { label: string; children: React.ReactNode }) {
-  return <div className="space-y-1"><Label>{text}</Label>{children}</div>
+function Field({ id, label: text, children }: { id: string; label: string; children: React.ReactNode }) {
+  return <div className="min-w-0 space-y-1"><Label htmlFor={id}>{text}</Label>{children}</div>
 }
 
-function NativeSelect({ value, onChange, placeholder, options, kind, t }: { value: string; onChange: (value: string) => void; placeholder: string; options: Row[]; kind: "vendor" | "currency"; t: TFunction }) {
-  return <Select value={value} onValueChange={onChange}><SelectTrigger><SelectValue placeholder={placeholder} /></SelectTrigger><SelectContent>{options.map((option) => <SelectItem key={rowId(option)} value={rowId(option)}>{label(option, kind, t)}</SelectItem>)}</SelectContent></Select>
+function NativeSelect({ id, value, onChange, placeholder, options, kind, t }: { id: string; value: string; onChange: (value: string) => void; placeholder: string; options: Row[]; kind: "vendor" | "currency"; t: TFunction }) {
+  return <Select value={value} onValueChange={onChange}><SelectTrigger id={id}><SelectValue placeholder={placeholder} /></SelectTrigger><SelectContent>{options.map((option) => <SelectItem key={rowId(option)} value={rowId(option)}>{label(option, kind, t)}</SelectItem>)}</SelectContent></Select>
 }
 
 function DraftLineEditor({ line, index, products, uoms, onProductChange, onChange, onRemove, canRemove, t }: { line: DraftLine; index: number; products: Row[]; uoms: Row[]; onProductChange: (value: string) => void; onChange: (update: Partial<DraftLine>) => void; onRemove: () => void; canRemove: boolean; t: TFunction }) {
-  return <div className="grid gap-2 rounded border p-3 md:grid-cols-[1.5fr_1fr_0.7fr_0.7fr_auto]"><Select value={line.productId} onValueChange={onProductChange}><SelectTrigger aria-label={t("purchasing.blanket.fields.productForLine", { defaultValue: "Product for line {{line}}", line: index + 1 })}><SelectValue placeholder={t("purchasing.blanket.placeholders.purchasableProduct", { defaultValue: "Select active purchasable product" })} /></SelectTrigger><SelectContent>{products.map((product) => <SelectItem key={rowId(product)} value={rowId(product)}>{label(product, "product", t)}</SelectItem>)}</SelectContent></Select><Select disabled={!line.productId || uoms.length === 0} value={line.productUom} onValueChange={(value) => onChange({ productUom: value })}><SelectTrigger aria-label={t("purchasing.blanket.fields.uomForLine", { defaultValue: "UoM for line {{line}}", line: index + 1 })}><SelectValue placeholder={t("purchasing.blanket.placeholders.compatibleUom", { defaultValue: "Select compatible UoM" })} /></SelectTrigger><SelectContent>{uoms.map((uom) => <SelectItem key={rowId(uom)} value={rowId(uom)}>{label(uom, "uom", t)}</SelectItem>)}</SelectContent></Select><Input aria-label={t("purchasing.blanket.fields.quantityForLine", { defaultValue: "Committed quantity for line {{line}}", line: index + 1 })} type="number" min={QUANTITY_TOLERANCE} step="any" placeholder={t("purchasing.blanket.fields.quantity", { defaultValue: "Quantity" })} value={line.committedQuantity} onChange={(event) => onChange({ committedQuantity: event.target.value })} /><Input aria-label={t("purchasing.blanket.fields.unitPriceForLine", { defaultValue: "Unit price for line {{line}}", line: index + 1 })} type="number" min="0" step="any" placeholder={t("purchasing.blanket.fields.unitPrice", { defaultValue: "Unit price" })} value={line.priceUnit} onChange={(event) => onChange({ priceUnit: event.target.value })} /><Button type="button" size="sm" variant="ghost" disabled={!canRemove} onClick={onRemove}>{t("purchasing.blanket.actions.remove", { defaultValue: "Remove" })}</Button></div>
+  const id = useId()
+  const lineNumber = index + 1
+  return (
+    <div className={`grid min-w-0 items-end gap-3 rounded-md border p-3 ${styles.line}`}>
+      <Field id={`${id}-product`} label={t("purchasing.blanket.fields.product")}>
+        <Select value={line.productId} onValueChange={onProductChange}>
+          <SelectTrigger id={`${id}-product`} aria-label={t("purchasing.blanket.fields.productForLine", { line: lineNumber })}>
+            <SelectValue placeholder={t("purchasing.blanket.placeholders.purchasableProduct")} />
+          </SelectTrigger>
+          <SelectContent>{products.map((product) => <SelectItem key={rowId(product)} value={rowId(product)}>{label(product, "product", t)}</SelectItem>)}</SelectContent>
+        </Select>
+      </Field>
+      <Field id={`${id}-uom`} label={t("purchasing.blanket.fields.unitOfMeasure")}>
+        <Select disabled={!line.productId || uoms.length === 0} value={line.productUom} onValueChange={(value) => onChange({ productUom: value })}>
+          <SelectTrigger id={`${id}-uom`} aria-label={t("purchasing.blanket.fields.uomForLine", { line: lineNumber })}>
+            <SelectValue placeholder={t("purchasing.blanket.placeholders.compatibleUom")} />
+          </SelectTrigger>
+          <SelectContent>{uoms.map((uom) => <SelectItem key={rowId(uom)} value={rowId(uom)}>{label(uom, "uom", t)}</SelectItem>)}</SelectContent>
+        </Select>
+      </Field>
+      <Field id={`${id}-quantity`} label={t("purchasing.blanket.fields.quantity")}>
+        <Input id={`${id}-quantity`} aria-label={t("purchasing.blanket.fields.quantityForLine", { line: lineNumber })} type="number" min={QUANTITY_TOLERANCE} step="any" value={line.committedQuantity} onChange={(event) => onChange({ committedQuantity: event.target.value })} />
+      </Field>
+      <Field id={`${id}-unit-price`} label={t("purchasing.blanket.fields.unitPrice")}>
+        <Input id={`${id}-unit-price`} aria-label={t("purchasing.blanket.fields.unitPriceForLine", { line: lineNumber })} type="number" min="0" step="any" value={line.priceUnit} onChange={(event) => onChange({ priceUnit: event.target.value })} />
+      </Field>
+      <Button type="button" size="sm" variant="ghost" className="justify-self-start" disabled={!canRemove} onClick={onRemove}>{t("purchasing.blanket.actions.remove")}</Button>
+    </div>
+  )
 }
 
 function AuthoritativeLine({ line, product, uom, uomById, t }: { line: Row; product?: Row; uom?: Row; uomById: Map<string, Row>; t: TFunction }) {

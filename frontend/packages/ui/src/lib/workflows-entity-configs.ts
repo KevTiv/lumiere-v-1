@@ -1,3 +1,4 @@
+import { entityColumnLayouts } from "./entity-column-layouts"
 import type { TFunction } from "i18next"
 import type { EntityViewConfig } from "./entity-view-types"
 
@@ -265,7 +266,7 @@ export const workflowMigrationResultsTableConfig = (t: TFunction): EntityViewCon
       { key: "planId", label: "Plan", width: "min-w-24" },
       { key: "instanceId", label: "Instance", width: "min-w-28" },
       { key: "outcomeTag", label: "Outcome", width: "min-w-28" },
-      { key: "reason", label: "Reason", width: "min-w-40" },
+      { key: "reason", label: "Reason", layout: entityColumnLayouts.description },
       {
         key: "priorInstanceRevision",
         label: "Prior rev",

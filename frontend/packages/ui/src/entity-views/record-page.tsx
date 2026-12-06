@@ -122,7 +122,7 @@ export function RecordPage({
 
       <header className="space-y-4">
         <div className={workspaceStyles.pageHeader} data-ui="page-header">
-          <div className="min-w-0 space-y-1">
+          <div className="min-w-0 space-y-1" data-ui="page-header-copy">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className={workspaceStyles.pageTitle} data-ui="page-title" data-testid={`${testIdPrefix}-title`}>
                 {title}
@@ -132,7 +132,7 @@ export function RecordPage({
             {subtitle ? <p className={workspaceStyles.pageDescription}>{subtitle}</p> : null}
           </div>
           {actions ? (
-            <div className={workspaceStyles.actions} data-testid={`${testIdPrefix}-actions`}>
+            <div className={workspaceStyles.actions} data-ui="page-header-actions" data-testid={`${testIdPrefix}-actions`}>
               {actions}
             </div>
           ) : null}

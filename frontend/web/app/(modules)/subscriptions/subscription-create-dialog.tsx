@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import Link from 'next/link';
+import { NewTabLink } from '../../../components/new-tab-link';
 import type { FormValues } from '@lumiere/ui/lib/form-types';
 import { useTranslation } from '@lumiere/i18n';
 import { Button, ModularForm, newSubscriptionForm, mergeSelectOptionsForFields, type FormConfig, type FormField } from '@lumiere/ui';
@@ -70,7 +70,7 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
         <div><dt>{t('subscriptions.workflow.steps.billing')}</dt><dd>{t('subscriptions.workflow.schedule', { interval: draft.recurringInterval ?? 1, period: t(`subscriptions.forms.newSubscription.fields.options.recurring.${String(draft.recurringRuleType ?? 'monthly')}`) })}</dd></div>
       </dl>
       <p className="text-sm text-muted-foreground">{t('subscriptions.workflow.draftExplanation')}</p>
-      {order && <Link href={`/sales/orders/${String(order.id)}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm underline underline-offset-4">{t('subscriptions.workflow.inspectOrder')}</Link>}
+      {order && <NewTabLink href={`/sales/orders/${String(order.id)}`}>{t('subscriptions.workflow.inspectOrder')}</NewTabLink>}
     </section>;
   };
   return <>
@@ -90,9 +90,9 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
               <h3 className="font-medium">{t('subscriptions.workflow.setupNeeded')}</h3>
               {missingOrder && <p className="text-sm">{t('subscriptions.workflow.missingOrder')}</p>}
               {missingPlan && <p className="text-sm">{t('subscriptions.workflow.missingPlan')}</p>}
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 {missingPlan && onCreatePlan && <Button onClick={onCreatePlan}>{t('subscriptions.workflow.createPlan')}</Button>}
-                {missingOrder && <Button variant="outline" render={<Link href="/sales?tab=orders" target="_blank" rel="noopener noreferrer" />} nativeButton={false}>{t('subscriptions.workflow.openSales')}</Button>}
+                {missingOrder && <NewTabLink href="/sales?tab=orders">{t('subscriptions.workflow.openSales')}</NewTabLink>}
                 <Button variant="outline" onClick={onRetry}>{t('subscriptions.workflow.refreshSetup')}</Button>
               </div>
             </>}

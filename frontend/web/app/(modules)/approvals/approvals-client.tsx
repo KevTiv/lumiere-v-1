@@ -10,7 +10,7 @@ import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { DashboardHeader, MissingOrganization, Button, useRBAC } from "@lumiere/ui"
+import { DashboardHeader, MissingOrganization, Button, Label, useRBAC } from "@lumiere/ui"
 import { Textarea } from "@lumiere/ui/components/textarea"
 import {
   approvalRecordHref,
@@ -471,9 +471,9 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
 
                     {commentingId === taskId ? (
                       <div className="space-y-3 border-t pt-4">
+                        <Label htmlFor={`approval-comment-text-${taskId}`}>{t("approvals.review.comment")}</Label>
                         <Textarea
-                          aria-label={t("approvals.review.comment", { defaultValue: "Evidence comment" })}
-                          placeholder="Add an evidence comment"
+                          id={`approval-comment-text-${taskId}`}
                           value={commentText}
                           onChange={(e) => setCommentText(e.target.value)}
                           rows={3}
@@ -492,14 +492,10 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
 
                     {rejectingId === taskId ? (
                       <div className="space-y-3 border-t pt-4">
+                        <Label htmlFor={`approval-reject-text-${taskId}`}>{requireComment ? t("approvals.review.rejectReasonRequired") : t("approvals.review.rejectReasonOptional")}</Label>
                         <Textarea
-                          aria-label={t("approvals.review.rejectReason", { defaultValue: "Reason for rejection" })}
+                          id={`approval-reject-text-${taskId}`}
                           aria-required={requireComment}
-                          placeholder={
-                            requireComment
-                              ? "Reason for rejection (required)"
-                              : "Optional comment"
-                          }
                           value={rejectReason}
                           onChange={(e) => setRejectReason(e.target.value)}
                           rows={3}
