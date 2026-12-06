@@ -1,11 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { useState } from "react"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { recentCommandsStorageKey } from "../lib/recent-commands"
 import { WorkspaceProfileProvider } from "../lib/workspace-profile-context"
 import { isWorkspaceSurfaceVisible, type WorkspaceProfile } from "../lib/workspace-profile"
 import { ErpCommandPalette } from "./erp-command-palette"
 
 const push = vi.fn()
+const organizationId = 7
 const hookCalls = vi.hoisted(() => ({ names: [] as string[] }))
 const rbac = vi.hoisted(() => ({ denied: new Set<string>(), ready: true }))
 const navigation = vi.hoisted(() => ({ hidden: new Set<string>() }))
@@ -28,7 +30,7 @@ vi.mock("@lumiere/i18n", () => {
   const value = { t }
   return { useTranslation: () => value }
 })
-vi.mock("@lumiere/erp-session", () => ({ useErpSession: () => ({ organizationId: 7 }) }))
+vi.mock("@lumiere/erp-session", () => ({ useErpSession: () => ({ organizationId }) }))
 vi.mock("@/lib/rbac-context", () => ({
   useRBAC: () => ({
     isAdmin: () => false,
@@ -325,13 +327,13 @@ describe("ErpCommandPalette Quick Create", () => {
     openPalette()
     fireEvent.click(screen.getByRole("option", { name: label }))
     expect(push).toHaveBeenCalledWith(href)
-    expect(window.localStorage.getItem("lumiere-recent-commands")).toBeNull()
+    expect(window.localStorage.getItem(recentCommandsStorageKey(organizationId))).toBeNull()
   })
 
   it("filters record-level denials and stale create recents", () => {
     rbac.denied.add("account_move:create")
     rbac.denied.add("sale_order:read")
-    window.localStorage.setItem("lumiere-recent-commands", JSON.stringify([
+    window.localStorage.setItem(recentCommandsStorageKey(organizationId), JSON.stringify([
       { label: "Old invoice action", href: "/accounting?create=1&tab=invoices" },
       { label: "Old order action", href: "/sales?tab=orders&create=1" },
       { label: "Previously opened sales", href: "/sales?tab=orders" },

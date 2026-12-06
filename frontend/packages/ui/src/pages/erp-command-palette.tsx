@@ -18,7 +18,13 @@ import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import { useRBAC } from "@/lib/rbac-context"
 import { buildNavGroups, type NavGroup } from "../lib/navigation-catalog"
-import { isQuickCreateHref, QUICK_CREATE_TARGETS, quickCreateHref } from "../lib/quick-create"
+import { QUICK_CREATE_TARGETS, quickCreateHref } from "../lib/quick-create"
+import {
+  pushRecentCommand,
+  readRecentCommands,
+  recentCommandsStorageKey,
+  type RecentCommandItem,
+} from "../lib/recent-commands"
 import { isRecordSearchQuery } from "../lib/record-search"
 import { buildCommandWorkspaceLinks } from "../lib/command-workspace-links"
 import { RecordSearchResults, type RecordSearchSummary } from "./erp-command-palette-records"
@@ -38,42 +44,7 @@ import {
   CommandShortcut,
 } from "../components/command"
 
-const RECENT_STORAGE_KEY = "lumiere-recent-commands"
-const MAX_RECENT_ITEMS = 5
-
-interface RecentCommandItem {
-  label: string
-  href: string
-}
-
-function readRecentCommands(): RecentCommandItem[] {
-  if (typeof window === "undefined") return []
-  try {
-    const raw = window.localStorage.getItem(RECENT_STORAGE_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed
-      .filter(
-        (item): item is RecentCommandItem =>
-          item && typeof item.label === "string" && typeof item.href === "string" && item.href.startsWith("/") && !item.href.startsWith("//") && !isQuickCreateHref(item.href),
-      )
-      .slice(0, MAX_RECENT_ITEMS)
-  } catch {
-    return []
-  }
-}
-
-function pushRecentCommand(item: RecentCommandItem): RecentCommandItem[] {
-  const existing = readRecentCommands().filter((entry) => entry.href !== item.href)
-  const next = [item, ...existing].slice(0, MAX_RECENT_ITEMS)
-  try {
-    window.localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next))
-  } catch {
-    // ignore storage failures
-  }
-  return next
-}
+export { pushRecentCommand, readRecentCommands, recentCommandsStorageKey, type RecentCommandItem }
 
 export interface ErpCommandPaletteProps {
   open?: boolean
@@ -118,10 +89,10 @@ export function ErpCommandPalette({
   const { checkPermission, isAdmin, permissionsReady } = useRBAC()
   const { t } = useTranslation()
 
-  // Load recent items when palette opens.
+  // Load organization-scoped recent items when palette opens or organization changes.
   useEffect(() => {
-    if (open) setRecentItems(readRecentCommands())
-  }, [open])
+    if (open) setRecentItems(readRecentCommands(organizationId))
+  }, [open, organizationId])
 
   const workspaceProfile = useWorkspaceProfile()
   const userIsAdmin = isAdmin()
@@ -181,12 +152,12 @@ export function ErpCommandPalette({
   const navigate = useCallback(
     (href: string, label?: string) => {
       if (label) {
-        setRecentItems(pushRecentCommand({ label, href }))
+        setRecentItems(pushRecentCommand({ label, href }, organizationId))
       }
       setOpen(false)
       router.push(href)
     },
-    [router, setOpen],
+    [organizationId, router, setOpen],
   )
 
   useEffect(() => {
@@ -214,13 +185,39 @@ export function ErpCommandPalette({
       expense: { label: t("commandPalette.quickCreate.expense", { defaultValue: "New expense" }), keywords: "create expense receipt spend", icon: Receipt },
       salesOrder: { label: t("commandPalette.quickCreate.salesOrder", { defaultValue: "New sales order" }), keywords: "create quote order sales", icon: ShoppingCart },
     }
-    return (Object.keys(actions) as Array<keyof typeof actions>).flatMap((action) => {
+    const standard = (Object.keys(actions) as Array<keyof typeof actions>).flatMap((action) => {
       const { module, resource } = QUICK_CREATE_TARGETS[action]
       return allowedSurfaceIds.has(module) &&
         checkPermission(resource, "read").allowed && checkPermission(resource, "create").allowed
         ? [{ ...actions[action], href: quickCreateHref(action) }]
         : []
     })
+    const extras: Array<{ label: string; keywords: string; icon: typeof FilePlus2; href: string }> = []
+    if (
+      allowedSurfaceIds.has("accounting") &&
+      checkPermission("account_move", "read").allowed &&
+      checkPermission("account_move", "create").allowed
+    ) {
+      extras.push({
+        label: t("accounting.actions.newEntry", { defaultValue: "New journal entry" }),
+        keywords: "create journal entry gl ledger accounting",
+        icon: FilePlus2,
+        href: "/accounting?tab=journal-entries",
+      })
+    }
+    if (
+      allowedSurfaceIds.has("purchasing") &&
+      checkPermission("purchase_order", "read").allowed &&
+      checkPermission("purchase_order", "create").allowed
+    ) {
+      extras.push({
+        label: t("purchasing.blanket.newOrder", { defaultValue: "New blanket order" }),
+        keywords: "create blanket order purchasing vendor commitment",
+        icon: ShoppingCart,
+        href: "/purchasing?tab=blanket",
+      })
+    }
+    return [...standard, ...extras]
   }, [allowedSurfaceIds, checkPermission, organizationId, permissionsReady, t])
 
   return (
