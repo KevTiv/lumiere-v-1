@@ -90,6 +90,8 @@
     "catalogVariantId": "Ikiranga ubwoko bw’igicuruzwa ku rutonde",
     "sku": "Kode y’igicuruzwa (SKU)",
     "chooseCatalogProduct": "Hitamo igicuruzwa ku rutonde gihuye na {{source}}",
+    "chooseCatalogMatch": "Hitamo igicuruzwa gihuye ku rutonde",
+    "similarCatalogProductWording": "Izina risa · {{product}}",
     "matchBySource": "Koresha amakuru yo mu nkomoko",
     "compareProductMapping": "Gereranya uko ibicuruzwa byahujwe",
     "savedProductMapping": "Uko byahujwe kwabitswe",
@@ -4752,6 +4754,13 @@
       "errorRows": "Amakosa"
     },
     "importPreparation": {
+      "matchingSourceSku": "Kode y’igicuruzwa (SKU) ihuye mu nkomoko {{value}}",
+      "matchingSourceBarcode": "Kode y’imirongo ihuye mu nkomoko {{value}}",
+      "reviewedProductAlias": "Irindi zina ry’igicuruzwa ryagenzuwe · {{value}}",
+      "unconfirmedProductLabel": "Kugira ngo aya mazina ahuzwe, hakenewe kode y’igicuruzwa, kode y’imirongo cyangwa irindi zina ry’igicuruzwa ryagenzuwe.",
+      "conflictingProductIdentifiers": "Reba ibiranga igicuruzwa bitandukanye mu mirongo y’inkomoko.",
+      "conflictingProductVariant": "Reba ubwoko bw’igicuruzwa cyagurishijwe. Imirongo y’inkomoko igaragaza ubwoko butandukanye.",
+      "originalProductLabels": "Amazina y’ibicuruzwa yo mu nkomoko",
       "computedTotal": "Igiteranyo cy’imirongo ifite imibare",
       "controlCurrency": "Ifaranga",
       "controlRow": "Umurongo {{row}}",

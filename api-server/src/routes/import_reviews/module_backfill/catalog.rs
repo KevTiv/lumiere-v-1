@@ -7,7 +7,7 @@ use stdb_auth::has_resource_field_read_permission;
 
 use crate::{error::ApiError, query_exec::row_u64, trusted_context::TrustedOperationContext};
 
-use super::{Module, ReviewedFacts};
+use super::{decimal, Module, ReviewedFacts};
 
 const MAX_CANDIDATES: usize = 12;
 
@@ -30,6 +30,8 @@ struct Entry {
     active: bool,
     name: String,
     normalized_name: String,
+    wording: Vec<String>,
+    pack: Option<PackSize>,
     sku: Option<String>,
     barcode: Option<String>,
 }
@@ -60,6 +62,8 @@ pub(super) struct Candidate<'a> {
     name: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     sku: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'static str>,
 }
 
 #[derive(Debug)]
@@ -82,7 +86,7 @@ pub(super) fn valid_selection(
     }
 }
 
-fn parse_id(value: &str) -> Option<u64> {
+pub(super) fn parse_id(value: &str) -> Option<u64> {
     let id = value.parse::<u64>().ok()?;
     (id > 0 && id.to_string() == value).then_some(id)
 }
@@ -93,6 +97,122 @@ fn normalized_name(value: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()
+}
+
+fn wording_tokens(label: &str) -> Vec<String> {
+    if label.len() > 160 {
+        return Vec::new();
+    }
+    let mut tokens: Vec<_> = label
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|token| {
+            !matches!(
+                *token,
+                "" | "the" | "of" | "de" | "du" | "des" | "la" | "le" | "les" | "d" | "l"
+            )
+        })
+        .map(str::to_owned)
+        .collect();
+    tokens.sort_unstable();
+    tokens
+}
+
+fn one_word_edit(left: &str, right: &str) -> bool {
+    if ![left, right]
+        .iter()
+        .all(|word| word.chars().count() >= 5 && word.chars().all(char::is_alphabetic))
+    {
+        return false;
+    }
+
+    let mut left = left.chars();
+    let mut right = right.chars();
+    loop {
+        // Keep both tails at the first differing character. Equal tails
+        // after advancing one or both sides indicate a single edit.
+        let left_tail = left.as_str();
+        let right_tail = right.as_str();
+        match (left.next(), right.next()) {
+            (Some(l), Some(r)) if l == r => continue,
+            (Some(l), Some(r)) => {
+                return left.as_str() == right.as_str()
+                    || left.as_str() == right_tail
+                    || right.as_str() == left_tail
+                    || (left.next() == Some(r)
+                        && right.next() == Some(l)
+                        && left.as_str() == right.as_str());
+            }
+            (Some(_), None) => return left.as_str().is_empty(),
+            (None, Some(_)) => return right.as_str().is_empty(),
+            (None, None) => return false,
+        }
+    }
+}
+
+fn differs_by_one_word_edit(left: &[String], right: &[String]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut differences = left.iter().zip(right).filter(|(left, right)| left != right);
+    differences
+        .next()
+        .is_some_and(|(left, right)| differences.next().is_none() && one_word_edit(left, right))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PackSize {
+    Grams(i128),
+    Milliliters(i128),
+}
+
+fn explicit_pack_size(label: &str) -> Option<PackSize> {
+    let words: Vec<_> = label
+        .split_whitespace()
+        .map(|word| word.trim_matches(['(', ')', '[', ']', ',', ';']))
+        .collect();
+    let looks_numeric = |word: &str| {
+        word.as_bytes().first().is_some_and(u8::is_ascii_digit)
+            && word
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || matches!(byte, b',' | b'.'))
+    };
+    let mut pack = None;
+    for (index, &word) in words.iter().enumerate() {
+        let (quantity, unit) = word.find(char::is_alphabetic).map_or_else(
+            || (word, words.get(index + 1).copied().unwrap_or_default()),
+            |unit_start| word.split_at(unit_start),
+        );
+        // Avoid interpreting a grouped number, range or multipack as a
+        // single pack. A lone separator with three trailing digits can be
+        // either a decimal or thousands separator in a source label.
+        if quantity
+            .split_once([',', '.'])
+            .is_some_and(|(whole, rest)| {
+                rest.len() == 3 && !whole.trim_start_matches('0').is_empty()
+            })
+            || matches!(&words[..index], [.., previous] if looks_numeric(previous))
+            || matches!(&words[..index], [.., previous, "-" | "–" | "x" | "×" | "to" | "à"] if looks_numeric(previous))
+        {
+            continue;
+        }
+        let Some(quantity) = decimal(&quantity.replace(',', ".")).filter(|quantity| *quantity > 0)
+        else {
+            continue;
+        };
+        let size = match unit.trim_end_matches('.') {
+            "kg" => PackSize::Grams(quantity * 1000),
+            "g" => PackSize::Grams(quantity),
+            "l" => PackSize::Milliliters(quantity * 1000),
+            "cl" => PackSize::Milliliters(quantity * 10),
+            "ml" => PackSize::Milliliters(quantity),
+            _ => continue,
+        };
+        if pack.is_some_and(|earlier| earlier != size) {
+            return None;
+        }
+        pack = Some(size);
+    }
+    pack
 }
 
 fn identifier(value: &str) -> Option<&str> {
@@ -143,10 +263,13 @@ fn row_entry(row: &Value, active: bool) -> Option<Entry> {
     if name.is_empty() {
         return None;
     }
+    let normalized_name = normalized_name(name);
     Some(Entry {
         active,
         name: name.to_owned(),
-        normalized_name: normalized_name(name),
+        wording: wording_tokens(&normalized_name),
+        pack: explicit_pack_size(&normalized_name),
+        normalized_name,
         sku: row["defaultCode"]
             .as_str()
             .and_then(identifier)
@@ -337,8 +460,39 @@ impl Catalog {
         };
 
         match candidates.as_slice() {
-            [] => Ok(None),
-            [key] => Ok(Some(self.mapping(*key))),
+            [] => {
+                let suggestions = self.suggest_wording(&label);
+                if suggestions.is_empty() {
+                    Ok(None)
+                } else {
+                    Err(Hold {
+                        reason: "Confirm a catalog product or variant for this source wording",
+                        candidates: suggestions,
+                    })
+                }
+            }
+            [key] => {
+                if let Some(catalog_pack) = self.entries[key].pack {
+                    let original_pack = row
+                        .original
+                        .fields
+                        .iter()
+                        .find(|field| field.key == "product_label")
+                        .and_then(|field| field.source_value.as_deref())
+                        .and_then(|label| explicit_pack_size(&normalized_name(label)));
+                    if [original_pack, explicit_pack_size(&label)]
+                        .into_iter()
+                        .flatten()
+                        .any(|source_pack| source_pack != catalog_pack)
+                    {
+                        return Err(self.hold(
+                            "The source pack size conflicts with the catalog product or variant",
+                            &[],
+                        ));
+                    }
+                }
+                Ok(Some(self.mapping(*key)))
+            }
             _ => Err(self.hold(
                 "Choose the exact catalog product or variant for this sale",
                 &candidates,
@@ -363,9 +517,39 @@ impl Catalog {
         let candidates = keys
             .iter()
             .take(MAX_CANDIDATES)
-            .map(|key| self.candidate(key))
+            .map(|key| self.candidate(key, None))
             .collect();
         Hold { reason, candidates }
+    }
+
+    fn suggest_wording(&self, label: &str) -> Vec<Candidate<'_>> {
+        let tokens = wording_tokens(label);
+        if !tokens
+            .iter()
+            .any(|token| token.chars().count() >= 4 && token.chars().all(char::is_alphabetic))
+        {
+            return Vec::new();
+        }
+        let mut same_words = Vec::new();
+        let mut possible_typos = Vec::new();
+        for (key, entry) in self.entries.iter().filter(|(_, entry)| entry.active) {
+            if entry.wording == tokens {
+                same_words.push(key);
+                if same_words.len() == MAX_CANDIDATES {
+                    break;
+                }
+            } else if possible_typos.len() < MAX_CANDIDATES
+                && differs_by_one_word_edit(&tokens, &entry.wording)
+            {
+                possible_typos.push(key);
+            }
+        }
+        same_words
+            .into_iter()
+            .chain(possible_typos)
+            .take(MAX_CANDIDATES)
+            .map(|key| self.candidate(key, Some("similar_wording")))
+            .collect()
     }
 
     pub(super) fn small_catalog_candidates(&self) -> Vec<Candidate<'_>> {
@@ -379,16 +563,20 @@ impl Catalog {
         if active.len() > MAX_CANDIDATES {
             return Vec::new();
         }
-        active.into_iter().map(|key| self.candidate(key)).collect()
+        active
+            .into_iter()
+            .map(|key| self.candidate(key, None))
+            .collect()
     }
 
-    fn candidate(&self, key: &Key) -> Candidate<'_> {
+    fn candidate(&self, key: &Key, reason: Option<&'static str>) -> Candidate<'_> {
         let entry = &self.entries[key];
         Candidate {
             product_id: key.product.to_string(),
             variant_id: key.variant.map(|variant| variant.to_string()),
             name: &entry.name,
             sku: entry.sku.as_deref(),
+            reason,
         }
     }
 }

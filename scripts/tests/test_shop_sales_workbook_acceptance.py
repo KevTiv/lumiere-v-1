@@ -18,6 +18,9 @@ from test_workbook_extract import NS, PKG, RID, workbook
 SCRIPT = Path(__file__).resolve().parents[1] / "import-task-prepare.py"
 SHEETS = ("Ventes Kimironko", "Ibyagurishijwe Zinia")
 FILENAME = "Shop sales — avril 2024.xlsx"
+SALE_HEADERS = ["shop", "sale_date", "product_label", "sold_quantity", "sale_unit_price",
+                "sale_amount", "currency_code", "sale_line_issuer", "sale_line_reference"]
+PRODUCT_HEADERS = [*SALE_HEADERS, "source_unit", "internal_reference", "barcode"]
 
 
 def worksheet(rows):
@@ -55,6 +58,17 @@ def shop_workbook(kimironko, zinia):
 
 def source_file(name, data):
     return {"fileName": name, "contentBase64": base64.b64encode(data).decode()}
+
+
+def csv_source(name, headers, rows):
+    output = io.StringIO(newline="")
+    csv.writer(output).writerows([headers, *rows])
+    return source_file(name, output.getvalue().encode())
+
+
+def product_sale(reference, label, *, sku="", barcode="", unit="piece", price="10", amount="20"):
+    return ["KIMIRONKO", "2024-04-12", label, "2", price, amount, "RWF",
+            "register-1", reference, unit, sku, barcode]
 
 
 @unittest.skipUnless(sys.platform == "linux", "Linux workbook worker")
@@ -131,8 +145,7 @@ class ShopSalesWorkbookAcceptanceTests(unittest.TestCase):
                              for batch in inspected["datasets"] for item in batch["items"]))
 
     def test_overlapping_workbook_and_csv_reconcile_stable_sale_references(self):
-        headers = ["shop", "sale_date", "product_label", "sold_quantity", "sale_unit_price",
-                   "sale_amount", "currency_code", "sale_line_issuer", "sale_line_reference"]
+        headers = SALE_HEADERS
         first_sale = ["KIMIRONKO", "2024-04-12", "Inkoko", "2", "10", "20", "RWF", "register-1", "0001"]
         second_sale = ["KIMIRONKO", "2024-04-12", "Œufs", "3", "15", "45", "RWF", "register-1", "0002"]
         same_price = [*first_sale[:-1], "0003"]
@@ -142,12 +155,9 @@ class ShopSalesWorkbookAcceptanceTests(unittest.TestCase):
                              worksheet([(1, headers), (3, another_shop)]))
         revised_sale = ["KIMIRONKO", "2024-04-12", "Œufs", "3", "16", "48", "RWF", "register-1", "0002"]
         ambiguous_date = ["KIMIRONKO", "04/05/2024", "Œufs", "1", "15", "15", "RWF", "register-1", "0005"]
-        csv_export = io.StringIO(newline="")
-        csv.writer(csv_export).writerows([headers, first_sale, revised_sale, ambiguous_date])
-        csv_bytes = csv_export.getvalue().encode()
         csv_name = "Shop sales revised.csv"
         payload = {
-            "files": [source_file(FILENAME, data), source_file(csv_name, csv_bytes)],
+            "files": [source_file(FILENAME, data), csv_source(csv_name, headers, [first_sale, revised_sale, ambiguous_date])],
             "autoSelectWorksheets": True,
         }
 
@@ -185,6 +195,136 @@ class ShopSalesWorkbookAcceptanceTests(unittest.TestCase):
         }]}})
         self.assertEqual(selected["datasets"], prepared["datasets"])
         self.assertEqual(selected["coverage"]["reconciliation"], coverage["reconciliation"])
+
+    def test_product_wording_reconciles_using_source_codes_and_keeps_conflicting_facts(self):
+        english = [
+            product_sale("0001", "Whole chicken", sku="000042"),
+            product_sale("0002", "Chicken breast", barcode="4006381333931"),
+            product_sale("0003", "Whole chicken"),
+            product_sale("0004", "Whole chicken 1 kg", sku="PACK"),
+            product_sale("0005", "Whole chicken", sku="UNIT"),
+            product_sale("0006", "Whole chicken", sku="PRICE"),
+            product_sale("0007", "Whole chicken", sku="CHICKEN-A", barcode="4006381333931"),
+            product_sale("0008", "Whole chicken", sku="BARCODE", barcode="4006381333931"),
+            product_sale("0009", "Whole chicken", sku="000042"),
+            product_sale("0011", "Whole chicken", sku="CONTRADICTORY"),
+        ]
+        french_headers = ["Boutique", "Date de vente", "Produit", "Quantité vendue", "Prix unitaire",
+                          "Montant total", "Devise", "Système émetteur", "Ligne POS",
+                          "Unité", "Code article", "Code-barres"]
+        french = [
+            product_sale("0001", "Poulet entier", sku="000042"),
+            product_sale("0002", "Poitrine de poulet", barcode="4006381333931"),
+            product_sale("0003", "Whole chikcen"),
+            product_sale("0004", "Poulet entier 2 kg", sku="PACK"),
+            product_sale("0005", "Poulet entier", sku="UNIT", unit="kg"),
+            product_sale("0006", "Poulet entier", sku="PRICE", price="11", amount="22"),
+            product_sale("0007", "Poulet entier", sku="CHICKEN-B", barcode="4006381333931"),
+            product_sale("0008", "Poulet entier", sku="BARCODE", barcode="5012345678900"),
+            product_sale("0011", "Œufs", sku="CONTRADICTORY"),
+        ]
+        kinyarwanda = [
+            product_sale("0001", "Inkoko yose", sku="000042"),
+            product_sale("0010", "Inkoko yose", sku="000042"),
+        ]
+        data = shop_workbook(
+            worksheet(list(enumerate([PRODUCT_HEADERS, *english], 1))),
+            worksheet(list(enumerate([PRODUCT_HEADERS, *kinyarwanda], 1))),
+        )
+        csv_name = "Ventes.csv"
+        payload = {
+            "files": [source_file(FILENAME, data), csv_source(csv_name, french_headers, french)],
+            "autoSelectWorksheets": True,
+        }
+        prepared = self.prepare(payload)
+        coverage = prepared["coverage"]
+        self.assertTrue(coverage["complete"])
+        items = [item for batch in prepared["datasets"] for item in batch["items"]]
+        source_items = {(item["source"]["file"], item["source"].get("sheet"), item["source"]["row"]): item
+                        for item in items}
+
+        def origins(group):
+            return [source_items[(source["fileName"], source.get("worksheet"), source["rowStart"])]
+                    for source in group["sources"]]
+
+        groups = {}
+        for group in coverage["reconciliation"]:
+            group_items = origins(group)
+            references = {item["proposed"]["sale_line_reference"] for item in group_items}
+            reference, = references
+            groups[reference] = group
+        self.assertEqual(set(groups), {"0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0011"})
+        for reference, kind, value, labels in [
+            ("0001", "source_sku", "000042", ["Whole chicken", "Poulet entier", "Inkoko yose"]),
+            ("0002", "source_barcode", "4006381333931", ["Chicken breast", "Poitrine de poulet"]),
+        ]:
+            with self.subTest(reference=reference):
+                group = groups[reference]
+                self.assertEqual(group["status"], "same_record")
+                self.assertEqual(group["retainedSource"]["worksheet"], SHEETS[0])
+                self.assertEqual(group["productEvidence"]["kind"], kind)
+                self.assertEqual(group["productEvidence"]["value"], value)
+                self.assertCountEqual(group["productEvidence"]["labels"], labels)
+                self.assertCountEqual(
+                    [json.loads(item["proposed"]["source_cells"])[2] for item in origins(group)], labels,
+                )
+        for reference in ("0003", "0004", "0005", "0006", "0007", "0008", "0011"):
+            with self.subTest(reference=reference):
+                group = groups[reference]
+                self.assertEqual(group["status"], "conflicting_version")
+                self.assertNotIn("retainedSource", group)
+                self.assertNotIn("productEvidence", group)
+                self.assertTrue(all("observation_kind" not in item["proposed"] for item in origins(group)))
+        for reference, kind in [
+            ("0003", "unconfirmed_label"), ("0004", "conflicting_variant"),
+            ("0007", "conflicting_identifiers"), ("0008", "conflicting_identifiers"),
+            ("0011", "unconfirmed_label"),
+        ]:
+            with self.subTest(reference=reference):
+                group = groups[reference]
+                self.assertEqual(group["productConflict"]["kind"], kind)
+                self.assertCountEqual(
+                    group["productConflict"]["labels"],
+                    [json.loads(item["proposed"]["source_cells"])[2] for item in origins(group)],
+                )
+
+        candidates = [item["proposed"] for item in items
+                      if item["proposed"].get("observation_kind") == "historical_shop_sale"]
+        self.assertCountEqual([row["sale_line_reference"] for row in candidates], ["0001", "0002", "0009", "0010"])
+        total, = coverage["shopSalesTotals"]
+        self.assertEqual((total["currency"], total["rows"], Decimal(total["amount"])), ("RWF", 4, Decimal("80")))
+        self.assertEqual(self.prepare(payload), prepared)
+
+    def test_explicit_alias_applies_to_one_reviewed_source_section(self):
+        english = csv_source("register.csv", PRODUCT_HEADERS, [
+            product_sale("0001", "Whole chicken"),
+            product_sale("0002", "Whole chicken"),
+        ])
+        french = csv_source("export.csv", PRODUCT_HEADERS, [product_sale("0001", "Poulet entier")])
+        unreviewed = csv_source("another-export.csv", PRODUCT_HEADERS, [product_sale("0002", "Poulet entier")])
+        payload = {"files": [english, french, unreviewed]}
+        before = self.prepare(payload)["coverage"]["reconciliation"]
+        self.assertCountEqual([group["status"] for group in before], ["conflicting_version", "conflicting_version"])
+        payload["preparation"] = {"version": 1, "files": [{
+            "fileName": french["fileName"],
+            "sourceSha256": hashlib.sha256(base64.b64decode(french["contentBase64"])).hexdigest(),
+            "sections": [{
+                "key": "sales", "headerRecord": 1, "firstRecord": 2, "lastRecord": 2,
+                "targetEntity": "source_observation", "expectedHeaders": PRODUCT_HEADERS,
+                "aliases": [{"field": "product_label", "from": "Poulet entier", "to": "Whole chicken"}],
+            }],
+        }]}
+        prepared = self.prepare(payload)
+        groups = {group["status"]: group for group in prepared["coverage"]["reconciliation"]}
+        self.assertEqual(set(groups), {"same_record", "conflicting_version"})
+        match = groups["same_record"]
+        self.assertEqual(match["retainedSource"]["fileName"], english["fileName"])
+        self.assertEqual(match["productEvidence"]["kind"], "reviewed_alias")
+        self.assertEqual(match["productEvidence"]["value"], "Whole chicken")
+        self.assertCountEqual(match["productEvidence"]["labels"], ["Whole chicken", "Poulet entier"])
+        self.assertEqual({source["fileName"] for source in groups["conflicting_version"]["sources"]},
+                         {english["fileName"], unreviewed["fileName"]})
+        self.assertEqual(self.prepare(payload, mode="inspect_only")["coverage"]["reconciliation"], [])
 
 
 if __name__ == "__main__":

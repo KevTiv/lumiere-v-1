@@ -361,11 +361,27 @@ fn same_facts(left: &Value, right: &Value) -> bool {
     let Some((left, right)) = left.as_object().zip(right.as_object()) else {
         return false;
     };
-    let is_data_field = |key: &str| {
-        !matches!(
-            key,
-            "canonicalProductName" | "sourceProduct" | "duplicateApprovals"
-        )
+    // A verified sale reference identifies the same line across exports. If
+    // its canonical product and variant also agree, the original wording is
+    // provenance. Each review retains its own original source and wording.
+    let same_referenced_product = left
+        .get("productId")
+        .and_then(Value::as_str)
+        .and_then(super::catalog::parse_id)
+        .is_some()
+        && left.get("productId") == right.get("productId")
+        && left.get("variantId") == right.get("variantId")
+        && ["saleLineIssuer", "saleLineReference"].iter().all(|key| {
+            left.get(*key).and_then(Value::as_str).is_some_and(|value| {
+                !value.is_empty() && right.get(*key).and_then(Value::as_str) == Some(value)
+            })
+        })
+        && left.get("product").is_some_and(Value::is_string)
+        && right.get("product").is_some_and(Value::is_string);
+    let is_data_field = |key: &str| match key {
+        "product" => !same_referenced_product,
+        "canonicalProductName" | "sourceProduct" | "duplicateApprovals" => false,
+        _ => true,
     };
     let mut left_fields = left.iter().filter(|(key, _)| is_data_field(key));
     left.get("kind").and_then(Value::as_str) == Some("shop_sale")
@@ -525,13 +541,24 @@ pub(in crate::routes::import_reviews) async fn exercise_persistence(
 
     let mut renamed_facts = other_facts.clone();
     renamed_facts["canonicalProductName"] = json!("Whole chicken");
+    renamed_facts["product"] = json!("Inkoko yose");
+    renamed_facts["sourceProduct"] = json!("Inkoko yose (POS wording)");
     let renamed = BackfillRow {
         source: &regenerated,
         facts: &renamed_facts,
         ..other_row
     };
     ensure!(
-        matches!(renamed.existing(tx, &other_key).await?, Existing::Matched(record) if record.id == other_id)
+        matches!(renamed.existing(tx, &other_key).await?, Existing::Matched(record)
+            if record.id == other_id && record.facts["product"] == "Poulet entier")
+    );
+    let reviewed_alias = BackfillRow {
+        source: &other_sheet,
+        ..renamed
+    };
+    ensure!(
+        matches!(reviewed_alias.existing(tx, &other_key).await?, Existing::Matched(record)
+            if record.id == other_id && record.facts["product"] == "Poulet entier")
     );
 
     let mut remapped_facts = other_facts.clone();
@@ -753,5 +780,44 @@ mod tests {
         proposed["amount"] = json!("2600");
         assert!(!same_facts(&saved, &proposed));
         assert!(MappingChange::between(91, &saved, &proposed).is_none());
+    }
+
+    #[test]
+    fn source_wording_changes_require_the_same_stable_reference_and_catalog_identity() {
+        let saved = json!({
+            "kind":"shop_sale","shop":"Kicukiro","product":"Wholle chicken","productId":"41",
+            "variantId":"61","sku":"0008","saleLineIssuer":"POS-2","saleLineReference":"0009",
+            "quantity":"2","unit":"piece","unitPrice":"1000","amount":"2000","currency":"RWF"
+        });
+        let mut proposed = saved.clone();
+        proposed["product"] = json!("Poulet entier");
+        proposed["sourceProduct"] = json!("Inkoko yose");
+        proposed["quantity"] = json!("2.00");
+        assert!(same_facts(&saved, &proposed));
+
+        for (field, replacement) in [
+            ("productId", "42"),
+            ("variantId", "62"),
+            ("sku", "8"),
+            ("saleLineIssuer", "POS-3"),
+            ("saleLineReference", "0010"),
+            ("shop", "Remera"),
+            ("unit", "kg"),
+            ("unitPrice", "1001"),
+            ("amount", "2002"),
+            ("currency", "USD"),
+        ] {
+            let mut changed = proposed.clone();
+            changed[field] = json!(replacement);
+            assert!(!same_facts(&saved, &changed), "conflict for {field}");
+        }
+
+        for field in ["saleLineReference", "productId"] {
+            let mut unmapped_saved = saved.clone();
+            let mut unmapped_proposed = proposed.clone();
+            unmapped_saved.as_object_mut().unwrap().remove(field);
+            unmapped_proposed.as_object_mut().unwrap().remove(field);
+            assert!(!same_facts(&unmapped_saved, &unmapped_proposed));
+        }
     }
 }

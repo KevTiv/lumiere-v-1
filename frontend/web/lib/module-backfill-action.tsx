@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { useTranslation } from "@lumiere/i18n"
@@ -166,6 +166,7 @@ function BackfillAction({
 }) {
   const { t, i18n } = useTranslation()
   const cache = useQueryClient()
+  const productMatchId = useId()
   const [overrides, setOverrides] = useState<Record<string, string>>({})
   const [productOverrides, setProductOverrides] = useState<
     Record<string, { revision: number; choice: ShopSaleProductCandidate }>
@@ -351,7 +352,12 @@ function BackfillAction({
             ]),
           )
           if (selected) options.set(productChoiceKey(selected), selected)
-          return options.size ? [{ item, options, selected }] : []
+          if (!options.size) return []
+          const hasSuggestions = [...options.values()].some(candidate => candidate.reason === "similar_wording")
+          const sourceProduct = hasSuggestions
+            ? item.source.fields.find(field => field.key === "product_label")?.sourceValue
+            : undefined
+          return [{ item, options, selected, hasSuggestions, sourceProduct }]
         })
       : []
   const duplicateReviews =
@@ -494,35 +500,45 @@ function BackfillAction({
       ) : null}
       {productMatches.length ? (
         <div className="grid max-h-60 gap-2 overflow-y-auto sm:grid-cols-2">
-          {productMatches.map(({ item, options, selected }) => (
-            <label className="grid min-w-0 gap-1" key={item.id}>
-              {t("moduleRecords.chooseCatalogProduct", {
-                source: item.source.label,
-              })}
-              <select
-                className="w-full rounded border bg-background p-1"
-                value={selected ? productChoiceKey(selected) : ""}
-                disabled={disabled || write.isPending || scheduledPreview === key}
-                onChange={(event) => {
-                  const choice = options.get(event.currentTarget.value)
-                  setProductOverrides((current) => {
-                    const next = { ...current }
-                    if (choice) next[item.id] = { revision: item.revision, choice }
-                    else delete next[item.id]
-                    return next
-                  })
-                  setConfirmedSharedMappings(false)
-                }}
-              >
-                <option value="">{t("moduleRecords.matchBySource")}</option>
-                {[...options].map(([id, choice]) => (
-                  <option key={id} value={id}>
-                    {choice.sku ? `${choice.name} · ${choice.sku}` : choice.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
+          {productMatches.map(({ item, options, selected, hasSuggestions, sourceProduct }) => {
+            const sourceProductId = `${productMatchId}-${item.id}`
+            return (
+              <div className="grid min-w-0 gap-1" key={item.id}>
+                <label className="grid min-w-0 gap-1">
+                  {t("moduleRecords.chooseCatalogProduct", {
+                    source: item.source.label,
+                  })}
+                  <select
+                    className="w-full rounded border bg-background p-1"
+                    aria-describedby={sourceProduct ? sourceProductId : undefined}
+                    value={selected ? productChoiceKey(selected) : ""}
+                    disabled={disabled || write.isPending || scheduledPreview === key}
+                    onChange={(event) => {
+                      const choice = options.get(event.currentTarget.value)
+                      setProductOverrides((current) => {
+                        const next = { ...current }
+                        if (choice) next[item.id] = { revision: item.revision, choice }
+                        else delete next[item.id]
+                        return next
+                      })
+                      setConfirmedSharedMappings(false)
+                    }}
+                  >
+                    <option value="">{hasSuggestions ? t("moduleRecords.chooseCatalogMatch") : t("moduleRecords.matchBySource")}</option>
+                    {[...options].map(([id, choice]) => {
+                      const product = choice.sku ? `${choice.name} · ${choice.sku}` : choice.name
+                      return <option key={id} value={id}>
+                        {choice.reason === "similar_wording" ? t("moduleRecords.similarCatalogProductWording", { product }) : product}
+                      </option>
+                    })}
+                  </select>
+                </label>
+                {sourceProduct ? <p id={sourceProductId} className="whitespace-pre-wrap break-words text-muted-foreground">
+                  {t("moduleRecords.sourceProduct")}{" · "}{sourceProduct}
+                </p> : null}
+              </div>
+            )
+          })}
         </div>
       ) : null}
       {duplicateReviews.length ? (
