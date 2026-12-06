@@ -82,16 +82,21 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
                   {index > 0 && <DropdownMenuSeparator />}
                   <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
                   {group.tabs.map((tab) => (
-                    <DropdownMenuItem key={tab.id} className="min-h-11" asChild>
-                      <a
-                        href={hrefForTab(tab.id)}
-                        onClick={(event) => navigate(event, tab.id)}
-                        aria-current={activeTab === tab.id ? "page" : undefined}
-                        data-testid={`module-workspace-item-${moduleId}-${tab.id}`}
-                      >
-                        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{tab.label}</span>
-                        {activeTab === tab.id && <Check className="size-4" aria-hidden />}
-                      </a>
+                    <DropdownMenuItem
+                      key={tab.id}
+                      className="min-h-11"
+                      closeOnClick={false}
+                      render={
+                        <a
+                          href={hrefForTab(tab.id)}
+                          onClick={(event) => navigate(event, tab.id)}
+                          aria-current={activeTab === tab.id ? "page" : undefined}
+                          data-testid={`module-workspace-item-${moduleId}-${tab.id}`}
+                        />
+                      }
+                    >
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{tab.label}</span>
+                      {activeTab === tab.id && <Check className="size-4" aria-hidden />}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuGroup>
