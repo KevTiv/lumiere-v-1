@@ -1,4 +1,5 @@
 mod session;
+mod ui;
 mod window;
 
 use gpui::{App, Application, Bounds, WindowBounds, WindowOptions, prelude::*, px, size};
@@ -21,6 +22,8 @@ fn main() -> ExitCode {
     let failure = Rc::clone(&startup_failed);
     Application::new().run(move |cx: &mut App| {
         window::bind_keys(cx);
+        ui::form::bind_keys(cx);
+        ui::modal::bind_keys(cx);
         cx.on_window_closed(|cx| {
             // Let the platform release its X11 state before requesting application quit.
             cx.spawn(async |cx| {
@@ -34,7 +37,7 @@ fn main() -> ExitCode {
         })
         .detach();
 
-        let bounds = Bounds::centered(None, size(px(960.), px(680.)), cx);
+        let bounds = Bounds::centered(None, size(px(1190.), px(770.)), cx);
         if let Err(error) = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),

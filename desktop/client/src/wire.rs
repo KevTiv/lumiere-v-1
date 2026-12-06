@@ -158,19 +158,29 @@ pub(crate) fn read_scope_matches(row: &Value, org: u64, company: u64) -> bool {
     }
 }
 
-fn deserialize_id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
+pub(crate) fn deserialize_id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
     decode_id(&Value::deserialize(deserializer)?)
         .ok_or_else(|| D::Error::custom("expected a positive u64"))
 }
 
-fn row_id(row: &Value, camel: &str, snake: &str) -> Result<Option<u64>, ClientError> {
+pub(crate) fn deserialize_optional_id<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<u64>, D::Error> {
+    option_id(&Value::deserialize(deserializer)?).map_err(D::Error::custom)
+}
+
+pub(crate) fn row_id(row: &Value, camel: &str, snake: &str) -> Result<Option<u64>, ClientError> {
     match aliased(row, camel, snake)? {
         Some(value) => option_id(value),
         None => Ok(None),
     }
 }
 
-fn aliased<'a>(row: &'a Value, camel: &str, snake: &str) -> Result<Option<&'a Value>, ClientError> {
+pub(crate) fn aliased<'a>(
+    row: &'a Value,
+    camel: &str,
+    snake: &str,
+) -> Result<Option<&'a Value>, ClientError> {
     match (row.get(camel), row.get(snake)) {
         (Some(camel), Some(snake)) if camel != snake => Err(ClientError::InvalidResponse),
         (camel, snake) => Ok(camel.or(snake)),
@@ -185,7 +195,7 @@ fn decode_id(value: &Value) -> Option<u64> {
 }
 
 // SQL wire modes encode a nullable u64 as null, a scalar or a tagged option.
-fn option_id(value: &Value) -> Result<Option<u64>, ClientError> {
+pub(crate) fn option_id(value: &Value) -> Result<Option<u64>, ClientError> {
     if value.is_null() {
         return Ok(None);
     }

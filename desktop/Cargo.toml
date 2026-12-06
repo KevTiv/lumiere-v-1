@@ -9,6 +9,14 @@ resolver = "3"
 members = ["auth", "client", "credentials"]
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+dirs = "5"
+lumiere-policy-core = { path = "../crates/policy-core" }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+unicode-segmentation = "1"
+uuid = { version = "1", features = ["v4"] }
 gpui = "=0.2.2"
 lumiere-desktop-auth = { path = "auth" }
 lumiere-desktop-client = { path = "client" }

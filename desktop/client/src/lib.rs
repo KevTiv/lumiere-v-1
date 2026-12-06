@@ -1,7 +1,10 @@
 //! Native HTTP session and scoped reads through the Lumiere API gateway.
 
 mod realtime;
+mod references;
 mod wire;
+
+pub mod expenses;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -14,6 +17,8 @@ use thiserror::Error;
 use tokio::sync::watch;
 use url::{Host, Url};
 use zeroize::Zeroizing;
+
+pub mod ledger;
 
 pub use realtime::{LedgerFeed, LedgerUpdate, RealtimeStatus};
 pub use wire::{Company, FieldRule, Permission, Profile};
@@ -37,8 +42,10 @@ pub enum ClientError {
     NoCompany,
     #[error("the requested company is outside the current company list")]
     InvalidCompany,
-    #[error("choose a ledger limit between 1 and 500")]
+    #[error("choose a row limit between 1 and 500")]
     InvalidLimit,
+    #[error("choose a valid record")]
+    InvalidRecordId,
     #[error("the session or active company changed during the request")]
     Stale,
     #[error("the Lumiere server is unreachable")]
@@ -133,6 +140,7 @@ impl DesktopClient {
 
         let mut builder = Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
             .timeout(Duration::from_secs(20));
         if loopback {
             builder = builder.no_proxy();

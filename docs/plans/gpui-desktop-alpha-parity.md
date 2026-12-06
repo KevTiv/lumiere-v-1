@@ -25,7 +25,7 @@ Create one inventory row per **entry point × action × relevant persona/configu
 
 ## Architecture and delivery
 
-The [native client foundation](../../desktop/README.md) tracks milestone 2 implementation and deployment dependencies. The release inventory remains pinned to #507.
+The [native client and workspace builders](../../desktop/README.md) track milestone 2 deployment evidence and the milestone 3 Accounting and Expenses slice. The release inventory remains pinned to #507.
 
 | Milestone | Work and exit evidence | Lead discipline |
 |---|---|---|

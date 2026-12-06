@@ -8,6 +8,13 @@ use tokio::{runtime::Handle, sync::mpsc};
 use tokio_util::task::AbortOnDropHandle;
 use url::Url;
 
+mod drafts;
+mod expense_view;
+mod ledger_view;
+pub(crate) mod workspace;
+
+use workspace::Workspace;
+
 actions!(lumiere_desktop, [FocusNext, FocusPrevious, CancelSignIn]);
 
 pub(crate) fn bind_keys(cx: &mut App) {
@@ -25,14 +32,6 @@ enum Screen {
     Workspace(SessionSnapshot),
 }
 
-#[derive(Default)]
-enum Ledger {
-    #[default]
-    Idle,
-    Loading,
-    Result(Result<usize, ClientError>),
-}
-
 pub(crate) struct DesktopWindow {
     runtime: Handle,
     service: Result<SessionService, String>,
@@ -40,7 +39,7 @@ pub(crate) struct DesktopWindow {
     notice: Option<String>,
     retry_saved_session: bool,
     logout_url: Option<Url>,
-    ledger: Ledger,
+    workspace: Workspace,
     focus: FocusHandle,
     primary_focus: FocusHandle,
     task: Option<Task<()>>,
@@ -57,7 +56,7 @@ impl DesktopWindow {
             notice: None,
             retry_saved_session: false,
             logout_url: None,
-            ledger: Ledger::default(),
+            workspace: Workspace::default(),
             focus,
             primary_focus: cx.focus_handle().tab_stop(true),
             task: None,
@@ -108,11 +107,12 @@ impl DesktopWindow {
                 logout_url,
                 notice,
             } => {
+                self.workspace.clear_reads();
                 self.screen = Screen::Workspace(snapshot);
-                self.ledger = Ledger::Idle;
                 self.logout_url = logout_url;
                 self.notice = notice;
                 self.primary_focus.focus(window);
+                self.open_current_workspace(window, cx);
             }
             SessionEvent::SignedOut(notice) => self.show_signed_out(notice, window),
             SessionEvent::RetryRestore(message) => {
@@ -125,12 +125,11 @@ impl DesktopWindow {
                 }
                 self.show_signed_out(notice, window);
             }
-            SessionEvent::Ledger { scope, result } => {
+            SessionEvent::Workspace { scope, event } => {
                 if let Ok(service) = &self.service
                     && service.client.is_current(scope)
                 {
-                    self.ledger = Ledger::Result(result);
-                    self.primary_focus.focus(window);
+                    self.apply_workspace(event, window, cx);
                 }
             }
         }
@@ -142,7 +141,7 @@ impl DesktopWindow {
         self.notice = notice;
         self.logout_url = None;
         self.retry_saved_session = false;
-        self.ledger = Ledger::Idle;
+        self.workspace.reset();
         self.primary_focus.focus(window);
     }
 
@@ -185,6 +184,9 @@ impl DesktopWindow {
     }
 
     fn sign_out(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.workspace.saving() {
+            return;
+        }
         let Ok(service) = self.service.clone() else {
             return;
         };
@@ -193,7 +195,7 @@ impl DesktopWindow {
         self.notice = None;
         self.focus.focus(window);
         let logout_url = self.logout_url.take();
-        self.ledger = Ledger::Idle;
+        self.workspace.reset();
         self.run(cx, window, |send| async move {
             let _ = send.send(service.sign_out(logout_url).await).await;
         });
@@ -201,6 +203,9 @@ impl DesktopWindow {
     }
 
     fn refresh(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.workspace.saving() {
+            return;
+        }
         let (Ok(service), Screen::Workspace(snapshot)) = (self.service.clone(), &self.screen)
         else {
             return;
@@ -208,7 +213,7 @@ impl DesktopWindow {
         let logout_url = self.logout_url.clone();
         let notice = self.notice.clone();
         let previous = Some(snapshot.clone());
-        self.ledger = Ledger::Idle;
+        self.workspace.clear_reads();
         self.screen = Screen::Working("Refreshing company access…");
         self.focus.focus(window);
         self.run(cx, window, |send| async move {
@@ -223,46 +228,6 @@ impl DesktopWindow {
             };
             let _ = send.send(event).await;
         });
-        cx.notify();
-    }
-
-    fn load_ledger(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let (Ok(service), Screen::Workspace(snapshot)) = (self.service.clone(), &self.screen)
-        else {
-            return;
-        };
-        let scope = snapshot.scope;
-        let previous = Some(snapshot.clone());
-        self.ledger = Ledger::Loading;
-        self.run(cx, window, |send| async move {
-            let event = match service.client.read_ledger_lines(20).await {
-                Err(ClientError::Unauthenticated) => {
-                    if send.send(SessionEvent::Connecting).await.is_err() {
-                        return;
-                    }
-                    service.restore(previous).await
-                }
-                result => SessionEvent::Ledger {
-                    scope,
-                    result: result.map(|rows| rows.data.len()),
-                },
-            };
-            let _ = send.send(event).await;
-        });
-        cx.notify();
-    }
-
-    fn company(&mut self, id: u64, cx: &mut Context<Self>) {
-        if let Ok(service) = &self.service {
-            match service.client.select_company(id) {
-                Ok(snapshot) => {
-                    self.task = None;
-                    self.ledger = Ledger::Idle;
-                    self.screen = Screen::Workspace(snapshot);
-                }
-                Err(error) => self.notice = Some(error.to_string()),
-            }
-        }
         cx.notify();
     }
 
@@ -341,108 +306,11 @@ impl DesktopWindow {
             card.child(div().text_sm().text_color(rgb(0x526071)).child(message))
         })
     }
-
-    fn workspace(&self, snapshot: &SessionSnapshot, cx: &Context<Self>) -> Div {
-        div()
-            .flex()
-            .flex_col()
-            .gap_5()
-            .w_full()
-            .max_w(px(640.))
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .gap_3()
-                    .flex_wrap()
-                    .children([
-                        heading("Workspace"),
-                        div().flex().gap_2().children([
-                            button("refresh", "Refresh access", false)
-                                .track_focus(&self.primary_focus)
-                                .on_click(cx.listener(Self::refresh)),
-                            button("sign-out", "Sign out", false)
-                                .tab_index(0)
-                                .on_click(cx.listener(Self::sign_out)),
-                        ]),
-                    ]),
-            )
-            .child(div().text_sm().text_color(rgb(0x526071)).child(format!(
-                "Organization {} · {}",
-                snapshot.organization_id, snapshot.role_name,
-            )))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(heading("Company"))
-                    .children(
-                        snapshot
-                            .companies
-                            .iter()
-                            .enumerate()
-                            .map(|(index, company)| {
-                                let id = company.id;
-                                let selected = snapshot.active_company_id == Some(id);
-                                let name = company
-                                    .name
-                                    .clone()
-                                    .unwrap_or_else(|| format!("Company {id}"));
-                                let label = if selected {
-                                    format!("{name} · Current")
-                                } else {
-                                    name
-                                };
-                                button(("company", index), label, selected)
-                                    .tab_index(0)
-                                    .on_click(
-                                        cx.listener(move |this, _, _, cx| this.company(id, cx)),
-                                    )
-                            }),
-                    ),
-            )
-            .when(snapshot.active_company_id.is_some(), |view| {
-                let ledger = div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(heading("General Ledger"));
-                view.child(match &self.ledger {
-                    Ledger::Loading => ledger.child("Reading journal lines…"),
-                    state => {
-                        let ledger = ledger.child(
-                            button("load-ledger", "Check ledger access", false)
-                                .tab_index(0)
-                                .on_click(cx.listener(Self::load_ledger)),
-                        );
-                        match state {
-                            Ledger::Result(Ok(0)) => ledger.child("No journal lines returned."),
-                            Ledger::Result(Ok(count)) => {
-                                ledger.child(format!("{count} journal lines returned."))
-                            }
-                            Ledger::Result(Err(error)) => ledger.child(error.to_string()),
-                            _ => ledger,
-                        }
-                    }
-                })
-            })
-            .when(snapshot.companies.is_empty(), |view| {
-                view.child(div().text_sm().child("Your account has no company access."))
-            })
-            .when_some(self.notice.clone(), |view, message| {
-                view.child(div().text_sm().text_color(rgb(0x526071)).child(message))
-            })
-    }
 }
 
 impl Render for DesktopWindow {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let workspace = match &self.screen {
-            Screen::Workspace(snapshot) => self.workspace(snapshot, cx),
-            _ => self.sign_in_card(cx),
-        };
-        div()
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let root = div()
             .id("lumiere")
             .key_context("LumiereDesktop")
             .track_focus(&self.focus)
@@ -450,19 +318,25 @@ impl Render for DesktopWindow {
             .on_action(|_: &FocusPrevious, window, _| window.focus_prev())
             .on_action(cx.listener(|this, _: &CancelSignIn, window, cx| this.cancel(window, cx)))
             .size_full()
-            .overflow_y_scroll()
+            .relative();
+
+        if let Screen::Workspace(snapshot) = &self.screen {
+            return root
+                .child(self.render_workspace(snapshot, window, cx))
+                .children(self.render_dialog(cx));
+        }
+
+        root.overflow_y_scroll()
             .flex()
             .flex_col()
             .items_center()
+            .justify_center()
             .gap_5()
             .p_6()
             .bg(rgb(0xf7f6f3))
             .text_color(rgb(0x1d2938))
-            .when(!matches!(self.screen, Screen::Workspace(_)), |view| {
-                view.justify_center()
-            })
             .child(div().w_full().text_center().text_2xl().child("Lumiere"))
-            .child(workspace)
+            .child(self.sign_in_card(cx))
     }
 }
 

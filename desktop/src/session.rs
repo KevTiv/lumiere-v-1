@@ -1,5 +1,7 @@
 use lumiere_desktop_auth::{AuthError, WorkOs};
 use lumiere_desktop_client::{ClientError, DesktopClient, Scope, SessionSnapshot};
+
+use crate::window::workspace::WorkspaceEvent;
 use lumiere_desktop_credentials::CredentialVault;
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::mpsc;
@@ -14,6 +16,7 @@ const VAULT_UNAVAILABLE: &str = "Secure storage unavailable. Sign-in is temporar
 pub(crate) struct SessionService {
     pub(crate) client: DesktopClient,
     workos: WorkOs,
+    pub(crate) environment: String,
     vault: Arc<CredentialVault>,
     refresh_token: Arc<Mutex<Option<Zeroizing<String>>>>,
 }
@@ -24,9 +27,9 @@ pub(crate) enum SessionEvent {
         url: String,
     },
     Connecting,
-    Ledger {
+    Workspace {
         scope: Scope,
-        result: Result<usize, ClientError>,
+        event: WorkspaceEvent,
     },
     SignOutComplete {
         notice: Option<String>,
@@ -60,6 +63,7 @@ impl SessionService {
         Ok(Self {
             client,
             workos,
+            environment: format!("{}|{client_id}", url.origin().ascii_serialization()),
             vault: Arc::new(vault),
             refresh_token: Arc::default(),
         })
