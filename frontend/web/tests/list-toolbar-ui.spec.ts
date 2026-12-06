@@ -171,7 +171,8 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
           toolbar.getByRole("button", { name: "Export CSV", exact: true }),
           finance.getByRole("button", { name: createLabel, exact: true }),
         ])
-        expect([search, currency, settingsBox, clear, exportBox, create].map(({ height }) => height)).toEqual(Array(6).fill(toolbarTarget))
+        expect([search, currency, settingsBox, clear, exportBox].map(({ height }) => height)).toEqual(Array(5).fill(toolbarTarget))
+        expect(create.height).toBe(hasTouch ? 44 : 32)
         expect(search.width).toBeGreaterThan(settingsBox.width)
         if (!hasTouch) {
           expect(new Set([search.y, currency.y, settingsBox.y]).size).toBe(1)
@@ -223,6 +224,18 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
         expect(scroll.top).toBeGreaterThan(0)
         expect(scroll.left > 0).toBe(hasTouch)
         expect(await heading.evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(before, 0)
+
+        if (hasTouch) {
+          const table = viewport.getByRole("table")
+          const fullWidth = (await table.boundingBox())!.width
+          await toolbar.getByRole("button", { name: "Columns", exact: true }).click()
+          await page.getByRole("menuitemcheckbox", { name: "Due Date", exact: true }).click()
+          await page.getByRole("menuitemcheckbox", { name: "Currency", exact: true }).click()
+          await page.keyboard.press("Escape")
+          await expect(finance.getByRole("columnheader", { name: "Due Date", exact: true })).toHaveCount(0)
+          expect((await table.boundingBox())!.width).toBeLessThan(fullWidth - 120)
+          await expect(shortRow.getByRole("cell", { name: /EUR|USD/ }).first()).toBeVisible()
+        }
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
     })

@@ -1,8 +1,9 @@
 "use client"
 
 import { FileIdentity } from "@lumiere/ui/components/file-identity"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { FileUploadField } from "@lumiere/ui/components/file-upload-field"
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useReducer, useState } from "react"
+import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useReducer, useState } from "react"
 import { useErpSession } from "@lumiere/erp-session"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { moduleQueryState } from "@lumiere/ui/lib/module-data-state"
@@ -111,14 +112,11 @@ export type GuidedImportWizardProps = {
   onContinuationBlockChange?: (reason: GuidedImportContinuationBlock) => void
 }
 
-function PreparedProductPreviewButton({ organizationId, disabled, onPreview }: { organizationId: bigint; disabled: boolean; onPreview: (categories: readonly ProductImportReference[], uoms: readonly ProductImportReference[]) => void }) {
+function PreparedProductPreviewButton({ organizationId, disabled, hintId, onPreview }: { organizationId: bigint; disabled: boolean; hintId: string; onPreview: (categories: readonly ProductImportReference[], uoms: readonly ProductImportReference[]) => void }) {
   const { t } = useTranslation()
   const categoriesQuery = useProductCategories(organizationId)
   const uomsQuery = useUoms(organizationId)
-  return <div className="space-y-1">
-    <Button type="button" variant="outline" disabled={disabled || categoriesQuery.isFetching || uomsQuery.isFetching} onClick={() => onPreview(categoriesQuery.data ?? [], uomsQuery.data ?? [])}>{t("settings.import.preparedProducts", { defaultValue: "Preview prepared product CSV" })}</Button>
-    <p className="text-xs text-muted-foreground">{t("settings.import.preparedProductsHint", { defaultValue: "Use exact CSV headers and explicit prices and units. No AI request is made. Uncertain rows can be saved for review." })}</p>
-  </div>
+  return <Button aria-describedby={hintId} type="button" variant="outline" disabled={disabled || categoriesQuery.isFetching || uomsQuery.isFetching} onClick={() => onPreview(categoriesQuery.data ?? [], uomsQuery.data ?? [])}>{t("settings.import.preparedProducts", { defaultValue: "Preview prepared product CSV" })}</Button>
 }
 
 export type GuidedImportContinuationBlock = "busy" | "unresolved" | null
@@ -139,6 +137,8 @@ export const GuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImp
 
 const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImportWizardProps & { recoveryScope: ImportRecoveryScope }>(function ScopedGuidedImportWizard({ organizationId, initialSource, onReviewSaved, onContinuationBlockChange, recoveryScope }, ref) {
   const { t } = useTranslation()
+  const preparedHintId = useId()
+  const duplicateHeadingId = useId()
   const workspaceProfile = useWorkspaceProfile()
   const orgId = BigInt(organizationId)
   const companyId = recoveryScope.companyId
@@ -819,6 +819,8 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     }
   }, [activeJob, canReviewRollback, exactJobQuery, importErrorsQuery, importJobsQuery, rollbackConfirmId, rollbackImport, t])
 
+  const showPreparedProduct = step === "upload" && targetEntity === "product" && Boolean(csvText.trim())
+
   return (
     <div className="rounded-lg border p-4 space-y-4" data-testid="guided-import-wizard">
       <div>
@@ -1008,28 +1010,28 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
           ) : null}
           {duplicateStates.length > 0 ? (
             <div className="space-y-2" data-testid="guided-import-duplicates">
-              <p className="text-sm font-medium text-amber-700">
+              <p id={duplicateHeadingId} className="text-sm font-medium text-amber-700">
                 {t("settings.import.duplicatesFound", "Possible duplicates ({{count}})", {
                   count: duplicateStates.length,
                 })}
               </p>
-              <div className="overflow-x-auto rounded border text-xs">
+              <div role="region" aria-labelledby={duplicateHeadingId} tabIndex={0} className="min-w-0 overflow-x-auto rounded border text-xs focus-visible:outline-2 focus-visible:outline-ring">
                 <table className="w-full">
                   <thead>
                     <tr className="border-b bg-muted/50 text-left">
-                      <th className="p-2">{t("settings.import.row", "Row")}</th>
+                      <th className="p-2 text-right">{t("settings.import.row", "Row")}</th>
                       <th className="p-2">{t("settings.import.matchReason", "Match")}</th>
-                      <th className="p-2">{t("settings.import.existingId", "Existing ID")}</th>
+                      <th className="whitespace-nowrap p-2">{t("settings.import.existingId", "Existing ID")}</th>
                       <th className="p-2">{t("settings.import.action", "Action")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {duplicateStates.map((item) => (
                       <tr key={item.rowIndex} className="border-b">
-                        <td className="p-2">{item.rowIndex + 1}</td>
-                        <td className="p-2">{item.match.matchReason}</td>
-                        <td className="p-2">{item.match.existingId}</td>
-                        <td className="p-2">
+                        <td className="w-px p-2 text-right tabular-nums">{item.rowIndex + 1}</td>
+                        <td className="min-w-40 p-2">{item.match.matchReason}</td>
+                        <td className="w-px whitespace-nowrap p-2">{item.match.existingId}</td>
+                        <td className="w-px p-2">
                           <Select
                             value={item.action}
                             onValueChange={(value) =>
@@ -1077,8 +1079,8 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-2">
-        {step === "upload" && targetEntity === "product" && csvText.trim() ? <PreparedProductPreviewButton organizationId={orgId} disabled={busy || analyze.isPending} onPreview={runPreparedPreview} /> : null}
+      <div className={workspaceStyles.actions}>
+        {showPreparedProduct ? <PreparedProductPreviewButton hintId={preparedHintId} organizationId={orgId} disabled={busy || analyze.isPending} onPreview={runPreparedPreview} /> : null}
         {step === "upload" && targetEntity === "stock_location" && csvText.trim() ? <Button type="button" variant="outline" disabled={busy || analyze.isPending} onClick={runPreparedLocationPreview}>{t("settings.import.preparedLocations", { defaultValue: "Preview prepared location CSV" })}</Button> : null}
         {step === "upload" && targetEntity === "contact" && csvText.trim() ? <Button type="button" variant="outline" disabled={operationBusy} onClick={runPreparedContactPreview}>{t("settings.import.preparedContacts", { defaultValue: "Preview prepared contact CSV" })}</Button> : null}
         {step === "import" && importRequest && !importedJobId ? <>
@@ -1118,6 +1120,8 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
           </Button>
         ) : null}
       </div>
+
+      {showPreparedProduct && <p id={preparedHintId} className="text-xs text-muted-foreground">{t("settings.import.preparedProductsHint", { defaultValue: "Use exact CSV headers and explicit prices and units. No AI request is made. Uncertain rows can be saved for review." })}</p>}
 
       {recoveryError ? <p role="alert" className="text-sm text-destructive">{recoveryError}</p> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}

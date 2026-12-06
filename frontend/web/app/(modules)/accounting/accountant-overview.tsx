@@ -134,14 +134,14 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
         <p className={workspaceStyles.pageDescription}>{tr("description", "Keep balances in view and the next task within reach.")}</p>
       </div>
       <div className={workspaceStyles.actions}>
-        {onCreateJournalEntry && <Button variant="ghost" onClick={onCreateJournalEntry} data-testid="quick-action-journal_entry"><FileText />{tr("newJournalEntry", "Journal entry")}</Button>}
-        {onCreateBill && <Button variant="outline" onClick={onCreateBill} data-testid="quick-action-create_bill"><ReceiptText />{tr("newBill", "New bill")}</Button>}
-        {onCreateInvoice && <Button onClick={onCreateInvoice} data-testid="quick-action-create_invoice"><FilePlus2 />{tr("newInvoice", "New invoice")}</Button>}
+        {onCreateJournalEntry && <Button size="sm" variant="ghost" onClick={onCreateJournalEntry} data-testid="quick-action-journal_entry"><FileText />{tr("newJournalEntry", "Journal entry")}</Button>}
+        {onCreateBill && <Button size="sm" variant="outline" onClick={onCreateBill} data-testid="quick-action-create_bill"><ReceiptText />{tr("newBill", "New bill")}</Button>}
+        {onCreateInvoice && <Button size="sm" variant="outline" onClick={onCreateInvoice} data-testid="quick-action-create_invoice"><FilePlus2 />{tr("newInvoice", "New invoice")}</Button>}
       </div>
     </div>
 
-    <nav aria-label={t("accounting.insights.sections")} className="flex flex-wrap gap-2 text-sm">
-      {[["financial-overview-title", t("accounting.insights.title")], ["accounting-insights-title", t("accounting.insights.insightsTitle")], ["accountant-action-queues", t("accounting.insights.queuesTitle")]].map(([target, label]) => <a key={target} href={`#${target}`} className="inline-flex min-h-11 items-center rounded-md border px-3 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">{label}</a>)}
+    <nav aria-label={t("accounting.insights.sections")} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      {[["financial-overview-title", t("accounting.insights.title")], ["accounting-insights-title", t("accounting.insights.insightsTitle")]].map(([target, label]) => <a key={target} href={`#${target}`} className="inline-flex min-h-8 items-center rounded-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11">{label}</a>)}
     </nav>
 
     <h2 id="accountant-action-queues" className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("accounting.insights.queuesTitle")}</h2>

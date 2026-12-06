@@ -372,6 +372,7 @@
     "search": "Search modules and records"
   },
   "common": {
+    "importMenu": "Import",
     "clearSearch": "Clear search",
     "name": "Name",
     "importSource": {
@@ -6827,7 +6828,6 @@
       "updateVariantById": "Update variant…",
       "variantIdPrompt": "Variant ID",
       "variantNamePrompt": "Variant name",
-      "importMenu": "Import",
       "manageMenu": "Manage catalog"
     },
     "warehouseActions": {
@@ -8534,6 +8534,9 @@
       "actions": {
         "addLine": "Add line",
         "cancel": "Cancel",
+        "hideDraft": "Hide draft",
+        "resumeDraft": "Resume draft",
+        "discardDraft": "Discard draft",
         "closeCreateForm": "Close create form",
         "create": "Create blanket order",
         "createShort": "Create blanket",
@@ -8576,6 +8579,8 @@
         "end": "End",
         "name": "Name",
         "plannedDate": "Planned date",
+        "product": "Product",
+        "unitOfMeasure": "Unit of measure",
         "productForLine": "Product for line {{line}}",
         "quantity": "Quantity",
         "quantityForLine": "Committed quantity for line {{line}}",
@@ -8583,7 +8588,7 @@
         "start": "Start",
         "unitPrice": "Unit price",
         "unitPriceForLine": "Unit price for line {{line}}",
-        "uomForLine": "UoM for line {{line}}",
+        "uomForLine": "Unit of measure for line {{line}}",
         "vendor": "Vendor"
       },
       "newOrder": "New blanket order",
@@ -11215,6 +11220,7 @@
     },
     "browser": {
       "allFiles": "All files",
+      "files": "Files",
       "folders": "Folders",
       "noFolders": "No folders yet. Create one to organise your files.",
       "search": "Search files…",
@@ -11242,13 +11248,16 @@
       "openUploaded": "Open file",
       "checkUploadOutcome": "Some uploads could not be confirmed. Check the files list before selecting those files again.",
       "filesLoaded": "{{count}} loaded files",
+      "filesLoaded_one": "{{count}} loaded file",
       "foldersLoading": "Loading folders. Upload and new-folder actions will be available when the folders are ready.",
       "foldersDenied": "You do not have access to folders. You can still inspect the available files.",
       "foldersUnavailable": "Folders could not be loaded. You can still inspect the available files. Retry folders to restore upload and new-folder actions.",
       "created": "Created {{date}}",
       "date": "Date",
       "uploadFiles": "Upload files",
-      "uploadHint": "Uploads start as soon as you choose or drop files. PDF up to 16 MiB; PNG, JPEG or WebP up to 20 MiB; XLSX up to 5 MB; CSV, text or JSON up to 2 MB.",
+      "uploadHint": "Uploads start as soon as you choose or drop files.",
+      "uploadLimitsLabel": "File types and limits",
+      "uploadLimits": "PDF up to 16 MiB. PNG, JPEG or WebP up to 20 MiB. XLSX up to 5 MB. CSV, text or JSON up to 2 MB.",
       "uploadUnconfirmed": "Upload not confirmed"
     },
     "studio": {
@@ -12516,12 +12525,12 @@
       "starts": "Start date",
       "schedule": "{{interval}} × {{period}} billing period",
       "draftExplanation": "Creates a draft using the confirmed order’s customer, contacts, currency and price list. Review its lines, then activate it. No payment is collected at creation.",
-      "inspectOrder": "Inspect sales order (opens a new tab)",
+      "inspectOrder": "View sales order",
       "setupNeeded": "Complete subscription setup",
       "missingOrder": "A confirmed sales order is required for this company. Create or confirm the customer’s order in Sales, then refresh here.",
       "missingPlan": "An active subscription plan is required for this company. Create a plan, then continue with your current entries.",
       "createPlan": "Create a plan",
-      "openSales": "Open Sales (new tab)",
+      "openSales": "Sales orders",
       "refreshSetup": "Refresh setup records",
       "selectionChanged": "The selected records or permissions have changed. Refresh and review them before saving. Your entries are retained.",
       "draftCreated": "Draft subscription created",
@@ -12620,10 +12629,10 @@
         "refresh-flags": "Billing checks refreshed"
       },
       "accountingSetup": "Accounting setup is incomplete for this company. Configure active journals and accounts, then retry this action. Your entries are retained.",
-      "openAccounting": "Open accounting setup (new tab)",
+      "openAccounting": "Accounting setup",
       "wholeNumber": "Enter a whole number.",
       "operatorNeeded": "An authorized operator is needed for the next action. You can review the subscription and its billing records.",
-      "openCatalog": "Open sales catalog (new tab)",
+      "openCatalog": "Sales catalog",
       "planSetup": "A plan needs a product, a price list and an active invoice journal. Complete the missing setup in the catalog and accounting, then refresh. Your entries are retained.",
       "inheritedCustomer": "Inherited from the selected sales order",
       "statusUnavailable": "Status unavailable",
@@ -14541,6 +14550,11 @@
     "skillSetupUnavailable": "Ask your Lumière administrator to check AI setup for this company."
   },
   "aiHarness": {
+    "groups": {
+      "reviews": "Reviews",
+      "inspection": "Runs and evidence",
+      "tools": "Tools"
+    },
     "platformProfile": {
       "tab": "AI profile",
       "title": "Platform AI profile",
@@ -15139,6 +15153,7 @@
       "reservationStatus": "Reservation {{status}}",
       "inspect": "Inspect",
       "openRun": "Open run",
+      "viewEvidence": "View evidence",
       "meteredRequest": "Metered service request",
       "summaryWithoutTokens": "Steps: {{steps}} · Started: {{started}}"
     },
@@ -17415,6 +17430,10 @@
       "filters": "Filters",
       "addFilter": "Add filter",
       "removeFilter": "Remove filter",
+      "filterField": "Field",
+      "filterOperator": "Operator",
+      "filterValue": "Value",
+      "sortDirection": "Sort direction",
       "sortBy": "Sort by",
       "sortNone": "None",
       "limit": "Limit",
@@ -18682,7 +18701,7 @@
     "signIn": {
       "title": "Sign in",
       "description": "Enter your email and password",
-      "descriptionWorkOs": "Enter the code from your email.",
+      "descriptionWorkOs": "Use the email address on your invitation.",
       "submit": "Sign in",
       "submitting": "Signing in…",
       "continueWithSso": "Continue with SSO",
@@ -19732,6 +19751,8 @@
       "linkedRequest": "Linked approval request",
       "actingAsSelf": "Acting as yourself",
       "comment": "Evidence comment",
+      "rejectReasonRequired": "Reason for rejection (required)",
+      "rejectReasonOptional": "Reason for rejection (optional)",
       "rejectReason": "Reason for rejection",
       "inboxSummary": "Approval inbox summary"
     },

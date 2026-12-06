@@ -492,6 +492,7 @@ import {
   resolveDefaultCogsInventoryAccountIds,
 } from "@/lib/accounting-post-draft"
 import { Button } from "@lumiere/ui/components/button"
+import { ImportMenu } from "@lumiere/ui/components/import-menu"
 import { cn } from "@lumiere/ui/lib/utils"
 import { TablePager, usePagedRows } from "@lumiere/ui/components/table-pager"
 
@@ -4926,17 +4927,11 @@ function AccountingClientReady({
                 type: "custom" as const,
                 customContent: (
                   <div className="space-y-3">
-                    <div className="flex justify-end gap-2">
-                      {canImportCsv("budget") ? (
-                        <Button type="button" variant="outline" onClick={() => setCsvKind("budget")}>
-                          {t("accounting.csvImport.toolbarBudgets")}
-                        </Button>
-                      ) : null}
-                      {canImportCsv("budgetLine") ? (
-                        <Button type="button" variant="outline" onClick={() => setCsvKind("budgetLine")}>
-                          {t("accounting.csvImport.toolbarBudgetLines")}
-                        </Button>
-                      ) : null}
+                    <div className="flex justify-end empty:hidden">
+                      <ImportMenu options={[
+                        { id: "budgets", label: t("accounting.csvImport.toolbarBudgets"), onSelect: canImportCsv("budget") ? () => setCsvKind("budget") : undefined },
+                        { id: "budget-lines", label: t("accounting.csvImport.toolbarBudgetLines"), onSelect: canImportCsv("budgetLine") ? () => setCsvKind("budgetLine") : undefined },
+                      ]} />
                     </div>
                     <BudgetsWorkspace
                       budgets={budgets}

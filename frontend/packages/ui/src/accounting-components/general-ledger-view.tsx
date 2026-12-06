@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { ImportMenu } from "../components/import-menu"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import {
@@ -23,7 +24,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Search, Plus, Upload, Calculator, Sparkles, X } from "lucide-react"
+import { Search, Plus, Calculator, Sparkles, X } from "lucide-react"
+import { EntityCellText } from "../entity-views/entity-cell-text"
 import type { AccountMove } from "../lib/accounting-types"
 import {
   ledgerProductSku,
@@ -275,56 +277,16 @@ export function GeneralLedgerView({
         <CardHeader className="pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>{t("accounting.journalEntries.title")}</CardTitle>
-            <div className="flex min-w-0 flex-wrap gap-2 [&_button]:h-auto [&_button]:min-h-8 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:text-left">
-              {onImportMovesCsv ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={onImportMovesCsv}
-                  className="gap-2"
-                >
-                  <Upload className="h-4 w-4" />
-                  {t("accounting.csvImport.toolbarMoves")}
-                </Button>
-              ) : null}
-              {onImportOutstandingDocumentsCsv ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={onImportOutstandingDocumentsCsv}
-                  className="gap-2"
-                >
-                  <Upload className="h-4 w-4" />
-                  {t("accounting.csvImport.toolbarOutstandingDocuments")}
-                </Button>
-              ) : null}
-              {onImportHistoricalDocumentsForPaymentReplayCsv ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={onImportHistoricalDocumentsForPaymentReplayCsv}
-                  className="gap-2"
-                >
-                  <Upload className="h-4 w-4" />
-                  {t(
-                    "accounting.csvImport.toolbarHistoricalDocumentsForPaymentReplay",
-                  )}
-                </Button>
-              ) : null}
-              {onImportMoveLinesCsv ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={onImportMoveLinesCsv}
-                  className="gap-2"
-                >
-                  <Upload className="h-4 w-4" />
-                  {t("accounting.csvImport.toolbarMoveLines")}
-                </Button>
-              ) : null}
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <ImportMenu options={[
+                { id: "moves", label: t("accounting.csvImport.toolbarMoves"), onSelect: onImportMovesCsv },
+                { id: "outstanding", label: t("accounting.csvImport.toolbarOutstandingDocuments"), onSelect: onImportOutstandingDocumentsCsv },
+                { id: "payment-replay", label: t("accounting.csvImport.toolbarHistoricalDocumentsForPaymentReplay"), onSelect: onImportHistoricalDocumentsForPaymentReplayCsv },
+                { id: "lines", label: t("accounting.csvImport.toolbarMoveLines"), onSelect: onImportMoveLinesCsv },
+              ]} />
               {onCreate ? (
-                <Button onClick={() => onCreate({})} className="gap-2">
-                  <Plus className="h-4 w-4" />
+                <Button type="button" variant="outline" size="sm" className="h-auto min-h-9 max-w-full whitespace-normal" onClick={() => onCreate({})}>
+                  <Plus data-icon="inline-start" aria-hidden="true" />
                   {t("accounting.actions.newEntry")}
                 </Button>
               ) : null}
@@ -625,13 +587,19 @@ export function GeneralLedgerView({
                             <TableRow
                               key={line.id != null ? String(line.id) : index}
                             >
-                              <TableCell className="min-w-28 whitespace-normal [overflow-wrap:anywhere]">
-                                {formatEntityReference(line.accountId, {
-                                  labels: accountLabels,
-                                })}
+                              <TableCell className="min-w-40 whitespace-normal">
+                                <div className="max-w-72">
+                                  <EntityCellText
+                                    label={t("accounting.entities.moveLines.columns.accountId")}
+                                    text={formatEntityReference(line.accountId, { labels: accountLabels })}
+                                    lines={2}
+                                  />
+                                </div>
                               </TableCell>
-                              <TableCell className="min-w-28 whitespace-normal [overflow-wrap:anywhere]">
-                                {line.name || "—"}
+                              <TableCell className="min-w-56 whitespace-normal">
+                                <div className="max-w-xl">
+                                  <EntityCellText label={t("accounting.entities.moveLines.columns.name")} text={line.name || "—"} lines={2} />
+                                </div>
                               </TableCell>
                               {showLineReferences ? (
                                 <TableCell>
@@ -652,13 +620,13 @@ export function GeneralLedgerView({
                                   )}
                                 </TableCell>
                               ) : null}
-                              <TableCell className="text-right tabular-nums">
+                              <TableCell className="w-px whitespace-nowrap text-right tabular-nums">
                                 {formatCurrency(
                                   line.debit,
                                   line.companyCurrencyId,
                                 )}
                               </TableCell>
-                              <TableCell className="text-right tabular-nums">
+                              <TableCell className="w-px whitespace-nowrap text-right tabular-nums">
                                 {formatCurrency(
                                   line.credit,
                                   line.companyCurrencyId,

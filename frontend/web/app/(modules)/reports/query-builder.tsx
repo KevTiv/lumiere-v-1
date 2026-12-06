@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import type { HistoryBounds } from "@lumiere/erp-shared/history-period"
@@ -96,6 +96,7 @@ export function QueryBuilder({
   onCreated,
 }: QueryBuilderProps) {
   const { t } = useTranslation()
+  const id = useId()
   const { identity } = useErpSession()
 
   const [model, setModel] = useState(initialDraft?.model ?? initialModel ?? "")
@@ -317,18 +318,18 @@ export function QueryBuilder({
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2" data-testid="query-builder">
+    <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,30rem),1fr))] gap-4" data-testid="query-builder">
       <Card>
         <CardHeader>
           <CardTitle>{t("reports.queryBuilder.title")}</CardTitle>
           <CardDescription>{t("reports.queryBuilder.description")}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+        <CardContent className="@container/query-form min-w-0 space-y-4">
+          <div className="grid min-w-0 gap-4 @min-[26rem]/query-form:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="qb-model">{t("reports.queryBuilder.model")}</Label>
+              <Label htmlFor={`${id}-model`}>{t("reports.queryBuilder.model")}</Label>
               <Select value={model} onValueChange={handleModelChange}>
-                <SelectTrigger id="qb-model" ref={modelTriggerRef} data-testid="qb-model">
+                <SelectTrigger id={`${id}-model`} ref={modelTriggerRef} data-testid="qb-model">
                   <SelectValue placeholder={t("reports.queryBuilder.modelPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
@@ -395,9 +396,9 @@ export function QueryBuilder({
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label>{t("reports.queryBuilder.widgetType")}</Label>
+              <Label htmlFor={`${id}-widget-type`}>{t("reports.queryBuilder.widgetType")}</Label>
               <Select value={widgetKind} onValueChange={(v) => setWidgetKind(v as WidgetKind)}>
-                <SelectTrigger data-testid="qb-widget-type">
+                <SelectTrigger id={`${id}-widget-type`} data-testid="qb-widget-type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -410,11 +411,11 @@ export function QueryBuilder({
           </div>
 
           {widgetKind !== "table" ? (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-4 @min-[26rem]/query-form:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>{t("reports.queryBuilder.aggregation")}</Label>
+                <Label htmlFor={`${id}-aggregation`}>{t("reports.queryBuilder.aggregation")}</Label>
                 <Select value={aggregation} onValueChange={setAggregation}>
-                  <SelectTrigger data-testid="qb-aggregation">
+                  <SelectTrigger id={`${id}-aggregation`} data-testid="qb-aggregation">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -428,9 +429,9 @@ export function QueryBuilder({
               </div>
               {aggregation !== "count" ? (
                 <div className="space-y-1.5">
-                  <Label>{t("reports.queryBuilder.aggregationField")}</Label>
+                  <Label htmlFor={`${id}-agg-field`}>{t("reports.queryBuilder.aggregationField")}</Label>
                   <Select value={aggField} onValueChange={setAggField}>
-                    <SelectTrigger data-testid="qb-agg-field">
+                    <SelectTrigger id={`${id}-agg-field`} data-testid="qb-agg-field">
                       <SelectValue placeholder="—" />
                     </SelectTrigger>
                     <SelectContent className="max-h-72">
@@ -447,12 +448,12 @@ export function QueryBuilder({
           ) : null}
 
           <div className="space-y-1.5">
-            <Label>{t("reports.queryBuilder.timeField")}</Label>
+            <Label htmlFor={`${id}-time-field`}>{t("reports.queryBuilder.timeField")}</Label>
             <Select
               value={timeField || "__none__"}
               onValueChange={(value) => setTimeField(value === "__none__" ? "" : value)}
             >
-              <SelectTrigger data-testid="qb-time-field">
+              <SelectTrigger id={`${id}-time-field`} data-testid="qb-time-field">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="max-h-72">
@@ -470,11 +471,11 @@ export function QueryBuilder({
           </div>
 
           {widgetKind === "chart" ? (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-4 @min-[26rem]/query-form:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>{t("reports.queryBuilder.groupBy")}</Label>
+                <Label htmlFor={`${id}-group-by`}>{t("reports.queryBuilder.groupBy")}</Label>
                 <Select value={groupBy} onValueChange={setGroupBy}>
-                  <SelectTrigger data-testid="qb-group-by">
+                  <SelectTrigger id={`${id}-group-by`} data-testid="qb-group-by">
                     <SelectValue placeholder="—" />
                   </SelectTrigger>
                   <SelectContent className="max-h-72">
@@ -487,9 +488,9 @@ export function QueryBuilder({
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>{t("reports.queryBuilder.chartType")}</Label>
+                <Label htmlFor={`${id}-chart-type`}>{t("reports.queryBuilder.chartType")}</Label>
                 <Select value={chartType} onValueChange={setChartType}>
-                  <SelectTrigger data-testid="qb-chart-type">
+                  <SelectTrigger id={`${id}-chart-type`} data-testid="qb-chart-type">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -506,8 +507,8 @@ export function QueryBuilder({
 
           {widgetKind === "table" && fields.length > 0 ? (
             <div className="space-y-1.5">
-              <Label>{t("reports.queryBuilder.displayFields")}</Label>
-              <div className="grid max-h-48 gap-1.5 overflow-y-auto rounded-md border p-3 sm:grid-cols-2">
+              <p id={`${id}-display-fields`} className="text-sm font-medium">{t("reports.queryBuilder.displayFields")}</p>
+              <div role="group" aria-labelledby={`${id}-display-fields`} className="grid max-h-48 gap-1.5 overflow-y-auto rounded-md border p-3 @min-[26rem]/query-form:grid-cols-2">
                 {fields.map((f) => (
                   <label key={f.field} className="flex items-center gap-2 text-sm">
                     <Checkbox
@@ -523,7 +524,7 @@ export function QueryBuilder({
 
           <div className="@container/filters space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label>{t("reports.queryBuilder.filters")}</Label>
+              <p className="text-sm font-medium">{t("reports.queryBuilder.filters")}</p>
               <Button
                 type="button"
                 variant="outline"
@@ -539,56 +540,66 @@ export function QueryBuilder({
             {filters.map((filter, index) => (
               <div
                 key={index}
-                className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @xl/filters:grid-cols-[minmax(0,1fr)_10rem_minmax(0,1fr)_auto]"
+                className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2 @xl/filters:grid-cols-[minmax(0,1fr)_10rem_minmax(0,1fr)_auto]"
                 data-testid="qb-filter-row"
               >
-                <Select
-                  value={filter.field}
-                  onValueChange={(v) =>
-                    setFilters((prev) => prev.map((f, i) => (i === index ? { ...f, field: v } : f)))
-                  }
-                >
-                  <SelectTrigger className="col-span-2 min-w-0 @xl/filters:col-span-1">
-                    <SelectValue placeholder="—" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-72">
-                    {fields.map((f) => (
-                      <SelectItem key={f.field} value={f.field}>
-                        {f.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={filter.op}
-                  onValueChange={(v) =>
-                    setFilters((prev) =>
-                      prev.map((f, i) =>
-                        i === index ? { ...f, op: v as QueryBuilderFilterOp } : f,
-                      ),
-                    )
-                  }
-                >
-                  <SelectTrigger className="col-span-2 min-w-0 @xl/filters:col-span-1">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {FILTER_OPS.map((op) => (
-                      <SelectItem key={op.value} value={op.value}>
-                        {op.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input
-                  className="min-w-0"
-                  value={filter.value}
-                  onChange={(e) =>
-                    setFilters((prev) =>
-                      prev.map((f, i) => (i === index ? { ...f, value: e.target.value } : f)),
-                    )
-                  }
-                />
+                <div className="min-w-0 space-y-1.5 col-span-2 @xl/filters:col-span-1">
+                  <Label htmlFor={`${id}-filter-${index}-field`}>{t("reports.queryBuilder.filterField")}</Label>
+                  <Select
+                    value={filter.field}
+                    onValueChange={(v) =>
+                      setFilters((prev) => prev.map((f, i) => (i === index ? { ...f, field: v } : f)))
+                    }
+                  >
+                    <SelectTrigger id={`${id}-filter-${index}-field`}>
+                      <SelectValue placeholder="—" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-72">
+                      {fields.map((f) => (
+                        <SelectItem key={f.field} value={f.field}>
+                          {f.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="min-w-0 space-y-1.5 col-span-2 @xl/filters:col-span-1">
+                  <Label htmlFor={`${id}-filter-${index}-operator`}>{t("reports.queryBuilder.filterOperator")}</Label>
+                  <Select
+                    value={filter.op}
+                    onValueChange={(v) =>
+                      setFilters((prev) =>
+                        prev.map((f, i) =>
+                          i === index ? { ...f, op: v as QueryBuilderFilterOp } : f,
+                        ),
+                      )
+                    }
+                  >
+                    <SelectTrigger id={`${id}-filter-${index}-operator`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FILTER_OPS.map((op) => (
+                        <SelectItem key={op.value} value={op.value}>
+                          {op.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor={`${id}-filter-${index}-value`}>{t("reports.queryBuilder.filterValue")}</Label>
+                  <Input
+                    id={`${id}-filter-${index}-value`}
+                    className="min-w-0"
+                    value={filter.value}
+                    onChange={(e) =>
+                      setFilters((prev) =>
+                        prev.map((f, i) => (i === index ? { ...f, value: e.target.value } : f)),
+                      )
+                    }
+                  />
+                </div>
                 <Button
                   type="button"
                   variant="ghost"
@@ -603,14 +614,14 @@ export function QueryBuilder({
           </div>
 
           {widgetKind !== "kpi" ? (
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid min-w-0 gap-4 @min-[28rem]/query-form:grid-cols-3">
               <div className="space-y-1.5">
-                <Label>{t("reports.queryBuilder.sortBy")}</Label>
+                <Label htmlFor={`${id}-sort-field`}>{t("reports.queryBuilder.sortBy")}</Label>
                 <Select
                   value={sortField || "__none__"}
                   onValueChange={(v) => setSortField(v === "__none__" ? "" : v)}
                 >
-                  <SelectTrigger data-testid="qb-sort-field">
+                  <SelectTrigger id={`${id}-sort-field`} data-testid="qb-sort-field">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="max-h-72">
@@ -627,9 +638,9 @@ export function QueryBuilder({
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>&nbsp;</Label>
+                <Label htmlFor={`${id}-sort-direction`}>{t("reports.queryBuilder.sortDirection")}</Label>
                 <Select value={sortDir} onValueChange={(v) => setSortDir(v as "asc" | "desc")}>
-                  <SelectTrigger>
+                  <SelectTrigger id={`${id}-sort-direction`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -639,9 +650,9 @@ export function QueryBuilder({
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="qb-limit">{t("reports.queryBuilder.limit")}</Label>
+                <Label htmlFor={`${id}-limit`}>{t("reports.queryBuilder.limit")}</Label>
                 <Input
-                  id="qb-limit"
+                  id={`${id}-limit`}
                   type="number"
                   min={1}
                   max={100}
@@ -653,11 +664,11 @@ export function QueryBuilder({
           ) : null}
 
           <div className="space-y-4 border-t pt-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-4 @min-[26rem]/query-form:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="qb-name">{t("reports.queryBuilder.widgetName")}</Label>
+                <Label htmlFor={`${id}-name`}>{t("reports.queryBuilder.widgetName")}</Label>
                 <Input
-                  id="qb-name"
+                  id={`${id}-name`}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={t("reports.queryBuilder.widgetNamePlaceholder")}
@@ -665,12 +676,12 @@ export function QueryBuilder({
                 />
               </div>
               {!onCreated && <div className="space-y-1.5">
-                <Label>{t("reports.queryBuilder.attachDashboard")}</Label>
+                <Label htmlFor={`${id}-attach-dashboard`}>{t("reports.queryBuilder.attachDashboard")}</Label>
                 <Select
                   value={attachDashboardId || "__none__"}
                   onValueChange={(v) => setAttachDashboardId(v === "__none__" ? "" : v)}
                 >
-                  <SelectTrigger data-testid="qb-attach-dashboard">
+                  <SelectTrigger id={`${id}-attach-dashboard`} data-testid="qb-attach-dashboard">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="max-h-72">

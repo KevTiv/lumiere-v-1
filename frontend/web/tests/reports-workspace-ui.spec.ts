@@ -17,7 +17,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await expect(page.getByTestId("report-start")).toBeVisible()
       await page.screenshot({ path: info.outputPath(`after-${viewport.width}.png`), fullPage: true })
       await page.getByRole("button", { name: "Reject synthetic save", exact: true }).click()
-      await page.getByRole("button", { name: "Run Profit & loss", exact: true }).click()
+      await page.getByRole("button", { name: "Profit & loss", exact: true }).click()
       const form = page.getByTestId("form-modal-new-financial-report")
       await expect(form.getByRole("combobox", { name: /Report type/ })).toContainText("Profit & loss")
       await form.getByRole("textbox", { name: /Report Name/ }).fill("Synthetic October P&L")
@@ -68,7 +68,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     test("period-launched catalog offers only its locked report type and readers cannot generate", async ({ page }) => {
       await page.goto("/reports-workspace?locked=1", { waitUntil: "domcontentloaded" })
       await expect(page.getByTestId("reports-fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
-      await expect(page.getByRole("button", { name: "Run Trial balance", exact: true })).toBeVisible()
+      await expect(page.getByRole("button", { name: "Trial balance", exact: true })).toBeVisible()
       await expect(page.getByRole("heading", { name: "Profit & loss", exact: true })).toHaveCount(0)
       await page.goto("/reports-workspace?readOnly=1", { waitUntil: "domcontentloaded" })
       await expect(page.getByTestId("reports-fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })

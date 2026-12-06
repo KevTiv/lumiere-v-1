@@ -9,6 +9,38 @@ td {
   padding-inline-start: 1rem;
 }
 
+/* The title shares the module gutter. Keep its accent in the gutter. */
+[data-ui="page-header"] {
+  position: relative;
+  container: page-header / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(55%);
+  align-items: start;
+  gap: 0.75rem;
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+[data-ui="page-header"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -0.5rem;
+  inset-block: 0 1.25rem;
+  width: 2px;
+  background: hsl(var(--primary) / 0.45);
+}
+[data-ui="page-header"] > * {
+  grid-column: 1 / -1;
+}
+@container page-header (min-width: 42rem) {
+  [data-ui="page-header"] > [data-ui="page-header-copy"] {
+    grid-column: 1;
+  }
+  [data-ui="page-header"] > [data-ui="page-header-actions"] {
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+}
+
 [data-ui="page-header-actions"]:is(:empty, :has(> [data-ui="page-composition-action-slot"]:only-child:empty)) {
   display: none;
 }

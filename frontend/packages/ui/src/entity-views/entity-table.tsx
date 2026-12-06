@@ -57,7 +57,7 @@ import { commitRecordListFor, rememberRecordList } from "../lib/record-list-cont
 import { TooltipProvider } from "../components/tooltip"
 import { ExplainPopover } from "../components/contextual-help"
 import { Kbd } from "../components/kbd"
-import { Search, ArrowUp, ArrowDown, ArrowUpDown, Bookmark, Columns3, FileDown, Trash2, X, Inbox, SearchX, Loader2, MoreHorizontal } from "lucide-react"
+import { Search, ArrowUp, ArrowDown, ArrowUpDown, Bookmark, ChevronDown, Columns3, FileDown, Trash2, X, Inbox, SearchX, Loader2, MoreHorizontal } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -785,9 +785,14 @@ export function EntityTable({
               {Array.from(toolbarGroups, ([id, group]) => (
                 <DropdownMenu key={id}>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm" data-testid={`entity-action-group-${id}`}>
-                      {group.label}
-                      <MoreHorizontal aria-hidden="true" className="ml-2 h-4 w-4" />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-auto min-h-9 max-w-full whitespace-normal text-start"
+                      data-testid={`entity-action-group-${id}`}
+                    >
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{group.label}</span>
+                      <ChevronDown aria-hidden="true" data-icon="inline-end" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="max-h-80 max-w-[calc(100vw-2rem)] overflow-y-auto">

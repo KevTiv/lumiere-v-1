@@ -322,6 +322,7 @@
     "search": "Rechercher des modules et des enregistrements"
   },
   "common": {
+    "importMenu": "Importer",
     "clearSearch": "Effacer la recherche",
     "name": "Nom",
     "importSource": {

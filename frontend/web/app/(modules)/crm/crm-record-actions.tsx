@@ -4,6 +4,7 @@ import { Button } from "@lumiere/ui/components/button"
 import { useTranslation } from "@lumiere/i18n"
 import type { EntityRow } from "@lumiere/ui/lib/entity-view-types"
 import {
+  crmOpportunityStatus,
   crmWorkflowActions,
   type CrmActionContext,
   type CrmActionId,
@@ -20,6 +21,11 @@ interface Props {
 export function CrmRecordActions({ kind, record, context, onAction }: Props) {
   const { t } = useTranslation()
   const actions = crmWorkflowActions(kind, record, context)
+  // Lead actions depend on qualification state. A won opportunity can become an order.
+  const primary = actions.find(({ id, reason }) => !reason && (
+    id === "qualify" || id === "convertLead" || id === "changeStage" ||
+    (id === "createOrder" && crmOpportunityStatus(record) === "won")
+  ))
   const reasons = [...new Set(actions.flatMap((action) => (action.reason ? [action.reason] : [])))]
   return (
     <section
@@ -33,12 +39,12 @@ export function CrmRecordActions({ kind, record, context, onAction }: Props) {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {actions.map(({ id, reason }, index) => (
+        {actions.map(({ id, reason }) => (
           <Button
             key={id}
             type="button"
             size="sm"
-            variant={id === "lost" ? "destructive" : index === 0 ? "default" : "outline"}
+            variant={id === "lost" ? "destructive" : id === primary?.id ? "default" : "outline"}
             disabled={!!reason}
             aria-describedby={reason ? `crm-${kind}-${record.id}-${reason}` : undefined}
             onClick={() => void onAction(id, record)}
