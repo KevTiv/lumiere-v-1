@@ -773,7 +773,7 @@ export function ModularForm({
     return (
       <Card className={cn(workspaceStyles.surface, className)}>
         {!config.hideTitle && (config.title || config.description) ? (
-          <CardHeader className={cn(workspaceStyles.pageHeader, "md:flex-col md:items-start")}>
+          <CardHeader className={cn(workspaceStyles.formHeader, "md:flex-col md:items-start")}>
             {config.title ? <CardTitle className={workspaceStyles.pageTitle}>{config.title}</CardTitle> : null}
             {config.description ? <CardDescription className={workspaceStyles.pageDescription}>{config.description}</CardDescription> : null}
           </CardHeader>
@@ -786,7 +786,7 @@ export function ModularForm({
   return (
     <div className={cn(scrollable ? "flex min-h-0 flex-1 flex-col" : "space-y-6", className)}>
       {!config.hideTitle && (config.title || config.description) ? (
-        <div className={cn(workspaceStyles.pageHeader, "md:flex-col md:items-start")}>
+        <div className={cn(workspaceStyles.formHeader, "md:flex-col md:items-start")}>
           {config.title ? (
             <h2 className={workspaceStyles.pageTitle}>{config.title}</h2>
           ) : null}

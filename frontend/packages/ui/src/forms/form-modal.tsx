@@ -208,7 +208,7 @@ export function FormModal({
           className
         )}
       >
-        <DialogHeader className={cn(workspaceStyles.pageHeader, "bg-card/95 px-4 py-3 pe-12 backdrop-blur sm:px-6 sm:py-5 sm:pe-12")}>
+        <DialogHeader className={cn(workspaceStyles.formHeader, "bg-card/95 px-4 py-3 pe-12 backdrop-blur sm:px-6 sm:py-5 sm:pe-12")}>
           <div className="flex items-center gap-3">
             {HeaderIcon && (
               <div className={cn(

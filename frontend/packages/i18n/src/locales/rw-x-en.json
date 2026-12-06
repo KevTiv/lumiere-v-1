@@ -507,7 +507,8 @@
       }
     },
     "browser": {
-      "upload": "Ohereza file"
+      "upload": "Ohereza file",
+      "filesLoaded_one": "File {{count}} yafunguwe"
     },
     "viewer": {
       "open": "Reba file",

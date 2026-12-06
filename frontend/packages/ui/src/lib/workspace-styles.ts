@@ -5,7 +5,10 @@
  * See docs/plans/erp-ui-design-system-completion-plan.md, section 5.
  */
 export const workspaceStyles = {
-  pageHeader: "ui-page-header flex flex-col justify-between gap-4 border-b border-border pb-5 md:flex-row md:items-end",
+  /** Shared page header; grid layout & leading accent rule live on [data-ui="page-header"] in workspace.css. */
+  pageHeader: "ui-page-header border-b border-border pb-5",
+  /** Modal/card form header using vertical flex layout without container-grid overrides. */
+  formHeader: "ui-page-header flex flex-col justify-between gap-4 border-b border-border pb-5",
   pageTitle: "ui-page-title text-foreground",
   pageDescription: "max-w-3xl text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]",
   sectionTitle: "text-sm font-semibold leading-6 tracking-[-0.01em] text-foreground [overflow-wrap:anywhere]",

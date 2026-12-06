@@ -29,11 +29,16 @@ export function ImportMenu({ options }: { options: readonly ImportOption[] }) {
       <DropdownMenuContent
         align="start"
         className="max-w-[calc(100vw-2rem)]"
-        onCloseAutoFocus={() => {
+        onCloseAutoFocus={(event) => {
           // Let the menu release focus before the selected action opens its dialog.
           const action = selectedAction.current
           selectedAction.current = undefined
-          action?.()
+          if (!action) return
+          const activeBefore = document.activeElement
+          action()
+          if (document.activeElement && document.activeElement !== activeBefore && document.activeElement !== document.body) {
+            event.preventDefault()
+          }
         }}
       >
         {available.map((option) => (

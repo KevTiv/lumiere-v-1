@@ -155,6 +155,14 @@
         "rate_limit_per_minute": "Maombi kwa dakika",
         "max_enrolled_organizations": "Idadi ya juu ya mashirika yanayofadhiliwa"
       }
+    },
+    "groups": {
+      "reviews": "Ukaguzi",
+      "inspection": "Majaribio na ushahidi",
+      "tools": "Zana"
+    },
+    "runHistory": {
+      "viewEvidence": "Tazama ushahidi"
     }
   },
   "aiSkills": {
@@ -3022,7 +3030,10 @@
       "actions": {
         "addLine": "Ongeza safu",
         "cancel": "Ghairi",
-        "remove": "Ondoa"
+        "remove": "Ondoa",
+        "hideDraft": "Ficha rasimu",
+        "resumeDraft": "Endelea na rasimu",
+        "discardDraft": "Futa rasimu"
       },
       "states": {
         "draft": "Rasimu"
@@ -3038,7 +3049,10 @@
         "quantity": "Kiasi",
         "start": "Mwanzo",
         "unitPrice": "Bei kwa kipimo",
-        "vendor": "Msambazaji"
+        "vendor": "Msambazaji",
+        "product": "Bidhaa",
+        "unitOfMeasure": "Kipimo",
+        "uomForLine": "Kipimo cha mstari {{line}}"
       },
       "release": {
         "title": "Toa oda ya ununuzi kutoka agizo la jumla"
@@ -3745,7 +3759,12 @@
       "newFolder": "Folda mpya",
       "upload": "Pakia",
       "name": "Jina",
-      "viewTable": "Jedwali"
+      "viewTable": "Jedwali",
+      "files": "Faili",
+      "filesLoaded_one": "Faili {{count}} imepakiwa",
+      "uploadHint": "Upakiaji huanza mara tu unapochagua au kuweka faili.",
+      "uploadLimitsLabel": "Aina za faili na vikomo",
+      "uploadLimits": "PDF hadi MiB 16. PNG, JPEG au WebP hadi MiB 20. XLSX hadi MB 5. CSV, maandishi au JSON hadi MB 2."
     },
     "studio": {
       "undo": "Tendua",
@@ -5041,7 +5060,11 @@
       "aggregation": "Ujumlishaji",
       "groupBy": "Panga kwa",
       "filters": "Vichujio",
-      "sortNone": "Hakuna"
+      "sortNone": "Hakuna",
+      "filterField": "Sehemu",
+      "filterOperator": "Opereta",
+      "filterValue": "Thamani",
+      "sortDirection": "Mwelekeo wa kupanga"
     },
     "ownerReports": {
       "title": "Ripoti za mmiliki",
@@ -5714,6 +5737,12 @@
         "maintenance": "Linafanyiwa matengenezo",
         "offline": "Nje ya mtandao"
       }
+    }
+  },
+  "approvals": {
+    "review": {
+      "rejectReasonRequired": "Sababu ya kukataa (lazima)",
+      "rejectReasonOptional": "Sababu ya kukataa (hiari)"
     }
   }
 }

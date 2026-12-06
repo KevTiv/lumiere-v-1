@@ -31,6 +31,7 @@ import { eventKindLabel, questionStatusLabel, runStatusLabel } from "./enum-labe
 
 interface RunLifecyclePanelProps {
   companies: JsonObject[]
+  timeZone?: string
 }
 
 type CommandKind = "ask" | "reply" | "steer" | "interrupt" | "resume" | "fork" | "compare"
@@ -42,7 +43,7 @@ type RequestState =
   | { status: "success"; data: RunLifecycleView }
 
 
-export function RunLifecyclePanel({ companies }: RunLifecyclePanelProps) {
+export function RunLifecyclePanel({ companies, timeZone = "UTC" }: RunLifecyclePanelProps) {
   const { t } = useTranslation()
   const companyOptions = useMemo(() => companyRowsToSelectOptions(companies), [companies])
   const [companyId, setCompanyId] = useState(() => companyOptions[0]?.value ?? "")
@@ -173,7 +174,7 @@ export function RunLifecyclePanel({ companies }: RunLifecyclePanelProps) {
 
 
 
-      <RunHistoryPanel key={companyId} companyId={Number(companyId) || null} selectRunDisabled={loading} onSelectRun={(selectedRunId) => {
+      <RunHistoryPanel key={companyId} companyId={Number(companyId) || null} timeZone={timeZone} selectRunDisabled={loading} onSelectRun={(selectedRunId) => {
         changeRun(() => setRunId(String(selectedRunId)))
         void submit({ kind: "inspect", runId: selectedRunId })
       }} />

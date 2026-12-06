@@ -169,6 +169,14 @@
         "rate_limit_per_minute": "Requêtes par minute",
         "max_enrolled_organizations": "Nombre maximal d’organisations financées"
       }
+    },
+    "groups": {
+      "reviews": "Revues",
+      "inspection": "Exécutions et preuves",
+      "tools": "Outils"
+    },
+    "runHistory": {
+      "viewEvidence": "Voir les preuves"
     }
   },
   "aiSkills": {
@@ -3088,7 +3096,10 @@
       "actions": {
         "addLine": "Ajouter une ligne",
         "cancel": "Annuler",
-        "remove": "Retirer"
+        "remove": "Retirer",
+        "hideDraft": "Masquer le brouillon",
+        "resumeDraft": "Reprendre le brouillon",
+        "discardDraft": "Supprimer le brouillon"
       },
       "states": {
         "draft": "Brouillon"
@@ -3104,7 +3115,10 @@
         "quantity": "Quantité",
         "start": "Début",
         "unitPrice": "Prix unitaire",
-        "vendor": "Fournisseur"
+        "vendor": "Fournisseur",
+        "product": "Produit",
+        "unitOfMeasure": "Unité de mesure",
+        "uomForLine": "Unité de mesure pour la ligne {{line}}"
       },
       "release": {
         "title": "Émettre une commande depuis l’accord-cadre"
@@ -3811,7 +3825,12 @@
       "newFolder": "Nouveau dossier",
       "upload": "Téléverser",
       "name": "Nom",
-      "viewTable": "Tableau de données"
+      "viewTable": "Tableau de données",
+      "files": "Fichiers",
+      "filesLoaded_one": "{{count}} fichier chargé",
+      "uploadHint": "Les téléversements démarrent dès que vous choisissez ou déposez des fichiers.",
+      "uploadLimitsLabel": "Types de fichiers et limites",
+      "uploadLimits": "PDF jusqu’à 16 Mio. PNG, JPEG ou WebP jusqu’à 20 Mio. XLSX jusqu’à 5 Mo. CSV, texte ou JSON jusqu’à 2 Mo."
     },
     "studio": {
       "undo": "Annuler la modification",
@@ -5176,7 +5195,11 @@
       "aggregation": "Agrégation",
       "groupBy": "Regrouper par",
       "filters": "Filtres",
-      "sortNone": "Aucun"
+      "sortNone": "Aucun",
+      "filterField": "Champ",
+      "filterOperator": "Opérateur",
+      "filterValue": "Valeur",
+      "sortDirection": "Sens du tri"
     },
     "ownerReports": {
       "title": "Rapports de direction",
@@ -5890,6 +5913,12 @@
         "maintenance": "En entretien",
         "offline": "Hors ligne"
       }
+    }
+  },
+  "approvals": {
+    "review": {
+      "rejectReasonRequired": "Motif du refus (requis)",
+      "rejectReasonOptional": "Motif du refus (facultatif)"
     }
   }
 }
