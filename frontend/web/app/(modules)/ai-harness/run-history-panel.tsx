@@ -23,16 +23,17 @@ type HistoryState =
   | { status: "denied"; reason: "signedOut" | "forbidden" }
   | { status: "success"; data: RunHistoryView }
 
-export function RunHistoryPanel({ companyId, onSelectRun, selectRunDisabled = false }: {
+export function RunHistoryPanel({ companyId, onSelectRun, selectRunDisabled = false, timeZone = "UTC" }: {
   companyId: number | null
   onSelectRun?: (runId: number) => void
   selectRunDisabled?: boolean
+  timeZone?: string
 }) {
   const { t, i18n } = useTranslation()
   const dateFormat = useMemo(() => new Intl.DateTimeFormat(i18n.language, {
     year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
-    timeZone: "UTC", timeZoneName: "short",
-  }), [i18n.language])
+    timeZone, timeZoneName: "short",
+  }), [i18n.language, timeZone])
   const formatStarted = (value: string) => {
     const timestamp = Date.parse(value)
     return Number.isFinite(timestamp) ? dateFormat.format(timestamp) : value

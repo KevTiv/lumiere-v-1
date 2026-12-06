@@ -167,6 +167,14 @@
         "rate_limit_per_minute": "Ibyifuzo ku munota",
         "max_enrolled_organizations": "Amashyirahamwe menshi ashobora guterwa inkunga"
       }
+    },
+    "groups": {
+      "reviews": "Isuzuma",
+      "inspection": "Ibikorwa n’ibimenyetso",
+      "tools": "Ibikoresho"
+    },
+    "runHistory": {
+      "viewEvidence": "Reba ibimenyetso"
     }
   },
   "aiSkills": {
@@ -3034,7 +3042,10 @@
       "actions": {
         "addLine": "Ongeraho umurongo",
         "cancel": "Reka",
-        "remove": "Kuraho"
+        "remove": "Kuraho",
+        "hideDraft": "Hisha inyandiko y’ibanze",
+        "resumeDraft": "Komeza inyandiko y’ibanze",
+        "discardDraft": "Siba inyandiko y’ibanze"
       },
       "states": {
         "draft": "Umushinga"
@@ -3050,7 +3061,10 @@
         "quantity": "Ingano",
         "start": "Intangiriro",
         "unitPrice": "Igiciro kuri kimwe",
-        "vendor": "Utanga ibicuruzwa"
+        "vendor": "Utanga ibicuruzwa",
+        "product": "Igicuruzwa",
+        "unitOfMeasure": "Igipimo",
+        "uomForLine": "Igipimo cy’umurongo {{line}}"
       },
       "release": {
         "title": "Hindura amasezerano rusange mo komande y’amasoko"
@@ -3757,7 +3771,12 @@
       "newFolder": "Ububiko bushya",
       "upload": "Ohereza dosiye",
       "name": "Izina",
-      "viewTable": "Imbonerahamwe"
+      "viewTable": "Imbonerahamwe",
+      "files": "Amadosiye",
+      "filesLoaded_one": "Dosiye {{count}} yafunguwe",
+      "uploadHint": "Kohereza amadosiye bitangira ako kanya uhisemo cyangwa uyashyizemo.",
+      "uploadLimitsLabel": "Ubwoko bw’amadosiye n’imipaka",
+      "uploadLimits": "PDF kugeza kuri 16 MiB. PNG, JPEG cyangwa WebP kugeza kuri 20 MiB. XLSX kugeza kuri 5 MB. CSV, inyandiko cyangwa JSON kugeza kuri 2 MB."
     },
     "studio": {
       "undo": "Subiza uko byari biri",
@@ -5115,7 +5134,11 @@
       "aggregation": "Guteranya",
       "groupBy": "Shyira mu matsinda ukurikije",
       "filters": "Ibiyungurura",
-      "sortNone": "Nta na kimwe"
+      "sortNone": "Nta na kimwe",
+      "filterField": "Umwanya",
+      "filterOperator": "Ikigereranyo",
+      "filterValue": "Agaciro",
+      "sortDirection": "Icyerekezo cy’itondekanya"
     },
     "ownerReports": {
       "title": "Raporo za nyir’ubucuruzi",
@@ -5829,6 +5852,12 @@
         "maintenance": "Kiri gusanwa",
         "offline": "Nta murandasi"
       }
+    }
+  },
+  "approvals": {
+    "review": {
+      "rejectReasonRequired": "Impamvu yo kwanga (birakenewe)",
+      "rejectReasonOptional": "Impamvu yo kwanga (si itegeko)"
     }
   }
 }

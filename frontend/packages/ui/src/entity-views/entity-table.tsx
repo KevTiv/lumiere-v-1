@@ -284,6 +284,7 @@ export function EntityTable({
       : EMPTY_TABLE_VIEW
   }, [permittedColumns])
   const [view, setView] = useState<EntityTableViewState>(defaultView)
+  const pendingToolbarActionRef = useRef<EntityAction | undefined>(undefined)
   const [loadedViewKey, setLoadedViewKey] = useState<string | null>(null)
   const permittedColumnKeys = useMemo(() => permittedColumns.map((col) => col.key), [permittedColumns])
   const groupKeys = useMemo(() => groupableFilters.map((filter) => filter.key), [groupableFilters])
@@ -795,7 +796,20 @@ export function EntityTable({
                       <ChevronDown aria-hidden="true" data-icon="inline-end" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="max-h-80 max-w-[calc(100vw-2rem)] overflow-y-auto">
+                  <DropdownMenuContent
+                    align="end"
+                    className="max-h-80 max-w-[calc(100vw-2rem)] overflow-y-auto"
+                    onCloseAutoFocus={(event) => {
+                      const action = pendingToolbarActionRef.current
+                      pendingToolbarActionRef.current = undefined
+                      if (!action) return
+                      const activeBefore = document.activeElement
+                      void runAction(action)
+                      if (document.activeElement && document.activeElement !== activeBefore && document.activeElement !== document.body) {
+                        event.preventDefault()
+                      }
+                    }}
+                  >
                     {group.actions.map((action) => {
                       const Icon = action.icon
                       const pending = pendingActionIds.has(action.id)
@@ -805,7 +819,7 @@ export function EntityTable({
                         disabled={pending || (selectedRows.length > 0 && action.isApplicable?.(selectedRows) === false)}
                         aria-busy={pending || undefined}
                         variant={action.variant === "destructive" ? "destructive" : "default"}
-                        onSelect={() => runAction(action)}
+                        onSelect={() => { pendingToolbarActionRef.current = action }}
                         data-testid={`entity-action-${action.id}`}
                       >
                         {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : Icon ? <Icon className="h-4 w-4" /> : null}
