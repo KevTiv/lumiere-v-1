@@ -139,6 +139,7 @@
     "./native/*": "./src/native/**/*.ts",
     "./native/primitives/*": "./src/native/primitives/*.tsx",
     "./native/lib/*": "./src/native/lib/*.ts",
+    "./entity-views/erp-data-grid": "./src/entity-views/erp-data-grid.tsx",
     "./entity-views/record-business-history": "./src/entity-views/record-business-history.tsx",
     "./entity-views/history-field-diff": "./src/entity-views/history-field-diff.tsx"
   },
