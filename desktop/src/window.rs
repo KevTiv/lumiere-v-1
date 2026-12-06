@@ -8,6 +8,7 @@ use tokio::{runtime::Handle, sync::mpsc};
 use tokio_util::task::AbortOnDropHandle;
 use url::Url;
 
+mod checkpoint;
 mod drafts;
 mod expense_view;
 mod ledger_view;

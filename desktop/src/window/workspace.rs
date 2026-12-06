@@ -1,5 +1,13 @@
 mod accounting;
+mod accounting_documents;
+mod accounting_documents_view;
+mod approvals;
+mod catalog;
+mod catalog_view;
+mod documents;
+mod expense_reports;
 mod expenses;
+mod record_link;
 
 use std::time::Duration;
 
@@ -8,6 +16,8 @@ use gpui::{
 };
 use lumiere_desktop_client::{
     ClientError, RealtimeStatus, Scoped, SessionSnapshot,
+    accounting_documents::{AccountingDocumentDetail, AccountingDocumentKind},
+    catalog::{CatalogDetail, CatalogKind},
     expenses::{ExpenseCheckpoint, ExpenseError, ExpenseOptions, ExpenseRow, StandardExpenseInput},
     ledger::{JournalEntry, LedgerFilter, LedgerLine, LedgerPeriod, LedgerSnapshot},
 };
@@ -16,7 +26,11 @@ use tokio::sync::mpsc;
 use tokio_util::task::AbortOnDropHandle;
 use uuid::Uuid;
 
-use super::{DesktopWindow, Screen, drafts::ExpenseDraftStore, expense_view, ledger_view};
+use super::{
+    DesktopWindow, Screen,
+    drafts::{ExpenseDraftStore, expense_draft_store},
+    expense_view, ledger_view,
+};
 use crate::{
     session::{SessionEvent, SessionService},
     ui::{
@@ -30,35 +44,141 @@ use crate::{
 const LEDGER_ROWS: usize = 25;
 const EXPENSE_ROWS: u32 = 100;
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Page {
     #[default]
     Accounting,
+    AccountingDocument(AccountingDocumentKind),
     Expenses,
+    ExpenseReports,
+    Approvals,
+    Documents,
+    Catalog(CatalogKind),
 }
 
 impl Page {
     fn label(self) -> &'static str {
         match self {
-            Self::Accounting => "Accounting",
+            Self::Accounting => "General Ledger",
+            Self::AccountingDocument(AccountingDocumentKind::CustomerInvoice) => {
+                "Customer invoices"
+            }
+            Self::AccountingDocument(AccountingDocumentKind::VendorBill) => "Vendor bills",
             Self::Expenses => "Expenses",
+            Self::ExpenseReports => "Expense reports",
+            Self::Approvals => "Approvals",
+            Self::Documents => "Documents",
+            Self::Catalog(kind) => kind.label(),
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Accounting => "accounting",
+            Self::AccountingDocument(AccountingDocumentKind::CustomerInvoice) => {
+                "customer-invoices"
+            }
+            Self::AccountingDocument(AccountingDocumentKind::VendorBill) => "vendor-bills",
+            Self::Expenses => "expenses",
+            Self::ExpenseReports => "expense-reports",
+            Self::Approvals => "approvals",
+            Self::Documents => "documents",
+            Self::Catalog(kind) => kind.resource(),
+        }
+    }
+
+    fn navigation_group(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Accounting | Self::AccountingDocument(_) => ("accounting", "Accounting"),
+            Self::Expenses | Self::ExpenseReports => ("expenses", "Expenses"),
+            _ => (self.key(), self.label()),
         }
     }
 
     fn visible(self, session: &SessionSnapshot) -> bool {
         let grants = grants(session);
         match self {
-            Self::Accounting => {
-                has(session, &grants, "module:accounting", "read")
-                    || has(session, &grants, "account_move_line", "read")
-                    || has(session, &grants, "account_move", "read")
+            Self::Accounting => allows_in_module(
+                session.is_superuser,
+                &session.role_permissions,
+                &grants,
+                "account_move_line",
+                "read",
+                Some("accounting"),
+            ),
+            Self::AccountingDocument(_) => allows_in_module(
+                session.is_superuser,
+                &session.role_permissions,
+                &grants,
+                "account_move",
+                "read",
+                Some("accounting"),
+            ),
+            Self::Expenses => allows_in_module(
+                session.is_superuser,
+                &session.role_permissions,
+                &grants,
+                "hr_expense",
+                "read",
+                Some("expenses"),
+            ),
+            Self::ExpenseReports => allows_in_module(
+                session.is_superuser,
+                &session.role_permissions,
+                &grants,
+                "hr_expense_sheet",
+                "read",
+                Some("expenses"),
+            ),
+            Self::Documents => allows_in_module(
+                session.is_superuser,
+                &session.role_permissions,
+                &grants,
+                "document",
+                "read",
+                Some("documents"),
+            ),
+            Self::Approvals => {
+                let resources = ["workflow", "workflows", "module:workflows"];
+                session.is_superuser
+                    || (!grants.iter().any(|grant| {
+                        !grant.allow
+                            && resources.iter().any(|resource| {
+                                lumiere_policy_core::resource_matches(grant.resource, resource)
+                                    && matches!(
+                                        lumiere_policy_core::action(grant.action),
+                                        "read" | "*"
+                                    )
+                            })
+                    }) && resources
+                        .iter()
+                        .any(|resource| has(session, &grants, resource, "read")))
             }
-            Self::Expenses => {
-                has(session, &grants, "module:expenses", "read")
-                    || has(session, &grants, "hr_expense", "read")
-            }
+            Self::Catalog(kind) => allows_in_module(
+                session.is_superuser,
+                &session.role_permissions,
+                &grants,
+                kind.permission_resource(),
+                "read",
+                kind.module_permission()
+                    .and_then(|module| module.strip_prefix("module:")),
+            ),
         }
     }
+}
+
+fn pages() -> impl Iterator<Item = Page> {
+    [
+        Page::Accounting,
+        Page::AccountingDocument(AccountingDocumentKind::CustomerInvoice),
+        Page::AccountingDocument(AccountingDocumentKind::VendorBill),
+        Page::Expenses,
+        Page::ExpenseReports,
+        Page::Approvals,
+        Page::Documents,
+    ]
+    .into_iter()
+    .chain(CatalogKind::ALL.iter().copied().map(Page::Catalog))
 }
 
 fn grants(session: &SessionSnapshot) -> Vec<Grant<'_>> {
@@ -132,6 +252,36 @@ enum DialogBody {
     Line(LedgerLine),
     Expense(ExpenseRow),
     NewExpense(ExpenseEditor),
+    ExpenseReport(expense_reports::ReportEditor),
+    AccountingDocument {
+        kind: AccountingDocumentKind,
+        id: u64,
+        data: Load<AccountingDocumentDetail>,
+    },
+    LinkedAccountingDocument {
+        id: u64,
+        data: Load<AccountingDocumentDetail>,
+    },
+    AccountingDocumentsFilter {
+        form: Form,
+    },
+    Document(documents::DocumentEditor),
+    DocumentsSearch {
+        form: Form,
+    },
+    Approval(approvals::ApprovalEditor),
+    CatalogRecord {
+        kind: CatalogKind,
+        id: u64,
+        data: Load<CatalogDetail>,
+    },
+    CatalogFilter {
+        form: Form,
+    },
+    RecordLink {
+        form: Form,
+        error: Option<String>,
+    },
 }
 
 struct ExpenseEditor {
@@ -139,18 +289,26 @@ struct ExpenseEditor {
     form: Option<Form>,
     errors: Option<FormErrors>,
     error: Option<String>,
+    receipt: Option<expenses::SelectedReceipt>,
+    receipt_loading: bool,
+    editor_id: Uuid,
 }
 
 #[derive(Default)]
 pub(super) struct Workspace {
     page: Page,
     ledger: Load<LedgerSnapshot>,
+    accounting_documents: accounting_documents::AccountingDocumentsWorkspace,
     periods: Vec<LedgerPeriod>,
     period: Option<u64>,
     custom_dates: (Option<String>, Option<String>),
     filter: LedgerFilter,
     offset: usize,
     expenses: Load<Vec<ExpenseRow>>,
+    expense_reports: expense_reports::ReportWorkspace,
+    approvals: approvals::ApprovalsWorkspace,
+    catalog: catalog::CatalogWorkspace,
+    documents: documents::DocumentsWorkspace,
     checkpoint: Load<Option<ExpenseCheckpoint>>,
     expense_draft: Option<ExpenseEditor>,
     can_retry_checkpoint: bool,
@@ -190,8 +348,14 @@ pub(crate) enum WorkspaceEvent {
         result: Result<JournalEntry, ClientError>,
     },
     Options(Result<Scoped<ExpenseOptions>, ClientError>),
+    AccountingDocuments(accounting_documents::AccountingDocumentsEvent),
+    ExpenseReports(expense_reports::ReportEvent),
+    Approvals(approvals::ApprovalsEvent),
+    Catalog(catalog::CatalogEvent),
+    Documents(documents::DocumentsEvent),
     ExpenseChecked {
         result: Result<Option<u64>, String>,
+        receipt_file_required: bool,
         checkpoint: Result<Option<ExpenseCheckpoint>, String>,
     },
 }
@@ -228,11 +392,9 @@ impl DesktopWindow {
             return;
         };
         if !self.workspace.page.visible(snapshot) {
-            self.workspace.page = if Page::Accounting.visible(snapshot) {
-                Page::Accounting
-            } else {
-                Page::Expenses
-            };
+            self.workspace.page = pages()
+                .find(|page| page.visible(snapshot))
+                .unwrap_or_default();
         }
         self.load_workspace(window, cx);
     }
@@ -241,13 +403,21 @@ impl DesktopWindow {
         if self.workspace.saving || self.workspace.dialog.is_some() || self.workspace.page == page {
             return;
         }
+        self.prepare_page(page);
+        self.load_workspace(window, cx);
+        cx.notify();
+    }
+
+    fn prepare_page(&mut self, page: Page) {
         self.task = None;
+        self.workspace.catalog = catalog::CatalogWorkspace::default();
+        self.workspace.documents = documents::DocumentsWorkspace::default();
+        self.workspace.accounting_documents =
+            accounting_documents::AccountingDocumentsWorkspace::default();
         self.workspace.live_task = None;
         self.workspace.live_status = None;
         self.workspace.notice = None;
         self.workspace.page = page;
-        self.load_workspace(window, cx);
-        cx.notify();
     }
 
     fn load_workspace(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -272,11 +442,12 @@ impl DesktopWindow {
                     send_workspace(service, session, event, send).await;
                 });
             }
+            Page::AccountingDocument(kind) => self.load_accounting_documents(kind, window, cx),
             Page::Expenses => {
                 self.workspace.expenses = Load::Loading;
                 self.workspace.checkpoint = Load::Loading;
                 self.run(cx, window, |send| async move {
-                    let store = ExpenseDraftStore::for_company(&service.environment, &session);
+                    let store = expense_draft_store(&service.environment, &session);
                     let read_checkpoint = tokio::task::spawn_blocking(move || store?.load());
                     let rows = service.client.read_expenses(EXPENSE_ROWS).await;
                     let checkpoint = read_checkpoint
@@ -286,6 +457,10 @@ impl DesktopWindow {
                     send_workspace(service, session, event, send).await;
                 });
             }
+            Page::ExpenseReports => self.load_expense_reports(window, cx),
+            Page::Approvals => self.load_approvals(window, cx),
+            Page::Documents => self.load_documents(window, cx),
+            Page::Catalog(kind) => self.load_catalog(kind, window, cx),
         }
         cx.notify();
     }
@@ -339,9 +514,19 @@ impl DesktopWindow {
                     editor.options = Load::from_result(result);
                 }
             }
-            WorkspaceEvent::ExpenseChecked { result, checkpoint } => {
+            WorkspaceEvent::Approvals(event) => self.apply_approvals(event, window, cx),
+            WorkspaceEvent::AccountingDocuments(event) => self.apply_accounting_documents(event),
+            WorkspaceEvent::ExpenseReports(event) => self.apply_expense_reports(event, cx),
+            WorkspaceEvent::Catalog(event) => self.apply_catalog(event),
+            WorkspaceEvent::Documents(event) => self.apply_documents(event, window, cx),
+            WorkspaceEvent::ExpenseChecked {
+                result,
+                checkpoint,
+                receipt_file_required,
+            } => {
                 self.workspace.saving = false;
-                self.workspace.can_retry_checkpoint = matches!(result, Ok(None));
+                self.workspace.can_retry_checkpoint =
+                    receipt_file_required || matches!(result, Ok(None));
                 self.workspace.checkpoint = Load::from_result(checkpoint);
                 let awaiting = matches!(self.workspace.checkpoint, Load::Ready(Some(_)));
                 match result {
@@ -383,13 +568,24 @@ impl DesktopWindow {
                 Screen::Workspace(snapshot) => snapshot.companies.len(),
                 _ => 0,
             },
-            DialogBody::Filter { .. } => 1,
-            DialogBody::NewExpense(_) => 2,
+            DialogBody::Filter { .. }
+            | DialogBody::CatalogFilter { .. }
+            | DialogBody::AccountingDocumentsFilter { .. }
+            | DialogBody::DocumentsSearch { .. }
+            | DialogBody::RecordLink { .. } => 1,
+            DialogBody::NewExpense(_) => 4,
+            DialogBody::Approval(_) => 7,
+            DialogBody::ExpenseReport(_) => 1,
+            DialogBody::Document(_) => 4,
             _ => 0,
         };
         let actions: Vec<_> = (0..count).map(|_| cx.focus_handle()).collect();
         let first = match &body {
-            DialogBody::Filter { form, .. } => form.focus_handles(cx).into_iter().next(),
+            DialogBody::Filter { form, .. }
+            | DialogBody::CatalogFilter { form }
+            | DialogBody::AccountingDocumentsFilter { form }
+            | DialogBody::DocumentsSearch { form }
+            | DialogBody::RecordLink { form, .. } => form.focus_handles(cx).into_iter().next(),
             DialogBody::NewExpense(editor) => editor
                 .form
                 .as_ref()
@@ -414,10 +610,12 @@ impl DesktopWindow {
             dialog.state.restore_focus(window);
             if let DialogBody::NewExpense(editor) = dialog.body
                 && matches!(self.workspace.checkpoint, Load::Ready(None))
-                && editor
-                    .form
-                    .as_ref()
-                    .is_some_and(|form| expenses::modified_expense(form, cx))
+                && (editor.receipt.is_some()
+                    || editor.receipt_loading
+                    || editor
+                        .form
+                        .as_ref()
+                        .is_some_and(|form| expenses::modified_expense(form, cx)))
             {
                 self.workspace.expense_draft = Some(editor);
             }
@@ -467,21 +665,23 @@ impl DesktopWindow {
                     .unwrap_or_else(|| format!("Company {}", company.id))
             });
         let title = match self.workspace.page {
-            Page::Accounting if visible => "General Ledger",
-            Page::Expenses if visible => "Expenses",
+            Page::Catalog(kind) if visible => kind.title(),
+            page if visible => page.label(),
             _ => "Workspace",
         };
         let mut page = PageBuilder::new(title);
         if let Some(company) = company {
             page = page.context(company);
         }
-        for item in [Page::Accounting, Page::Expenses] {
-            if item.visible(snapshot) {
-                page = page.navigation(
-                    nav_item(item.label(), item.label(), self.workspace.page == item).on_click(
-                        cx.listener(move |this, _, window, cx| this.show_page(item, window, cx)),
-                    ),
-                );
+        let visible_pages: Vec<_> = pages().filter(|item| item.visible(snapshot)).collect();
+        let active_group = self.workspace.page.navigation_group().0;
+        let mut navigation_groups = std::collections::HashSet::new();
+        for &item in &visible_pages {
+            let (key, label) = item.navigation_group();
+            if navigation_groups.insert(key) {
+                page = page.navigation(nav_item(key, label, active_group == key).on_click(
+                    cx.listener(move |this, _, window, cx| this.show_page(item, window, cx)),
+                ));
             }
         }
         page = page
@@ -499,6 +699,10 @@ impl DesktopWindow {
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.open_dialog(DialogBody::Companies, window, cx)
                     })),
+            )
+            .action(
+                page_button("workspace-open-link", "Open record link", Secondary)
+                    .on_click(cx.listener(|this, _, window, cx| this.open_record_link(window, cx))),
             )
             .action(
                 page_button("workspace-access", "Refresh access", Secondary)
@@ -529,6 +733,25 @@ impl DesktopWindow {
                     .child(notice.clone()),
             );
         }
+        let group: Vec<_> = visible_pages
+            .into_iter()
+            .filter(|item| item.navigation_group().0 == active_group)
+            .collect();
+        if group.len() > 1 {
+            page = page.content(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .children(group.into_iter().map(|item| {
+                        nav_item(item.key(), item.label(), self.workspace.page == item).on_click(
+                            cx.listener(move |this, _, window, cx| {
+                                this.show_page(item, window, cx)
+                            }),
+                        )
+                    })),
+            );
+        }
         if !self.workspace.saving {
             page = page.action(
                 page_button("workspace-refresh", "Refresh records", Secondary)
@@ -537,6 +760,13 @@ impl DesktopWindow {
         }
         match self.workspace.page {
             Page::Accounting => page.content(self.render_ledger(cx)),
+            Page::AccountingDocument(kind) => {
+                page.content(self.render_accounting_documents(kind, cx))
+            }
+            Page::ExpenseReports => page.content(self.render_expense_reports(cx)),
+            Page::Approvals => page.content(self.render_approvals(cx)),
+            Page::Documents => page.content(self.render_documents(cx)),
+            Page::Catalog(kind) => page.content(self.render_catalog(kind, cx)),
             Page::Expenses => {
                 if can_create_expense(snapshot)
                     && matches!(self.workspace.checkpoint, Load::Ready(None))
@@ -567,6 +797,30 @@ impl DesktopWindow {
         let mut focus = dialog.actions.clone();
         let builder = match &dialog.body {
             DialogBody::Companies => self.company_dialog(dialog, cx)?,
+            DialogBody::Approval(editor) => self.approval_dialog(dialog, editor, &mut focus, cx),
+            DialogBody::ExpenseReport(editor) => {
+                self.expense_report_dialog(dialog, editor, &mut focus, cx)
+            }
+            DialogBody::AccountingDocument { kind, data, .. } => {
+                self.accounting_document_dialog(*kind, data)
+            }
+            DialogBody::LinkedAccountingDocument { data, .. } => {
+                self.linked_accounting_document_dialog(data)
+            }
+            DialogBody::AccountingDocumentsFilter { form } => {
+                self.accounting_documents_filter_dialog(dialog, form, &mut focus, cx)
+            }
+            DialogBody::Document(editor) => self.document_dialog(dialog, editor, &mut focus, cx),
+            DialogBody::DocumentsSearch { form } => {
+                self.documents_search_dialog(dialog, form, &mut focus, cx)
+            }
+            DialogBody::CatalogRecord { kind, id: _, data } => self.catalog_dialog(*kind, data),
+            DialogBody::CatalogFilter { form } => {
+                self.catalog_filter_dialog(dialog, form, &mut focus, cx)
+            }
+            DialogBody::RecordLink { form, error } => {
+                self.record_link_dialog(dialog, form, error.as_deref(), &mut focus, cx)
+            }
             DialogBody::Filter {
                 form,
                 errors,

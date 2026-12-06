@@ -4,12 +4,18 @@ mod realtime;
 mod references;
 mod wire;
 
+pub mod accounting_documents;
+pub mod approvals;
+pub mod catalog;
+pub mod documents;
+pub mod expense_reports;
 pub mod expenses;
+pub mod ledger;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderValue};
+use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use reqwest::{Client, StatusCode};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -17,8 +23,6 @@ use thiserror::Error;
 use tokio::sync::watch;
 use url::{Host, Url};
 use zeroize::Zeroizing;
-
-pub mod ledger;
 
 pub use realtime::{LedgerFeed, LedgerUpdate, RealtimeStatus};
 pub use wire::{Company, FieldRule, Permission, Profile};
@@ -377,6 +381,35 @@ impl DesktopClient {
         self.state
             .lock()
             .expect("desktop session state lock poisoned")
+    }
+
+    async fn post_operation(
+        &self,
+        bearer: &str,
+        path: &str,
+        body: &Value,
+    ) -> Result<(), ClientError> {
+        let mut url = self.origin.clone();
+        url.set_path(path);
+        let mut authorization = HeaderValue::from_maybe_shared(format!("Bearer {bearer}"))
+            .map_err(|_| ClientError::InvalidCredential)?;
+        authorization.set_sensitive(true);
+        let response = self
+            .http
+            .post(url)
+            .header(AUTHORIZATION, authorization)
+            .header(ACCEPT, "application/json")
+            .header(CONTENT_TYPE, "application/json")
+            .body(body.to_string())
+            .send()
+            .await
+            .map_err(|_| ClientError::Transport)?;
+        match response.status().as_u16() {
+            200..=299 => Ok(()),
+            401 => Err(ClientError::Unauthenticated),
+            403 => Err(ClientError::Denied),
+            status => Err(ClientError::Http(status)),
+        }
     }
 
     async fn get<T: DeserializeOwned>(

@@ -17,6 +17,7 @@ pub(crate) struct SessionService {
     pub(crate) client: DesktopClient,
     workos: WorkOs,
     pub(crate) environment: String,
+    pub(crate) origin: Url,
     vault: Arc<CredentialVault>,
     refresh_token: Arc<Mutex<Option<Zeroizing<String>>>>,
 }
@@ -64,6 +65,7 @@ impl SessionService {
             client,
             workos,
             environment: format!("{}|{client_id}", url.origin().ascii_serialization()),
+            origin: url,
             vault: Arc::new(vault),
             refresh_token: Arc::default(),
         })

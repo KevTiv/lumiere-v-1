@@ -1,12 +1,15 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
+use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use lumiere_desktop_client::expenses::{ExpenseError, StandardExpenseInput};
+use lumiere_desktop_client::expenses::{
+    ExpenseCheckpoint, ExpenseError, StandardExpenseInput, validate_expense_receipt,
+};
 use lumiere_desktop_client::{ClientError, DesktopClient};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -23,12 +26,30 @@ const PRICE_LIST: u64 = 61;
 const ID: u64 = 9_007_199_254_740_997;
 const REQUEST_ID: &str = "expense-48a5f6df-4436-4efb-9886-31e7127d9207";
 const DATE: i64 = 1_798_675_200_000_000;
+const FILE: &[u8] = b"\x89PNG\r\n\x1a\nfixture-image";
+const FILE_NAME: &str = "receipt-café.png";
+const SERVER_FILE_NAME: &str = "receipt-caf_.png";
+const OBJECT: &str = "org-7/default/0123456789abcdef0123456789abcdef";
+const UPLOAD: &str = "/api/documents/blobs/upload/7/default/0123456789abcdef0123456789abcdef";
+const RECEIPT_ID: u64 = 9_007_199_254_741_011;
 
 #[derive(Clone, Default)]
 struct Fixture {
     mode: Arc<AtomicU8>,
     submitted: Arc<Mutex<Vec<Value>>>,
     rows: Arc<Mutex<Vec<Value>>>,
+    receipt: Arc<Mutex<ReceiptFixture>>,
+}
+
+#[derive(Default)]
+struct ReceiptFixture {
+    events: Vec<&'static str>,
+    bytes: Option<Bytes>,
+    completed: bool,
+    row: Option<Value>,
+    reject_upload_url: bool,
+    lose_completion_once: bool,
+    wrong_attachment: bool,
 }
 
 impl Fixture {
@@ -44,6 +65,14 @@ impl Fixture {
             .route("/api/bootstrap/currencies", get(currencies))
             .route("/api/authoritative/expenses/:id", get(expense))
             .route("/api/operations/erp.create_expense", post(create))
+            .route("/api/documents/blobs/presign", post(presign))
+            .route(UPLOAD, put(upload))
+            .route("/api/documents/blobs/complete", post(complete_receipt))
+            .route("/api/query/expense-receipts", get(receipt_rows))
+            .route(
+                "/api/operations/erp.create_expense_receipt",
+                post(register_receipt),
+            )
             .with_state(fixture.clone());
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
@@ -166,6 +195,17 @@ async fn expense(
     if fixture.mode.load(Ordering::SeqCst) == 5 {
         record["unitAmount"] = json!(19.74);
     }
+    if let Some(command) = fixture.submitted.lock().unwrap().last() {
+        let attachments = command["params"]["attachment_ids"].clone();
+        if attachments == json!([RECEIPT_ID]) {
+            record["hasReceipt"] = json!(true);
+            record["attachmentIds"] = if fixture.receipt.lock().unwrap().wrong_attachment {
+                json!([41])
+            } else {
+                json!([RECEIPT_ID.to_string()])
+            };
+        }
+    }
     Json(json!({"data": record})).into_response()
 }
 
@@ -175,6 +215,11 @@ async fn create(
     Json(body): Json<Value>,
 ) -> Response {
     assert_eq!(headers.get("authorization").unwrap(), "Bearer owner");
+    if body["params"]["attachment_ids"] == json!([RECEIPT_ID]) {
+        let mut receipt = fixture.receipt.lock().unwrap();
+        assert!(receipt.row.is_some());
+        receipt.events.push("expense");
+    }
     fixture.submitted.lock().unwrap().push(body);
     match fixture.mode.load(Ordering::SeqCst) {
         1 => StatusCode::BAD_GATEWAY.into_response(),
@@ -491,4 +536,303 @@ async fn invalid_input_or_changed_choices_cannot_send_and_rejection_is_explicit(
         Some(ExpenseError::Unconfirmed)
     );
     assert_eq!(fixture.submitted.lock().unwrap().len(), 1);
+}
+
+const SHA256: &str = "3064001f9933ee70c48b14f22ec2c487a2c1e205167f7eeed4e9fe1e088a458e";
+const RECEIPT_REQUEST: &str =
+    "desktop-receipt-9da11b794e7d295b6072dc63a8e2e395d2019393fbf5f923f697a45672987865";
+
+async fn presign(
+    State(fixture): State<Fixture>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    assert_eq!(headers.get("authorization").unwrap(), "Bearer owner");
+    assert_eq!(
+        body,
+        json!({
+            "companyId": COMPANY,
+            "fileName": FILE_NAME,
+            "contentType": "image/png",
+            "contentLength": FILE.len(),
+            "checksum": SHA256,
+            "purpose": "expense_receipt",
+        })
+    );
+    let mut receipt = fixture.receipt.lock().unwrap();
+    receipt.events.push("presign");
+    Json(json!({
+        "objectKey": OBJECT,
+        "uploadUrl": if receipt.reject_upload_url { "https://foreign.example.test/receive" } else { UPLOAD },
+        "publicUrl": "/api/documents/blobs/object/7/default/0123456789abcdef0123456789abcdef",
+        "headers": {"Content-Type": "image/png"},
+        "completed": false,
+    }))
+}
+
+async fn upload(State(fixture): State<Fixture>, headers: HeaderMap, bytes: Bytes) -> StatusCode {
+    assert_eq!(headers.get("authorization").unwrap(), "Bearer owner");
+    assert_eq!(headers.get("content-type").unwrap(), "image/png");
+    assert_eq!(bytes.as_ref(), FILE);
+    let mut receipt = fixture.receipt.lock().unwrap();
+    receipt.events.push("upload");
+    assert!(receipt.bytes.is_none(), "test expected exactly one upload");
+    receipt.bytes = Some(bytes);
+    StatusCode::NO_CONTENT
+}
+
+async fn complete_receipt(
+    State(fixture): State<Fixture>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    assert_eq!(headers.get("authorization").unwrap(), "Bearer owner");
+    assert_eq!(body, json!({"objectKey": OBJECT, "checksum": SHA256}));
+    let mut receipt = fixture.receipt.lock().unwrap();
+    receipt.events.push("complete");
+    if receipt.bytes.is_none() {
+        return StatusCode::UNPROCESSABLE_ENTITY.into_response();
+    }
+    receipt.completed = true;
+    if std::mem::take(&mut receipt.lose_completion_once) {
+        return StatusCode::BAD_GATEWAY.into_response();
+    }
+    Json(json!({
+        "url": "/api/documents/blobs/object/7/default/0123456789abcdef0123456789abcdef",
+        "fileName": SERVER_FILE_NAME,
+        "objectKey": OBJECT,
+        "fileSize": FILE.len(),
+        "checksum": SHA256,
+        "mimetype": "image/png",
+        "inspection": {
+            "organizationId": ORG,
+            "companyId": COMPANY,
+            "objectKey": OBJECT,
+            "sourceSha256": SHA256,
+            "sourceSize": FILE.len(),
+            "contentType": "image/png",
+            "fileName": SERVER_FILE_NAME,
+        }
+    }))
+    .into_response()
+}
+
+async fn receipt_rows(
+    State(fixture): State<Fixture>,
+    headers: HeaderMap,
+    Query(query): Query<CompanyQuery>,
+) -> Json<Value> {
+    request_scope(&headers, query);
+    let receipt = fixture.receipt.lock().unwrap();
+    Json(json!({"data": receipt.row.as_ref().into_iter().collect::<Vec<_>>()}))
+}
+
+async fn register_receipt(
+    State(fixture): State<Fixture>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> StatusCode {
+    assert_eq!(headers.get("authorization").unwrap(), "Bearer owner");
+    assert_eq!(
+        body,
+        json!({"params": {
+            "company_id": {"some": COMPANY},
+            "employee_id": EMPLOYEE,
+            "file_name": {"some": SERVER_FILE_NAME},
+            "mime_type": {"some": "image/png"},
+            "storage_key": OBJECT,
+            "content_hash": {"some": SHA256},
+            "client_request_id": {"some": RECEIPT_REQUEST},
+        }})
+    );
+    let mut receipt = fixture.receipt.lock().unwrap();
+    assert!(receipt.completed);
+    assert!(
+        receipt.row.is_none(),
+        "test expected exactly one registration"
+    );
+    receipt.events.push("register");
+    receipt.row = Some(json!({
+        "id": RECEIPT_ID.to_string(),
+        "organizationId": ORG,
+        "companyId": COMPANY,
+        "employeeId": EMPLOYEE,
+        "fileName": SERVER_FILE_NAME,
+        "mimeType": "image/png",
+        "storageKey": OBJECT,
+        "contentHash": SHA256,
+        "clientRequestId": RECEIPT_REQUEST,
+    }));
+    StatusCode::BAD_GATEWAY
+}
+
+#[tokio::test]
+async fn receipt_backed_expense_verifies_relationship_after_lost_operation_responses() {
+    let (fixture, client) = Fixture::start().await;
+    let options = client.load_expense_options().await.unwrap();
+    let mut attempt = client.prepare_standard_expense(&options, input()).unwrap();
+    let metadata = validate_expense_receipt(FILE_NAME, FILE).unwrap();
+    assert_eq!(metadata.sha256, SHA256);
+    attempt.attach_receipt(metadata).unwrap();
+
+    let mut checkpoints: Vec<ExpenseCheckpoint> = Vec::new();
+    let confirmed = client
+        .save_standard_expense_with_receipt(&mut attempt, Some(FILE), |next| {
+            let receipt = fixture.receipt.lock().unwrap();
+            match checkpoints.len() {
+                0 => assert_eq!(receipt.events, ["presign"]),
+                1 => assert_eq!(receipt.events, ["presign", "upload", "complete"]),
+                2 => assert_eq!(
+                    receipt.events,
+                    ["presign", "upload", "complete", "register"]
+                ),
+                _ => panic!("unexpected receipt checkpoint"),
+            }
+            checkpoints.push(next.clone());
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(confirmed.data, ID);
+    assert_eq!(checkpoints.len(), 3);
+    assert_eq!(
+        fixture.receipt.lock().unwrap().events,
+        ["presign", "upload", "complete", "register", "expense"]
+    );
+    assert_eq!(fixture.submitted.lock().unwrap().len(), 1);
+    let stored = serde_json::to_string(checkpoints.last().unwrap()).unwrap();
+    assert!(!stored.contains("fixture-image"));
+    let recovered = client
+        .restore_standard_expense(serde_json::from_str(&stored).unwrap())
+        .unwrap();
+    assert_eq!(
+        client
+            .check_standard_expense(&recovered)
+            .await
+            .unwrap()
+            .data,
+        Some(ID)
+    );
+
+    fixture.receipt.lock().unwrap().wrong_attachment = true;
+    assert_eq!(
+        client.check_standard_expense(&recovered).await.err(),
+        Some(ExpenseError::MismatchedReadback)
+    );
+    let mut receipt = fixture.receipt.lock().unwrap();
+    receipt.wrong_attachment = false;
+    receipt.row.as_mut().unwrap()["contentHash"] = json!("invalid");
+    drop(receipt);
+    assert_eq!(
+        client.check_standard_expense(&recovered).await.err(),
+        Some(ExpenseError::ReceiptMismatch)
+    );
+}
+
+#[tokio::test]
+async fn receipt_resume_reuses_reserved_object_when_completion_reply_was_lost() {
+    let (fixture, client) = Fixture::start().await;
+    fixture.receipt.lock().unwrap().lose_completion_once = true;
+    let options = client.load_expense_options().await.unwrap();
+    let mut attempt = client.prepare_standard_expense(&options, input()).unwrap();
+    attempt
+        .attach_receipt(validate_expense_receipt(FILE_NAME, FILE).unwrap())
+        .unwrap();
+    let mut stored = Vec::new();
+    assert_eq!(
+        client
+            .save_standard_expense_with_receipt(&mut attempt, Some(FILE), |next| {
+                stored = serde_json::to_vec(next).unwrap();
+                Ok(())
+            })
+            .await
+            .err(),
+        Some(ExpenseError::Client(ClientError::Http(502)))
+    );
+    let checkpoint = serde_json::from_slice(&stored).unwrap();
+    assert_eq!(
+        fixture.receipt.lock().unwrap().events,
+        ["presign", "upload", "complete"]
+    );
+    assert!(fixture.submitted.lock().unwrap().is_empty());
+    client.sign_out();
+    client.connect("owner".into()).await.unwrap();
+    assert_eq!(
+        client
+            .retry_standard_expense_with_receipt(checkpoint, None, |_| Ok(()))
+            .await
+            .unwrap()
+            .data,
+        ID
+    );
+    assert_eq!(
+        fixture.receipt.lock().unwrap().events,
+        [
+            "presign", "upload", "complete", "complete", "register", "expense"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn receipt_validation_and_path_checks_protect_original_file_and_session() {
+    let (fixture, client) = Fixture::start().await;
+    let options = client.load_expense_options().await.unwrap();
+    let mut attempt = client.prepare_standard_expense(&options, input()).unwrap();
+    attempt
+        .attach_receipt(validate_expense_receipt(FILE_NAME, FILE).unwrap())
+        .unwrap();
+    assert_eq!(
+        validate_expense_receipt("other.pdf", FILE),
+        Err(ExpenseError::InvalidReceipt)
+    );
+    assert_eq!(
+        validate_expense_receipt("../other.png", FILE),
+        Err(ExpenseError::InvalidReceipt)
+    );
+    assert_eq!(
+        client
+            .save_standard_expense_with_receipt(&mut attempt, None, |_| Ok(()))
+            .await
+            .err(),
+        Some(ExpenseError::ReceiptFileRequired)
+    );
+    let mut changed = FILE.to_vec();
+    *changed.last_mut().unwrap() = b'w';
+    assert_eq!(
+        client
+            .save_standard_expense_with_receipt(&mut attempt, Some(&changed), |_| Ok(()))
+            .await
+            .err(),
+        Some(ExpenseError::ReceiptFileMismatch)
+    );
+    assert!(fixture.receipt.lock().unwrap().events.is_empty());
+    fixture.receipt.lock().unwrap().reject_upload_url = true;
+    assert_eq!(
+        client
+            .save_standard_expense_with_receipt(&mut attempt, Some(FILE), |_| Ok(()))
+            .await
+            .err(),
+        Some(ExpenseError::ReceiptMismatch)
+    );
+    assert_eq!(fixture.receipt.lock().unwrap().events, ["presign"]);
+    assert!(fixture.submitted.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn missing_durable_checkpoint_prevents_receipt_upload() {
+    let (fixture, client) = Fixture::start().await;
+    let options = client.load_expense_options().await.unwrap();
+    let mut attempt = client.prepare_standard_expense(&options, input()).unwrap();
+    attempt
+        .attach_receipt(validate_expense_receipt(FILE_NAME, FILE).unwrap())
+        .unwrap();
+    assert_eq!(
+        client
+            .save_standard_expense_with_receipt(&mut attempt, Some(FILE), |_| Err("disk".into()))
+            .await
+            .err(),
+        Some(ExpenseError::ReceiptCheckpoint("disk".into()))
+    );
+    assert_eq!(fixture.receipt.lock().unwrap().events, ["presign"]);
+    assert!(fixture.submitted.lock().unwrap().is_empty());
 }

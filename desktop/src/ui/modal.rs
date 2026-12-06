@@ -1,13 +1,19 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Div, FocusHandle, IntoElement, KeyBinding, SharedString, Stateful,
-    Window, actions, div, prelude::*, px, relative, rgb, rgba,
+    AnyElement, App, ClickEvent, Div, FocusHandle, IntoElement, KeyBinding, ScrollHandle,
+    SharedString, Stateful, Window, actions, div, prelude::*, px, relative, rgb, rgba,
 };
 
 actions!(
     lumiere_modal,
-    [DismissModal, NextModalControl, PreviousModalControl]
+    [
+        DismissModal,
+        NextModalControl,
+        PreviousModalControl,
+        ScrollModalUp,
+        ScrollModalDown
+    ]
 );
 
 pub(crate) fn bind_keys(cx: &mut App) {
@@ -15,6 +21,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("escape", DismissModal, Some("LumiereModal")),
         KeyBinding::new("tab", NextModalControl, Some("LumiereModal")),
         KeyBinding::new("shift-tab", PreviousModalControl, Some("LumiereModal")),
+        KeyBinding::new("pageup", ScrollModalUp, Some("LumiereModal")),
+        KeyBinding::new("pagedown", ScrollModalDown, Some("LumiereModal")),
     ]);
 }
 
@@ -22,6 +30,7 @@ pub(crate) struct ModalState {
     focus: FocusHandle,
     close_focus: FocusHandle,
     return_focus: Option<FocusHandle>,
+    scroll: ScrollHandle,
 }
 
 impl ModalState {
@@ -30,6 +39,7 @@ impl ModalState {
             focus: cx.focus_handle(),
             close_focus: cx.focus_handle(),
             return_focus: window.focused(cx),
+            scroll: ScrollHandle::new(),
         };
         state.focus.focus(window);
         state
@@ -96,6 +106,8 @@ impl ModalViewBuilder {
         let previous = self.controls;
         let on_dismiss = Rc::new(on_dismiss);
         let dismiss_key = on_dismiss.clone();
+        let scroll_up = state.scroll.clone();
+        let scroll_down = state.scroll.clone();
 
         div()
             .id("lumiere-modal")
@@ -113,29 +125,34 @@ impl ModalViewBuilder {
             .on_action(move |event, window, cx| dismiss_key(event, window, cx))
             .on_action(move |_: &NextModalControl, window, _| step(&next, window, false))
             .on_action(move |_: &PreviousModalControl, window, _| step(&previous, window, true))
+            .on_action(move |_: &ScrollModalUp, window, _| scroll_page(&scroll_up, window, true))
+            .on_action(move |_: &ScrollModalDown, window, _| {
+                scroll_page(&scroll_down, window, false)
+            })
             .child(
                 div()
                     .id("lumiere-modal-panel")
                     .w_full()
                     .max_w(px(680.))
                     .max_h(relative(1.))
-                    .overflow_y_scroll()
                     .bg(rgb(0xffffff))
                     .text_color(rgb(0x21312e))
                     .rounded_lg()
                     .border_1()
                     .border_color(rgb(0xd8dfdc))
                     .shadow_lg()
-                    .p_5()
                     .flex()
                     .flex_col()
-                    .gap_4()
                     .child(
                         div()
                             .flex()
+                            .flex_shrink_0()
                             .items_start()
                             .justify_between()
                             .gap_4()
+                            .px_5()
+                            .pt_5()
+                            .pb_3()
                             .child(
                                 div()
                                     .min_w_0()
@@ -161,16 +178,34 @@ impl ModalViewBuilder {
                                 move |window, cx| on_dismiss(&DismissModal, window, cx),
                             )),
                     )
-                    .children(self.body)
+                    .children(self.body.map(|body| {
+                        div()
+                            .id("lumiere-modal-body")
+                            .min_h(px(0.))
+                            .flex_shrink()
+                            .overflow_y_scroll()
+                            .track_scroll(&state.scroll)
+                            .child(div().min_w_0().px_5().py_2().child(body))
+                    }))
                     .children(self.footer.map(|footer| {
                         div()
+                            .flex_shrink_0()
                             .border_t_1()
                             .border_color(rgb(0xe4e9e7))
-                            .pt_4()
+                            .px_5()
+                            .py_4()
                             .child(footer)
                     })),
             )
     }
+}
+
+fn scroll_page(scroll: &ScrollHandle, window: &mut Window, up: bool) {
+    let mut offset = scroll.offset();
+    let delta = scroll.bounds().size.height * if up { 0.9 } else { -0.9 };
+    offset.y = (offset.y + delta).clamp(-scroll.max_offset().height, px(0.));
+    scroll.set_offset(offset);
+    window.refresh();
 }
 
 fn step(controls: &[FocusHandle], window: &mut Window, backwards: bool) {

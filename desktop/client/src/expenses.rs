@@ -3,13 +3,16 @@
 use std::collections::HashSet;
 
 use chrono::NaiveDate;
-use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use thiserror::Error;
 
 use crate::wire::{Data, aliased, row_id};
 use crate::{ClientError, DesktopClient, Scoped, SessionSnapshot};
+
+mod receipts;
+pub use receipts::{MAX_RECEIPT_BYTES, ReceiptMetadata, validate_expense_receipt};
+use receipts::{PersistReceipt, ReceiptCheckpoint};
 
 const EXPENSES: &str = "/api/query/expenses";
 const CREATE_EXPENSE: &str = "/api/operations/erp.create_expense";
@@ -67,6 +70,14 @@ pub struct ExpenseCheckpoint {
     organization_id: u64,
     company_id: u64,
     currency_id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    receipt: Option<ReceiptCheckpoint>,
+}
+
+impl ExpenseCheckpoint {
+    pub fn receipt(&self) -> Option<&ReceiptMetadata> {
+        self.receipt.as_ref().map(ReceiptCheckpoint::metadata)
+    }
 }
 
 pub struct ExpenseAttempt {
@@ -129,6 +140,9 @@ impl ExpenseAttempt {
                 .filter(|value| *value > 0.0)
                 .ok_or(ExpenseError::InvalidQuantity)?
         };
+        if let Some(receipt) = &checkpoint.receipt {
+            receipt.validate(checkpoint.organization_id)?;
+        }
         Ok(Self {
             checkpoint,
             date_micros,
@@ -142,8 +156,9 @@ impl ExpenseAttempt {
         check_checkpoint_scope(&self.checkpoint, snapshot)
     }
 
-    fn command_body(&self) -> Value {
+    fn command_body(&self, attachment_id: Option<u64>) -> Value {
         let none = json!({ "none": [] });
+        let attachments: Vec<_> = attachment_id.into_iter().collect();
         json!({
             "params": {
                 "company_id": { "some": self.checkpoint.company_id },
@@ -164,7 +179,7 @@ impl ExpenseAttempt {
                 "mileage_rate_id": none,
                 "per_diem_days": none,
                 "per_diem_rate_id": none,
-                "attachment_ids": [],
+                "attachment_ids": attachments,
                 "client_request_id": { "some": self.request_id() },
                 "payment_mode": { "outOfPocket": [] },
                 "merchant_key": none,
@@ -173,7 +188,7 @@ impl ExpenseAttempt {
         })
     }
 
-    fn exact_record(&self, row: &Value) -> Result<u64, ExpenseError> {
+    fn exact_record(&self, row: &Value, attachment_id: Option<u64>) -> Result<u64, ExpenseError> {
         let id = required_id(row, "id", "id")?;
         if required_id(row, "organizationId", "organization_id")? != self.checkpoint.organization_id
             || required_id(row, "companyId", "company_id")? != self.checkpoint.company_id
@@ -192,8 +207,9 @@ impl ExpenseAttempt {
                 .is_some_and(|tag| tag.eq_ignore_ascii_case("standard"))
             && enum_tag(required_field(row, "paymentMode", "payment_mode")?)
                 .is_some_and(|tag| tag.eq_ignore_ascii_case("outOfPocket"))
-            && required_field(row, "hasReceipt", "has_receipt")?.as_bool() == Some(false)
-            && empty_array(row, "attachmentIds", "attachment_ids")?
+            && required_field(row, "hasReceipt", "has_receipt")?.as_bool()
+                == Some(attachment_id.is_some())
+            && exact_attachment(row, attachment_id)?
             && empty_array(row, "taxIds", "tax_ids")?;
         if !equal {
             return Err(ExpenseError::MismatchedReadback);
@@ -246,6 +262,20 @@ pub enum ExpenseError {
     Rejected(u16),
     #[error("the expense is unconfirmed. Keep the request and check its status.")]
     Unconfirmed,
+    #[error("choose a PNG, JPEG, WebP or PDF receipt")]
+    InvalidReceipt,
+    #[error("the receipt is empty or exceeds its size limit")]
+    InvalidReceiptSize,
+    #[error("reattach the original receipt to continue")]
+    ReceiptFileRequired,
+    #[error("the selected file does not match the saved receipt")]
+    ReceiptFileMismatch,
+    #[error("the receipt could not be verified against the uploaded file and saved request")]
+    ReceiptMismatch,
+    #[error("the receipt is unconfirmed. Keep the request and check its status.")]
+    ReceiptUnconfirmed,
+    #[error("the receipt checkpoint could not be saved: {0}")]
+    ReceiptCheckpoint(String),
 }
 
 impl DesktopClient {
@@ -303,6 +333,7 @@ impl DesktopClient {
                 organization_id: snapshot.organization_id,
                 company_id,
                 currency_id,
+                receipt: None,
             },
             false,
         )
@@ -344,6 +375,15 @@ impl DesktopClient {
         &self,
         attempt: &mut ExpenseAttempt,
     ) -> Result<Scoped<u64>, ExpenseError> {
+        self.save_expense(attempt, None, None).await
+    }
+
+    async fn save_expense(
+        &self,
+        attempt: &mut ExpenseAttempt,
+        receipt_bytes: Option<&[u8]>,
+        persist: Option<&mut PersistReceipt<'_>>,
+    ) -> Result<Scoped<u64>, ExpenseError> {
         let (bearer, snapshot) = self.request_session()?;
         attempt.check_scope(&snapshot)?;
         let existing = self
@@ -372,8 +412,28 @@ impl DesktopClient {
             return Err(ClientError::Stale.into());
         }
 
+        let attachment_id = if attempt.checkpoint.receipt.is_some() {
+            let persist = persist.ok_or_else(|| {
+                ExpenseError::ReceiptCheckpoint("no checkpoint store is available".into())
+            })?;
+            Some(
+                self.ensure_expense_receipt(&bearer, &snapshot, attempt, receipt_bytes, persist)
+                    .await?,
+            )
+        } else {
+            None
+        };
+        if !self.is_current(snapshot.scope) {
+            return Err(ClientError::Stale.into());
+        }
         attempt.dispatched = true;
-        let result = self.post_expense(&bearer, attempt).await;
+        let result = self
+            .post_operation(
+                &bearer,
+                CREATE_EXPENSE,
+                &attempt.command_body(attachment_id),
+            )
+            .await;
         if matches!(result, Err(ClientError::Unauthenticated)) {
             self.finish_read(snapshot.scope, Err::<(), _>(ClientError::Unauthenticated))?;
         }
@@ -468,40 +528,34 @@ impl DesktopClient {
         let company_id = attempt.checkpoint.company_id;
         let rows = self.expense_rows(bearer, snapshot, company_id).await;
         let rows = self.finish_read(snapshot.scope, rows)?;
-        let mut matched = None;
-        for row in rows.data {
-            let key = option_value(required_field(
-                &row,
-                "clientRequestId",
-                "client_request_id",
-            )?)?;
-            let Some(key) = key else { continue };
-            let key = key.as_str().ok_or(ExpenseError::UnavailableReadback)?;
-            if key == attempt.request_id() {
-                if matched.is_some() {
-                    return Err(ExpenseError::AmbiguousReadback);
-                }
-                if required_id(&row, "organizationId", "organization_id")?
-                    != snapshot.organization_id
-                    || required_id(&row, "companyId", "company_id")? != company_id
-                {
-                    return Err(ExpenseError::WrongScope);
-                }
-                matched = Some(required_id(&row, "id", "id")?);
-            }
-        }
-        let Some(id) = matched else {
+        let Some(row) = find_request_record(
+            &rows.data,
+            snapshot.organization_id,
+            company_id,
+            attempt.request_id(),
+        )?
+        else {
             return Ok(Scoped {
                 data: None,
                 scope: snapshot.scope,
             });
         };
+        let id = required_id(row, "id", "id")?;
         let path = format!("/api/authoritative/expenses/{id}");
         let record = self
             .get::<Data<Value>>(bearer, &path, &scoped_parameters(snapshot, company_id))
             .await;
         let record = self.finish_read(snapshot.scope, record)?;
-        if attempt.exact_record(&record.data.data)? != id {
+        let attachment_id = if let Some(receipt) = &attempt.checkpoint.receipt {
+            Some(
+                self.read_receipt_effect(bearer, snapshot, attempt, receipt)
+                    .await?
+                    .ok_or(ExpenseError::ReceiptMismatch)?,
+            )
+        } else {
+            None
+        };
+        if attempt.exact_record(&record.data.data, attachment_id)? != id {
             return Err(ExpenseError::MismatchedReadback);
         }
         Ok(Scoped {
@@ -509,33 +563,44 @@ impl DesktopClient {
             scope: snapshot.scope,
         })
     }
+}
 
-    async fn post_expense(
-        &self,
-        bearer: &str,
-        attempt: &ExpenseAttempt,
-    ) -> Result<(), ClientError> {
-        let mut url = self.origin.clone();
-        url.set_path(CREATE_EXPENSE);
-        let mut authorization = HeaderValue::from_maybe_shared(format!("Bearer {bearer}"))
-            .map_err(|_| ClientError::InvalidCredential)?;
-        authorization.set_sensitive(true);
-        let response = self
-            .http
-            .post(url)
-            .header(AUTHORIZATION, authorization)
-            .header(ACCEPT, "application/json")
-            .header(CONTENT_TYPE, "application/json")
-            .body(attempt.command_body().to_string())
-            .send()
-            .await
-            .map_err(|_| ClientError::Transport)?;
-        match response.status().as_u16() {
-            200..=299 => Ok(()),
-            401 => Err(ClientError::Unauthenticated),
-            403 => Err(ClientError::Denied),
-            code => Err(ClientError::Http(code)),
+fn find_request_record<'a>(
+    rows: &'a [Value],
+    organization_id: u64,
+    company_id: u64,
+    request_id: &str,
+) -> Result<Option<&'a Value>, ExpenseError> {
+    let mut matched = None;
+    for row in rows {
+        let key = option_value(required_field(row, "clientRequestId", "client_request_id")?)?;
+        let Some(key) = key else { continue };
+        if key.as_str().ok_or(ExpenseError::UnavailableReadback)? != request_id {
+            continue;
         }
+        if matched.is_some() {
+            return Err(ExpenseError::AmbiguousReadback);
+        }
+        if required_id(row, "organizationId", "organization_id")? != organization_id
+            || required_id(row, "companyId", "company_id")? != company_id
+        {
+            return Err(ExpenseError::WrongScope);
+        }
+        matched = Some(row);
+    }
+    Ok(matched)
+}
+
+fn exact_attachment(row: &Value, attachment_id: Option<u64>) -> Result<bool, ExpenseError> {
+    use crate::wire::option_id;
+
+    let ids = required_field(row, "attachmentIds", "attachment_ids")?
+        .as_array()
+        .ok_or(ExpenseError::UnavailableReadback)?;
+    match (attachment_id, ids.as_slice()) {
+        (None, []) => Ok(true),
+        (Some(expected), [id]) => Ok(option_id(id)? == Some(expected)),
+        _ => Ok(false),
     }
 }
 
@@ -596,7 +661,7 @@ fn selected_currency(
         .ok_or(ExpenseError::UnavailableChoice)
 }
 
-fn row_in_company(row: &Value, org: u64, company: u64) -> Result<bool, ClientError> {
+pub(crate) fn row_in_company(row: &Value, org: u64, company: u64) -> Result<bool, ClientError> {
     Ok(
         row_id(row, "organizationId", "organization_id")? == Some(org)
             && row_id(row, "companyId", "company_id")? == Some(company),
@@ -619,7 +684,11 @@ fn expense_row(row: &Value) -> Result<ExpenseRow, ClientError> {
     })
 }
 
-fn display_amount(row: &Value, camel: &str, snake: &str) -> Result<Option<String>, ClientError> {
+pub(crate) fn display_amount(
+    row: &Value,
+    camel: &str,
+    snake: &str,
+) -> Result<Option<String>, ClientError> {
     let Some(value) = aliased(row, camel, snake)? else {
         return Ok(None);
     };
@@ -662,7 +731,7 @@ fn empty_array(row: &Value, camel: &str, snake: &str) -> Result<bool, ExpenseErr
         .is_some_and(Vec::is_empty))
 }
 
-fn option_value(value: &Value) -> Result<Option<&Value>, ExpenseError> {
+pub(crate) fn option_value(value: &Value) -> Result<Option<&Value>, ExpenseError> {
     if value.is_null() {
         return Ok(None);
     }
@@ -692,7 +761,7 @@ fn option_value(value: &Value) -> Result<Option<&Value>, ExpenseError> {
     Ok(Some(value))
 }
 
-fn timestamp_micros(value: &Value) -> Option<i64> {
+pub(crate) fn timestamp_micros(value: &Value) -> Option<i64> {
     let micros = value
         .get("__timestamp_micros_since_unix_epoch__")
         .or_else(|| value.get("microsSinceUnixEpoch"))
@@ -700,7 +769,7 @@ fn timestamp_micros(value: &Value) -> Option<i64> {
     micros.as_i64().or_else(|| micros.as_str()?.parse().ok())
 }
 
-fn enum_tag(value: &Value) -> Option<&str> {
+pub(crate) fn enum_tag(value: &Value) -> Option<&str> {
     if let Some(tag) = value.as_str() {
         return Some(tag);
     }
