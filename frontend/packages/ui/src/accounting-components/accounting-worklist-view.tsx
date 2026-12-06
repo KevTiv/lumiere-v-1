@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { MoreHorizontal } from "lucide-react"
+import { MoreHorizontal, Plus } from "lucide-react"
 import { Card, CardContent, CardHeader } from "../components/card"
 import { Button } from "../components/button"
 import { Badge } from "../components/badge"
@@ -533,7 +533,8 @@ function AccountingWorklistTable({
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
             <h2 className={workspaceStyles.sectionTitle}>{title}</h2>
             {canCreate && onCreate && (
-              <Button className="h-auto min-h-9 max-w-full whitespace-normal py-1.5" onClick={onCreate}>
+              <Button variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1.5" onClick={onCreate}>
+                <Plus aria-hidden="true" />
                 {newLabel}
               </Button>
             )}

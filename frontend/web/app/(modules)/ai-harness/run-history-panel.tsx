@@ -4,7 +4,7 @@ import type { JsonObject } from "@lumiere/api-client/json-object"
 
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { AlertCircle, History } from "lucide-react"
+import { AlertCircle, ChevronRight, History } from "lucide-react"
 import { Button, buttonVariants } from "@lumiere/ui/components/button"
 import { Alert, AlertDescription, AlertTitle } from "@lumiere/ui/components/alert"
 import { Badge } from "@lumiere/ui/components/badge"
@@ -144,9 +144,9 @@ export function RunHistoryPanel({ companyId, onSelectRun, selectRunDisabled = fa
                 </div>
               ) : null}
             </div>
-            <div className="flex shrink-0 flex-wrap gap-2">
-              {onSelectRun ? <Button type="button" size="sm" disabled={selectRunDisabled || state.status === "loading"} onClick={() => onSelectRun(run.runId)}>{t("aiHarness.runHistory.openRun", { defaultValue: "Open run" })}</Button> : null}
-              <a className={buttonVariants({ size: "sm", variant: "outline" })} href={`/ai-harness?tab=evidence-reviewer&companyId=${companyId}&runId=${run.runId}`}>{t("aiHarness.runHistory.inspect")}</a>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {onSelectRun ? <Button type="button" size="sm" variant="outline" className="h-auto min-h-8 max-w-full whitespace-normal py-1.5" disabled={selectRunDisabled || state.status === "loading"} onClick={() => onSelectRun(run.runId)}>{t("aiHarness.runHistory.openRun", { defaultValue: "Open run" })}</Button> : null}
+              <a className={buttonVariants({ size: "sm", variant: "link", className: "h-auto min-h-8 max-w-full whitespace-normal py-1.5" })} href={`/ai-harness?tab=evidence-reviewer&companyId=${companyId}&runId=${run.runId}`}>{t("aiHarness.runHistory.inspect")}<ChevronRight aria-hidden="true" data-icon="inline-end" /></a>
             </div>
           </div>
         ))}

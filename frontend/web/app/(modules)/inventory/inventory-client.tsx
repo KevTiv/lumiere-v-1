@@ -3006,11 +3006,13 @@ function InventoryClientLoaded({
               actions: [
                 ...(canStartSavedImport ? [{
                   id: 'saved-import-locations',
+                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
                   label: t('settings.importTask.start'),
                   onClick: () => router.push(savedImportIntakeHref('stock_location')),
                 }] : []),
                 {
                   id: 'csv-stock-location',
+                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
                   label: t('inventory.csvImport.toolbarLocations'),
                   onClick: () => setCsvKind('stockLocation'),
                 },

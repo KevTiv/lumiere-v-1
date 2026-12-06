@@ -16,11 +16,6 @@ import {
   FieldLabel,
 } from "@lumiere/ui/components/field"
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@lumiere/ui/components/input-group"
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -165,13 +160,13 @@ export function ReportComposerPanel({
         <CardContent>
           <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field>
-              <FieldLabel>{t("aiHarness.reportComposer.companyLabel")}</FieldLabel>
+              <FieldLabel htmlFor="report-composer-company">{t("aiHarness.reportComposer.companyLabel")}</FieldLabel>
               <Select
                 value={selectedCompanyId}
                 onValueChange={setSelectedCompanyId}
                 disabled={companyOptions.length === 0}
               >
-                <SelectTrigger data-testid="report-composer-company-trigger">
+                <SelectTrigger id="report-composer-company" data-testid="report-composer-company-trigger">
                   <Building2 data-icon="inline-start" />
                   <SelectValue
                     placeholder={t("aiHarness.reportComposer.companyPlaceholder")}
@@ -188,13 +183,13 @@ export function ReportComposerPanel({
             </Field>
 
             <Field>
-              <FieldLabel>{t("aiHarness.reportComposer.reportLabel")}</FieldLabel>
+              <FieldLabel htmlFor="report-composer-report">{t("aiHarness.reportComposer.reportLabel")}</FieldLabel>
               <Select
                 value={reportKey}
                 onValueChange={setReportKey}
                 disabled={reportOptions.length === 0}
               >
-                <SelectTrigger data-testid="report-composer-report-trigger">
+                <SelectTrigger id="report-composer-report" data-testid="report-composer-report-trigger">
                   <FileText data-icon="inline-start" />
                   <SelectValue
                     placeholder={t("aiHarness.reportComposer.reportPlaceholder")}
@@ -211,19 +206,19 @@ export function ReportComposerPanel({
             </Field>
 
             <Field>
-              <FieldLabel>{t("aiHarness.reportComposer.dateLabel")}</FieldLabel>
-              <DatePicker value={date} onChange={setDate} timeZone={timezone} />
+              <FieldLabel htmlFor="report-composer-date">{t("aiHarness.reportComposer.dateLabel")}</FieldLabel>
+              <DatePicker id="report-composer-date" value={date} onChange={setDate} timeZone={timezone} />
             </Field>
 
             <Field>
-              <FieldLabel>{t("aiHarness.reportComposer.timezoneLabel")}</FieldLabel>
-              <InputGroup>
-                <InputGroupAddon align="inline-start">
-                  <Clock />
-                </InputGroupAddon>
-                <InputGroupInput type="text" value={calendarTimezone.ready ? timezone : ""} readOnly />
-              </InputGroup>
-              <p className="text-xs text-muted-foreground">{calendarTimezone.ready ? t(`calendar.workspace.timezoneSource.${calendarTimezone.source}`, { defaultValue: "Times shown in {{timezone}}", timezone }) : t("common.loading")}</p>
+              <dl className="min-w-0 space-y-1">
+                <dt className="text-sm font-medium">{t("aiHarness.reportComposer.timezoneLabel")}</dt>
+                <dd className="flex min-h-9 items-center gap-2 break-words text-sm">
+                  <Clock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  {calendarTimezone.ready ? timezone : t("common.loading")}
+                </dd>
+              </dl>
+              {calendarTimezone.ready && <p className="text-xs text-muted-foreground">{t(`calendar.workspace.timezoneSource.${calendarTimezone.source}`, { defaultValue: "Times shown in {{timezone}}", timezone })}</p>}
               {calendarTimezone.ready && calendarTimezone.fallbackReason && <p role="status" className="text-xs text-muted-foreground">{t(`calendar.workspace.timezoneFallback.${calendarTimezone.fallbackReason}`, { defaultValue: "The account timezone is unavailable. The labelled fallback timezone is in use." })}</p>}
             </Field>
           </FieldGroup>
