@@ -25,7 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Search, Plus, Calculator, Sparkles, X } from "lucide-react"
-import { EntityCellText } from "../entity-views/entity-cell-text"
+import { ErpDataGrid, type ErpGridColumn } from "../entity-views/erp-data-grid"
 import type { AccountMove } from "../lib/accounting-types"
 import {
   ledgerProductSku,
@@ -538,108 +538,71 @@ export function GeneralLedgerView({
                     <h3 id="ledger-entry-lines" className="font-medium">
                       {t("accounting.tabs.moveLines")}
                     </h3>
-                    <Table
-                      aria-labelledby="ledger-entry-lines"
+                    <ErpDataGrid
+                      rows={selected.lines}
+                      getRowId={(line, index) => (line.id != null ? String(line.id) : String(index))}
                       viewportLabel={t("accounting.tabs.moveLines")}
-                    >
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>
-                            {t(
-                              "accounting.entities.moveLines.columns.accountId",
-                            )}
-                          </TableHead>
-                          <TableHead>
-                            {t("accounting.entities.moveLines.columns.name")}
-                          </TableHead>
-                          {showLineReferences ? (
-                            <TableHead>
-                              {t("accounting.journalEntries.ref")}
-                            </TableHead>
-                          ) : null}
-                          {showLineSkus ? (
-                            <TableHead>
-                              {t("accounting.ledger.currentSku", {
-                                defaultValue: "Current SKU",
-                              })}
-                            </TableHead>
-                          ) : null}
-                          <TableHead className="text-right">
-                            {t("accounting.entities.moveLines.columns.debit")}
-                          </TableHead>
-                          <TableHead className="text-right">
-                            {t("accounting.entities.moveLines.columns.credit")}
-                          </TableHead>
-                          {renderLineSources ? (
-                            <TableHead>
-                              {t("businessHistory.sources")}
-                            </TableHead>
-                          ) : null}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {selected.lines.map((line, index) => {
-                          const product = ledgerProductSku(
-                            line.productId,
-                            productSkus,
-                          )
-                          return (
-                            <TableRow
-                              key={line.id != null ? String(line.id) : index}
-                            >
-                              <TableCell className="min-w-40 whitespace-normal">
-                                <div className="max-w-72">
-                                  <EntityCellText
-                                    label={t("accounting.entities.moveLines.columns.accountId")}
-                                    text={formatEntityReference(line.accountId, { labels: accountLabels })}
-                                    lines={2}
-                                  />
-                                </div>
-                              </TableCell>
-                              <TableCell className="min-w-56 whitespace-normal">
-                                <div className="max-w-xl">
-                                  <EntityCellText label={t("accounting.entities.moveLines.columns.name")} text={line.name || "—"} lines={2} />
-                                </div>
-                              </TableCell>
-                              {showLineReferences ? (
-                                <TableCell>
-                                  {ledgerReference(line.ref, line.ref_) ?? "—"}
-                                </TableCell>
-                              ) : null}
-                              {showLineSkus ? (
-                                <TableCell>
-                                  {product ? (
-                                    <a
-                                      className="underline underline-offset-4"
-                                      href={product.href}
-                                    >
-                                      {product.sku}
-                                    </a>
-                                  ) : (
-                                    "—"
-                                  )}
-                                </TableCell>
-                              ) : null}
-                              <TableCell className="w-px whitespace-nowrap text-right tabular-nums">
-                                {formatCurrency(
-                                  line.debit,
-                                  line.companyCurrencyId,
-                                )}
-                              </TableCell>
-                              <TableCell className="w-px whitespace-nowrap text-right tabular-nums">
-                                {formatCurrency(
-                                  line.credit,
-                                  line.companyCurrencyId,
-                                )}
-                              </TableCell>
-                              {renderLineSources ? (
-                                <TableCell>{renderLineSources(line)}</TableCell>
-                              ) : null}
-                            </TableRow>
-                          )
-                        })}
-                      </TableBody>
-                    </Table>
+                      pagination
+                      columns={[
+                        {
+                          id: "accountId",
+                          header: t("accounting.entities.moveLines.columns.accountId"),
+                          kind: "identity",
+                          textValue: (line) => formatEntityReference(line.accountId, { labels: accountLabels }),
+                          render: (line) => formatEntityReference(line.accountId, { labels: accountLabels }),
+                        },
+                        {
+                          id: "name",
+                          header: t("accounting.entities.moveLines.columns.name"),
+                          kind: "description",
+                          textValue: (line) => line.name || "—",
+                          render: (line) => line.name || "—",
+                        },
+                        ...(showLineReferences
+                          ? [{
+                              id: "ref",
+                              header: t("accounting.journalEntries.ref"),
+                              kind: "reference" as const,
+                              render: (line: (typeof selected.lines)[number]) => ledgerReference(line.ref, line.ref_) ?? "—",
+                            }]
+                          : []),
+                        ...(showLineSkus
+                          ? [{
+                              id: "sku",
+                              header: t("accounting.ledger.currentSku", { defaultValue: "Current SKU" }),
+                              kind: "reference" as const,
+                              render: (line: (typeof selected.lines)[number]) => {
+                                const product = ledgerProductSku(line.productId, productSkus)
+                                return product ? (
+                                  <a className="underline underline-offset-4" href={product.href}>
+                                    {product.sku}
+                                  </a>
+                                ) : "—"
+                              },
+                            }]
+                          : []),
+                        {
+                          id: "debit",
+                          header: t("accounting.entities.moveLines.columns.debit"),
+                          kind: "money",
+                          render: (line) => formatCurrency(line.debit, line.companyCurrencyId),
+                        },
+                        {
+                          id: "credit",
+                          header: t("accounting.entities.moveLines.columns.credit"),
+                          kind: "money",
+                          render: (line) => formatCurrency(line.credit, line.companyCurrencyId),
+                        },
+                        ...(renderLineSources
+                          ? [{
+                              id: "sources",
+                              header: t("businessHistory.sources"),
+                              kind: "value" as const,
+                              render: (line: (typeof selected.lines)[number]) => renderLineSources(line),
+                            }]
+                          : []),
+                      ] satisfies ErpGridColumn<(typeof selected.lines)[number]>[]}
+                    />
                   </section>
                 ) : null}
               </DialogBody>

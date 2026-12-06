@@ -4,24 +4,15 @@ import { useMemo } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import type { ImportPreviewResponse } from "@lumiere/query-hooks/hooks/ai-import-mapping"
 import { CheckCircle2 } from "lucide-react"
-import { EntityCellText } from "../entity-views/entity-cell-text"
+import { ErpDataGrid, type ErpGridColumn, type ErpGridColumnKind } from "../entity-views/erp-data-grid"
 
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "../components/table"
-
-function previewColumnKind(key: string, rows: ImportPreviewResponse["rows"]) {
+function previewColumnKind(key: string, rows: ImportPreviewResponse["rows"]): ErpGridColumnKind {
   const field = key.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase()
-  if (/(^|_)(description|notes?|reason|summary|comment|memo|message|label|name)$/.test(field)) return "text"
-  if (/(^|_)(amount|total|price|cost|quantity|qty|debit|credit|balance)$/.test(field)) return "number"
-  if (rows.some(row => typeof row[key] === "string" && row[key].length > 40)) return "text"
-  const values = rows.map(row => row[key]).filter(value => value != null && value !== "")
-  return values.length > 0 && values.every(value => typeof value === "number") ? "number" : "value"
+  if (/(^|_)(description|notes?|reason|summary|comment|memo|message|label|name)$/.test(field)) return "description"
+  if (/(^|_)(amount|total|price|cost|quantity|qty|debit|credit|balance)$/.test(field)) return "money"
+  if (rows.some((row) => typeof row[key] === "string" && row[key].length > 40)) return "description"
+  const values = rows.map((row) => row[key]).filter((value) => value != null && value !== "")
+  return values.length > 0 && values.every((value) => typeof value === "number") ? "money" : "value"
 }
 
 export type ImportPreviewGridProps = {
@@ -32,10 +23,32 @@ export type ImportPreviewGridProps = {
 export function ImportPreviewGrid({ preview, viewportLabel }: ImportPreviewGridProps) {
   const { t } = useTranslation()
   const previewErrors = preview.validation_errors.filter((item) => item.severity === "error")
-  const previewColumns = useMemo(() => Object.keys(preview.rows[0] ?? {}).slice(0, 6).map(key => ({
-    key,
-    kind: previewColumnKind(key, preview.rows),
-  })), [preview.rows])
+
+  const errorColumns = useMemo<ErpGridColumn<(typeof previewErrors)[number]>[]>(
+    () => [
+      { id: "row", header: t("common.importAssistant.row"), kind: "quantity", render: (item) => item.row_index + 1 },
+      { id: "field", header: t("common.importAssistant.field"), kind: "reference", render: (item) => item.field },
+      { id: "message", header: t("common.importAssistant.message"), kind: "description", render: (item) => item.message },
+    ],
+    [t],
+  )
+
+  const previewColumns = useMemo<ErpGridColumn<Record<string, unknown>>[]>(
+    () =>
+      Object.keys(preview.rows[0] ?? {})
+        .slice(0, 6)
+        .map((key) => {
+          const kind = previewColumnKind(key, preview.rows)
+          return {
+            id: key,
+            header: key,
+            kind,
+            textValue: kind === "description" ? (row) => String(row[key] ?? "") : undefined,
+            render: (row) => String(row[key] ?? ""),
+          }
+        }),
+    [preview.rows],
+  )
 
   return (
     <div className="space-y-4">
@@ -44,24 +57,13 @@ export function ImportPreviewGrid({ preview, viewportLabel }: ImportPreviewGridP
           <p className="text-sm font-medium text-destructive">
             {t("common.importAssistant.validationErrors", { count: previewErrors.length })}
           </p>
-          <Table viewportLabel={t("common.importAssistant.validationErrors", { count: previewErrors.length })}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("common.importAssistant.row")}</TableHead>
-                <TableHead>{t("common.importAssistant.field")}</TableHead>
-                <TableHead>{t("common.importAssistant.message")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {previewErrors.map((item, idx) => (
-                <TableRow key={`${item.row_index}-${item.field}-${idx}`}>
-                  <TableCell>{item.row_index + 1}</TableCell>
-                  <TableCell>{item.field}</TableCell>
-                  <TableCell className="min-w-56 whitespace-normal [overflow-wrap:anywhere]">{item.message}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <ErpDataGrid
+            rows={previewErrors}
+            columns={errorColumns}
+            getRowId={(item, idx) => `${item.row_index}-${item.field}-${idx}`}
+            viewportLabel={t("common.importAssistant.validationErrors", { count: previewErrors.length })}
+            pagination
+          />
         </div>
       ) : (
         <p className="flex items-center gap-2 text-sm text-emerald-600">
@@ -72,40 +74,13 @@ export function ImportPreviewGrid({ preview, viewportLabel }: ImportPreviewGridP
 
       {preview.rows.length > 0 && previewColumns.length > 0 ? (
         <div className="min-w-0 rounded-md border">
-          <Table viewportLabel={viewportLabel ?? t("common.importAssistant.preview")}>
-            <TableHeader>
-              <TableRow>
-                {previewColumns.map(({ key, kind }) => (
-                  <TableHead key={key} className={kind === "number" ? "text-right" : undefined}>
-                    <div className="max-w-80">
-                      <EntityCellText label={t("common.importAssistant.field")} text={key} lines={2} />
-                    </div>
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {preview.rows.map((row, idx) => (
-                <TableRow key={idx}>
-                  {previewColumns.map(({ key, kind }) => {
-                    const value = String(row[key] ?? "")
-                    if (kind === "text") return (
-                      <TableCell key={key} className="min-w-56 whitespace-normal">
-                        <div className="max-w-xl">
-                          <EntityCellText label={key} text={value} lines={2} />
-                        </div>
-                      </TableCell>
-                    )
-                    return (
-                      <TableCell key={key} className={kind === "number" ? "w-px min-w-20 text-right tabular-nums" : "w-px min-w-20"}>
-                        {value}
-                      </TableCell>
-                    )
-                  })}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <ErpDataGrid
+            rows={preview.rows}
+            columns={previewColumns}
+            getRowId={(_, idx) => String(idx)}
+            viewportLabel={viewportLabel ?? t("common.importAssistant.preview")}
+            pagination
+          />
         </div>
       ) : null}
     </div>
