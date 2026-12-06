@@ -129,6 +129,7 @@
     "./kanban/*": "./src/kanban/*.tsx",
     "./pages/workspace-nav": "./src/pages/workspace-nav.tsx",
     "./pages/workspace-split-view": "./src/pages/workspace-split-view.tsx",
+    "./pages/workspace-kpi-strip": "./src/pages/workspace-kpi-strip.tsx",
     "./pages/module-view": "./src/pages/module-view.tsx",
     "./pages/module-data-notice": "./src/pages/module-data-notice.tsx",
     "./pages/page-composition": "./src/pages/page-composition.tsx",
