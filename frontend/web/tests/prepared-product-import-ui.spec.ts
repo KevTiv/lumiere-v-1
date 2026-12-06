@@ -120,11 +120,13 @@ test("preview gives long descriptions space and discloses the full value while p
     return route.fulfill({ json: { data } })
   })
   await page.goto("/prepared-product-import", { waitUntil: "domcontentloaded" })
+  const previewButton = page.getByRole("button", { name: "Preview prepared product CSV" })
+  await expect(previewButton).toBeEnabled()
   await page.getByLabel("CSV or Excel file", { exact: true }).setInputFiles({
     name: "pump.csv", mimeType: "text/csv", buffer: Buffer.from(csv),
   })
   await expect(page.getByTestId("guided-import-source-summary")).toContainText("pump.csv")
-  await page.getByRole("button", { name: "Preview prepared product CSV" }).click()
+  await previewButton.click()
   const preview = page.getByTestId("guided-import-preview").getByRole("region", { name: "Preview import" })
   const cell = preview.getByRole("cell", { name: description, exact: true })
   const price = preview.getByRole("cell", { name: "1234567.89" })

@@ -193,7 +193,7 @@ test("uses the mobile header action row only when it contains a rendered action"
   await page.goto("/style-templates")
   await expect(page.getByTestId("style-fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
   await expect(page.locator('[aria-label="Responsive action label example"]').locator(actions)).toHaveCSS("display", "flex")
-  await page.getByRole("tab", { name: "Static form", exact: true }).click()
+  await page.getByRole("link", { name: "Static form", exact: true }).click()
   await expect(page.getByTestId("module-view-style-templates").locator(actions)).toHaveCSS("display", "none")
 })
 

@@ -118,6 +118,7 @@ test.describe("AI human review and workflow provenance", () => {
   async function openReviewer(page: Page) {
     await page.goto("/ai-harness")
     await expect(page).not.toHaveURL(/\/sign-in(?:\?|$)/)
+    await page.getByRole("link", { name: "Runs and evidence", exact: true }).click()
     await page.getByRole("tab", { name: "Evidence reviewer" }).click()
     await expect(page.getByText("Review queue")).toBeVisible()
     await page.getByRole("button", { name: "Refresh" }).click()

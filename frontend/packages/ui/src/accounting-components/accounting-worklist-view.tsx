@@ -533,7 +533,7 @@ function AccountingWorklistTable({
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
             <h2 className={workspaceStyles.sectionTitle}>{title}</h2>
             {normalized.length > 0 && canCreate && onCreate && (
-              <Button variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1.5" onClick={onCreate}>
+              <Button variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 leading-4" onClick={onCreate}>
                 {newLabel}
               </Button>
             )}

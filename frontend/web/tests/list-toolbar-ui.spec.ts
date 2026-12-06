@@ -171,7 +171,8 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
           toolbar.getByRole("button", { name: "Export CSV", exact: true }),
           finance.getByRole("button", { name: createLabel, exact: true }),
         ])
-        expect([search, currency, settingsBox, clear, exportBox, create].map(({ height }) => height)).toEqual(Array(6).fill(toolbarTarget))
+        expect([search, currency, settingsBox, clear, exportBox].map(({ height }) => height)).toEqual(Array(5).fill(toolbarTarget))
+        expect(create.height).toBe(hasTouch ? 44 : 32)
         expect(search.width).toBeGreaterThan(settingsBox.width)
         if (!hasTouch) {
           expect(new Set([search.y, currency.y, settingsBox.y]).size).toBe(1)
