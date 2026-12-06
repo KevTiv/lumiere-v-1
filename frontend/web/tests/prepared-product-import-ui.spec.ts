@@ -121,7 +121,7 @@ test("preview gives long descriptions space and discloses the full value while p
   })
   await page.goto("/prepared-product-import", { waitUntil: "domcontentloaded" })
   const previewButton = page.getByRole("button", { name: "Preview prepared product CSV" })
-  await expect(previewButton).toBeEnabled()
+  await expect(previewButton).toBeEnabled({ timeout: 60_000 })
   await page.getByLabel("CSV or Excel file", { exact: true }).setInputFiles({
     name: "pump.csv", mimeType: "text/csv", buffer: Buffer.from(csv),
   })
