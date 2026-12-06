@@ -2,10 +2,10 @@
 
 import type { JsonObject } from "@lumiere/api-client/json-object"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { AlertCircle, History } from "lucide-react"
-import { Button, buttonVariants } from "@lumiere/ui/components/button"
+import { AlertCircle, ArrowRight, History } from "lucide-react"
+import { Button } from "@lumiere/ui/components/button"
 import { Alert, AlertDescription, AlertTitle } from "@lumiere/ui/components/alert"
 import { Badge } from "@lumiere/ui/components/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@lumiere/ui/components/card"
@@ -28,7 +28,15 @@ export function RunHistoryPanel({ companyId, onSelectRun, selectRunDisabled = fa
   onSelectRun?: (runId: number) => void
   selectRunDisabled?: boolean
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const dateFormat = useMemo(() => new Intl.DateTimeFormat(i18n.language, {
+    year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    timeZone: "UTC", timeZoneName: "short",
+  }), [i18n.language])
+  const formatStarted = (value: string) => {
+    const timestamp = Date.parse(value)
+    return Number.isFinite(timestamp) ? dateFormat.format(timestamp) : value
+  }
   const activeRequest = useRef<AbortController | null>(null)
   useEffect(() => () => activeRequest.current?.abort(), [])
   const [state, setState] = useState<HistoryState>({ status: "idle" })
@@ -117,18 +125,22 @@ export function RunHistoryPanel({ companyId, onSelectRun, selectRunDisabled = fa
         ) : null}
         {state.status === "success" && data?.runs.length === 0 ? <p className="text-sm text-muted-foreground">{t("aiHarness.runHistory.empty")}</p> : null}
         {data?.runs.map((run) => (
-          <div key={run.runId} className="flex flex-col justify-between gap-3 rounded-md border p-3 md:flex-row md:items-center">
+          <div key={run.runId} className="flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-md border p-3">
             <div className="min-w-0 text-sm">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{t("aiHarness.runHistory.run", { id: run.runId })}</span>
+                {onSelectRun ? (
+                  <button type="button" className="min-h-8 rounded-sm text-left font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 pointer-coarse:min-h-11" disabled={selectRunDisabled || state.status === "loading"} onClick={() => onSelectRun(run.runId)}>
+                    {t("aiHarness.runHistory.run", { id: run.runId })}
+                  </button>
+                ) : <span className="font-medium">{t("aiHarness.runHistory.run", { id: run.runId })}</span>}
                 <Badge variant="outline">{runStatusLabel(t, run.status)}</Badge>
                 <span className="text-xs text-muted-foreground">{run.skillId === 0
                   ? t("aiHarness.runHistory.meteredRequest", { defaultValue: "Metered service request" })
                   : t("aiHarness.runHistory.identifiers", { skill: run.skillId, agent: run.agentId })}</span>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">{run.tokensUsed === null
-                ? t("aiHarness.runHistory.summaryWithoutTokens", { defaultValue: "{{steps}} steps · {{started}}", steps: run.stepCount, started: run.startedAt })
-                : t("aiHarness.runHistory.summary", { steps: run.stepCount, tokens: run.tokensUsed.toLocaleString(), started: run.startedAt })}</p>
+                ? t("aiHarness.runHistory.summaryWithoutTokens", { defaultValue: "{{steps}} steps · {{started}}", steps: run.stepCount, started: formatStarted(run.startedAt) })
+                : t("aiHarness.runHistory.summary", { steps: run.stepCount, tokens: run.tokensUsed.toLocaleString(i18n.language), started: formatStarted(run.startedAt) })}</p>
               {run.economics ? (
                 <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
                   {run.economics.providerModels.map((pair) => <Badge key={`${pair.provider}:${pair.model}`} variant="outline">{pair.provider} / {pair.model}</Badge>)}
@@ -144,10 +156,10 @@ export function RunHistoryPanel({ companyId, onSelectRun, selectRunDisabled = fa
                 </div>
               ) : null}
             </div>
-            <div className="flex shrink-0 flex-wrap gap-2">
-              {onSelectRun ? <Button type="button" size="sm" disabled={selectRunDisabled || state.status === "loading"} onClick={() => onSelectRun(run.runId)}>{t("aiHarness.runHistory.openRun", { defaultValue: "Open run" })}</Button> : null}
-              <a className={buttonVariants({ size: "sm", variant: "outline" })} href={`/ai-harness?tab=evidence-reviewer&companyId=${companyId}&runId=${run.runId}`}>{t("aiHarness.runHistory.inspect")}</a>
-            </div>
+            <a className="inline-flex min-h-8 max-w-full items-center gap-1 rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11" href={`/ai-harness?tab=evidence-reviewer&companyId=${companyId}&runId=${run.runId}`}>
+              {t("aiHarness.runHistory.viewEvidence", { defaultValue: "View evidence" })}
+              <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+            </a>
           </div>
         ))}
         {data?.nextCursor && state.status !== "error" ? (

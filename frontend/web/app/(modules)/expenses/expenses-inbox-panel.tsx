@@ -3,6 +3,8 @@
 import { useRef, useState } from "react"
 import Link from "next/link"
 import { useTranslation } from "@lumiere/i18n"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
+import { cn } from "@lumiere/ui/lib/utils"
 import { Button } from "@lumiere/ui/components/button"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { moduleCollection } from "@lumiere/ui/lib/module-data-state"
@@ -39,8 +41,8 @@ export function ExpensesInboxPanel({ organizationId, companyId, onOpenExpense }:
 
   return <div className="space-y-4" data-testid="expenses-inbox-panel">
     <h2 className="text-lg font-medium">{t("expenses.inbox.title")}</h2>
-    <div className="flex flex-wrap gap-2">
-      {queues.map(id => <Button key={id} variant={queue === id ? "default" : "outline"} onClick={() => { setQueue(id); setStatus(null) }}
+    <div role="group" aria-label={t("expenses.inbox.title")} className={workspaceStyles.workspaceNav}>
+      {queues.map(id => <Button key={id} variant="ghost" size="sm" className={cn(workspaceStyles.workspaceLink, queue === id && workspaceStyles.workspaceLinkActive)} onClick={() => { setQueue(id); setStatus(null) }}
         data-testid={`expenses-inbox-${id}`} aria-pressed={queue === id}>{t(`expenses.inbox.${labels[id]}`)}</Button>)}
     </div>
     <ModuleDataNotice state={selected.state} />
@@ -54,9 +56,9 @@ export function ExpensesInboxPanel({ organizationId, companyId, onOpenExpense }:
       return <div key={id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3" data-testid={`expenses-inbox-row-${id}`}>
         <div className="min-w-0 [overflow-wrap:anywhere]">{String(row.name ?? row.externalRef ?? id)}</div>
         {queue === "to-approve" ? <div className="flex flex-wrap gap-2">
-          <Button variant="outline" render={<Link href={`/expenses/reports/${id}`} />} nativeButton={false}>{t("expenses.workflowUi.reviewReport")}</Button>
-          <Button disabled={decision.isPending || !decision.can("approve")} onClick={() => decision.open("approve", row)}>{t("expenses.workflow.approveReport")}</Button>
-          <Button variant="outline" disabled={decision.isPending || !decision.can("refuse")} onClick={() => decision.open("refuse", row)}>{t("expenses.workflow.refuseReport")}</Button>
+          <Button size="sm" variant="link" render={<Link href={`/expenses/reports/${id}`} />} nativeButton={false}>{t("expenses.workflowUi.reviewReport")}</Button>
+          <Button size="sm" variant="outline" disabled={decision.isPending || !decision.can("approve")} onClick={() => decision.open("approve", row)}>{t("expenses.workflow.approveReport")}</Button>
+          <Button size="sm" variant="outline" disabled={decision.isPending || !decision.can("refuse")} onClick={() => decision.open("refuse", row)}>{t("expenses.workflow.refuseReport")}</Button>
         </div> : queue === "missing-receipt" ? <Button variant="outline" onClick={() => onOpenExpense(row)}>{t("expenses.workflowUi.attachReceipt")}</Button> : <div className="flex min-w-0 flex-wrap items-end gap-2">
           <ModuleDataNotice state={expenses.state} />
           <ExpenseRecordPicker label={t("expenses.workflowUi.expense")} value={matchExpenseId[id] ?? ""} options={options}

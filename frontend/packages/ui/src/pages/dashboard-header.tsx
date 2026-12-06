@@ -67,35 +67,33 @@ export function DashboardHeader({
   historyCoverageDates,
 }: DashboardHeaderProps) {
   const trailing = useContext(HeaderTrailingContext)
-  const hasPrimaryAction = primaryAction != null && primaryAction !== false
-  const firstImplicitAction = hasPrimaryAction ? -1 : actions?.findIndex((action) => action.variant == null) ?? -1
 
   return (
     <header className={workspaceStyles.pageHeader} data-ui="page-header">
-      <div className="min-w-0 space-y-1">
-        {breadcrumbs && breadcrumbs.length > 0 ? (
-          <Breadcrumb>
-            <BreadcrumbList>
-              {breadcrumbs.map((crumb, index) => {
-                const isLast = index === breadcrumbs.length - 1
-                return (
-                  <Fragment key={`${crumb.label}-${index}`}>
-                    <BreadcrumbItem>
-                      {isLast || !crumb.href ? (
-                        <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
-                      ) : (
-                        <BreadcrumbLink render={<Link href={crumb.href} />}>
-                          {crumb.label}
-                        </BreadcrumbLink>
-                      )}
-                    </BreadcrumbItem>
-                    {!isLast ? <BreadcrumbSeparator /> : null}
-                  </Fragment>
-                )
-              })}
-            </BreadcrumbList>
-          </Breadcrumb>
-        ) : null}
+      {breadcrumbs && breadcrumbs.length > 0 ? (
+        <Breadcrumb className="col-span-full">
+          <BreadcrumbList>
+            {breadcrumbs.map((crumb, index) => {
+              const isLast = index === breadcrumbs.length - 1
+              return (
+                <Fragment key={`${crumb.label}-${index}`}>
+                  <BreadcrumbItem>
+                    {isLast || !crumb.href ? (
+                      <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+                    ) : (
+                      <BreadcrumbLink render={<Link href={crumb.href} />}>
+                        {crumb.label}
+                      </BreadcrumbLink>
+                    )}
+                  </BreadcrumbItem>
+                  {!isLast ? <BreadcrumbSeparator /> : null}
+                </Fragment>
+              )
+            })}
+          </BreadcrumbList>
+        </Breadcrumb>
+      ) : null}
+      <div className="min-w-0 space-y-1" data-ui="page-header-copy">
         <h1 className={workspaceStyles.pageTitle} data-ui="page-title">{title}</h1>
         {description && (
           <p className={workspaceStyles.pageDescription}>{description}</p>
@@ -103,10 +101,11 @@ export function DashboardHeader({
       </div>
       <div className={workspaceStyles.actions} data-ui="page-header-actions">
         {primaryAction}
-        {actions?.map((action, index) => (
+        {actions?.map((action) => (
           <Button
             key={action.label}
-            variant={action.variant ?? (index === firstImplicitAction ? "default" : "outline")}
+            variant={action.variant ?? "outline"}
+            size="sm"
             onClick={action.onClick}
             data-testid={action.testId}
           >

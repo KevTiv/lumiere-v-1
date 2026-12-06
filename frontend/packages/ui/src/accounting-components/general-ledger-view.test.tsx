@@ -168,7 +168,7 @@ describe("GeneralLedgerView accounting migration actions", () => {
         .getAttribute("href"),
     ).toBe("/accounting?tab=journal-entries")
   })
-  it("exposes residual-only import while payment replay is not callable", () => {
+  it("exposes residual-only import while payment replay is not callable", async () => {
     const onImportOutstandingDocumentsCsv = vi.fn()
 
     render(
@@ -178,17 +178,15 @@ describe("GeneralLedgerView accounting migration actions", () => {
       />,
     )
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "accounting.csvImport.toolbarOutstandingDocuments",
-      }),
-    )
+    fireEvent.keyDown(screen.getByRole("button", { name: "common.importMenu" }), { key: "Enter" })
+    const outstanding = await screen.findByRole("menuitem", {
+      name: "accounting.csvImport.toolbarOutstandingDocuments",
+    })
+    expect(screen.queryByRole("menuitem", {
+      name: "accounting.csvImport.toolbarHistoricalDocumentsForPaymentReplay",
+    })).toBeNull()
+    fireEvent.click(outstanding)
     expect(onImportOutstandingDocumentsCsv).toHaveBeenCalledOnce()
-    expect(
-      screen.queryByRole("button", {
-        name: "accounting.csvImport.toolbarHistoricalDocumentsForPaymentReplay",
-      }),
-    ).toBeNull()
   })
   it("posts a selected draft vendor bill using the ledger action", () => {
     const onPostMove = vi.fn()

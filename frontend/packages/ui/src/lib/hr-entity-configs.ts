@@ -1,3 +1,4 @@
+import { entityColumnLayouts } from "./entity-column-layouts"
 import type { TFunction } from "i18next"
 import type { EntityDetailConfig, EntityViewConfig } from "./entity-view-types"
 
@@ -682,7 +683,7 @@ export const onboardingTemplatesTableConfig = (t: TFunction): EntityViewConfig =
     searchKeys: ["name", "description"],
     columns: [
       { key: "name", label: "Name", width: "min-w-40", sortable: true },
-      { key: "description", type: "markdown", label: "Description", width: "min-w-48" },
+      { key: "description", type: "markdown", label: "Description", layout: entityColumnLayouts.description },
       { key: "active", label: "Active", type: "boolean", width: "min-w-20" },
       { key: "companyId", label: "Company", width: "min-w-24" },
     ],
@@ -787,7 +788,7 @@ export const benefitPlansTableConfig = (t: TFunction): EntityViewConfig => ({
     columns: [
       { key: "name", label: "Name", width: "min-w-40", sortable: true },
       { key: "planType", label: "Type", width: "min-w-24" },
-      { key: "description", type: "markdown", label: "Description", width: "min-w-48" },
+      { key: "description", type: "markdown", label: "Description", layout: entityColumnLayouts.description },
       { key: "active", label: "Active", type: "boolean", width: "min-w-20" },
     ],
     emptyMessage: "No benefit plans — create a plan to enroll employees.",

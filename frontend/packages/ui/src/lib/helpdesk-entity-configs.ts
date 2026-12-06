@@ -1,3 +1,4 @@
+import { entityColumnLayouts } from "./entity-column-layouts"
 import type { TFunction } from "i18next"
 import type { EntityViewConfig } from "./entity-view-types"
 import { withReadOnlyStateBoard } from "./entity-state-board"
@@ -98,7 +99,7 @@ export const helpdeskTeamsTableConfig = (t: TFunction): EntityViewConfig => ({
     searchKeys: ["name", "description"],
     columns: [
       { key: "name", label: t("helpdesk.teams.columns.name"), width: "min-w-40" },
-      { key: "description", type: "markdown", label: t("helpdesk.teams.columns.description"), width: "min-w-48" },
+      { key: "description", type: "markdown", label: t("helpdesk.teams.columns.description"), layout: entityColumnLayouts.description },
       { key: "isActive", label: t("helpdesk.teams.columns.isActive"), type: "boolean" },
       { key: "createdAt", label: t("helpdesk.teams.columns.createdAt"), type: "date" },
     ],

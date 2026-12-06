@@ -223,6 +223,18 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
         expect(scroll.top).toBeGreaterThan(0)
         expect(scroll.left > 0).toBe(hasTouch)
         expect(await heading.evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(before, 0)
+
+        if (hasTouch) {
+          const table = viewport.getByRole("table")
+          const fullWidth = (await table.boundingBox())!.width
+          await toolbar.getByRole("button", { name: "Columns", exact: true }).click()
+          await page.getByRole("menuitemcheckbox", { name: "Due Date", exact: true }).click()
+          await page.getByRole("menuitemcheckbox", { name: "Currency", exact: true }).click()
+          await page.keyboard.press("Escape")
+          await expect(finance.getByRole("columnheader", { name: "Due Date", exact: true })).toHaveCount(0)
+          expect((await table.boundingBox())!.width).toBeLessThan(fullWidth - 120)
+          await expect(shortRow.getByRole("cell", { name: /EUR|USD/ }).first()).toBeVisible()
+        }
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
     })

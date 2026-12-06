@@ -1,5 +1,6 @@
 "use client"
 
+import { ChevronRight } from "lucide-react"
 import type { ReactNode } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
@@ -20,15 +21,26 @@ export function ReportStart({ onGenerate, canGenerate, sourceState, reportTypes 
   return <section className="space-y-6" data-testid="report-start">
     <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
       <div><h2 className="text-xl font-semibold">{t("reports.workspace.run")}</h2><p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t("reports.workspace.runHint")}</p></div>
-      {canGenerate && <Button onClick={() => onGenerate("trialBalance")} disabled={sourceState.status !== "ready"}>{t("reports.workspace.generate")}</Button>}
     </div>
     <ModuleDataNotice state={sourceState} />
     {sourceState.status === "loading" && <p role="status">{t("common.loading")}</p>}
     <div className="grid gap-x-8 sm:grid-cols-2" aria-label={t("reports.workspace.reportTypes")}>
-      {reportTypes.map((type) => <div key={type} className="flex min-w-0 items-start justify-between gap-3 border-b py-4">
-        <div className="min-w-0"><h3 className="font-medium">{t(`reports.forms.generateReport.fields.reportTypes.${type}`)}</h3><p className="mt-1 text-sm text-muted-foreground">{t(`reports.workspace.descriptions.${type}`)}</p></div>
-        {canGenerate && <Button className="shrink-0" variant="outline" size="sm" disabled={sourceState.status !== "ready"} aria-label={t("reports.workspace.runType", { type: t(`reports.forms.generateReport.fields.reportTypes.${type}`) })} onClick={() => onGenerate(type)}>{t("reports.workspace.runShort")}</Button>}
-      </div>)}
+      {reportTypes.map((type) => (
+        <div key={type} className="min-w-0 border-b py-3">
+          <h3 className="font-medium">
+            {canGenerate ? <button
+              type="button"
+              className="inline-flex min-h-8 max-w-full items-center gap-1 rounded-sm text-left text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 pointer-coarse:min-h-11"
+              disabled={sourceState.status !== "ready"}
+              onClick={() => onGenerate(type)}
+            >
+              {t(`reports.forms.generateReport.fields.reportTypes.${type}`)}
+              <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
+            </button> : t(`reports.forms.generateReport.fields.reportTypes.${type}`)}
+          </h3>
+          <p className="mt-1 text-sm text-muted-foreground">{t(`reports.workspace.descriptions.${type}`)}</p>
+        </div>
+      ))}
     </div>
     {!canGenerate && <p className="text-sm text-muted-foreground">{t("reports.workspace.readOnly")}</p>}
     {children}

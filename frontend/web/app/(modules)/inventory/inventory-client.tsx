@@ -2288,6 +2288,7 @@ function InventoryClientLoaded({
 
   const canStartSavedImport = permissionsReady === true && operatingCompanyId > 0n && checkPermission('module:settings', 'read').allowed;
   const config = useMemo(() => {
+    const importMenu = { id: 'imports', label: t('common.importMenu') };
     const withTransferActions = (
       tab: (typeof moduleConfig.tabs)[number],
     ): (typeof moduleConfig.tabs)[number] => {
@@ -2364,37 +2365,37 @@ function InventoryClientLoaded({
                 }] : []),
                 {
                   id: 'csv-uom-category',
-                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarUomCategories'),
                   onClick: () => setCsvKind('uomCategory'),
                 },
                 {
                   id: 'csv-uom',
-                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarUoms'),
                   onClick: () => setCsvKind('uom'),
                 },
                 {
                   id: 'csv-product-category',
-                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarProductCategories'),
                   onClick: () => setCsvKind('productCategory'),
                 },
                 ...(canStartSavedImport ? [{
                   id: 'saved-import-products',
-                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
+                  toolbarGroup: importMenu,
                   label: t('settings.importTask.start'),
                   onClick: () => router.push(savedImportIntakeHref('product')),
                 }] : []),
                 {
                   id: 'csv-product',
-                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarProducts'),
                   onClick: () => setCsvKind('product'),
                 },
                 {
                   id: 'csv-product-variant',
-                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarVariants'),
                   onClick: () => setCsvKind('productVariant'),
                 },
@@ -3006,11 +3007,13 @@ function InventoryClientLoaded({
               actions: [
                 ...(canStartSavedImport ? [{
                   id: 'saved-import-locations',
+                  toolbarGroup: importMenu,
                   label: t('settings.importTask.start'),
                   onClick: () => router.push(savedImportIntakeHref('stock_location')),
                 }] : []),
                 {
                   id: 'csv-stock-location',
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarLocations'),
                   onClick: () => setCsvKind('stockLocation'),
                 },

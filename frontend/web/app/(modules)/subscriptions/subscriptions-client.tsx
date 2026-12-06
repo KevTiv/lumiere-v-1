@@ -5,9 +5,10 @@ import { subscriptionStateOf } from "./subscription-status"
 
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { Button } from "@lumiere/ui/components/button"
+import { ImportMenu } from "@lumiere/ui/components/import-menu"
 import { CurrencyFormatProvider, useCurrencyFormat, useRBAC } from "@lumiere/ui"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
+import { NewTabLink } from "../../../components/new-tab-link"
 import { SubscriptionOverview } from "./subscription-overview"
 import { SubscriptionCreateDialog } from "./subscription-create-dialog"
 import { inSubscriptionScope, subscriptionQueueHref, eligibleSubscriptionOrders, eligibleSubscriptionPlans, subscriptionInvoices, invoiceOutstanding, subscriptionActionPermissions } from "./subscription-workflow"
@@ -1034,6 +1035,8 @@ function SubscriptionsClientLoaded({
     [t, recognizeMoveSelectOptions, recognizeMoveLineSelectOptions],
   )
 
+  const canImportPlans = checkPermission("subscription_plan", "create").allowed
+  const canImportSubscriptions = checkPermission("subscription", "create").allowed
   const dashboardSections = [
     createPageContentSection({
       id: "subscription-overview",
@@ -1046,14 +1049,24 @@ function SubscriptionsClientLoaded({
       title: t("subscriptions.workflow.historyBasisTitle"),
       content: <p className="text-sm text-muted-foreground">{t("subscriptions.workflow.historyBasis")}</p>,
     }),
-    createPageContentSection({
+    ...(canImportPlans || canImportSubscriptions ? [createPageContentSection({
       id: "subscription-imports",
       title: t("subscriptions.workflow.imports"),
-      content: <details><summary className="flex min-h-11 w-fit cursor-pointer items-center text-sm font-medium">{t("subscriptions.workflow.imports")}</summary><div className="flex flex-wrap gap-3 pt-3">
-        {checkPermission("subscription_plan", "create").allowed && <Button variant="outline" onClick={() => setQuickActionForm({ form: importPlanCsvFormConfig, action: "importPlanCsv" })}>{t("subscriptions.dashboard.importPlanCsv")}</Button>}
-        {checkPermission("subscription", "create").allowed && <Button variant="outline" onClick={() => setQuickActionForm({ form: importSubscriptionCsvFormConfig, action: "importSubscriptionCsv" })}>{t("subscriptions.dashboard.importSubscriptionCsv")}</Button>}
-      </div></details>,
-    }),
+      content: (
+        <ImportMenu options={[
+          {
+            id: "plans",
+            label: t("subscriptions.dashboard.importPlanCsv"),
+            onSelect: canImportPlans ? () => setQuickActionForm({ form: importPlanCsvFormConfig, action: "importPlanCsv" }) : undefined,
+          },
+          {
+            id: "subscriptions",
+            label: t("subscriptions.dashboard.importSubscriptionCsv"),
+            onSelect: canImportSubscriptions ? () => setQuickActionForm({ form: importSubscriptionCsvFormConfig, action: "importSubscriptionCsv" }) : undefined,
+          },
+        ]} />
+      ),
+    })] : []),
   ]
 
   return (
@@ -1089,10 +1102,10 @@ function SubscriptionsClientLoaded({
           : quickActionForm?.form ?? subscriptionFormConfig}
         isPending={isFormMutationPending}
         submissionDisabled={!quickActionUsable}
-        formLeadingActions={planSetupMissing ? <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" render={<Link href="/accounting?tab=account-journals" target="_blank" rel="noopener noreferrer" />} nativeButton={false}>{t("subscriptions.workflow.openAccounting")}</Button>
-          <Button type="button" variant="outline" render={<Link href="/sales?tab=pricelists" target="_blank" rel="noopener noreferrer" />} nativeButton={false}>{t("subscriptions.workflow.openCatalog")}</Button>
-          <Button type="button" variant="outline" onClick={() => { void pricelistsQuery.refetch(); void productsQuery.refetch(); void journalsQuery.refetch() }}>{t("subscriptions.workflow.refreshSetup")}</Button>
+        formLeadingActions={planSetupMissing ? <div className="flex flex-wrap items-center gap-2">
+          <NewTabLink href="/accounting?tab=account-journals">{t("subscriptions.workflow.openAccounting")}</NewTabLink>
+          <NewTabLink href="/sales?tab=pricelists">{t("subscriptions.workflow.openCatalog")}</NewTabLink>
+          <Button type="button" variant="outline" size="sm" onClick={() => { void pricelistsQuery.refetch(); void productsQuery.refetch(); void journalsQuery.refetch() }}>{t("subscriptions.workflow.refreshSetup")}</Button>
         </div> : !quickActionUsable ? <Button type="button" variant="outline" onClick={() => {
           const tab = quickActionForm ? actionTabs[quickActionForm.action] : undefined
           const state = tab ? dataState[tab] : undefined

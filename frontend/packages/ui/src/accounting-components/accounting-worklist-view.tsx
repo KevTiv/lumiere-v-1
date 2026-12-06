@@ -532,8 +532,8 @@ function AccountingWorklistTable({
         <CardHeader className="min-w-0 space-y-4">
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
             <h2 className={workspaceStyles.sectionTitle}>{title}</h2>
-            {canCreate && onCreate && (
-              <Button className="h-auto min-h-9 max-w-full whitespace-normal py-1.5" onClick={onCreate}>
+            {normalized.length > 0 && canCreate && onCreate && (
+              <Button variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1.5" onClick={onCreate}>
                 {newLabel}
               </Button>
             )}
@@ -627,11 +627,10 @@ function AccountingWorklistTable({
                 bounded={engine.pageRows.length >= BOUNDED_TABLE_ROW_COUNT}
                 viewportRef={tableViewportRef}
                 viewportLabel={t("common.entityView.records", { defaultValue: "Records" })}
-                className="min-w-[860px]"
               >
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-12">
+                    <TableHead className="w-12 min-w-12">
                       <span className="sr-only">
                         {t("accounting.worklists.selection", {
                           defaultValue: "Export selection",
@@ -641,7 +640,16 @@ function AccountingWorklistTable({
                     {visibleColumns.map((column) => (
                       <TableHead
                         key={column.key}
-                        className={cn("p-0", isMoneyColumn(column.key) && "text-right")}
+                        className={cn(
+                          "whitespace-normal break-words p-0",
+                          column.key === "name" || column.key === "partner"
+                            ? "min-w-40"
+                            : "w-px",
+                          column.type === "date" && "min-w-28",
+                          isMoneyColumn(column.key) && "min-w-28 text-right",
+                          column.key === "currency" && "min-w-20",
+                          column.key === "status" && "min-w-24",
+                        )}
                         aria-sort={
                           engine.sortedBy?.id === column.key
                             ? engine.sortedBy.desc
@@ -663,7 +671,7 @@ function AccountingWorklistTable({
                         </TableSortButton>
                       </TableHead>
                     ))}
-                    <TableHead className="w-12">
+                    <TableHead className="w-12 min-w-12">
                       <span className="sr-only">
                         {t("accounting.worklists.actions", {
                           defaultValue: "Actions",
@@ -735,11 +743,11 @@ function AccountingWorklistTable({
                         {visibleColumns.map((column) => (
                           <TableCell
                             key={column.key}
-                            className={
-                              isMoneyColumn(column.key)
-                                ? "text-right tabular-nums"
-                                : "whitespace-normal [overflow-wrap:anywhere]"
-                            }
+                            className={cn(
+                              "whitespace-normal [overflow-wrap:anywhere]",
+                              column.type === "date" && "whitespace-nowrap",
+                              isMoneyColumn(column.key) && "text-right whitespace-nowrap tabular-nums",
+                            )}
                           >
                             {column.key === "name" ? (
                               <a

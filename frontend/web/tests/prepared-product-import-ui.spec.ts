@@ -55,7 +55,17 @@ test("prepared products import with AI disabled and wait for the tracked receipt
     return route.fulfill({ json: { ok: true, entity: "product", requestId, jobId: "501", status: complete ? "success" : "pending", totalRows: 1, rowsImported: complete ? 1 : 0, errorRows: 0, errors: [], errorsRedacted: false } })
   })
   await page.goto("/prepared-product-import")
-  await page.getByRole("button", { name: "Preview prepared product CSV", exact: true }).click()
+  const preview = page.getByRole("button", { name: "Preview prepared product CSV", exact: true })
+  const analyze = page.getByRole("button", { name: "Analyze with AI", exact: true })
+  const hint = page.getByText(/^Use exact CSV headers/)
+  await expect(preview).toHaveAccessibleDescription(await hint.innerText())
+  const [previewBox, analyzeBox, hintBox] = await Promise.all([preview.boundingBox(), analyze.boundingBox(), hint.boundingBox()])
+  expect(previewBox && analyzeBox && hintBox).toBeTruthy()
+  expect(hintBox!.y).toBeGreaterThanOrEqual(analyzeBox!.y + analyzeBox!.height)
+  if (previewBox!.y === analyzeBox!.y) {
+    expect(analyzeBox!.x - previewBox!.x - previewBox!.width).toBeLessThanOrEqual(10)
+  }
+  await preview.click()
   await expect(page.getByTestId("guided-import-preview")).toBeVisible()
   await page.getByRole("button", { name: "Import", exact: true }).click()
   await expect(page.getByText("The import is running. Check its result before starting another submission.", { exact: true })).toBeVisible()
@@ -93,4 +103,46 @@ test("unknown product cost can be saved for review but cannot be imported", asyn
   await expect(page.getByText("Saved as a source draft. Review the uncertain rows below.", { exact: true })).toBeVisible()
   expect(saved).toBe(true)
   expect(imported).toBe(false)
+})
+
+test("preview gives long descriptions space and discloses the full value while prices stay readable", async ({ page }) => {
+  const description = "Replacement part for stainless steel pump assemblies. ".repeat(8).trim()
+  const csv = [
+    "description,sale_price,name,category_id,uom_id,uom_po_id,cost_price,active",
+    [description, "1234567.89", "Pump housing", "12", "13", "13", "3000", "true"].join(","),
+  ].join("\n")
+  await mockCsvInspection(page, "pump.csv", csv)
+  await page.route("**/api/query/**", route => {
+    const path = new URL(route.request().url()).pathname
+    const data = path.endsWith("/companies") ? [{ id: 9001, organizationId: 8001, currencyId: 646 }]
+      : path.endsWith("/product-categories") ? [{ id: 12, organizationId: 8001 }]
+      : path.endsWith("/uoms") ? [{ id: 13, organizationId: 8001 }] : []
+    return route.fulfill({ json: { data } })
+  })
+  await page.goto("/prepared-product-import", { waitUntil: "domcontentloaded" })
+  await page.getByLabel("CSV or Excel file", { exact: true }).setInputFiles({
+    name: "pump.csv", mimeType: "text/csv", buffer: Buffer.from(csv),
+  })
+  await expect(page.getByTestId("guided-import-source-summary")).toContainText("pump.csv")
+  await page.getByRole("button", { name: "Preview prepared product CSV" }).click()
+  const preview = page.getByTestId("guided-import-preview").getByRole("region", { name: "Preview import" })
+  const cell = preview.getByRole("cell", { name: description, exact: true })
+  const price = preview.getByRole("cell", { name: "1234567.89" })
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(cell).toBeVisible()
+    const descriptionWidth = await cell.evaluate(node => node.getBoundingClientRect().width)
+    expect(descriptionWidth).toBeGreaterThanOrEqual(224)
+    expect(descriptionWidth).toBeGreaterThan(await price.evaluate(node => node.getBoundingClientRect().width))
+    const previewLines = await cell.locator("span").first().evaluate(node => node.clientHeight / parseFloat(getComputedStyle(node).lineHeight))
+    expect(previewLines).toBeLessThanOrEqual(2.1)
+    expect(await price.evaluate(node => getComputedStyle(node).whiteSpace)).toBe("nowrap")
+    if (width === 390) {
+      expect(await preview.evaluate(node => node.scrollWidth - node.clientWidth)).toBeGreaterThan(0)
+    }
+  }
+  const disclose = cell.getByRole("button", { name: description })
+  await disclose.focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("dialog", { name: "description", exact: true })).toContainText(description)
 })
