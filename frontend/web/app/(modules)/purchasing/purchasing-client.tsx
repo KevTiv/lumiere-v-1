@@ -43,9 +43,6 @@ import {
   mergeSelectOptionsForFields,
   mergeFieldDefaultValues,
   Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
   Button,
   purchaseOrdersTableConfig,
@@ -65,6 +62,7 @@ import {
   formText,
   useFormDialog,
 } from "@lumiere/ui"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import type { EntityRow, EntityViewConfig, EntityTableConfig, EntityRecordSheetConfig, FormConfig, ModuleConfig } from "@lumiere/ui"
 import { EntityLabelsProvider, labelsFromOptions } from "@lumiere/ui"
 import type { Product, Uom } from "@lumiere/stdb/types"
@@ -2968,12 +2966,12 @@ function PurchasingClientLoaded({
         />
       ) : null}
       <Dialog open={landedCostDetailRow != null && landedCostsUsable} onOpenChange={(open) => !open && setLandedCostDetailRow(null)}>
-        <DialogContent size="record">
-          <DialogHeader>
+        <ErpModalContent size="record">
+          <ErpModalHeader>
             <DialogTitle>{t("purchasing.landedCostDetail.title")}</DialogTitle>
-          </DialogHeader>
+          </ErpModalHeader>
           {landedCostDetailRow ? (
-            <div className="min-w-0 space-y-2 text-sm [overflow-wrap:anywhere]">
+            <ErpModalBody spacing="compact">
               <p>{formatEntityReference(landedCostDetailRow.id, { label: entityScalarText(landedCostDetailRow.description) })}</p>
               <p>
                 {t("purchasing.landedCostDetail.state")}: {landedCostState(landedCostDetailRow)}
@@ -2983,9 +2981,9 @@ function PurchasingClientLoaded({
                 {typeof landedCostDetailRow.amountTotal === "number" && Number.isFinite(landedCostDetailRow.amountTotal) ? landedCostDetailRow.amountTotal.toLocaleString() : "—"}
               </p>
               {landedCostDetailLines.length > 0 ? (
-                <div className="space-y-1 pt-2">
+                <div className="space-y-1">
                   <p className="font-medium">{t("purchasing.landedCostDetail.lines")}</p>
-                  <ul className="max-h-40 space-y-1 overflow-y-auto text-muted-foreground">
+                  <ul className="space-y-1 text-muted-foreground">
                     {landedCostDetailLines.map((line) => (
                       <li key={String(line.id ?? "")}>
                         {formatEntityReference(line.id)} · {formatEntityReference(line.productId, { formatId: productLabel })} ·{" "}
@@ -2997,9 +2995,9 @@ function PurchasingClientLoaded({
               ) : (
                 <p className="text-muted-foreground">{t("purchasing.landedCostDetail.noLines")}</p>
               )}
-            </div>
+            </ErpModalBody>
           ) : null}
-          <DialogFooter className="gap-2 sm:gap-0">
+          <ErpModalFooter>
             <Button
               type="button"
               variant="outline"
@@ -3016,8 +3014,8 @@ function PurchasingClientLoaded({
             >
               {t("purchasing.landedCostDetail.removeLine")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </EntityLabelsProvider>
   )

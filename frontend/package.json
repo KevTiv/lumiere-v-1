@@ -16,6 +16,7 @@
     "type-debt:check": "node scripts/check-opaque-record-ratchet.mjs",
     "type-debt:self-test": "node scripts/check-opaque-record-ratchet.mjs --self-test",
     "selects:check": "node scripts/check-shared-selects.mjs --self-test && node scripts/check-shared-selects.mjs",
+    "modals:check": "node scripts/check-erp-modals.mjs --self-test && node scripts/check-erp-modals.mjs",
     "operation-transport:check": "node scripts/check-browser-operation-transport.mjs",
     "operation-transport:self-test": "node scripts/check-browser-operation-transport.mjs --self-test",
     "cov-correctness:check": "python3 ../scripts/validate-cov00c-correctness-census.py",

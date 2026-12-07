@@ -71,7 +71,8 @@ for (const { width, docked } of [{ width: 390, docked: false }, { width: 1440, d
 }
 
 // Geometry and interactions use the real shell and panel; replies are simulated.
-for (const width of [320, 390, 768, 1024, 1440]) {
+for (const width of [320, 390, 768, 1024, 1040, 1440]) {
+  const fitsDock = width >= 1040
   test(`keeps ERP and chat usable at ${width}px`, { tag: "@aside-fit" }, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/chat-workspace")
@@ -82,15 +83,16 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     const input = page.getByTestId("erp-ai-chat-input")
     await expect(input).toBeFocused()
     const bounds = (await panel.boundingBox())!
-    await expect(panel).toHaveAttribute("data-mode", width >= 1024 ? "side" : "full")
+    await expect(panel).toHaveAttribute("data-mode", fitsDock ? "side" : "full")
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
-    if (width >= 1024) {
+    if (fitsDock) {
       await expect(page.getByTestId("sidebar-open-ai-chat")).toHaveAttribute("aria-pressed", "true")
       const dock = page.getByTestId("workspace-tool-host")
       const dockBounds = (await dock.boundingBox())!
       const canvas = (await page.locator('[data-slot="sidebar-inset"]').boundingBox())!
       expect(dockBounds.y).toBe(canvas.y)
       expect(dockBounds.height).toBe(canvas.height)
+      expect(dockBounds.x - canvas.x - canvas.width).toBeCloseTo(12, 0)
       const dockContent = await dock.evaluate((element) => ({
         top: element.clientTop,
         height: element.clientHeight,
@@ -114,13 +116,13 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await expect(context).toBeHidden()
     await expect(input).toHaveValue("Keep this question")
     await expect(panel.getByRole("group", { name: "ERP quick actions" })).toBeHidden()
-    await expect(panel.locator("header")).toHaveCSS("border-bottom-width", width >= 1024 ? "0px" : "1px")
+    await expect(panel.locator("header")).toHaveCSS("border-bottom-width", fitsDock ? "0px" : "1px")
     await panel.getByRole("button", { name: "Skills", exact: true }).click()
     await panel.getByRole("button", { name: "Create a draft", exact: true }).click()
     await expect(input).toHaveValue("Keep this question")
     await expect(panel.getByRole("button", { name: "Create a draft", exact: true })).toHaveAttribute("aria-pressed", "true")
     await expect(panel.getByTestId("erp-ai-chat-message-user")).toHaveCount(0)
-    if (width >= 1024) {
+    if (fitsDock) {
       await panel.getByRole("button", { name: "Open full workspace" }).click()
       await expect(panel).toHaveAttribute("data-mode", "full")
       await expect(input).toHaveValue(/^Keep this question/)
@@ -139,7 +141,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     expect(Math.abs(answer.x - composer.x)).toBeLessThanOrEqual(1)
     expect(Math.abs(answer.width - composer.width)).toBeLessThanOrEqual(1)
     await panel.getByRole("button", { name: "Close", exact: true }).click()
-    await expect(reference).toHaveValue(width >= 1024 ? "Edited alongside chat" : "Unsent invoice reference")
+    await expect(reference).toHaveValue(fitsDock ? "Edited alongside chat" : "Unsent invoice reference")
   })
 }
 
@@ -235,5 +237,61 @@ for (const width of [390, 1440]) {
     await expect(list.getByRole("button", { name: "Reconcile accounts", exact: true })).toBeFocused()
     expect(await list.evaluate(element => element.scrollTop > 0)).toBe(true)
     expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  })
+}
+
+test("docked assistant keeps the sidebar preference and one workspace gutter", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/chat-workspace")
+  const toggle = page.getByTestId("workspace-navigation-toggle")
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  await page.getByRole("button", { name: "Ask Lumière", exact: true }).last().click()
+  const panel = page.getByTestId("erp-ai-chat-panel")
+  const dock = page.getByTestId("workspace-tool-host")
+  const main = page.getByRole("main")
+  await expect(toggle).toBeDisabled()
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await expect(page.getByTestId("sidebar-resize-handle")).toHaveCount(0)
+  await expect.poll(async () => {
+    const [mainBox, dockBox] = await Promise.all([main.boundingBox(), dock.boundingBox()])
+    return mainBox && dockBox ? dockBox.x - mainBox.x - mainBox.width : null
+  }).toBe(12)
+  await panel.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(toggle).toBeEnabled()
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+
+  await toggle.click()
+  await page.getByRole("button", { name: "Ask Lumière", exact: true }).last().click()
+  await panel.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  expect((await page.context().cookies()).find(({ name }) => name === "sidebar_state")?.value).toBe("false")
+})
+
+for (const width of [1024, 1440]) {
+  test(`Notebook fits the workspace at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/chat-workspace")
+    const toggle = page.getByTestId("workspace-navigation-toggle")
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
+    await page.getByRole("button", { name: "Open notebook", exact: true }).click()
+    const notebook = page.getByTestId("notebook-panel")
+    const main = page.getByRole("main")
+    const host = page.getByTestId("workspace-tool-host")
+    if (width === 1440) {
+      await expect(toggle).toHaveAttribute("aria-expanded", "false")
+      await expect(host).toHaveCSS("border-radius", "16px")
+      await expect.poll(async () => {
+        const [mainBox, dockBox] = await Promise.all([main.boundingBox(), host.boundingBox()])
+        return mainBox && dockBox
+          ? { gutter: dockBox.x - mainBox.x - mainBox.width, top: dockBox.y, height: dockBox.height }
+          : null
+      }).toEqual({ gutter: 12, top: 12, height: 876 })
+    } else {
+      const modal = page.getByRole("dialog", { name: "Notebook" })
+      await expect(modal).toBeVisible()
+      expect(await modal.boundingBox()).toEqual({ x: 0, y: 0, width, height: 900 })
+    }
+    await notebook.getByRole("button", { name: "Close", exact: true }).click()
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
   })
 }

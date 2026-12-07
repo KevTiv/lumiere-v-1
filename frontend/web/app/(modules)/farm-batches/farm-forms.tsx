@@ -4,15 +4,8 @@ import { useTranslation } from "@lumiere/i18n"
 import { createContext, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Button } from "@lumiere/ui/components/button"
 import { DatePicker } from "@lumiere/ui/components/date-picker"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Input } from "@lumiere/ui/components/input"
 import { Label } from "@lumiere/ui/components/label"
 import {
@@ -229,13 +222,13 @@ export function FarmForm<T>({
         if (!open) close()
       }}
     >
-      <DialogContent size="form" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="form">
+        <ErpModalHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
-        </DialogHeader>
-        <form className="flex min-h-0 min-w-0 flex-col gap-4" onChange={change} onSubmit={submit}>
-          <DialogBody className="p-1">
+        </ErpModalHeader>
+        <form className="flex min-h-0 min-w-0 flex-auto flex-col" onChange={change} onSubmit={submit}>
+          <ErpModalBody>
             <fieldset disabled={pending} className="min-w-0 space-y-4">
               {/* A lost response keeps the original inputs enabled for submission and inert for edits. */}
               <div inert={uncertain} className="space-y-4">
@@ -243,21 +236,21 @@ export function FarmForm<T>({
               </div>
             </fieldset>
             {error && (
-              <p role="alert" className="mt-3 text-sm text-destructive">
+              <p role="alert" className="text-sm text-destructive">
                 {error}
               </p>
             )}
-          </DialogBody>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button type="button" variant="outline" disabled={pending} onClick={close}>
               {t("farmBatches.cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? t("farmBatches.saving") : uncertain ? t("farmBatches.checkByRetrying") : submitLabel}
             </Button>
-          </DialogFooter>
+          </ErpModalFooter>
         </form>
-      </DialogContent>
+      </ErpModalContent>
     </Dialog>
   )
 }

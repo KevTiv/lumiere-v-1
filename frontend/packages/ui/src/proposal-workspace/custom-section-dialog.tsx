@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import { Input } from "@/components/ui/input"
 
 interface CustomSectionDialogProps {
@@ -33,15 +34,15 @@ export function CustomSectionDialog({ open, onOpenChange, onSubmit }: CustomSect
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="confirmation" layout="bounded" initialFocus={inputRef} data-testid="custom-section-dialog">
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-auto flex-col gap-4">
-          <DialogHeader>
+      <ErpModalContent size="confirmation" initialFocus={inputRef} data-testid="custom-section-dialog">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-auto flex-col">
+          <ErpModalHeader>
             <DialogTitle>{t("proposalWorkspace.sectionSidebar.customSectionTitle", { defaultValue: "Section title" })}</DialogTitle>
             <DialogDescription>
               {t("proposalWorkspace.sectionSidebar.customSectionDescription", { defaultValue: "Name the new proposal section." })}
             </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
+          </ErpModalHeader>
+          <ErpModalBody>
             <Input
               ref={inputRef}
               value={title}
@@ -50,17 +51,17 @@ export function CustomSectionDialog({ open, onOpenChange, onSubmit }: CustomSect
               aria-label={t("proposalWorkspace.sectionSidebar.customSectionTitle", { defaultValue: "Section title" })}
               data-testid="custom-section-title-input"
             />
-          </DialogBody>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel", { defaultValue: "Cancel" })}
             </Button>
             <Button type="submit" disabled={!trimmed} data-testid="custom-section-submit">
               {t("proposalWorkspace.sectionSidebar.customSectionAdd", { defaultValue: "Add section" })}
             </Button>
-          </DialogFooter>
+          </ErpModalFooter>
         </form>
-      </DialogContent>
+      </ErpModalContent>
     </Dialog>
   )
 }

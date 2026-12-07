@@ -17,6 +17,8 @@ import { formValuesDiffer } from "./use-unsaved-changes-guard"
 import { toDraftValues, useFormDraft } from "./form-draft"
 import { Button } from "../components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/card"
+import { ErpModalFooter } from "../components/erp-modal"
+import { modalBodyClass, modalRegionClass } from "../components/erp-modal-styles"
 import { Kbd } from "../components/kbd"
 import { Separator } from "../components/separator"
 import { Textarea } from "../components/textarea"
@@ -678,18 +680,27 @@ export function ModularForm({
   )
   const preview = renderPreview?.(values)
   const hasPreview = preview != null && preview !== false
+  const FormActions = scrollable ? ErpModalFooter : "div"
 
   const formContent = (
-    <form noValidate onSubmit={handleSubmit} onKeyDown={handleKeyDown} className={cn("@container/form-layout flex flex-col", scrollable ? "min-h-0 flex-1 overflow-hidden" : "gap-6")}>
+    <form
+      noValidate
+      onSubmit={handleSubmit}
+      onKeyDown={handleKeyDown}
+      className={cn(
+        "@container/form-layout flex flex-col",
+        scrollable ? "min-h-0 flex-1 overflow-hidden [@media(max-height:24rem)]:overflow-visible" : "gap-6",
+      )}
+    >
       <div
         ref={formBodyRef}
         data-form-body={scrollable ? "" : undefined}
         className={cn(
-          scrollable && "min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5",
-          hasPreview && "grid items-start gap-6 @min-[58rem]/form-layout:grid-cols-2",
+          scrollable && [modalBodyClass, modalRegionClass],
+          hasPreview && ["grid items-start @min-[58rem]/form-layout:grid-cols-2", scrollable ? "gap-4" : "gap-6"],
         )}
       >
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className={cn("flex min-w-0 flex-col", scrollable ? "gap-4" : "gap-6")}>
           {visibleSubmitError ? (
             <div ref={submitErrorRef} tabIndex={-1} className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive [overflow-wrap:anywhere]" role="alert">
               <p>{visibleSubmitError}</p>
@@ -716,12 +727,11 @@ export function ModularForm({
       </div>
 
       {config.showActions !== false ? (
-        <div
+        <FormActions
           data-form-actions
           className={cn(
-            workspaceStyles.formActions,
-            scrollable && "mt-0 shrink-0 bg-card [&_button]:h-auto [&_button]:min-h-9 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] pointer-coarse:[&_button]:min-h-11",
-            leadingActions ? "justify-between" : "justify-end",
+            scrollable ? "ui-form-actions items-start sm:items-center" : workspaceStyles.formActions,
+            leadingActions ? "justify-between sm:justify-between" : "justify-end",
           )}
         >
           {leadingActions ? <div className={workspaceStyles.actions}>{leadingActions}</div> : null}
@@ -764,7 +774,7 @@ export function ModularForm({
               </Kbd>
             </Button>
           </div>
-        </div>
+        </FormActions>
       ) : null}
     </form>
   )

@@ -45,7 +45,8 @@ import type { ChatMessage, AtCommand, AIChatConfig, ChatMessageSourceRef, ChatCo
 import { defaultAtCommands } from "@/lib/ai-chat-types"
 import { AiActionDraftCard } from "./ai-action-draft-card"
 import { AiNativeActionCard, type NativeActionPresentation } from "./ai-native-action-card"
-import { Dialog, DialogContent, DialogTitle } from "../components/dialog"
+import { Dialog, DialogTitle } from "../components/dialog"
+import { ErpModalBody, ErpModalContent } from "../components/erp-modal"
 import { FileIdentity } from "../components/file-identity"
 import { FileUploadField } from "../components/file-upload-field"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../components/popover"
@@ -1805,7 +1806,18 @@ function AIChatConversation({
     </section>
   )
   // Error help covers the viewport while leaving the original editor mounted.
-  if (modal) return <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}><DialogContent showCloseButton={false} className="left-0 top-0 h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none p-0 ring-0 sm:max-w-none"><DialogTitle className="sr-only">{panelTitle}</DialogTitle>{panel}</DialogContent></Dialog>
+  if (modal) {
+    return (
+      <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+        <ErpModalContent viewport="fullscreen" showCloseButton={false} initialFocus={inputRef}>
+          <DialogTitle className="sr-only">{panelTitle}</DialogTitle>
+          <ErpModalBody padding="none" scroll="contained" className="[@media(max-height:24rem)]:h-dvh">
+            {panel}
+          </ErpModalBody>
+        </ErpModalContent>
+      </Dialog>
+    )
+  }
   return workspaceHost ? (
     <WorkspaceToolSurface container={workspaceHost} docked={docked} label={panelTitle} onClose={onClose} initialFocus={() => historyOpen
       ? historyRef.current?.querySelector<HTMLElement>("[data-assistant-history-search]") ?? historyToggleRef.current

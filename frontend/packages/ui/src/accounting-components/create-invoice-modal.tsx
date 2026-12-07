@@ -7,7 +7,8 @@ import { toCreateManualAccountInvoiceParams } from "@lumiere/erp-shared/accounti
 import { useTranslation } from "@lumiere/i18n"
 import { ChevronDown, Eye, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -375,10 +376,10 @@ function ReleasedCreateInvoiceModal({
   }
 
   return <Dialog open={open} onOpenChange={(next) => !next && close()}>
-    <DialogContent size="document" layout="bounded" data-testid="create-invoice-modal" className="h-[min(94dvh,60rem)] gap-0 p-0 sm:w-[min(92.5rem,calc(100%-3rem))]">
-      <DialogHeader className="border-b px-5 py-5 sm:px-6"><DialogTitle className="text-xl font-semibold tracking-tight">{t(`accounting.forms.${copyKey}.createTitle`)}</DialogTitle><DialogDescription>Prepare the details and review the document before saving a draft.</DialogDescription></DialogHeader>
-      <DialogBody ref={scrollBodyRef} data-testid="create-invoice-scroll-body" className="p-4 sm:p-6">
-      {error ? <div className="mb-4 space-y-2 rounded-md border bg-destructive/5 p-3 text-sm [overflow-wrap:anywhere]"><p role="alert" className="text-destructive">{error}</p>{onExplainError ? <Button type="button" variant="outline" size="sm" onClick={() => onExplainError(error)}>{t("common.explainError", { defaultValue: "Explain this error" })}</Button> : null}</div> : null}
+    <ErpModalContent size="document" data-testid="create-invoice-modal" className="h-[min(94dvh,60rem)] sm:w-[min(92.5rem,calc(100%-3rem))]">
+      <ErpModalHeader><DialogTitle className="text-xl font-semibold tracking-tight">{t(`accounting.forms.${copyKey}.createTitle`)}</DialogTitle><DialogDescription>Prepare the details and review the document before saving a draft.</DialogDescription></ErpModalHeader>
+      <ErpModalBody ref={scrollBodyRef} data-testid="create-invoice-scroll-body">
+      {error ? <div className="space-y-2 rounded-md border bg-destructive/5 p-3 text-sm [overflow-wrap:anywhere]"><p role="alert" className="text-destructive">{error}</p>{onExplainError ? <Button type="button" variant="outline" size="sm" onClick={() => onExplainError(error)}>{t("common.explainError", { defaultValue: "Explain this error" })}</Button> : null}</div> : null}
       {assistantRequest ? <AssistantFormProposals key={`${assistantRequest.scopeKey}:${formId}`} scopeKey={assistantRequest.scopeKey} prompt={assistantRequest.prompt} companyId={Number(companyId)} entityType="account_move" formId={formId} blocked={locked || saving || companyMismatch || !personalizationReady} fields={[
         { name: "partnerId", label: kind === "bill" ? t("accounting.workflowGuide.vendor", { defaultValue: "Vendor" }) : t("accounting.workflowGuide.customer", { defaultValue: "Customer" }), type: "select", required: true, options: partnerOptions },
         { name: "invoiceDate", label: t("accounting.authoring.invoiceDate", { defaultValue: "Invoice date" }), type: "date", required: true },
@@ -492,13 +493,21 @@ function ReleasedCreateInvoiceModal({
       } preview={
       <div className="min-w-0 rounded-xl bg-muted/40 p-4 sm:p-6"><div className="mb-4 flex items-center gap-2 text-sm font-medium"><Eye className="size-4 text-muted-foreground" />Live preview</div><InvoiceDocument title={kind === "bill" ? "Vendor bill" : "Invoice"} reference={reference} partnerLabel={kind === "bill" ? "Vendor" : "Bill to"} partner={partnerOptions.find((option) => option.value === partnerId)?.label} date={invoiceDate} dueDate={dueDate} currency={currency} lines={lineItems} subtotal={subtotal} tax={totalTax} total={subtotal + totalTax} personalization={kind === "invoice" ? previewPersonalization : undefined} notes={notes} draft /></div>
       } />
-      </DialogBody>
-      <DialogFooter className="m-0 shrink-0 flex-row flex-wrap items-center justify-between gap-3 rounded-none bg-background px-5 sm:justify-between sm:px-6"><div className="mr-auto min-w-0 text-sm"><span className="text-muted-foreground">Total</span><p className="font-semibold tabular-nums [overflow-wrap:anywhere]">{money(subtotal + totalTax)}</p></div>{dirty && !locked ? <Button variant="ghost" onClick={() => void discard()} disabled={saving}>Discard draft</Button> : null}<Button variant="outline" onClick={close} disabled={saving}>{locked ? "Close and keep draft" : t("common.cancel")}</Button>{locked
-        ? <Button onClick={() => void checkStatus()} disabled={saving}>Check previous action</Button>
-        : <Button data-testid="create-invoice-save-draft" onClick={() => void save()} disabled={!canSave}>Save as Draft</Button>}</DialogFooter>
+      </ErpModalBody>
+      <ErpModalFooter>
+        <div className="min-w-0 text-sm sm:me-auto">
+          <span className="text-muted-foreground">Total</span>
+          <p className="font-semibold tabular-nums [overflow-wrap:anywhere]">{money(subtotal + totalTax)}</p>
+        </div>
+        {dirty && !locked ? <Button variant="ghost" onClick={() => void discard()} disabled={saving}>Discard draft</Button> : null}
+        <Button variant="outline" onClick={close} disabled={saving}>{locked ? "Close and keep draft" : t("common.cancel")}</Button>
+        {locked
+          ? <Button onClick={() => void checkStatus()} disabled={saving}>Check previous action</Button>
+          : <Button data-testid="create-invoice-save-draft" onClick={() => void save()} disabled={!canSave}>Save as Draft</Button>}
+      </ErpModalFooter>
       {navigationDialog}
       {discardDialog}
-    </DialogContent>
+    </ErpModalContent>
   </Dialog>
 }
 
@@ -634,9 +643,9 @@ function LegacyCreateInvoiceModal({
   }
 
   return <Dialog open={open} onOpenChange={(next) => { if (!next && !saving) onClose() }}>
-    <DialogContent size="record" layout="bounded" data-testid="create-invoice-modal">
-      <DialogHeader><DialogTitle>{documentKind === "bill" ? "New bill" : "New invoice"}</DialogTitle></DialogHeader>
-      <DialogBody className="@container space-y-4">
+    <ErpModalContent size="record" data-testid="create-invoice-modal">
+      <ErpModalHeader><DialogTitle>{documentKind === "bill" ? "New bill" : "New invoice"}</DialogTitle></ErpModalHeader>
+      <ErpModalBody className="@container">
         <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
           <FieldSelect label={documentKind === "bill" ? "Vendor" : "Customer"} testId="create-invoice-partner" value={partnerId} onChange={setPartnerId} options={partnerOptions} />
           <FieldSelect label="Journal" value={journalId} onChange={setJournalId} options={journalOptions} />
@@ -651,9 +660,9 @@ function LegacyCreateInvoiceModal({
           <FieldSelect label="Tax" testId="create-invoice-line-tax" value={line.taxId || NONE} onChange={(value) => setLine((current) => ({ ...current, taxId: value === NONE ? "" : value }))} options={[{ value: NONE, label: "No tax" }, ...taxOptions]} />
         </div>
         <div className="text-right text-sm">Subtotal: {formatLegacyAmount(amountUntaxed, currencyCode)} · Tax: {formatLegacyAmount(amountTax, currencyCode)} · <strong>Total: {formatLegacyAmount(amountTotal, currencyCode)}</strong></div>
-      </DialogBody>
-      <DialogFooter><Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button><Button data-testid="create-invoice-save-draft" onClick={() => void save()} disabled={!canSave}>{documentKind === "bill" ? "Save bill draft" : t("accounting.forms.newInvoice.saveDraft")}</Button></DialogFooter>
-    </DialogContent>
+      </ErpModalBody>
+      <ErpModalFooter><Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button><Button data-testid="create-invoice-save-draft" onClick={() => void save()} disabled={!canSave}>{documentKind === "bill" ? "Save bill draft" : t("accounting.forms.newInvoice.saveDraft")}</Button></ErpModalFooter>
+    </ErpModalContent>
   </Dialog>
 }
 

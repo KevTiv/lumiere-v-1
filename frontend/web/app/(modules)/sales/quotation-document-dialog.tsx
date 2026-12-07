@@ -14,7 +14,8 @@ import {
   type QuotationDocumentPreview,
 } from "@lumiere/query-hooks/hooks/quotations"
 import { Button } from "@lumiere/ui/components/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader, ModalActions, ModalSplit, ModalStack } from "@lumiere/ui/components/erp-modal"
 import { Label } from "@lumiere/ui/components/label"
 import { readDocumentDesignerMetadata } from "@lumiere/ui/lib/document-template-designer"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
@@ -133,69 +134,86 @@ export function QuotationDocumentDialog({ organizationId, companyId, identity, o
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !submitLock.current) onClose() }}>
-      <DialogContent size="document" layout="bounded" className="@container/quotation h-[94dvh] gap-0 p-0" data-testid="quotation-document-dialog">
-        <DialogHeader className="border-b px-6 py-5">
+      <ErpModalContent size="document" className="h-[94dvh]" data-testid="quotation-document-dialog">
+        <ErpModalHeader>
           <DialogTitle className="flex items-center gap-2"><FileText className="size-5 text-primary" />{t("sales.quotationDocument.title")}</DialogTitle>
-          <DialogDescription className="mt-2">{t("sales.quotationDocument.description")}</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="grid grid-cols-1 @min-[54rem]/quotation:grid-cols-[18rem_minmax(0,1fr)]">
-          <aside className="flex min-w-0 flex-col gap-4 border-b bg-muted/20 p-5 @min-[54rem]/quotation:border-e @min-[54rem]/quotation:border-b-0">
-            <div className="space-y-2">
-              <Label htmlFor="quotation-document-template">{t("sales.quotationDocument.layout")}</Label>
-              <Select
-                value={String(templateId ?? "") || "__none__"}
-                onValueChange={(selectValue) => {
-                  const nextValue = selectValue === "__none__" ? "" : selectValue
-                  changeLayout(nextValue)
-                }}
-                disabled={!readable || generating || Boolean(output) || templatesLoading}
-              >
-                <SelectTrigger
-                  id="quotation-document-template"
-                  className="h-11 w-full rounded-md border bg-background px-3 text-sm"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={"__none__"}>{t("sales.quotationDocument.chooseLayout")}</SelectItem>
-                  {layouts.map((row) => (
-                    <SelectItem key={String(row.id)} value={String(String(row.id))}>
-                      {row.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {templatesLoading ? <p role="status" className="text-sm text-muted-foreground">{t("sales.quotationDocument.loading")}</p> : null}
-            {templatesQuery.isError ? <div role="alert" className="space-y-2 text-sm">
-              <p>{t("sales.quotationDocument.loadError")}</p>
-              <Button variant="outline" onClick={() => void templatesQuery.refetch()}>{t("sales.quotationDocument.retry")}</Button>
-            </div> : !templatesLoading && layouts.length === 0 ? <p className="text-sm text-muted-foreground">{t("sales.quotationDocument.noLayouts")}</p> : null}
-            <Button variant="outline" className="h-auto min-h-11 whitespace-normal" disabled={!selectedLayout || previewing || generating || Boolean(output)} onClick={() => void loadPreview()}>
-              {previewing ? <LoaderCircle className="size-4 animate-spin" /> : <FileText className="size-4" />}
-              {t(previewing ? "sales.quotationDocument.previewing" : readyPreview ? "sales.quotationDocument.refreshPreview" : "sales.quotationDocument.preview")}
-            </Button>
-            {readable && checkPermission("document_template", "create").allowed ? <a className="text-sm text-primary underline-offset-4 hover:underline" href="/documents?tab=document-templates" target="_blank" rel="noopener noreferrer">{t("sales.quotationDocument.manageTemplates")}</a> : null}
-            {!writable ? <p className="text-sm text-muted-foreground">{t("sales.quotationDocument.readOnly")}</p> : null}
-            {error ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
-            {output ? <div role="status" className="space-y-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
-              <CheckCircle2 className="size-5 text-primary" />
-              <p>{t("sales.quotationDocument.saved")}</p>
-              <p className="break-all text-xs text-muted-foreground">{output.fileName}</p>
-              <a className="text-primary underline-offset-4 hover:underline" href="/documents?tab=documents">{t("sales.quotationDocument.viewDocuments")}</a>
-            </div> : null}
-          </aside>
-          <div className="flex min-w-0 flex-col bg-muted/40 p-3 @min-[54rem]/quotation:p-6">
-            {readyPreview ? <iframe title={t("sales.quotationDocument.previewTitle")} sandbox="" referrerPolicy="no-referrer"
-              className="h-[clamp(16rem,65dvh,38rem)] min-h-64 w-full flex-1 rounded border bg-white shadow-sm" srcDoc={readyPreview.html} /> :
+          <DialogDescription>{t("sales.quotationDocument.description")}</DialogDescription>
+        </ErpModalHeader>
+        <ErpModalBody>
+          <ModalSplit
+            fill
+            asideSide="start"
+            asideWidth="compact"
+            splitAt="document"
+            asideClassName="@min-[51rem]/modal-split:overflow-y-auto"
+            mainClassName="flex flex-col rounded-lg border bg-muted/40 p-3 @min-[51rem]/modal-split:overflow-auto"
+            aside={
+              <ModalStack className="rounded-lg border bg-muted/20 p-4">
+                <div className="space-y-2">
+                  <Label htmlFor="quotation-document-template">{t("sales.quotationDocument.layout")}</Label>
+                  <Select
+                    value={String(templateId ?? "") || "__none__"}
+                    onValueChange={(selectValue) => {
+                      const nextValue = selectValue === "__none__" ? "" : selectValue
+                      changeLayout(nextValue)
+                    }}
+                    disabled={!readable || generating || Boolean(output) || templatesLoading}
+                  >
+                    <SelectTrigger
+                      id="quotation-document-template"
+                      className="h-11 w-full rounded-md border bg-background px-3 text-sm"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={"__none__"}>{t("sales.quotationDocument.chooseLayout")}</SelectItem>
+                      {layouts.map((row) => (
+                        <SelectItem key={String(row.id)} value={String(String(row.id))}>
+                          {row.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {templatesLoading ? <p role="status" className="text-sm text-muted-foreground">{t("sales.quotationDocument.loading")}</p> : null}
+                {templatesQuery.isError ? <div role="alert" className="space-y-2 text-sm">
+                  <p>{t("sales.quotationDocument.loadError")}</p>
+                  <Button variant="outline" onClick={() => void templatesQuery.refetch()}>{t("sales.quotationDocument.retry")}</Button>
+                </div> : !templatesLoading && layouts.length === 0 ? <p className="text-sm text-muted-foreground">{t("sales.quotationDocument.noLayouts")}</p> : null}
+                <Button variant="outline" className="h-auto min-h-11 whitespace-normal" disabled={!selectedLayout || previewing || generating || Boolean(output)} onClick={() => void loadPreview()}>
+                  {previewing ? <LoaderCircle className="size-4 animate-spin" /> : <FileText className="size-4" />}
+                  {t(previewing ? "sales.quotationDocument.previewing" : readyPreview ? "sales.quotationDocument.refreshPreview" : "sales.quotationDocument.preview")}
+                </Button>
+                {readable && checkPermission("document_template", "create").allowed ? <a className="text-sm text-primary underline-offset-4 hover:underline" href="/documents?tab=document-templates" target="_blank" rel="noopener noreferrer">{t("sales.quotationDocument.manageTemplates")}</a> : null}
+                {!writable ? <p className="text-sm text-muted-foreground">{t("sales.quotationDocument.readOnly")}</p> : null}
+                {error ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
+                {output ? <div role="status" className="space-y-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
+                  <CheckCircle2 className="size-5 text-primary" />
+                  <p>{t("sales.quotationDocument.saved")}</p>
+                  <p className="break-all text-xs text-muted-foreground">{output.fileName}</p>
+                  <a className="text-primary underline-offset-4 hover:underline" href="/documents?tab=documents">{t("sales.quotationDocument.viewDocuments")}</a>
+                </div> : null}
+              </ModalStack>
+            }
+          >
+            {readyPreview ? (
+              <iframe
+                title={t("sales.quotationDocument.previewTitle")}
+                sandbox=""
+                referrerPolicy="no-referrer"
+                srcDoc={readyPreview.html}
+                className="h-[clamp(16rem,65dvh,38rem)] min-h-64 w-full flex-1 rounded border bg-white shadow-sm"
+              />
+            ) : (
               <div className="flex min-h-48 flex-1 items-center justify-center p-8 text-center text-sm text-muted-foreground" role="status">
                 {t(previewing ? "sales.quotationDocument.previewing" : "sales.quotationDocument.previewHint")}
-              </div>}
-          </div>
-        </DialogBody>
-        <DialogFooter className="mx-0 mb-0 items-start gap-3 bg-background px-5 py-4 sm:items-center sm:justify-between">
+              </div>
+            )}
+          </ModalSplit>
+        </ErpModalBody>
+        <ErpModalFooter className="gap-3 sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">{t("sales.quotationDocument.generateHint")}</p>
-          <div className="flex min-w-0 flex-wrap items-center gap-2 [&>button]:max-w-full [&>button]:whitespace-normal">
+          <ModalActions className="flex-wrap">
             <Button variant="outline" disabled={generating} onClick={onClose}>{t("sales.quotationDocument.close")}</Button>
             {output ? <Button disabled={downloading || !readable} onClick={() => void download()}>
               {downloading ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />}
@@ -204,9 +222,9 @@ export function QuotationDocumentDialog({ organizationId, companyId, identity, o
               {generating ? <LoaderCircle className="size-4 animate-spin" /> : <FileText className="size-4" />}
               {t(generating ? "sales.quotationDocument.generating" : "sales.quotationDocument.generate")}
             </Button>}
-          </div>
-        </DialogFooter>
-      </DialogContent>
+          </ModalActions>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }
