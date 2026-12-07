@@ -100,6 +100,28 @@ test("chat preserves setup recovery in both streaming and JSON failures", async 
   }
 })
 
+test("chat gives a private action recovery message when disclosure is denied", async () => {
+  for (const stream of [false, true]) {
+    const response = Response.json({
+      code: "ai_external_disclosure_denied", error: "Internal reason",
+    }, { status: 403 })
+    const result = await coordinateAssistantTurn({
+      answer: async () => {
+        if (stream) return readAssistantStream(response, metadata)
+        throw await httpResponseError(response)
+      },
+      isCurrent: () => true,
+    })
+    assert.deepEqual(result, {
+      answer: {
+        kind: "denied",
+        retryMessage: "Your organization's privacy policy blocks this request. Use a private action for your selected records.",
+      },
+      drafts: { kind: "not_requested" },
+    })
+  }
+})
+
 test("chat ignores unrecognized setup errors and external recovery paths", async () => {
   const request = (code: string) => coordinateAssistantTurn({
     answer: () => readAssistantStream(Response.json({

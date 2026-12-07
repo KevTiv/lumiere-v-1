@@ -44,6 +44,11 @@ pub(crate) async fn generate_owner_report(
     report_key: ReportKey,
     request: ReportPreviewRequest,
 ) -> Result<GeneratedOwnerReport, ApiError> {
+    if report_key == ReportKey::ExpensePostingReviewV1 {
+        return Err(ApiError::Forbidden(
+            "Expense Posting Review requires interactive protected report authorization".into(),
+        ));
+    }
     let (preview, client, organization_id, correlation_suffix) = match context {
         ReportExecutionContext::Interactive(context) => {
             ensure_report_access(context.field_access(), report_key, ReportAccess::Export)?;

@@ -1,4 +1,5 @@
 "use client"
+import { useCompanyHandoff } from "@/lib/use-company-handoff"
 import { serializeHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { HistoryPeriodSelect } from "@lumiere/ui/components/history-period-select"
 import { useCurrencyFormat } from "@lumiere/ui"
@@ -191,6 +192,8 @@ type ReportsClientLoadedProps = Omit<ReportsClientProps, "organizationId"> & {
 }
 
 export function ReportsClient(props: ReportsClientProps) {
+  const switchingCompany = useCompanyHandoff()
+  if (switchingCompany) return <p role="status">Switching operating company…</p>
   if (!hasValidOrganizationId(props.organizationId)) {
     return <MissingOrganization />
   }

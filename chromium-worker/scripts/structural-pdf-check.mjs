@@ -72,4 +72,22 @@ if (malformed.status !== 400) throw new Error("malformed JSON was not rejected")
 const safeName = await fetch(`${baseUrl}/v1/render/pdf`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ html: "<h1>Safe</h1>", filename: 'unsafe\r\nname' }) });
 if (!safeName.headers.get("content-disposition")?.includes("unsafe__name.pdf")) throw new Error("unsafe filename was not sanitized");
 
-console.log(`validated ${fixtures.length} deterministic PDF fixtures in ${outputDir}`);
+const privateHtml = `<!doctype html><html><head><style>body{font:12px Arial}</style></head>
+<body><h1>Expense Posting Review</h1><p id="proof">Private expense evidence</p>
+<script>document.getElementById("proof").textContent = "Unexpected script mutation";</script></body></html>`;
+const privatePdf = await fetch(`${baseUrl}/v1/render/private-pdf`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ html: privateHtml, filename: "expense-posting-review.pdf" }),
+});
+if (!privatePdf.ok || privatePdf.headers.get("cache-control") !== "no-store") {
+  throw new Error(`private renderer response contract failed (${privatePdf.status})`);
+}
+const privatePath = join(outputDir, "expense-posting-review.pdf");
+await writeFile(privatePath, Buffer.from(await privatePdf.arrayBuffer()));
+const privateText = execFileSync("pdftotext", [privatePath, "-"], { encoding: "utf8" });
+if (!privateText.includes("Private expense evidence") || privateText.includes("Unexpected script mutation")) {
+  throw new Error("private renderer did not preserve static content with JavaScript disabled");
+}
+
+console.log(`validated ${fixtures.length + 1} deterministic PDF fixtures in ${outputDir}`);

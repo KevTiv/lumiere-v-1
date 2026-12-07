@@ -20,6 +20,7 @@ export type ReportKey =
   | "payment_fee_summary_v1"
   | "monthly_owner_report_v1"
   | "margin_supply_outlook_v1"
+  | "expense_posting_review_v1"
 
 export const REPORT_KEYS: ReportKey[] = [
   "daily_business_summary_v1",
@@ -33,9 +34,11 @@ export const REPORT_KEYS: ReportKey[] = [
   "payment_fee_summary_v1",
   "monthly_owner_report_v1",
   "margin_supply_outlook_v1",
+  "expense_posting_review_v1",
 ]
 
 export interface ReportCatalogEntry {
+  manualOnly?: boolean
   key: ReportKey
   schemaVersion: number
   title: string
@@ -107,6 +110,7 @@ export interface SourceWatermark {
 
 export interface GeneratedOwnerReportHistoryRow {
   id: number
+  idText?: string
   companyId: number
   reportKey: string
   schemaVersion: number
@@ -520,6 +524,28 @@ export interface SupplierPayablesReportV1 {
   lines: OpenBalanceLine[]
 }
 
+type ExpenseReviewState = "draft" | "submitted" | "approved" | "posted" | "done" | "refused"
+
+export interface ExpensePostingReviewV1 {
+  expenseCount: number
+  total: MoneyAmount
+  states: { state: ExpenseReviewState; count: number; total: MoneyAmount }[]
+  missingReceiptCount: number
+  holdCount: number
+  postedEvidenceCount: number
+  missingPostingCount: number
+  excludedOtherCurrencyCount: number
+  evidence: {
+    expenseId: string
+    sheetId?: string | null
+    postedMoveId?: string | null
+    state: ExpenseReviewState
+    missingReceipt: boolean
+    onHold: boolean
+  }[]
+  evidenceOmittedCount: number
+}
+
 // ── Preview union ────────────────────────────────────────────────────────────
 
 export type DailyBusinessSummaryPreview = ReportEnvelope<DailyBusinessSummaryReportV1> & {
@@ -558,6 +584,7 @@ export type ReportPreview =
   | PaymentFeeSummaryPreview
   | MonthlyOwnerPreview
   | MarginSupplyOutlookPreview
+  | (ReportEnvelope<ExpensePostingReviewV1> & { reportKey: "expense_posting_review_v1" })
 
 // ── Type guards ──────────────────────────────────────────────────────────────
 

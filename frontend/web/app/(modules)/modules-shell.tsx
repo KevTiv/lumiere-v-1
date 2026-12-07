@@ -74,7 +74,8 @@ import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useAiAgents } from "@lumiere/query-hooks/hooks/ai-agents"
 import { chatAgentOptions } from "@/lib/chat-agent-options"
-import { ErpAiRouteContextProvider, ErpAiChatControllerProvider, useErpAiRouteContext, useErpAiErrorQuestion } from "@/lib/erp-ai-context"
+import { ErpAiRouteContextProvider, ErpAiChatControllerProvider, useErpAiRouteContext, useErpAiErrorQuestion, useAssistantDiscountComparison } from "@/lib/erp-ai-context"
+import { AssistantDiscountComparison } from "../../components/assistant-discount-comparison"
 import { isAssistantErrorQuestion } from "@/lib/assistant-error-help"
 import { AI_WORKSPACE_SCOPES, aiWorkspaceScopesForProfile, resolveAiWorkspaceScope } from "@/lib/ai-workspace-scope"
 import { useFarmOperationsEnabled } from "@/lib/use-farm-operations-enabled"
@@ -241,6 +242,7 @@ function ErpAiChatPanel({
   const orgId = organizationId ?? 0
   const orgReady = organizationId != null && organizationId > 0
   const operatingCompanyId = useOperatingCompanyId(organizationId)
+  const { request: discountComparison, clear: clearDiscountComparison } = useAssistantDiscountComparison()
   const router = useRouter()
   const workspaceProfile = useWorkspaceProfile()
   const { checkPermission, permissionsReady, isAdmin } = useRBAC()
@@ -1203,6 +1205,14 @@ function ErpAiChatPanel({
       renderCitation={renderCitation}
       composerContext={<>
         {composerContext}
+        {discountComparison && operatingCompanyId && props.open ? (
+          <AssistantDiscountComparison
+            key={discountComparison.id}
+            companyId={operatingCompanyId}
+            productIds={discountComparison.productIds}
+            onDismiss={() => clearDiscountComparison?.(discountComparison.id)}
+          />
+        ) : null}
         {runnerDiscovery?.enabled && operatingCompanyId ? <LocalRunnerControls
           key={historyScope}
           companyId={operatingCompanyId}

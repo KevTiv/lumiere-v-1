@@ -492,6 +492,18 @@ services:
         methods: [GET, POST]
         regex_priority: 10
         strip_path: false
+      - name: web-ai-alpha-harness-privacy
+        paths:
+          - '~/api/ai/harness/privacy-policy$'
+        methods: [GET, POST, PUT]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-discount-comparison
+        paths:
+          - '~/api/ai/product-discount-comparison$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
       - name: web-ai-alpha-surface-provisioning
         paths:
           - '~/api/ai/skills/provision-surfaces$'

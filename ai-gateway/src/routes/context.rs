@@ -311,6 +311,9 @@ pub(crate) async fn admitted_query_vector(
                 .context(QueryEmbeddingStage("search_grant")),
         );
     }
+    crate::providers::privacy::require_embedding(state, org, company, actor)
+        .await
+        .context(QueryEmbeddingStage("provider_privacy"))?;
     let activity_ready = state.rig.check_ready().await.is_ok();
     let documents = if evidence_allowed && matches!(purpose, QueryPurpose::Chat | QueryPurpose::Erp)
     {
@@ -386,6 +389,7 @@ pub(crate) async fn admitted_query_vector(
         scope,
         query,
         generation_skill_key,
+        Some((state, actor)),
     )
     .await?;
     Ok(AdmittedQuery {
@@ -404,6 +408,7 @@ async fn execute_query_embedding(
     scope: MeteredScope,
     query: &str,
     generation_skill_key: Option<&str>,
+    privacy_scope: Option<(&AppState, &ActorCredentials)>,
 ) -> Result<Vec<f32>> {
     if let Some(key) = generation_skill_key {
         crate::orchestrator::skill_loader::require_enabled_skill(
@@ -415,8 +420,23 @@ async fn execute_query_embedding(
         .await
         .context(QueryEmbeddingStage("skill_recheck"))?;
     }
+    let organization_id = scope.organization_id;
+    let company_id = scope.company_id;
     execute_metered(stdb, reader, scope, || async {
-        let response = embedder.embed_batch_with_usage(&[query.to_owned()]).await?;
+        let input = [query.to_owned()];
+        let response = match privacy_scope {
+            Some((state, actor)) => {
+                crate::providers::privacy::embed_for_actor(
+                    state,
+                    organization_id,
+                    company_id,
+                    actor,
+                    &input,
+                )
+                .await?
+            }
+            None => embedder.embed_batch_with_usage(&input).await?,
+        };
         let units = response
             .input_tokens
             .context("embedding provider omitted actual token usage")?;
@@ -1202,12 +1222,18 @@ async fn publish_activities(
             allowance: u32::try_from(activity.text.len() + 128)
                 .map_err(|_| AppError::BadRequest("projection too large".into()))?,
         };
+        crate::providers::privacy::require_embedding(state, org_id, company_id, actor)
+            .await
+            .map_err(AppError::from_generation)?;
         let vector: Vec<f32> = execute_metered(state.stdb.as_ref(), reader, scope, || async {
-            let response = state
-                .providers
-                .embedder
-                .embed_batch_with_usage(&[activity.text.clone()])
-                .await?;
+            let response = crate::providers::privacy::embed_for_actor(
+                state,
+                org_id,
+                company_id,
+                actor,
+                std::slice::from_ref(&activity.text),
+            )
+            .await?;
             let units = response
                 .input_tokens
                 .context("embedding provider omitted actual token usage")?;
@@ -1495,7 +1521,7 @@ mod tests {
         config.api_server_url = Some(format!("http://{}", listener.local_addr().unwrap()));
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let http = reqwest::Client::new();
-        let providers = providers::build(&config, http.clone()).unwrap();
+        let providers = providers::build(&config).unwrap();
         let rig = RigContext::new(&config, providers.clone()).await.unwrap();
         let vectors = VectorStore::new(&config.qdrant_url, None, config.qdrant_collection.clone())
             .await
@@ -1633,6 +1659,7 @@ mod tests {
                 },
                 "answer",
                 Some("rag_generation"),
+                None,
             )
             .await
             .unwrap_err();

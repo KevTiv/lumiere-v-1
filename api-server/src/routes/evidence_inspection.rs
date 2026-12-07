@@ -61,6 +61,25 @@ struct ReviewQueueBody {
 struct RunEvidenceBody {
     company_id: u64,
     run_id: u64,
+    #[serde(default)]
+    metadata_only: bool,
+}
+
+impl RunEvidenceBody {
+    fn gateway_body(&self) -> Value {
+        if self.metadata_only {
+            json!({ "runId": self.run_id, "metadataOnly": true })
+        } else {
+            json!({ "runId": self.run_id })
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct RunExportBody {
+    company_id: u64,
+    run_id: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -235,7 +254,7 @@ async fn inspect_run_evidence(
         body.company_id,
         &api_token,
         "/v1/evidence/run",
-        json!({ "runId": body.run_id }),
+        body.gateway_body(),
         "Run evidence inspection",
     )
     .await
@@ -246,7 +265,7 @@ async fn export_run_evidence(
     org: OrgSession,
     headers: HeaderMap,
     cookies: tower_cookies::Cookies,
-    Json(body): Json<RunEvidenceBody>,
+    Json(body): Json<RunExportBody>,
 ) -> Result<Response, ApiError> {
     let api_token = presented_api_token(&headers, &cookies)?;
     if body.company_id == 0 || body.run_id == 0 {
@@ -567,12 +586,20 @@ mod tests {
     }
 
     #[test]
-    fn run_inspection_accepts_only_company_and_run_intent() {
-        assert!(serde_json::from_value::<RunEvidenceBody>(json!({
+    fn run_inspection_preserves_legacy_requests_and_scopes_metadata_requests() {
+        let legacy = serde_json::from_value::<RunEvidenceBody>(json!({
             "companyId": 9,
             "runId": 42
         }))
-        .is_ok());
+        .unwrap();
+        assert_eq!(legacy.gateway_body(), json!({ "runId": 42 }));
+        let request = json!({ "companyId": 9, "runId": 42, "metadataOnly": true });
+        let metadata = serde_json::from_value::<RunEvidenceBody>(request.clone()).unwrap();
+        assert_eq!(
+            metadata.gateway_body(),
+            json!({ "runId": 42, "metadataOnly": true })
+        );
+        assert!(serde_json::from_value::<RunExportBody>(request).is_err());
         for extra in [
             json!({ "organizationId": 7 }),
             json!({ "actorIdentity": "forged" }),

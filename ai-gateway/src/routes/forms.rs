@@ -417,6 +417,19 @@ pub async fn post_suggest(
         &req.identity_hex,
     )?;
     skill_access.require("form_suggestion").await?;
+    let actor =
+        crate::harness::ActorCredentials::new(req.stdb_token.clone(), req.identity_hex.clone())
+            .map_err(|error| AppError::Forbidden(error.to_string()))?;
+    let transport = crate::providers::privacy::PrivacyCheckedLlm::new(
+        &state,
+        req.org_id,
+        req.company_id,
+        &actor,
+    );
+    transport
+        .require_generation()
+        .await
+        .map_err(AppError::from_generation)?;
     let prompt = build_suggestion_prompt(&req);
 
     let agent = resolve_surface_agent(
@@ -479,7 +492,7 @@ pub async fn post_suggest(
         req.company_id,
         &run,
         &agent,
-        state.providers.llm.as_ref(),
+        &transport,
         "form_suggestion",
         prompt,
         json!({

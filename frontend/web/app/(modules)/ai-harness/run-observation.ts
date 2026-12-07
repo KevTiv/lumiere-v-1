@@ -5,6 +5,8 @@ export interface RunObservationView {
   status: string
   stepCount: number
   tokensUsed: number | null
+  contributionIds: number[]
+  claimIds: number[]
   transcript: Array<{
     id: number
     stepNo: number
@@ -41,6 +43,11 @@ export interface MeteredUsageView {
 }
 
 const MAX_STEPS = 200
+
+function visibleIds(value: unknown): number[] {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.slice(0, MAX_STEPS).filter((id): id is number => positiveInteger(id) !== null))]
+}
 
 function record(value: unknown): JsonObject | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -157,7 +164,7 @@ function observedTokens(status: string, recorded: number | null, economics: RunE
 
 /**
  * Maps the exact-run evidence response into a deliberately narrow operator view.
- * Answer text, error messages, claims, raw arguments, and raw results are never
+ * Answer text, error messages, claim statements, raw arguments, and raw results are never
  * retained by this browser model.
  */
 export function mapRunObservation(payload: unknown): RunObservationView | null {
@@ -181,12 +188,12 @@ export function mapRunObservation(payload: unknown): RunObservationView | null {
       seen.add(id)
       const outputRowCount = nonnegativeInteger(item.outputRowCount)
       const error = item.error === true
-      const hash = boundedText(item.inputHash, 64)
+      const hash = item.inputHash
       return [{
         id,
         stepNo,
         toolName,
-        inputHash: /^[a-fA-F0-9]{64}$/.test(hash) ? hash.toLowerCase() : null,
+        inputHash: typeof hash === 'string' && hash.length === 64 && /^[a-fA-F0-9]{64}$/.test(hash) ? hash.toLowerCase() : null,
         // Reconstruct the only permitted summaries instead of trusting prose.
         resultSummary: error
           ? 'tool failed'
@@ -206,8 +213,30 @@ export function mapRunObservation(payload: unknown): RunObservationView | null {
     runId,
     status,
     stepCount,
+    contributionIds: visibleIds(root.contributionIds),
+    claimIds: visibleIds(root.claimIds),
     tokensUsed: root.economics != null && !economics ? null : observedTokens(status, tokensUsed, economics),
     transcript,
     economics,
   }
+}
+
+/** Repeated step numbers and withheld fingerprints cannot establish whether inputs matched. */
+export function compareObservedSteps(left: RunObservationView, right: RunObservationView) {
+  type Step = RunObservationView['transcript'][number]
+  const rows = new Map<number, { stepNo: number; left: Step[]; right: Step[] }>()
+  for (const [side, run] of [['left', left], ['right', right]] as const) {
+    for (const step of run.transcript) {
+      const row = rows.get(step.stepNo) ?? { stepNo: step.stepNo, left: [], right: [] }
+      row[side].push(step)
+      rows.set(step.stepNo, row)
+    }
+  }
+  return [...rows.values()].sort((a, b) => a.stepNo - b.stepNo).map((row) => {
+    const [a] = row.left
+    const [b] = row.right
+    const comparable = row.left.length === 1 && row.right.length === 1 &&
+      a.toolName === b.toolName && a.inputHash !== null && b.inputHash !== null
+    return { ...row, inputMatch: comparable ? a.inputHash === b.inputHash : null }
+  })
 }

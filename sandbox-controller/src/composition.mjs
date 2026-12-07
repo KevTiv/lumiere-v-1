@@ -5,6 +5,7 @@ import { SandboxController } from './controller.mjs';
 import { createActorAuthorizer } from './authority.mjs';
 import { loadRuntimeProfile } from './bundle.mjs';
 import { RailwaySandboxProvider } from './provider.mjs';
+import { reviewedComputationIds } from './reviewed-computations.mjs';
 
 /**
  * Deployment-owned composition, available only after reviewed build admission.
@@ -34,7 +35,7 @@ export async function createProductionServices({ journalPath, railwayToken, envi
       if (typeof authorization!=='string' || !authorization.startsWith('Bearer ')
         || request.headers['x-stdb-identity']!==scope?.actorIdentity) throw new Error('actor_credentials_required');
       const authorize=createActorAuthorizer({apiBaseUrl,actorToken:authorization.slice(7),scope,requiredCapabilities});
-      const broker=new DatasetBroker({store:journal,authorize});
+      const broker=new DatasetBroker({store:journal,authorize,reviewedComputations:reviewedComputationIds});
       const controller=new SandboxController({journal,broker,provider,authorize,limits});
       return {broker,controller};
     },

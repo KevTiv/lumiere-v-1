@@ -486,6 +486,18 @@ export function isFirstOrgRouteAdmitted(
   return FIRST_ORG_FINANCE_SUPPORT_ROUTE_IDS.has(surface.id)
 }
 
+export const TENANT_PRIVACY_SETTINGS_PATH = "/settings/tenant-privacy"
+
+export function isFirstOrgPathAdmitted(
+  pathname: string,
+  isAdmin: boolean,
+  canManageTenantPrivacy: boolean,
+): boolean {
+  if (pathname === TENANT_PRIVACY_SETTINGS_PATH) return canManageTenantPrivacy
+  const surface = getProductSurfaceForPathname(pathname)
+  return surface !== null && isFirstOrgRouteAdmitted(surface.id, isAdmin)
+}
+
 export const FIRST_ORG_QUICK_ACTION_SURFACE_IDS = [
   "journal",
   "notebook",

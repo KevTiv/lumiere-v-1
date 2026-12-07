@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::Result;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -29,8 +29,11 @@ pub struct TavilyWebSearch {
 }
 
 impl TavilyWebSearch {
-    pub fn new(http: reqwest::Client, api_key: String) -> Self {
-        Self { http, api_key }
+    pub fn new(api_key: String) -> Result<Self> {
+        let http = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()?;
+        Ok(Self { http, api_key })
     }
 }
 
@@ -68,13 +71,14 @@ impl WebSearchProvider for TavilyWebSearch {
             .json(&body)
             .send()
             .await
-            .context("tavily search request")?;
+            .map_err(|_| anyhow::anyhow!("tavily search request failed"))?;
         if !response.status().is_success() {
-            let status = response.status();
-            let text = response.text().await.unwrap_or_default();
-            anyhow::bail!("tavily search failed ({status}): {text}");
+            anyhow::bail!("tavily search failed ({})", response.status());
         }
-        let parsed: TavilyResponse = response.json().await.context("parse tavily response")?;
+        let parsed: TavilyResponse = response
+            .json()
+            .await
+            .map_err(|_| anyhow::anyhow!("invalid tavily search envelope"))?;
         Ok(parsed
             .results
             .into_iter()
@@ -103,19 +107,18 @@ impl WebSearchProvider for DisabledWebSearch {
 }
 
 pub fn build_web_search(
-    http: reqwest::Client,
     provider: &str,
     api_key: Option<&str>,
-) -> Box<dyn WebSearchProvider> {
+) -> Result<Box<dyn WebSearchProvider>> {
     match provider {
         "tavily" => {
             if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
-                return Box::new(TavilyWebSearch::new(http, key.to_string()));
+                return Ok(Box::new(TavilyWebSearch::new(key.to_string())?));
             }
         }
         _ => {}
     }
-    Box::new(DisabledWebSearch)
+    Ok(Box::new(DisabledWebSearch))
 }
 
 pub fn filter_hits(
@@ -158,11 +161,14 @@ fn host_matches(host: &str, pattern: &str) -> bool {
 }
 
 pub fn extract_host(url: &str) -> Option<String> {
-    let rest = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))?;
-    let host = rest.split('/').next()?.split(':').next()?;
-    Some(host.to_lowercase())
+    let url = reqwest::Url::parse(url).ok()?;
+    if !matches!(url.scheme(), "https" | "http")
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return None;
+    }
+    url.host_str().map(str::to_ascii_lowercase)
 }
 
 pub fn strip_html_basic(html: &str) -> String {

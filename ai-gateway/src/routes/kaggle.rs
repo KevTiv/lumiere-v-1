@@ -12,6 +12,7 @@ use axum::{
 };
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
 use crate::{
@@ -84,12 +85,13 @@ pub async fn post_search(
     }
 
     let (username, api_key) = kaggle_creds(&state)?;
-    let cache_key = format!("{}:{}:{}", req.query.trim(), req.page, req.page_size);
+    let query_digest = Sha256::digest(req.query.trim().as_bytes());
+    let cache_key = format!("{query_digest:x}:{}:{}", req.page, req.page_size);
 
     // Check in-memory cache
     if let Some(entry) = state.kaggle_search_cache.get(&cache_key) {
         if !entry.is_expired(state.config.kaggle_cache_ttl_secs) {
-            tracing::debug!(query = %req.query, "Kaggle search cache hit");
+            tracing::debug!("Kaggle search cache hit");
             return Ok(Json(SearchResponse {
                 results: entry.results.clone(),
                 cached: true,
@@ -112,31 +114,26 @@ pub async fn post_search(
         .basic_auth(username, Some(api_key))
         .send()
         .await
-        .map_err(|e| AppError::Internal(format!("Kaggle API request failed: {e}")))?;
+        .map_err(|_| AppError::Internal("Kaggle API request failed".into()))?;
 
     if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
         return Err(AppError::Internal(format!(
-            "Kaggle API error {status}: {body}"
+            "Kaggle API error {}",
+            resp.status()
         )));
     }
 
     let datasets: Vec<KaggleDataset> = resp
         .json()
         .await
-        .map_err(|e| AppError::Internal(format!("Failed to parse Kaggle response: {e}")))?;
+        .map_err(|_| AppError::Internal("Invalid Kaggle search response".into()))?;
 
     // Store in cache
     state
         .kaggle_search_cache
         .insert(cache_key, KaggleCacheEntry::new(datasets.clone()));
 
-    tracing::info!(
-        query = %req.query,
-        count = datasets.len(),
-        "Kaggle search completed"
-    );
+    tracing::info!(count = datasets.len(), "Kaggle search completed");
 
     Ok(Json(SearchResponse {
         results: datasets,
@@ -215,7 +212,7 @@ pub async fn post_download(
         run_download(jobs, http, jid, dataset_ref, zip_path, username, api_key).await;
     });
 
-    tracing::info!(job_id = %job_id, dataset = %req.dataset_ref, "Kaggle download job queued");
+    tracing::info!(job_id = %job_id, "Kaggle download job queued");
 
     Ok(Json(DownloadResponse {
         job_id,
@@ -250,12 +247,10 @@ async fn run_download(
             .basic_auth(&username, Some(&api_key))
             .send()
             .await
-            .map_err(|e| format!("Request failed: {e}"))?;
+            .map_err(|_| "Kaggle download request failed".to_string())?;
 
         if !resp.status().is_success() {
-            let status = resp.status();
-            let body = resp.text().await.unwrap_or_default();
-            return Err(format!("Kaggle download error {status}: {body}"));
+            return Err(format!("Kaggle download error {}", resp.status()));
         }
 
         let total_bytes = resp.content_length();
@@ -273,7 +268,8 @@ async fn run_download(
         let mut downloaded: u64 = 0;
 
         while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|e| format!("Stream error: {e}"))?;
+            let chunk =
+                chunk.map_err(|_| "Kaggle download response could not be read".to_string())?;
             file.write_all(&chunk)
                 .await
                 .map_err(|e| format!("Write error: {e}"))?;
@@ -295,7 +291,7 @@ async fn run_download(
 
     match result {
         Ok(local_path) => {
-            tracing::info!(job_id = %job_id, path = %local_path, "Kaggle download complete");
+            tracing::info!(job_id = %job_id, "Kaggle download complete");
             if let Some(mut job) = jobs.get_mut(&job_id) {
                 job.status = JobStatus::Done;
                 job.local_path = Some(local_path);

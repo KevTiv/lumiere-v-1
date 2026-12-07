@@ -27,6 +27,8 @@ import { withInlineEdits } from '@lumiere/ui/lib/with-inline-edits';
 import { getRowField, unwrapEntityValue } from '@lumiere/ui/lib/entity-row-values';
 import type { EntityRow } from '@lumiere/ui/lib/entity-view-types';
 import { inlineNumberAtLeast, requiredInlineText } from '@/lib/inline-edit-params';
+import { useRequestAssistantDiscountComparison } from '@/lib/erp-ai-context';
+import { comparisonProductIds } from '@/lib/product-discount-comparison';
 
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { canUseModuleData, mergeModuleStates, moduleCollection } from '@lumiere/ui/lib/module-data-state';
@@ -565,6 +567,7 @@ function InventoryClientLoaded({
   const [dashboardTimeRange, setDashboardTimeRange] =
     useState<TimeRangeValue>('30d');
   const openErpAiChat = useOpenErpAiChat();
+  const requestDiscountComparison = useRequestAssistantDiscountComparison();
 
   const productsRead = moduleCollection(useProducts(orgId, initialProducts, readEnabled('products')));
   const products = productsRead.rows;
@@ -1512,6 +1515,20 @@ function InventoryClientLoaded({
         ...base,
         view: {
           ...view,
+          actions: workspace === 'products' && requestDiscountComparison
+            ? [...(view.actions ?? []), {
+              id: 'compare-discount-room',
+              label: t('aiChat.discountComparison.title', { defaultValue: 'Discount room' }),
+              requiresSelection: true,
+              selection: 'multiple',
+              permission: { resource: 'product', action: 'read' },
+              isApplicable: (rows) => comparisonProductIds(rows) !== null,
+              onClick: (rows) => {
+                const ids = comparisonProductIds(rows);
+                if (ids) requestDiscountComparison(ids, String(operatingCompanyId));
+              },
+            }]
+            : view.actions,
           emptyState: {
             ...view.emptyState,
             onAction: openCreateProduct,
@@ -1544,7 +1561,8 @@ function InventoryClientLoaded({
         },
       },
     );
-  }, [t, openCreateProduct, updateProduct, workspace, referenceCategories, checkPermission, permissionsReady]);
+  }, [t, openCreateProduct, updateProduct, workspace, referenceCategories, checkPermission,
+    permissionsReady, requestDiscountComparison, operatingCompanyId]);
 
   const recordedCountsHref = moduleBackfillEmptyHref('warehouse', {
     canRead: workspace === 'warehouse' && canReadBackfill,

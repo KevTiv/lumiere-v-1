@@ -229,6 +229,12 @@ async fn import_network(
         "network ingestion company scope mismatch",
     )
     .await?;
+    let privacy = crate::routes::ai_privacy::resolve_effective(&state, &context).await?;
+    if !privacy.permits_external_web() {
+        return Err(ApiError::Forbidden(
+            "The company's privacy policy blocks network document imports. Upload the file directly.".into(),
+        ));
+    }
     let hosts = configured_network_hosts()?;
     let source_url = validate_network_url(&body.source_url, &hosts)?;
     let client = reqwest::Client::builder()
@@ -244,7 +250,7 @@ async fn import_network(
         )
         .send()
         .await
-        .map_err(ApiError::unavailable)?;
+        .map_err(|_| ApiError::Unavailable("Network document source is unavailable".into()))?;
     if response.status().is_redirection() || !response.status().is_success() {
         return Err(ApiError::UnavailableSource(anyhow::anyhow!(
             "network evidence source returned {}",
@@ -288,7 +294,11 @@ async fn import_network(
         ));
     }
     let mut bytes = Vec::with_capacity(response.content_length().unwrap_or(0) as usize);
-    while let Some(chunk) = response.chunk().await.map_err(ApiError::unavailable)? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| ApiError::Unavailable("Network document source could not be read".into()))?
+    {
         if bytes.len().saturating_add(chunk.len()) > profile_limit as usize {
             return Err(ApiError::Unprocessable(
                 "network source exceeds the blob size limit".into(),

@@ -17,7 +17,7 @@ import {
 } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { accountPeriodStateTag } from "@lumiere/erp-shared/accounting-create-params"
-import { accountMoveHref } from "@lumiere/erp-shared/record-links"
+import { accountMoveHref, expensePostingReviewHref } from "@lumiere/erp-shared/record-links"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { kpiDate } from "@/lib/kpi-tiles"
 import { stbEnumTag } from "../lib/accounting-move-utils"
@@ -625,7 +625,10 @@ export function PeriodCloseChecklist({
   return (
     <div className="space-y-6 p-1" data-testid="period-close-checklist">
       <div>
-        <h2 className="text-lg font-semibold">{t("accounting.periodClose.title")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">{t("accounting.periodClose.title")}</h2>
+          {companyId > 0n && <a className="text-sm underline" href={expensePostingReviewHref(companyId, targetRange?.dateFrom.toISOString().slice(0, 7))}>Monthly expense posting review</a>}
+        </div>
         <p className="text-sm text-muted-foreground">{t("accounting.periodClose.description")}</p>
         <p className="text-sm text-muted-foreground mt-1">
           {t("accounting.periodClose.progress", {

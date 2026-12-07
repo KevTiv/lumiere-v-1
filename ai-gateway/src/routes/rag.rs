@@ -696,10 +696,8 @@ pub(crate) async fn release_rag_answer(
                     run_failure = Some(notice::PROVENANCE_EMPTY);
                     withhold_reason = Some(WithholdReason::ProvenanceNotRecorded);
                 }
-                Err(error) => {
-                    // The error names reducers and ids, never passage text;
-                    // the user-facing reason stays generic regardless.
-                    tracing::warn!(error = %format!("{error:#}"), "RAG answer provenance was not recorded");
+                Err(_) => {
+                    tracing::warn!("RAG answer provenance was not recorded");
                     gated.withhold(
                         WithholdReason::ProvenanceNotRecorded,
                         notice::PROVENANCE_FAILED,
@@ -987,6 +985,7 @@ async fn release_with_one_repair(
 /// evidence and spend admission as the first generation.
 struct ShapeRepair<'a> {
     state: &'a AppState,
+    transport: &'a dyn crate::providers::llm::LlmCompletion,
     store: &'a StdbModelConfigurationStore<'a>,
     ledger: &'a StdbSpendLedger<'a>,
     org_id: u64,
@@ -1027,7 +1026,7 @@ impl ShapeRepairer for ShapeRepair<'_> {
             self.company_id,
             self.run,
             self.agent,
-            self.state.providers.llm.as_ref(),
+            self.transport,
             self.objective.clone(),
             &self.instructions,
             self.agent.max_tokens,
@@ -1163,38 +1162,11 @@ pub async fn post_rag(
         .ui_context
         .as_ref()
         .and_then(|ctx| format_ui_context_block(ctx));
-    let route_label = req
-        .ui_context
-        .as_ref()
-        .and_then(|c| c.route.as_deref())
-        .unwrap_or("-");
     let module_label = req
         .ui_context
         .as_ref()
         .and_then(|c| c.module.as_deref())
         .unwrap_or("-");
-
-    // The saved-guide API, not a vector payload or browser-provided body,
-    // decides visibility. These references are kept outside model context:
-    // a saved generated draft is not independent corroboration of its claims.
-    let (mut related_guides, mut guide_retrieval_degraded) = if req.spreadsheet_selection.is_some()
-    {
-        (Vec::new(), false)
-    } else {
-        let related = retrieve_related_guides(
-            &state,
-            &actor,
-            org_id,
-            req.company_id,
-            &req.query,
-            req.ui_context
-                .as_ref()
-                .and_then(|context| context.module.as_deref()),
-            &req.guide_refs,
-        )
-        .await;
-        (related.references, related.degraded)
-    };
 
     // Retrieve relevant company-scoped chunks (optionally filtered by content type)
     let include_types = normalized_include_types(req.include_types.as_deref());
@@ -1366,6 +1338,35 @@ pub async fn post_rag(
         return Ok(Json(response));
     }
 
+    let transport =
+        crate::providers::privacy::PrivacyCheckedLlm::new(&state, org_id, req.company_id, &actor);
+    transport
+        .require_generation()
+        .await
+        .map_err(AppError::from_generation)?;
+
+    // The saved-guide API, not a vector payload or browser-provided body,
+    // decides visibility. These references are kept outside model context:
+    // a saved generated draft is not independent corroboration of its claims.
+    let (mut related_guides, mut guide_retrieval_degraded) = if req.spreadsheet_selection.is_some()
+    {
+        (Vec::new(), false)
+    } else {
+        let related = retrieve_related_guides(
+            &state,
+            &actor,
+            org_id,
+            req.company_id,
+            &req.query,
+            req.ui_context
+                .as_ref()
+                .and_then(|context| context.module.as_deref()),
+            &req.guide_refs,
+        )
+        .await;
+        (related.references, related.degraded)
+    };
+
     let query_vector = if selected_spreadsheet.is_some() {
         None
     } else {
@@ -1424,11 +1425,10 @@ pub async fn post_rag(
         Some(_) => Err(anyhow::anyhow!("admitted evidence query unavailable")),
         None => Ok(Vec::new()),
     };
-    if let Err(error) = &company_result {
+    if company_result.is_err() {
         tracing::warn!(
             org_id,
             company_id = req.company_id,
-            error = %error,
             "Primary semantic retrieval unavailable; continuing without vector candidates"
         );
     }
@@ -1452,11 +1452,10 @@ pub async fn post_rag(
         Some(_) => Err(anyhow::anyhow!("admitted activity query unavailable")),
         None => Ok(RetrievalOutcome::default()),
     };
-    let org_outcome = org_result.unwrap_or_else(|error| {
+    let org_outcome = org_result.unwrap_or_else(|_| {
         tracing::warn!(
             org_id,
             company_id = req.company_id,
-            error = %error,
             "Org activity retrieval unavailable; continuing with company hits only"
         );
         RetrievalOutcome {
@@ -1503,11 +1502,10 @@ pub async fn post_rag(
             &snapshot_candidates,
         )
         .await;
-        if let Err(error) = &snapshot_result {
+        if snapshot_result.is_err() {
             tracing::warn!(
                 org_id,
                 company_id = req.company_id,
-                error = %error,
                 "Authoritative semantic candidates unavailable; continuing without them"
             );
         }
@@ -1582,12 +1580,11 @@ pub async fn post_rag(
                 retrieval_degraded |= evidence.truncated;
                 evidence
             }
-            Err(error) => {
+            Err(_) => {
                 retrieval_degraded = true;
                 tracing::warn!(
                     org_id,
                     company_id = req.company_id,
-                    error = %error,
                     "Evidence retrieval unavailable; withholding vector candidates"
                 );
                 AuthorizedEvidence::none()
@@ -1609,8 +1606,6 @@ pub async fn post_rag(
         tracing::info!(
             company_id = req.company_id,
             org_id,
-            route = route_label,
-            module = module_label,
             company_hit_count,
             org_hit_count,
             live_snapshot_count = 0,
@@ -1860,6 +1855,7 @@ pub async fn post_rag(
     let language = rag_outcome::normalize_language(req.locale.as_deref());
     let repair = ShapeRepair {
         state: &state,
+        transport: &transport,
         store: &model_store,
         ledger: &ledger,
         org_id,
@@ -1879,7 +1875,7 @@ pub async fn post_rag(
         req.company_id,
         &run,
         &agent,
-        state.providers.llm.as_ref(),
+        &transport,
         "rag_generation",
         user_prompt,
         json!({"surface":"rag_generation"}),
@@ -1970,7 +1966,7 @@ pub async fn post_rag(
         scope,
         run: &run,
         agent: &agent,
-        transport: state.providers.llm.as_ref(),
+        transport: &transport,
         reader: spend_reader,
         skill_access: &skill_access,
     };
@@ -2176,8 +2172,6 @@ pub async fn post_rag(
     tracing::info!(
         company_id = req.company_id,
         org_id,
-        route = route_label,
-        module = module_label,
         company_hit_count,
         org_hit_count,
         live_snapshot_count,

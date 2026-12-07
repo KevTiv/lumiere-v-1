@@ -196,6 +196,49 @@ class ShopSalesWorkbookAcceptanceTests(unittest.TestCase):
         self.assertEqual(selected["datasets"], prepared["datasets"])
         self.assertEqual(selected["coverage"]["reconciliation"], coverage["reconciliation"])
 
+    def test_renamed_copy_cannot_hide_a_conflict_with_a_revised_export(self):
+        sales = [
+            product_sale("0001", "Tea"),
+            product_sale("0002", "Coffee"),
+            product_sale("0003", "Tea"),
+            product_sale("", "Unreferenced"),
+        ]
+        original = csv_source("register.csv", PRODUCT_HEADERS, sales)
+        copy = {**original, "fileName": "register copy.csv"}
+        revised = csv_source("revision.csv", PRODUCT_HEADERS, [
+            sales[0], product_sale("0002", "Coffee", price="11", amount="22"),
+            product_sale("0004", "Eggs"),
+        ])
+        files = [original, copy, revised]
+        payload = {"files": files, "autoSelectWorksheets": True}
+        prepared = self.prepare(payload)
+        coverage = prepared["coverage"]
+        self.assertTrue(coverage["complete"])
+        self.assertEqual([entry["recordCount"] for entry in coverage["files"]], [5, 5, 4])
+        self.assertEqual(coverage["files"][0]["sourceSha256"], coverage["files"][1]["sourceSha256"])
+        groups = coverage["reconciliation"]
+        self.assertCountEqual([group["status"] for group in groups],
+                              ["same_record", "same_record", "conflicting_version"])
+        conflict, = [group for group in groups if group["status"] == "conflicting_version"]
+        self.assertNotIn("retainedSource", conflict)
+        self.assertCountEqual([(point["fileName"], point["rowStart"]) for point in conflict["sources"]],
+                              [(file["fileName"], 3) for file in files])
+        items = [item for batch in prepared["datasets"] for item in batch["items"]]
+        ready = [item["proposed"]["sale_line_reference"] for item in items
+                 if item["proposed"].get("observation_kind") == "historical_shop_sale"]
+        self.assertCountEqual(ready, ["0001", "0003", "0004"])
+        self.assertEqual(coverage["shopSalesTotals"], [{"currency": "RWF", "rows": 3, "amount": "60"}])
+        held_amounts = [json.loads(item["proposed"]["source_cells"])[5] for item in items
+                        if item["proposed"].get("sale_line_reference") == "0002"]
+        self.assertCountEqual(held_amounts, ["20", "20", "22"])
+        unreferenced = [item for item in items if json.loads(item["proposed"]["source_cells"])[2] == "Unreferenced"]
+        self.assertEqual(len(unreferenced), 2)
+        self.assertTrue(all("observation_kind" not in item["proposed"] for item in unreferenced))
+        self.assertEqual(self.prepare(payload), prepared)
+        inspected = self.prepare({"files": files}, mode="inspect_only")
+        self.assertEqual(inspected["coverage"]["reconciliation"], [])
+        self.assertNotIn("shopSalesTotals", inspected["coverage"])
+
     def test_product_wording_reconciles_using_source_codes_and_keeps_conflicting_facts(self):
         english = [
             product_sale("0001", "Whole chicken", sku="000042"),

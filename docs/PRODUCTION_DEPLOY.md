@@ -586,6 +586,43 @@ by registering a new profile, deploy the matching token/hash together, and
 allow already-pinned jobs to finish; promotion accepts evidence from only the
 currently active profile.
 
+### Tenant AI privacy
+
+Publish the updated SpacetimeDB module before releasing the privacy settings
+API. The module checks policy revisions during the write and preserves the
+policy during organization settings and billing updates. Deploy the Chromium
+worker with its private PDF route before the Reports API. Release the API
+before the AI gateway and web. The gateway requires the API's current policy
+decision before dispatching tenant payloads.
+
+Tenant admins with organization-wide settings authority can open **Tenant AI
+privacy** from the Alpha account menu or AI Workbench. A new organization
+starts on Balanced with buying prices, supplier prices and selected contact
+fields marked sensitive, external search off, and verified zero-retention
+processing selected. Organizations created before this change retain their
+configured routing until an admin saves a policy. Review those organizations
+before admitting them to an Alpha that requires private processing.
+
+A sensitive field or private-only mode blocks free-form provider requests.
+Admins can grant a versioned calculation to an organization, role or user.
+Products compares discount room across two to eight selected products. It
+returns the winner, a tie, or an unavailable result. Repeated comparisons can
+reveal relative ranking. The monthly expense posting review in Reports requires
+its own grant and current read access to the supporting records and fields.
+PDF generation, reopening and rerunning use the initiating actor's current
+access. Scheduling this report is disabled.
+
+The ERP handles both calculations locally. The controller's synthetic
+acceptance suite exercises the pinned JavaScript programs, teardown,
+authorization and result readback. Live execution still requires the separate
+sandbox release gate.
+
+For approved zero-retention processing, configure deployment-owned evidence
+through `AI_ZERO_RETENTION_APPROVALS_JSON`. This release supports verified
+direct Mistral endpoints. The approval binds the actual credential, endpoint,
+model coverage, region, features and expiry. A tenant setting cannot establish
+a provider's retention terms. [Gateway configuration](../ai-gateway/.env.example)
+
 ## Gateway counters and ingress fencing
 
 Kong uses its bundled `rate-limiting` plugin with `policy: cluster`, backed by

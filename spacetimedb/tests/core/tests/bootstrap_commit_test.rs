@@ -360,6 +360,12 @@ pub fn test_bootstrap_new_tenant_records_complete_commit(
         .organization_id()
         .find(&org.id)
         .ok_or("bootstrap settings missing")?;
+    let privacy = lumiere_policy_core::tenant_privacy::PrivacyPolicyDocument::from_flags(
+        &settings.feature_flags,
+    )?;
+    if privacy.revision != 1 || privacy.for_service().permits_unstructured_egress() {
+        return Err("Bootstrap must persist the initial tenant privacy policy".into());
+    }
     expected_changes.push(expected_change(
         "organization_settings",
         serde_json::json!({"organization_id": org.id}),

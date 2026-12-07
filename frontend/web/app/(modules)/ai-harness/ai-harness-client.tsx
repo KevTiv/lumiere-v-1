@@ -19,17 +19,20 @@ import { EvidenceReviewerPanel } from "./evidence-reviewer-panel"
 import { RunLifecyclePanel } from "./run-lifecycle-panel"
 import { PlatformAiProfilePanel } from "./platform-ai-profile-panel"
 import { SearchIndexingPanel } from "./search-indexing-panel"
+import { TenantPrivacyPanel } from "./tenant-privacy-panel"
 
 interface AiHarnessClientProps {
   organizationId: bigint
   companies: Record<string, unknown>[]
   canManagePlatformProfile?: boolean
+  canManageTenantPrivacy?: boolean
 }
 
 export function AiHarnessClient({
   organizationId,
   companies,
   canManagePlatformProfile = false,
+  canManageTenantPrivacy = false,
 }: AiHarnessClientProps) {
   const { t } = useTranslation()
   const calendarTimezone = useCalendarTimezone()
@@ -50,6 +53,7 @@ export function AiHarnessClient({
     { id: "search-indexing", label: t("aiHarness.searchIndex.title"), type: "custom" },
   ]
   if (canManagePlatformProfile) tabs.push({ id: "ai-profile", label: t("aiHarness.platformProfile.tab"), type: "custom" })
+  if (canManageTenantPrivacy) tabs.push({ id: "tenant-privacy", label: t("aiHarness.tenantPrivacy.tab", { defaultValue: "Tenant privacy" }), type: "custom" })
   const defaultTab = searchParams.has("runId") ? "evidence-reviewer" : "report-composer"
   const { activeTab: tab, setActiveTab: setTab } = useModuleTab(defaultTab, tabs.map(({ id }) => id))
 
@@ -71,11 +75,12 @@ export function AiHarnessClient({
               { id: "inspection", label: t("aiHarness.groups.inspection", { defaultValue: "Runs and evidence" }), tabIds: ["run-lifecycle", "evidence-reviewer"] },
             ],
             overflowLabel: t("modules.workspaces.more"),
-            overflow: [{ id: "tools", label: t("aiHarness.groups.tools", { defaultValue: "Tools" }), tabIds: ["search-indexing", "ai-profile"] }],
+            overflow: [{ id: "tools", label: t("aiHarness.groups.tools", { defaultValue: "Tools" }), tabIds: ["search-indexing", "ai-profile", "tenant-privacy"] }],
           }}
         />
 
         {canManagePlatformProfile ? <TabsContent value="ai-profile"><PlatformAiProfilePanel organizationId={organizationId} /></TabsContent> : null}
+        {canManageTenantPrivacy ? <TabsContent value="tenant-privacy"><TenantPrivacyPanel key={String(organizationId)} organizationId={String(organizationId)} companies={companies} /></TabsContent> : null}
 
         <TabsContent value="finance-reviews">
           <FinanceReviewPanel organizationId={organizationId} companies={companies} savedRun={savedRun} />

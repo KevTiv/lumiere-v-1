@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { lifecycleRequest, mapContinuation, mapRunLifecycle } from './run-lifecycle'
+import { executeLifecycleAction, lifecycleRequest, mapContinuation, mapRunLifecycle, type LifecycleIntent } from './run-lifecycle'
 
 const continuation = {
   runId: 7,
@@ -72,4 +72,68 @@ test('metadata-only questions cannot become reply choices or expose authored con
   assert.equal(view.questions[0]?.contentAvailable, false)
   assert.equal(view.questions[0]?.prompt, '')
   assert.equal(view.questions[0]?.answered, true)
+})
+
+const compare = { kind: 'compare', continuation, rightRunId: 8, idempotencyKey: 'comparison-1' } as const
+const right = { ...continuation, runId: compare.rightRunId, checkpointHash: 'b'.repeat(64), cursor: 9, concurrencyVersion: 4 }
+const receipt = {
+  runId: continuation.runId, continuation,
+  comparison: { leftRunId: continuation.runId, leftContinuation: continuation, rightRunId: right.runId, rightContinuation: right },
+}
+
+test('looking up a saved run sends its scoped checkpoint to the existing checked comparison', async () => {
+  const requests: LifecycleIntent[] = []
+  const result = await executeLifecycleAction(12, compare, new AbortController().signal, async (url, init) => {
+    assert.equal(url, '/api/ai/runs/lifecycle')
+    const body = JSON.parse(String(init?.body))
+    assert.deepEqual(Object.keys(body), ['companyId', 'intent'])
+    assert.equal(body.companyId, 12)
+    requests.push(body.intent)
+    return Response.json(requests.length === 1 ? { runId: right.runId, continuation: right } : receipt)
+  })
+  assert.deepEqual(requests, [{ kind: 'inspect', runId: 8 }, { ...compare, right }])
+  assert.equal(result.ok && result.data.comparison?.rightRunId, 8)
+})
+
+test('denied, unbound, missing or malformed peer checkpoints cannot dispatch the comparison', async () => {
+  for (const response of [
+    new Response(null, { status: 403 }), Response.json({ runId: 9, continuation: right }),
+    Response.json({ runId: 8 }), Response.json({ runId: 8, continuation }),
+    Response.json({ runId: 8, continuation: { ...right, checkpointHash: right.checkpointHash + 'x' } }),
+  ]) {
+    let calls = 0
+    const result = await executeLifecycleAction(12, compare, new AbortController().signal, async () => {
+      assert.equal(++calls, 1)
+      return response
+    })
+    assert.equal(result.ok, false)
+  }
+})
+
+test('an aborted selection never submits a checked command after the peer lookup', async () => {
+  const controller = new AbortController()
+  let calls = 0
+  await assert.rejects(executeLifecycleAction(12, compare, controller.signal, async () => {
+    assert.equal(++calls, 1)
+    controller.abort()
+    return Response.json({ runId: right.runId, continuation: right })
+  }), { name: 'AbortError' })
+})
+
+test('rejects stale comparisons and replies for a different pair of checkpoints without retrying', async () => {
+  for (const response of [
+    new Response(null, { status: 409 }), Response.json({ runId: 7, continuation }),
+    Response.json({ ...receipt, comparison: { ...receipt.comparison, rightRunId: 9 } }),
+    Response.json({ ...receipt, comparison: { ...receipt.comparison, leftContinuation: { ...continuation, cursor: 2 } } }),
+    Response.json({ ...receipt, comparison: { ...receipt.comparison, rightContinuation: { ...right, concurrencyVersion: 2 } } }),
+  ]) {
+    const replies = [Response.json({ runId: right.runId, continuation: right }), response]
+    const result = await executeLifecycleAction(12, compare, new AbortController().signal, async () => {
+      const reply = replies.shift()
+      assert.ok(reply)
+      return reply
+    })
+    assert.deepEqual(result, { ok: false, error: response.status === 409 ? 'checkpointChanged' : 'responseIncomplete' })
+    assert.equal(replies.length, 0)
+  }
 })

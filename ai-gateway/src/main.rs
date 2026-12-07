@@ -19,6 +19,7 @@ mod sandbox;
 mod skills;
 mod state;
 mod stdb_embed;
+mod tenant_privacy;
 mod tools;
 #[cfg(test)]
 mod wire_contract_tests;
@@ -186,7 +187,7 @@ async fn main() -> anyhow::Result<()> {
     );
 
     let http = reqwest::Client::new();
-    let providers = build_providers(&config, http.clone())?;
+    let providers = build_providers(&config)?;
     let vector_store = if config.embedding_enabled() {
         vector_store.with_embedding_space(
             config.embedding_model_name(),
@@ -430,7 +431,16 @@ async fn main() -> anyhow::Result<()> {
         .route("/health", get(routes::health::health))
         .route("/health/ready", get(routes::health::health_ready))
         .merge(v1_routes)
-        .layer(TraceLayer::new_for_http())
+        .layer(
+            TraceLayer::new_for_http().make_span_with(|request: &Request<Body>| {
+                let route = request
+                    .extensions()
+                    .get::<MatchedPath>()
+                    .map(MatchedPath::as_str)
+                    .unwrap_or("unmatched");
+                tracing::debug_span!("http_request", method = %request.method(), route)
+            }),
+        )
         .layer(cors)
         .with_state(state);
 

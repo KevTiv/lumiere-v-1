@@ -5,6 +5,9 @@ use crate::core::business_changes::write_business_audit;
 /// Pattern: every table row carries `organization_id` for tenant isolation.
 ///          Companies are sub-units within an Organization.
 use crate::core::business_changes::{native_row_snapshot, write_private_business_audit};
+use lumiere_policy_core::tenant_privacy::{
+    new_organization_flags, replace_policy_flag, retain_policy_flags, POLICY_FLAG_PREFIX,
+};
 use spacetimedb::rand::Rng;
 use spacetimedb::{ReducerContext, SpacetimeType, Table, Timestamp};
 
@@ -79,7 +82,7 @@ pub struct UpdateOrganizationParams {
 
 /// Params for upserting organization settings.
 /// Scope: `organization_id` is a flat reducer param.
-#[derive(SpacetimeType, Clone, Debug)]
+#[derive(Default, SpacetimeType, Clone, Debug)]
 pub struct UpsertOrganizationSettingsParams {
     pub module_config: Option<String>,
     pub feature_flags: Vec<String>,
@@ -314,9 +317,10 @@ fn additional_tenant_is_approved(ctx: &ReducerContext, target_code: &str) -> boo
 }
 
 /// Shared insert path for `create_organization` and `bootstrap_new_tenant`.
-pub(crate) fn insert_organization_with_owner(
+fn insert_organization_with_owner(
     ctx: &ReducerContext,
     params: CreateOrganizationParams,
+    settings: UpsertOrganizationSettingsParams,
 ) -> Result<(Organization, Role), String> {
     let has_membership_history = ctx
         .db
@@ -345,6 +349,7 @@ pub(crate) fn insert_organization_with_owner(
         );
     }
 
+    let feature_flags = new_organization_flags(settings.feature_flags)?;
     let code = params.code.clone();
 
     let org = ctx.db.organization().insert(Organization {
@@ -416,6 +421,14 @@ pub(crate) fn insert_organization_with_owner(
     });
     ensure_user_profile_for_organization(ctx, ctx.sender(), org.id);
     provision_owner_ai_capability_grants(ctx, org.id, &owner_role)?;
+    ctx.db.organization_settings().insert(OrganizationSettings {
+        organization_id: org.id,
+        module_config: settings.module_config,
+        feature_flags,
+        integration_keys: settings.integration_keys,
+        updated_at: ctx.timestamp,
+        metadata: settings.metadata,
+    });
 
     Ok((org, owner_role))
 }
@@ -427,7 +440,7 @@ pub fn create_organization(
     ctx: &ReducerContext,
     params: CreateOrganizationParams,
 ) -> Result<(), String> {
-    let (org, _) = insert_organization_with_owner(ctx, params)?;
+    let (org, _) = insert_organization_with_owner(ctx, params, Default::default())?;
     write_business_audit(
         ctx,
         org.id,
@@ -469,8 +482,8 @@ pub fn bootstrap_new_tenant(
     if default_code.is_empty() {
         return Err("Default company code cannot be empty".to_string());
     }
-
-    let (org, owner_role) = insert_organization_with_owner(ctx, params.organization)?;
+    let (org, owner_role) =
+        insert_organization_with_owner(ctx, params.organization, params.settings)?;
 
     let company_currency = if let Some(code) = params.default_company_currency_code.as_deref() {
         // A non-zero id is accepted only as an additional integrity check; a
@@ -498,15 +511,6 @@ pub fn bootstrap_new_tenant(
         currency_id: Some(company_currency_id),
         updated_at: ctx.timestamp,
         ..org
-    });
-
-    ctx.db.organization_settings().insert(OrganizationSettings {
-        organization_id: org.id,
-        module_config: params.settings.module_config,
-        feature_flags: params.settings.feature_flags,
-        integration_keys: params.settings.integration_keys,
-        updated_at: ctx.timestamp,
-        metadata: params.settings.metadata,
     });
 
     ctx.db.activity_type().insert(ActivityType {
@@ -931,27 +935,42 @@ pub fn upsert_organization_settings(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "organization", "write")?;
 
-    let history_before = ctx
+    let existing = ctx
         .db
         .organization_settings()
         .organization_id()
-        .find(&organization_id)
+        .find(&organization_id);
+    let history_before = existing.as_ref().map(native_row_snapshot).transpose()?;
+    let previous_flags = existing
         .as_ref()
-        .map(native_row_snapshot)
-        .transpose()?;
-    match ctx
-        .db
-        .organization_settings()
-        .organization_id()
-        .find(&organization_id)
-    {
+        .map(|row| row.feature_flags.as_slice())
+        .unwrap_or_default();
+    let policy_update = params
+        .feature_flags
+        .iter()
+        .any(|flag| flag.starts_with(POLICY_FLAG_PREFIX));
+    let feature_flags = if policy_update {
+        if crate::core::permissions::caller_delegated_company_scope(ctx, organization_id).is_some()
+            || params.module_config.is_some()
+            || params.integration_keys.is_some()
+            || params.metadata.is_some()
+        {
+            return Err(
+                "Harness privacy update requires organization-wide settings authority".into(),
+            );
+        }
+        replace_policy_flag(previous_flags, &params.feature_flags)?
+    } else {
+        retain_policy_flags(previous_flags, params.feature_flags)
+    };
+    match existing {
         Some(existing) => {
             ctx.db
                 .organization_settings()
                 .organization_id()
                 .update(OrganizationSettings {
                     module_config: params.module_config.or(existing.module_config),
-                    feature_flags: params.feature_flags,
+                    feature_flags,
                     integration_keys: params.integration_keys.or(existing.integration_keys),
                     updated_at: ctx.timestamp,
                     metadata: params.metadata.or(existing.metadata),
@@ -962,7 +981,7 @@ pub fn upsert_organization_settings(
             ctx.db.organization_settings().insert(OrganizationSettings {
                 organization_id,
                 module_config: params.module_config,
-                feature_flags: params.feature_flags,
+                feature_flags,
                 integration_keys: params.integration_keys,
                 updated_at: ctx.timestamp,
                 metadata: params.metadata,

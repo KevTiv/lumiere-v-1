@@ -137,6 +137,9 @@ pub fn mask_report_preview(
         ReportPreview::MarginSupplyOutlookV1(envelope) => {
             ReportPreview::MarginSupplyOutlookV1(envelope)
         }
+        ReportPreview::ExpensePostingReviewV1(envelope) => {
+            ReportPreview::ExpensePostingReviewV1(envelope)
+        }
     }
 }
 
@@ -176,7 +179,9 @@ fn authoritative_source_permission(source: &str) -> Option<&'static str> {
         "stock_moves" => Some("stock_move"),
         "journals" => Some("account_journal"),
         "allocations" => Some("payment_reconciliation"),
-        "account_move_lines" | "account_moves" => Some("account_move"),
+        "account_move_lines" | "account_moves" | "account_move" => Some("account_move"),
+        "hr_expense" => Some("hr_expense"),
+        "expense_sheet" => Some("expense_sheet"),
         "owner_report_catalog" => None,
         _ => None,
     }

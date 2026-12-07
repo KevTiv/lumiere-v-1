@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, Utc};
+use lumiere_policy_core::tenant_privacy::ProtectedOperation;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -94,7 +95,7 @@ pub(crate) struct DatasetField {
     pub name: String,
     #[serde(rename = "type")]
     pub kind: DatasetFieldType,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub nullable: bool,
 }
 
@@ -201,6 +202,8 @@ pub(super) struct DatasetIssueRequest {
     pub scope: SandboxScope,
     pub schema: DatasetSchema,
     pub rows: Vec<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disclosure_policy: Option<ProtectedOperation>,
     pub expires_at: String,
     pub source_capabilities: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -210,6 +213,33 @@ pub(super) struct DatasetIssueRequest {
 }
 
 impl DatasetIssueRequest {
+    pub(super) fn reviewed(
+        scope: SandboxScope,
+        operation: ProtectedOperation,
+        rows: Vec<Value>,
+    ) -> Result<Self> {
+        let definition = super::reviewed::definition(operation)?;
+        if operation == ProtectedOperation::ProductDiscountComparisonV1 {
+            ensure!(
+                (2..=8).contains(&rows.len()),
+                "invalid protected product selection"
+            );
+        }
+        let request = Self {
+            scope,
+            schema: definition.schema.clone(),
+            rows,
+            disclosure_policy: Some(operation),
+            expires_at: (Utc::now() + chrono::Duration::seconds(super::MAX_DATASET_TTL_SECONDS))
+                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            source_capabilities: definition.source_capabilities.clone(),
+            watermark: None,
+            provenance_ref: None,
+        };
+        request.validate()?;
+        Ok(request)
+    }
+
     pub(super) fn validate(&self) -> Result<()> {
         self.scope.validate()?;
         self.schema.validate()?;
@@ -295,9 +325,24 @@ pub(super) struct DatasetEnvelope {
 pub(super) struct ExecutionRequest {
     pub scope: SandboxScope,
     pub request_key: String,
-    pub program: String,
+    #[serde(flatten)]
+    source: ExecutionSource,
+    #[serde(skip)]
+    reviewed_row_count: Option<u32>,
     pub dataset_ids: Vec<String>,
     pub profile_ref: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(untagged)]
+enum ExecutionSource {
+    Program {
+        program: String,
+    },
+    Reviewed {
+        #[serde(rename = "computationId")]
+        operation: ProtectedOperation,
+    },
 }
 
 impl ExecutionRequest {
@@ -319,10 +364,71 @@ impl ExecutionRequest {
         Ok(Self {
             scope,
             request_key: format!("{:x}", Sha256::digest(identity)),
-            program,
+            source: ExecutionSource::Program { program },
+            reviewed_row_count: None,
             dataset_ids,
             profile_ref,
         })
+    }
+    pub(super) fn reviewed(
+        scope: SandboxScope,
+        operation: ProtectedOperation,
+        dataset: &DatasetHandle,
+        profile_ref: String,
+    ) -> Result<Self> {
+        scope.validate()?;
+        ensure!(
+            profile_ref.strip_prefix("sha256:").is_some_and(is_hash),
+            "invalid reviewed runtime profile"
+        );
+        dataset_id(&dataset.id)?;
+        let definition = super::reviewed::definition(operation)?;
+        ensure!(
+            dataset.schema_ref == definition.schema.schema_ref
+                && dataset.source_capabilities == definition.source_capabilities,
+            "reviewed dataset schema or source mismatch"
+        );
+        ensure!(
+            dataset.row_count <= 1000
+                && (operation != ProtectedOperation::ProductDiscountComparisonV1
+                    || (2..=8).contains(&dataset.row_count)),
+            "invalid reviewed dataset size"
+        );
+        let dataset_ids = vec![dataset.id.clone()];
+        let identity = serde_json::to_vec(&(
+            &scope,
+            "reviewed",
+            operation,
+            &definition.program_hash,
+            &dataset_ids,
+            &profile_ref,
+        ))?;
+        Ok(Self {
+            request_key: format!("{:x}", Sha256::digest(identity)),
+            scope,
+            source: ExecutionSource::Reviewed { operation },
+            dataset_ids,
+            profile_ref,
+            reviewed_row_count: Some(dataset.row_count),
+        })
+    }
+
+    pub(super) fn program_hash(&self) -> Result<String> {
+        Ok(match &self.source {
+            ExecutionSource::Program { program } => {
+                format!("{:x}", Sha256::digest(program.as_bytes()))
+            }
+            ExecutionSource::Reviewed { operation } => super::reviewed::definition(*operation)?
+                .program_hash
+                .clone(),
+        })
+    }
+
+    fn operation(&self) -> Option<ProtectedOperation> {
+        match self.source {
+            ExecutionSource::Program { .. } => None,
+            ExecutionSource::Reviewed { operation } => Some(operation),
+        }
     }
 }
 
@@ -486,6 +592,7 @@ pub(crate) struct ExecutionSnapshot {
     pub scope: SandboxScope,
     pub profile_ref: String,
     pub program_hash: String,
+    pub computation_id: Option<ProtectedOperation>,
     pub dataset_ids: Vec<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -518,6 +625,19 @@ impl ExecutionSnapshot {
                 || (self.evidence.is_empty() && self.artifacts.is_empty()),
             "sandbox output is unavailable until execution and cleanup complete"
         );
+        let reviewed = self
+            .computation_id
+            .map(super::reviewed::definition)
+            .transpose()?;
+        if let Some(definition) = reviewed.as_ref() {
+            ensure!(
+                self.program_hash == definition.program_hash
+                    && self.dataset_ids.len() == 1
+                    && self.evidence.is_empty()
+                    && (self.status != ExecutionStatus::Completed || self.artifacts.len() == 1),
+                "reviewed sandbox program or result substitution denied"
+            );
+        }
         for evidence in &self.evidence {
             validate_sources(&evidence.source_datasets, &self.dataset_ids)?;
             validate_evidence(&evidence.kind, &evidence.value)?;
@@ -547,6 +667,15 @@ impl ExecutionSnapshot {
                 artifact.sha256 == format!("{:x}", Sha256::digest(artifact.content.as_bytes())),
                 "sandbox artifact content hash mismatch"
             );
+            if let (Some(operation), Some(definition)) = (self.computation_id, reviewed.as_ref()) {
+                ensure!(
+                    artifact.name == definition.artifact_name
+                        && artifact.source_datasets == self.dataset_ids,
+                    "reviewed sandbox artifact substitution denied"
+                );
+                super::reviewed::validate_result(operation, &artifact.content, None)?;
+                continue;
+            }
             let data: Value = serde_json::from_str(&artifact.content)
                 .context("sandbox artifact content is not JSON")?;
             exact_fields(&data, &["kind", "value"])?;
@@ -578,9 +707,17 @@ impl ExecutionSnapshot {
             "sandbox execution input substitution denied"
         );
         ensure!(
-            self.program_hash == format!("{:x}", Sha256::digest(request.program.as_bytes())),
+            self.computation_id == request.operation()
+                && self.program_hash == request.program_hash()?,
             "sandbox execution program substitution denied"
         );
+        if let (Some(operation), Some(artifact)) = (self.computation_id, self.artifacts.first()) {
+            super::reviewed::validate_result(
+                operation,
+                &artifact.content,
+                request.reviewed_row_count,
+            )?;
+        }
         // Output is deliberately not turned into ToolOutput here. The
         // controller's disclosure validator and current answer-admission
         // service own the subsequent release boundary.

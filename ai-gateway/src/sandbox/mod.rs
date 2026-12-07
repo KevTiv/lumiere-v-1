@@ -8,6 +8,7 @@
 
 mod client;
 mod protocol;
+pub(crate) mod reviewed;
 
 use anyhow::{ensure, Context, Result};
 use chrono::{Duration, Utc};
@@ -24,6 +25,7 @@ use crate::{
 };
 
 pub(crate) use client::SandboxControllerClient;
+pub(crate) type ReviewedExecution = client::ReviewedExecution;
 pub(crate) use protocol::{DatasetHandle, DatasetSchema, SandboxScope};
 pub(crate) type ExecutionSnapshot = protocol::ExecutionSnapshot;
 
@@ -145,6 +147,7 @@ async fn acquire_authorized(
         scope,
         schema: source.schema.clone(),
         rows,
+        disclosure_policy: None,
         expires_at,
         source_capabilities: vec![prepared.capability_key],
         watermark: source.watermark.clone(),

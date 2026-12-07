@@ -530,6 +530,7 @@ async fn run_legacy_skill(state: &AppState, req: RunSkillRequest) -> Result<RunS
         &skill,
         &query,
         &tool_payloads,
+        tool_ctx.actor.as_ref(),
     )
     .await?;
 
@@ -912,6 +913,12 @@ pub async fn run_skill_admitted(
         actor: Some(actor),
     };
 
+    let transport = crate::providers::privacy::PrivacyCheckedLlm::for_scope(
+        state,
+        req.org_id,
+        req.company_id,
+        tool_ctx.actor.as_ref(),
+    );
     if let Some(catalog) = governed_catalog {
         let model_config_store = StdbModelConfigurationStore {
             reader: tool_ctx.stdb.as_ref(),
@@ -932,7 +939,7 @@ pub async fn run_skill_admitted(
         };
         let decision_provider = RoutedDecisionProvider::new(
             &intelligence_router,
-            state.providers.llm.as_ref(),
+            &transport,
             &ledger,
             &agent,
             req.org_id,
@@ -944,7 +951,7 @@ pub async fn run_skill_admitted(
         .with_actor_skill_access(&actor_skill_access, &skill_key);
         let review_provider = RoutedDecisionProvider::new(
             &intelligence_router,
-            state.providers.llm.as_ref(),
+            &transport,
             &ledger,
             &agent,
             req.org_id,
@@ -956,7 +963,7 @@ pub async fn run_skill_admitted(
         .with_actor_skill_access(&actor_skill_access, &skill_key);
         let generation_provider = RoutedGenerationProvider::new(
             &intelligence_router,
-            state.providers.llm.as_ref(),
+            &transport,
             &ledger,
             &agent,
             req.org_id,
@@ -966,7 +973,7 @@ pub async fn run_skill_admitted(
         .with_actor_skill_access(&actor_skill_access, &skill_key);
         let reasoning_provider = RoutedReasoningProvider::new(
             &intelligence_router,
-            state.providers.llm.as_ref(),
+            &transport,
             &ledger,
             &agent,
             req.org_id,
@@ -2057,6 +2064,7 @@ async fn synthesize_summary(
     skill: &LoadedSkill,
     query: &str,
     tool_payloads: &[Value],
+    actor: Option<&ActorCredentials>,
 ) -> Result<(String, u32)> {
     if tool_payloads.is_empty() {
         return Ok((
@@ -2108,6 +2116,9 @@ async fn synthesize_summary(
         reader: spend_reader,
     };
     let intelligence_policy_ref = intelligence_policy_ref(&skill.config_json)?;
+    let transport =
+        crate::providers::privacy::PrivacyCheckedLlm::for_scope(state, org_id, company_id, actor);
+    transport.require_generation().await?;
     let response = generate_routed_for_run(
         &model_store,
         &ledger,
@@ -2116,7 +2127,7 @@ async fn synthesize_summary(
         run_id,
         agent,
         intelligence_policy_ref.as_deref(),
-        state.providers.llm.as_ref(),
+        &transport,
         GenerationRequest {
             objective: user,
             context: json!({"tool_results": tool_payloads}),

@@ -63,6 +63,11 @@ export function accountMoveBatchSelection(ids: string | null, company: string | 
 }
 export const accountPaymentHref = byId("accounting", "payments")
 export const expenseSheetHref = byId("expenses", "expense-sheets")
+export function expensePostingReviewHref(companyId: bigint, month?: string): string {
+  const params = new URLSearchParams({ tab: "owner-reports", ownerReportKey: "expense_posting_review_v1", companyId: String(companyId) })
+  if (month) params.set("reviewMonth", month)
+  return `/reports?${params}`
+}
 
 export const moduleBackfillTabs = {
   sales: 'customer-sales',

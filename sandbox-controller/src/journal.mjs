@@ -65,9 +65,9 @@ export class ExecutionJournal {
     const row = this.#db.prepare('SELECT record FROM datasets WHERE id = ?').get(id);
     return row ? JSON.parse(row.record) : undefined;
   }
-  revokeDataset(id) {
+  revokeDataset(id, scope) {
     const record = this.getDataset(id);
-    if (!record) return;
+    if (!record || (scope && scopeKey(record.scope) !== scopeKey(scope))) return;
     record.revoked = true;
     // Access revocation and removal of the temporary row copy are one write.
     record.rows = [];

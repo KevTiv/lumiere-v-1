@@ -2,12 +2,13 @@ use std::{str::FromStr, sync::Arc};
 
 use axum::{
     extract::{Path, Query, State},
-    http::{HeaderMap, StatusCode},
+    http::{header::CACHE_CONTROL, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, patch, post},
     Json, Router,
 };
 use chrono::{DateTime, SecondsFormat, Utc};
+use lumiere_policy_core::tenant_privacy::ProtectedOperation;
 use lumiere_report_schedule::ReportSchedule;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -18,25 +19,35 @@ use crate::{
     error::ApiError,
     query_exec::{resolve_membership_company_id, row_u64},
     reports::{
-        artifacts::read_artifact,
+        artifacts::{
+            read_artifact, record_generated_report, verify_artifact_bytes, verify_artifact_key,
+        },
         auth::{
             ensure_report_access, ensure_report_history_access, mask_report_preview, ReportAccess,
         },
         catalog::{report_catalog, ReportCatalogV1},
-        common::{GeneratedOwnerReportHistoryRow, ReportKey, ReportPreviewRequest},
+        common::{GeneratedOwnerReportArtifactRow, ReportKey, ReportPreviewRequest},
         execution_context::InteractiveReportContext,
         generation::{generate_owner_report, ReportExecutionContext},
-        service::{preview_report, report_artifact_key, report_history, ReportPreview},
+        render::render_pdf,
+        service::{preview_report, report_artifact, report_history, ReportPreview},
     },
+    session::ApiSession,
     state::AppState,
     trusted_context::TrustedOperationContext,
     web_session::{require_org, resolve_session},
 };
 
+use super::ai_privacy::{authorize_operation, reauthorize_operation};
+
+const EXPENSE_REPORT: ReportKey = ReportKey::ExpensePostingReviewV1;
+const EXPENSE_OPERATION: ProtectedOperation = ProtectedOperation::ExpensePostingReviewV1;
+
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ReportHistoryQuery {
     company_id: u64,
+    preferred_report_id: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -114,13 +125,18 @@ async fn preview_post(
     cookies: Cookies,
     Path(report_key): Path<String>,
     Json(request): Json<ReportPreviewRequest>,
-) -> Result<Json<ReportPreview>, ApiError> {
-    let session = resolve_session(&state, &headers, &cookies)
+) -> Result<Response, ApiError> {
+    let mut session = resolve_session(&state, &headers, &cookies)
         .await?
         .ok_or(ApiError::Unauthorized)?;
     let organization_id = require_org(&session)?;
     let report_key = ReportKey::from_str(&report_key)
         .map_err(|_| ApiError::NotFound("Unknown report key".into()))?;
+    if report_key == EXPENSE_REPORT {
+        let (preview, _) =
+            protected_expense_preview(&state, &mut session, request, ReportAccess::Preview).await?;
+        return Ok(([(CACHE_CONTROL, "private, no-store")], Json(preview)).into_response());
+    }
     ensure_report_access(
         session.field_access.as_ref(),
         report_key,
@@ -147,7 +163,7 @@ async fn preview_post(
     .await?;
     let preview = mask_report_preview(preview, session.field_access.as_ref());
 
-    Ok(Json(preview))
+    Ok(Json(preview).into_response())
 }
 
 async fn history_get(
@@ -155,7 +171,7 @@ async fn history_get(
     headers: HeaderMap,
     cookies: Cookies,
     Query(query): Query<ReportHistoryQuery>,
-) -> Result<Json<Vec<GeneratedOwnerReportHistoryRow>>, ApiError> {
+) -> Result<Response, ApiError> {
     let session = resolve_session(&state, &headers, &cookies)
         .await?
         .ok_or(ApiError::Unauthorized)?;
@@ -175,11 +191,26 @@ async fn history_get(
         "owner-report history company scope mismatch",
     )
     .await?;
-    let _context = context.with_company_scope(vec![company_id])?;
+    let context = context.with_company_scope(vec![company_id])?;
     let client = state.stdb.clone();
-    Ok(Json(
-        report_history(&client, organization_id, company_id).await?,
-    ))
+    let mut rows = report_history(
+        &client,
+        organization_id,
+        company_id,
+        context.actor_identity(),
+        query.preferred_report_id,
+    )
+    .await?;
+    if rows
+        .iter()
+        .any(|row| row.report_key == EXPENSE_REPORT.as_str())
+        && authorize_operation(&state, &session, company_id, EXPENSE_OPERATION)
+            .await
+            .is_err()
+    {
+        rows.retain(|row| row.report_key != EXPENSE_REPORT.as_str());
+    }
+    Ok(([(CACHE_CONTROL, "private, no-store")], Json(rows)).into_response())
 }
 
 async fn owner_schedule_recipients_get(
@@ -299,6 +330,11 @@ async fn owner_schedule_create(
     let organization_id = require_org(&session)?;
     let report_key = ReportKey::from_str(&input.report_key)
         .map_err(|_| ApiError::BadRequest("unknown owner report key".into()))?;
+    if report_key == EXPENSE_REPORT {
+        return Err(ApiError::Forbidden(
+            "Expense Posting Review runs interactively".into(),
+        ));
+    }
     ensure_report_access(
         session.field_access.as_ref(),
         report_key,
@@ -411,22 +447,53 @@ async fn artifact_get(
     cookies: Cookies,
     Path(report_id): Path<u64>,
 ) -> Result<Response, ApiError> {
-    let session = resolve_session(&state, &headers, &cookies)
+    let mut session = resolve_session(&state, &headers, &cookies)
         .await?
         .ok_or(ApiError::Unauthorized)?;
     let organization_id = require_org(&session)?;
     ensure_report_history_access(session.field_access.as_ref())?;
     let trusted = TrustedOperationContext::for_resource_read(&state, &session)?;
-    let client = trusted.client();
-    let (_company_id, artifact_key) =
-        report_artifact_key(&client, organization_id, report_id).await?;
-    let bytes = read_artifact(&state.config.report_artifact_store, &artifact_key)
+    let artifact = report_artifact(
+        trusted.client(),
+        organization_id,
+        report_id,
+        trusted.actor_identity(),
+    )
+    .await?;
+    let admission = if artifact.report_key == EXPENSE_REPORT.as_str() {
+        Some(
+            ProtectedReportAdmission::for_expense(
+                &state,
+                &session,
+                artifact.company_id,
+                ReportAccess::Export,
+            )
+            .await?,
+        )
+    } else {
+        resolve_membership_company_id(
+            &state.stdb,
+            organization_id,
+            trusted.actor_identity(),
+            Some(artifact.company_id),
+            "owner-report artifact company scope mismatch",
+        )
+        .await?;
+        None
+    };
+    verify_artifact_key(&artifact, organization_id, trusted.actor_identity())?;
+    let bytes = read_artifact(&state.config.report_artifact_store, &artifact.artifact_key)
         .await?
         .ok_or_else(|| ApiError::NotFound("report artifact is unavailable".into()))?;
+    verify_artifact_bytes(&artifact, &bytes)?;
+    if let Some(admission) = admission {
+        admission.recheck(&state, &mut session).await?;
+    }
     Ok((
         [
             (axum::http::header::CONTENT_TYPE, "application/pdf"),
             (axum::http::header::CONTENT_DISPOSITION, "attachment"),
+            (CACHE_CONTROL, "private, no-store"),
         ],
         bytes,
     )
@@ -440,12 +507,15 @@ async fn pdf_post(
     Path(report_key): Path<String>,
     Json(request): Json<ReportPreviewRequest>,
 ) -> Result<Response, ApiError> {
-    let session = resolve_session(&state, &headers, &cookies)
+    let mut session = resolve_session(&state, &headers, &cookies)
         .await?
         .ok_or(ApiError::Unauthorized)?;
     require_org(&session)?;
     let report_key = ReportKey::from_str(&report_key)
         .map_err(|_| ApiError::NotFound("Unknown report key".into()))?;
+    if report_key == EXPENSE_REPORT {
+        return protected_expense_export(&state, &mut session, request).await;
+    }
     let context = InteractiveReportContext::from_session(&state, &session)?;
     let generated = generate_owner_report(
         &state,
@@ -461,11 +531,182 @@ async fn pdf_post(
         .into_response())
 }
 
+struct ProtectedReportAdmission {
+    context: TrustedOperationContext,
+    company: u64,
+    revision: u64,
+    access: ReportAccess,
+}
+
+impl ProtectedReportAdmission {
+    async fn for_expense(
+        state: &AppState,
+        session: &ApiSession,
+        company: u64,
+        access: ReportAccess,
+    ) -> Result<Self, ApiError> {
+        let (context, revision) =
+            authorize_operation(state, session, company, EXPENSE_OPERATION).await?;
+        ensure_report_access(Some(context.field_access()), EXPENSE_REPORT, access)?;
+        Ok(Self {
+            context,
+            company,
+            revision,
+            access,
+        })
+    }
+
+    async fn recheck(
+        &self,
+        state: &AppState,
+        session: &mut ApiSession,
+    ) -> Result<TrustedOperationContext, ApiError> {
+        let fresh = reauthorize_operation(
+            state,
+            session,
+            self.company,
+            EXPENSE_OPERATION,
+            &self.context,
+            self.revision,
+        )
+        .await?;
+        ensure_report_access(Some(fresh.field_access()), EXPENSE_REPORT, self.access)?;
+        Ok(fresh)
+    }
+}
+
+async fn protected_expense_preview(
+    state: &AppState,
+    session: &mut ApiSession,
+    request: ReportPreviewRequest,
+    access: ReportAccess,
+) -> Result<(ReportPreview, ProtectedReportAdmission), ApiError> {
+    let admission =
+        ProtectedReportAdmission::for_expense(state, session, request.company_id, access).await?;
+    let context = &admission.context;
+    let preview = preview_report(
+        context.client(),
+        EXPENSE_REPORT,
+        context.organization_id(),
+        context.actor_identity(),
+        request,
+    )
+    .await?;
+    admission.recheck(state, session).await?;
+    Ok((preview, admission))
+}
+
+async fn protected_expense_export(
+    state: &AppState,
+    session: &mut ApiSession,
+    request: ReportPreviewRequest,
+) -> Result<Response, ApiError> {
+    let (preview, admission) =
+        protected_expense_preview(state, session, request, ReportAccess::Export).await?;
+    let bytes = render_pdf(state, &preview).await?;
+    let current = admission.recheck(state, session).await?;
+    let recorded = record_generated_report(
+        state,
+        current.client(),
+        current.organization_id(),
+        &preview,
+        &bytes,
+        Some(admission.context.correlation_id()),
+    )
+    .await?;
+    admission.recheck(state, session).await?;
+    let mut response = (
+        [
+            (axum::http::header::CONTENT_TYPE, "application/pdf"),
+            (CACHE_CONTROL, "private, no-store"),
+        ],
+        bytes,
+    )
+        .into_response();
+    response.headers_mut().insert(
+        "x-lumiere-owner-report-id",
+        axum::http::HeaderValue::from(recorded.id),
+    );
+    Ok(response)
+}
+
+#[derive(Deserialize)]
+struct SavedExpenseReportParameters {
+    scope: SavedExpenseReportScope,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedExpenseReportScope {
+    organization_id: u64,
+    company_id: u64,
+    local_date: String,
+    timezone: String,
+}
+
+fn expense_rerun_request(
+    artifact: &GeneratedOwnerReportArtifactRow,
+    organization: u64,
+) -> Result<ReportPreviewRequest, ApiError> {
+    if artifact.report_key != EXPENSE_REPORT.as_str() || artifact.schema_version != 1 {
+        return Err(ApiError::Unprocessable(
+            "This report version cannot be rerun".into(),
+        ));
+    }
+    let parameters: SavedExpenseReportParameters = serde_json::from_str(&artifact.parameters_json)
+        .map_err(|_| {
+            ApiError::Unavailable("Saved expense report parameters are unavailable".into())
+        })?;
+    let scope = parameters.scope;
+    if scope.organization_id != organization || scope.company_id != artifact.company_id {
+        return Err(ApiError::Unavailable(
+            "Saved expense report scope could not be verified".into(),
+        ));
+    }
+    Ok(ReportPreviewRequest {
+        company_id: scope.company_id,
+        date: scope.local_date,
+        timezone: scope.timezone,
+        scenario: None,
+    })
+}
+
+async fn artifact_rerun_post(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    cookies: Cookies,
+    Path(report_id): Path<u64>,
+) -> Result<Response, ApiError> {
+    let mut session = resolve_session(&state, &headers, &cookies)
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    ensure_report_history_access(session.field_access.as_ref())?;
+    let trusted = TrustedOperationContext::for_resource_read(&state, &session)?;
+    let artifact = report_artifact(
+        trusted.client(),
+        trusted.organization_id(),
+        report_id,
+        trusted.actor_identity(),
+    )
+    .await?;
+    let request = expense_rerun_request(&artifact, trusted.organization_id())?;
+    verify_artifact_key(
+        &artifact,
+        trusted.organization_id(),
+        trusted.actor_identity(),
+    )?;
+    protected_expense_export(&state, &mut session, request).await
+}
+
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/reports/catalog", get(catalog_get))
         .route("/reports/history", get(history_get))
         .route("/reports/history/:report_id/pdf", get(artifact_get))
+        .route(
+            "/reports/history/:report_id/rerun",
+            post(artifact_rerun_post),
+        )
         .route(
             "/reports/schedules/recipients",
             get(owner_schedule_recipients_get),
@@ -492,6 +733,32 @@ mod owner_schedule_tests {
     use super::*;
 
     #[test]
+    fn expense_report_rerun_uses_saved_company_date_timezone_and_exact_version() {
+        let mut artifact = GeneratedOwnerReportArtifactRow {
+            company_id: 7,
+            report_key: EXPENSE_REPORT.to_string(),
+            schema_version: 1,
+            artifact_key: String::new(),
+            output_hash: String::new(),
+            parameters_json: json!({"scope": {
+                "organizationId":42, "companyId":7,
+                "localDate":"2026-07-01", "timezone":"Africa/Kigali"
+            }})
+            .to_string(),
+        };
+        let request = expense_rerun_request(&artifact, 42).unwrap();
+        assert_eq!(request.company_id, 7);
+        assert_eq!(request.date, "2026-07-01");
+        assert_eq!(request.timezone, "Africa/Kigali");
+        assert!(expense_rerun_request(&artifact, 41).is_err());
+        artifact.company_id = 8;
+        assert!(expense_rerun_request(&artifact, 42).is_err());
+        artifact.company_id = 7;
+        artifact.schema_version = 2;
+        assert!(expense_rerun_request(&artifact, 42).is_err());
+    }
+
+    #[test]
     fn legacy_create_timestamp_does_not_override_the_server_calculation() {
         let input: OwnerScheduleInput = serde_json::from_value(json!({
             "name": "Daily owner report",
@@ -510,3 +777,7 @@ mod owner_schedule_tests {
         assert_eq!(input.timing.first_run(now).unwrap(), expected);
     }
 }
+
+#[cfg(test)]
+#[path = "reports/protected_expense_tests.rs"]
+mod protected_expense_tests;

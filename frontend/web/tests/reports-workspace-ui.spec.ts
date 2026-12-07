@@ -129,3 +129,59 @@ test("owner report scheduling previews the server-calculated delivery and submit
   expect(request.postDataJSON()).toMatchObject({ hour: 14, minute: 0, frequency: "daily", companyId: 1 })
   expect(request.postDataJSON()).not.toHaveProperty("nextRun")
 })
+
+test("expense posting review opens exact evidence and reruns the saved period only on request", async ({ page }) => {
+  test.setTimeout(120_000)
+  const key = "expense_posting_review_v1"
+  const total = { minorUnits: 1200, scale: 2 }
+  let reruns = 0
+  const firstId = "9007199254740995"
+  const rerunId = "18446744073709551615"
+  await page.route("**/api/reports/catalog", route => route.fulfill({ json: { catalogSchemaVersion: 1, reports: [{
+    key, schemaVersion: 1, title: "Expense posting review", description: "Monthly expense review",
+    mandatorySections: [], authoritativeSources: [], availability: "preview", maxWindowDays: 31, manualOnly: true,
+  }] } }))
+  await page.route("**/api/reports/schedules/**", route => route.fulfill({ json: [] }))
+  await page.route("**/api/reports/schedules?**", route => route.fulfill({ json: { schedules: [], runs: [] } }))
+  await page.route("**/api/reports/history?**", route => {
+    const pinned = new URL(route.request().url()).searchParams.get("preferredReportId")
+    const rows = pinned === rerunId && reruns > 0 ? [rerunId, firstId] : [firstId]
+    return route.fulfill({ json: rows.map(idText => ({
+      id: Number(idText), idText, reportKey: key, schemaVersion: 1, generatedAt: "2026-10-05",
+    })) })
+  })
+  await page.route(`**/api/reports/${key}/preview`, route => {
+    const { companyId, date, timezone } = route.request().postDataJSON()
+    return route.fulfill({ json: {
+      reportKey: key, schemaVersion: 1, scope: { companyId, organizationId: 1, localDate: date.slice(0, 7) + "-01", timezone },
+      report: { expenseCount: 1, total, states: [{ state: "posted", count: 1, total }], missingReceiptCount: 1,
+        holdCount: 0, postedEvidenceCount: 1, missingPostingCount: 0, excludedOtherCurrencyCount: 0,
+        evidence: [{ expenseId: "9007199254740993", sheetId: "4", postedMoveId: "5", state: "posted", missingReceipt: true, onHold: false }],
+        evidenceOmittedCount: 0 },
+      sourceWatermark: { cutoffLabel: date, windowStartUtc: date, windowEndUtc: date }, caveats: [], watermark: "Synthetic evidence",
+    } })
+  })
+  await page.route(`**/api/reports/history/${firstId}/rerun`, route => {
+    expect(route.request().method()).toBe("POST")
+    expect(route.request().postData()).toBeNull()
+    reruns++
+    return route.fulfill({ contentType: "application/pdf", headers: { "X-Lumiere-Owner-Report-Id": rerunId }, body: "%PDF-1.4" })
+  })
+
+  await page.goto(`/reports-workspace?tab=owner-reports&ownerReportKey=${key}`, { waitUntil: "domcontentloaded" })
+  await expect(page.getByTestId("reports-fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
+  await expect(page.getByRole("button", { name: "Create schedule" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Preview", exact: true }).click()
+  await expect(page.getByRole("link", { name: "9007199254740993" })).toHaveAttribute("href", "/expenses?tab=expenses&filter=id%3A9007199254740993&companyId=1")
+  await expect(page.getByRole("link", { name: "5", exact: true })).toHaveAttribute("href", "/accounting?tab=journal-entries&filter=id%3A5&companyId=1")
+  await expect(page.getByRole("button", { name: "XLSX" })).toHaveCount(0)
+  await expect(page.locator(`a[href="/api/reports/history/${firstId}/pdf"]`)).toBeVisible()
+  expect(reruns).toBe(0)
+  await page.getByRole("button", { name: "Rerun for the same period" }).click()
+  await expect(page.locator(`a[href="/api/reports/history/${rerunId}/pdf"]`)).toBeVisible()
+  expect(new URL(page.url()).searchParams.get("ownerReportId")).toBe(rerunId)
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(page.getByTestId("reports-fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
+  await expect(page.locator(`a[href="/api/reports/history/${rerunId}/pdf"]`)).toBeVisible()
+  expect(reruns).toBe(1)
+})

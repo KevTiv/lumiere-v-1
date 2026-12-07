@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react"
 import Link from "next/link"
+import { expensePostingReviewHref } from "@lumiere/erp-shared/record-links"
 import { useTranslation } from "@lumiere/i18n"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { cn } from "@lumiere/ui/lib/utils"
@@ -40,7 +41,10 @@ export function ExpensesInboxPanel({ organizationId, companyId, onOpenExpense }:
   const labels = { "to-approve": "toApprove", "missing-receipt": "missingReceipt", "unmatched-card": "unmatchedCard" }
 
   return <div className="space-y-4" data-testid="expenses-inbox-panel">
-    <h2 className="text-lg font-medium">{t("expenses.inbox.title")}</h2>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-lg font-medium">{t("expenses.inbox.title")}</h2>
+      {companyId > 0n && <Link className="text-sm underline" href={expensePostingReviewHref(companyId)}>Monthly expense posting review</Link>}
+    </div>
     <div role="group" aria-label={t("expenses.inbox.title")} className={workspaceStyles.workspaceNav}>
       {queues.map(id => <Button key={id} variant="ghost" size="sm" className={cn(workspaceStyles.workspaceLink, queue === id && workspaceStyles.workspaceLinkActive)} onClick={() => { setQueue(id); setStatus(null) }}
         data-testid={`expenses-inbox-${id}`} aria-pressed={queue === id}>{t(`expenses.inbox.${labels[id]}`)}</Button>)}

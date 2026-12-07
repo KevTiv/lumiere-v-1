@@ -15,6 +15,7 @@ import { HeaderTrailingProvider } from "./dashboard-header"
 import { CompanySwitcher } from "../settings/company-switcher"
 import { useRBAC } from "../lib/rbac-context"
 import { buildNavGroups } from "../lib/navigation-catalog"
+import { TENANT_PRIVACY_SETTINGS_PATH } from "../lib/product-surface-catalog"
 import { Breadcrumb } from "../components/breadcrumb"
 
 /** Allows the sidebar to remain usable outside the application shell (e.g. previews). */
@@ -39,6 +40,7 @@ function WorkspaceBreadcrumbs() {
   const modulePath = pathname?.split("/").slice(0, 2).join("/")
   const module = buildNavGroups(t).flatMap((group) => group.items).find((item) => item.href === modulePath)
   if (!module) return null
+  const isPrivacySettings = pathname === TENANT_PRIVACY_SETTINGS_PATH
 
   return (
     <Breadcrumb
@@ -46,9 +48,9 @@ function WorkspaceBreadcrumbs() {
       data-testid="workspace-breadcrumbs"
       className="hidden min-w-0 text-xs text-muted-foreground md:block group-has-[[data-slot=record-breadcrumbs]]/workspace:hidden!"
     >
-      {pathname === module.href ? (
+      {pathname === module.href || isPrivacySettings ? (
         <span aria-current="page" className="block max-w-56 truncate font-medium text-foreground">
-          {module.label}
+          {isPrivacySettings ? t("settings.tenantPrivacy.title", { defaultValue: "Tenant AI privacy" }) : module.label}
         </span>
       ) : (
         <Link href={module.href} className="block max-w-56 truncate rounded px-1 py-0.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
@@ -96,7 +98,7 @@ function WorkspaceAccountMenu({
   const { theme, setTheme, density, setDensity } = useTheme()
   const { t } = useTranslation()
   const { open, setOpen } = useSidebar()
-  const { currentUser, roles } = useRBAC()
+  const { currentUser, roles, checkPermission, permissionsReady } = useRBAC()
   const [signingOut, setSigningOut] = useState(false)
   const userLabel = accountUserLabel(userProfile) || currentUser?.name?.trim() || t("nav.signedIn")
   const roleId = currentUser?.roles[0]
@@ -173,6 +175,12 @@ function WorkspaceAccountMenu({
               onClick={() => setOpen(false)}>{t("workspaceShell.compact", { defaultValue: "Compact" })}</Button>
           </div>
         </fieldset>
+        {permissionsReady && checkPermission("organization", "write").allowed && (
+          <a className="rounded text-sm font-medium underline underline-offset-2 focus-visible:ring-2"
+            href={TENANT_PRIVACY_SETTINGS_PATH}>
+            {t("settings.tenantPrivacy.title", { defaultValue: "Tenant AI privacy" })}
+          </a>
+        )}
         {onSignOut && <div className="border-t pt-3">
           <Button variant="outline" size="sm" className="w-full justify-start" data-testid="workspace-sign-out"
             disabled={signingOut} onClick={async () => {

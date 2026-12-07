@@ -6,11 +6,7 @@ export async function POST(req: NextRequest) {
   const res = await forwardToApiServerRequired(req)
 
   if (res.status >= 200 && res.status < 300) {
-    await captureServerEvent({
-      distinctId: 'server',
-      event: 'api_user_signed_up',
-      properties: { source: 'api' },
-    })
+    await captureServerEvent("api_user_signed_up")
   }
 
   return res
