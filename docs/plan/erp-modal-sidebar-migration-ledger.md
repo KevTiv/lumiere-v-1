@@ -82,3 +82,7 @@ Paths are relative to `frontend/packages/ui/src` for **UI**, `frontend/web/app/(
 - The form stress case at 390 × 340 with enlarged text verified whole-frame scrolling, focus on invalid input, reachable discard actions, and focus return. Record-sheet browser checks verified wrapping tabs, keyboard activation, and focus return at 320, 390, 768, and 1280 px.
 
 These are source, unit, and synthetic browser checks. The verification paths table also lists seeded business workflows that this fixture evidence does not exercise.
+
+## Integration with current main
+
+The PR integrates the migration on `d370db98f`. It also migrates six dialog sites added since the source baseline, covering ledger sources, document import, farm batches, catalog data quality, and two Assistant history-reference dialogs. The workspace tool host retains the mounted editor when switching between a dock and a fullscreen dialog. Dock eligibility uses available panel width and accounts for the gutters and outer inset.

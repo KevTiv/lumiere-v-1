@@ -109,11 +109,19 @@ for (const width of [320, 390, 768, 1024, 1040, 1440]) {
       expect(bounds.height).toBe(900)
     }
     await input.fill("Keep this question")
-    await panel.getByRole("button", { name: "Workspace context" }).click()
-    const context = page.getByRole("dialog", { name: "Workspace context" })
-    await expect(context.getByText("Accounting", { exact: true })).toBeVisible()
-    await page.keyboard.press("Escape")
-    await expect(context).toBeHidden()
+    const contextToggle = panel.getByRole("button", { name: "Workspace context" })
+    if (width === 1024) {
+      const context = panel.getByRole("complementary", { name: "Workspace context" })
+      await expect(context.getByText("Accounting", { exact: true })).toBeVisible()
+      await contextToggle.click()
+      await expect(context).toBeHidden()
+    } else {
+      await contextToggle.click()
+      const context = page.getByRole("dialog", { name: "Workspace context" })
+      await expect(context.getByText("Accounting", { exact: true })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(context).toBeHidden()
+    }
     await expect(input).toHaveValue("Keep this question")
     await expect(panel.getByRole("group", { name: "ERP quick actions" })).toBeHidden()
     await expect(panel.locator("header")).toHaveCSS("border-bottom-width", fitsDock ? "0px" : "1px")
