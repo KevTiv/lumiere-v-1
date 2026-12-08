@@ -615,7 +615,11 @@ export function ModularForm({
                 values={values}
                 value={values[field.name]}
                 onChange={(value) => handleChange(field.name, value)}
-                onBlur={() => {
+                onBlur={(event) => {
+                  const target = event.relatedTarget
+                  // Submit validates the form. Adding an error here can move Save before the click lands.
+                  if (target instanceof HTMLButtonElement && target.type === "submit"
+                    && target.form === event.currentTarget.closest("form")) return
                   const err = validateField(field, values[field.name])
                   setErrors((prev) => {
                     if (err) return prev[field.name] === err ? prev : { ...prev, [field.name]: err }
