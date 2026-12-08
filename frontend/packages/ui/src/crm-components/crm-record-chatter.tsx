@@ -17,14 +17,8 @@ import {
 import { finalizeCreateActivityParams } from "@lumiere/query-hooks/hooks/crm-params-merge"
 import type { CrmActivityTarget } from "@lumiere/stdb/types"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog"
+import { Dialog, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import { Textarea } from "@/components/ui/textarea"
 import { MarkdownView } from "@/components/ui/markdown-view"
 import { Input } from "@/components/ui/input"
@@ -667,24 +661,24 @@ export function CrmRecordChatterDialog({
   const { t } = useTranslation()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="form" layout="bounded" data-testid="record-chatter-dialog">
-        <DialogHeader>
+      <ErpModalContent size="form" data-testid="record-chatter-dialog">
+        <ErpModalHeader>
           <DialogTitle>{t("crm.chatter.dialogTitle")}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
+        </ErpModalHeader>
+        <ErpModalBody>
           <CrmRecordChatter
             organizationId={organizationId}
             resModel={resModel}
             resId={resId}
             recordTitle={recordTitle}
           />
-        </DialogBody>
-        <DialogFooter>
+        </ErpModalBody>
+        <ErpModalFooter>
           <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
             {t("common.close")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

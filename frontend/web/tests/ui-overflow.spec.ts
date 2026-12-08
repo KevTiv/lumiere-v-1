@@ -123,6 +123,9 @@ for (const width of [320, 390, 768, 1280]) {
     const dialog = page.getByRole("dialog")
     const tabs = dialog.getByRole("tablist", { name: "Record views" })
     await expectContained(dialog)
+    await dialog.evaluate(async (element) => {
+      await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
+    })
     await expectContained(tabs, tabs.getByRole("tab"))
     await tabs.getByRole("tab", { name: "Overview", exact: true }).focus()
     await page.keyboard.press("End")
@@ -364,6 +367,42 @@ for (const viewport of [
     await expect(opener).toBeFocused()
   })
 }
+
+test("short form dialog scrolls as a whole and keeps validation and discard reachable", { tag: "@dialog-fit" }, async ({ page }) => {
+  await openFixture(page, 390)
+  await page.setViewportSize({ width: 390, height: 340 })
+  await page.evaluate(() => { document.documentElement.style.fontSize = "150%" })
+
+  const opener = page.getByRole("button", { name: "Open stressed form dialog", exact: true })
+  await opener.click()
+  const dialog = page.getByTestId("form-modal-overflow-stress")
+  const save = dialog.getByTestId("form-submit-overflow-stress")
+  const close = dialog.getByRole("button", { name: "Close", exact: true })
+  const body = dialog.locator("[data-form-body]")
+
+  await expectInViewport(page, dialog)
+  await expect(body).toHaveCSS("overflow-y", "visible")
+  expect(await dialog.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+  await body.getByTestId("form-field-reference-0").fill("Unsaved reference")
+  const last = body.getByTestId("form-field-reference-19")
+  await last.fill("")
+  await save.scrollIntoViewIfNeeded()
+  await expectInViewport(page, save)
+  await save.click()
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(body.getByText("This field is required", { exact: true })).toBeVisible()
+
+  await close.scrollIntoViewIfNeeded()
+  await expectInViewport(page, close)
+  await close.click()
+  const discard = page.getByTestId("discard-changes-dialog")
+  await expectInViewport(page, discard)
+  await expect(discard.getByTestId("discard-changes-keep")).toBeFocused()
+  await discard.getByTestId("discard-changes-confirm").click()
+  await expect(dialog).toBeHidden()
+  await expect(opener).toBeFocused()
+})
 
 test("bounded dialog fallback keeps the body and footer reachable at 390x340", { tag: "@dialog-fit" }, async ({ page }) => {
   await openFixture(page, 390)

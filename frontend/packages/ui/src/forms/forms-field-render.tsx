@@ -1,5 +1,6 @@
 "use client"
 
+import type { FocusEvent } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { cn } from "../lib/utils"
 import type { FormField, FormValues } from "../lib/form-types"
@@ -53,7 +54,7 @@ interface FormFieldRendererProps {
   values?: FormValues
   value: unknown
   onChange: (value: unknown) => void
-  onBlur?: () => void
+  onBlur?: (event: FocusEvent<HTMLDivElement>) => void
   error?: string
   alignControl?: boolean
   aiSuggestion?: {
@@ -451,7 +452,7 @@ export function FormFieldRenderer({
       data-form-field={field.name}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          onBlur?.()
+          onBlur?.(event)
         }
       }}
       className={cn(

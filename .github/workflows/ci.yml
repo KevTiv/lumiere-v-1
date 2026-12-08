@@ -502,6 +502,9 @@ jobs:
       - name: Enforce shared select controls
         run: pnpm selects:check
 
+      - name: Enforce shared ERP modals
+        run: pnpm modals:check
+
       - name: Enforce immutable browser operation transport
         run: pnpm operation-transport:check
 

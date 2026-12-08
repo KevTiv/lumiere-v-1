@@ -20,15 +20,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -505,16 +498,16 @@ export function FormConfigSettings({ className }: FormConfigSettingsProps) {
 
       {/* Field Edit Dialog */}
       <Dialog open={isFieldDialogOpen} onOpenChange={setIsFieldDialogOpen}>
-        <DialogContent size="form" layout="bounded">
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{isNewField ? t("settings.formConfigSettings.dialog.addTitle") : t("settings.formConfigSettings.dialog.editTitle")}</DialogTitle>
             <DialogDescription>
               {t("settings.formConfigSettings.dialog.description")}
             </DialogDescription>
-          </DialogHeader>
+          </ErpModalHeader>
 
           {selectedField && (
-            <DialogBody className="space-y-6 py-4">
+            <ErpModalBody>
               {/* Basic Info */}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -739,18 +732,18 @@ export function FormConfigSettings({ className }: FormConfigSettingsProps) {
                   )}
                 </div>
               </div>
-            </DialogBody>
+            </ErpModalBody>
           )}
 
-          <DialogFooter>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setIsFieldDialogOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button onClick={handleSaveField}>
               {isNewField ? t("settings.formConfigSettings.dialog.addField") : t("settings.formConfigSettings.saveChanges")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </div>
   )

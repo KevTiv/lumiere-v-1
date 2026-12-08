@@ -27,12 +27,10 @@ import { periodReportHref } from "../lib/period-report-context"
 import { stbTimestampMicros, stbTimestampToExactIso } from "@lumiere/erp-shared/stb-timestamp"
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
 } from "../components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/select"
 
@@ -848,11 +846,11 @@ export function PeriodCloseChecklist({
           if (!open && !closing && !closePending) setReviewPeriodId(null)
         }}
       >
-        <DialogContent
+        <ErpModalContent
           size="record"
           showCloseButton={!closing && !closePending}
         >
-          <DialogHeader>
+          <ErpModalHeader>
             <DialogTitle>
               {t("accounting.periodClose.review.title", {
                 defaultValue: "Review this period",
@@ -864,30 +862,32 @@ export function PeriodCloseChecklist({
                   "Closing this period prevents new journal posting for dates in its range. It does not post drafts, reconcile bank lines, or generate reports.",
               })}
             </DialogDescription>
-          </DialogHeader>
-          {reviewSummary}
-          {draftMoves.count > 0 || bankLines.count > 0 ? (
-            <p role="alert">
-              {t("accounting.periodClose.review.outstanding", {
-                defaultValue:
-                  "This period has outstanding records listed in the checklist. Review them before you close.",
-              })}
-            </p>
-          ) : null}
-          {!draftMoves.available || !bankLines.available ? (
-            <p role="alert">
-              {t("accounting.periodClose.review.unknown", {
-                defaultValue:
-                  "Some record scope or source data cannot be verified. The checklist cannot confirm that this period is ready to close.",
-              })}
-            </p>
-          ) : null}
-          {closeError ? (
-            <p role="alert" className="text-destructive">
-              {closeError}
-            </p>
-          ) : null}
-          <DialogFooter>
+          </ErpModalHeader>
+          <ErpModalBody>
+            {reviewSummary}
+            {draftMoves.count > 0 || bankLines.count > 0 ? (
+              <p role="alert">
+                {t("accounting.periodClose.review.outstanding", {
+                  defaultValue:
+                    "This period has outstanding records listed in the checklist. Review them before you close.",
+                })}
+              </p>
+            ) : null}
+            {!draftMoves.available || !bankLines.available ? (
+              <p role="alert">
+                {t("accounting.periodClose.review.unknown", {
+                  defaultValue:
+                    "Some record scope or source data cannot be verified. The checklist cannot confirm that this period is ready to close.",
+                })}
+              </p>
+            ) : null}
+            {closeError ? (
+              <p role="alert" className="text-destructive">
+                {closeError}
+              </p>
+            ) : null}
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button
               variant="outline"
               disabled={closing || closePending}
@@ -909,8 +909,8 @@ export function PeriodCloseChecklist({
                 })}
               </Button>
             ) : null}
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </div>
   )

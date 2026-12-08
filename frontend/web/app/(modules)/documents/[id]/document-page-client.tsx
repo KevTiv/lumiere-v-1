@@ -80,7 +80,8 @@ import { firstFileFromFormValue } from '@/lib/document-blob-upload';
 import { useManagedDocumentUpload } from '@/lib/use-managed-document-upload';
 import { DocumentUploadReceipts } from '../../../../components/document-upload-receipts';
 import { DocumentViewerDialog } from '../../../../components/document-viewer-dialog';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@lumiere/ui/components/dialog';
+import { Dialog, DialogTitle } from '@lumiere/ui/components/dialog';
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from '@lumiere/ui/components/erp-modal';
 import { DataImportWorkspace } from '@/lib/data-import-workspace';
 import { DocumentImportButton } from '../../../../components/document-import-button';
 import { documentImportSource } from '@/lib/document-import-source';
@@ -578,12 +579,14 @@ function DocumentPageLoaded({
       <DocumentUploadReceipts rows={versionReceipts} error={uploads.error} onResume={uploads.resume} />
       {documentImport?.scope === importScopeKey && importScope ? (
         <Dialog open onOpenChange={(open) => { if (!open) setDocumentImport(null); }}>
-          <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-4xl">
-            <DialogHeader>
+          <ErpModalContent size="record">
+            <ErpModalHeader>
               <DialogTitle>{t('documents.page.openImport')}</DialogTitle>
-            </DialogHeader>
-            <DataImportWorkspace organizationId={organizationId} taskId={documentImport.taskId} syncUrl={false} />
-          </DialogContent>
+            </ErpModalHeader>
+            <ErpModalBody>
+              <DataImportWorkspace organizationId={organizationId} taskId={documentImport.taskId} syncUrl={false} />
+            </ErpModalBody>
+          </ErpModalContent>
         </Dialog>
       ) : null}
       <DocumentViewerDialog organizationId={orgId} documentId={preview ? documentId : null} documentCompanyId={documentViewerCompanyId(document)} versionId={preview?.versionId} onOpenChange={(open) => { if (!open) setPreview(null); }} />

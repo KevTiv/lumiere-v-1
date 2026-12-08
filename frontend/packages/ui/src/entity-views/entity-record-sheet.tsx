@@ -5,6 +5,7 @@ import { cn } from "../lib/utils"
 import { ExternalLink } from "lucide-react"
 import { Badge } from "../components/badge"
 import { Button } from "../components/button"
+import { modalRegionClass } from "../components/erp-modal-styles"
 import {
   Sheet,
   SheetBody,
@@ -71,11 +72,11 @@ export function EntityRecordSheet({
       <SheetContent size={config.wide ? "review" : "record"} layout="bounded">
         {record && (
           <>
-            <SheetHeader className="border-b">
+            <SheetHeader className={cn(modalRegionClass, "border-b border-border")}>
               <SheetTitle>{title}</SheetTitle>
             </SheetHeader>
 
-            <SheetBody className="space-y-4 py-4">
+            <SheetBody className={cn(modalRegionClass, "flex flex-col gap-4")}>
               {(config.statusKey || config.actions || openHref) && (
                 <div className="flex flex-wrap items-center gap-2">
                   {config.statusKey && statusRaw && (
@@ -88,7 +89,7 @@ export function EntityRecordSheet({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="ml-auto"
+                      className="ms-auto"
                       nativeButton={false}
                       render={<Link href={openHref} onClick={() => commitRecordListFor(openHref)} />}
                       data-testid="entity-record-sheet-open"

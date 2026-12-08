@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useTranslation } from '@lumiere/i18n';
 import { Badge } from '@lumiere/ui/components/badge';
 import { Button } from '@lumiere/ui/components/button';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@lumiere/ui/components/dialog';
+import { Dialog, DialogDescription, DialogTitle } from '@lumiere/ui/components/dialog';
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from '@lumiere/ui/components/erp-modal';
 import type { EntityRow } from '@lumiere/ui/lib/entity-view-types';
 import { historyRecordHref } from '@/lib/history-record-href';
 import { scanCatalogQuality } from './catalog-quality-review';
@@ -37,14 +38,14 @@ export function CatalogQualityReviewDialog({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent size="review" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="review">
+        <ErpModalHeader>
           <DialogTitle>{t('inventory.catalogReview.title', { defaultValue: 'Review data quality' })}</DialogTitle>
           <DialogDescription>
             {t('inventory.catalogReview.description', { defaultValue: 'Check SKU and product identity before editing the catalog. Similar names need confirmation of the product, variant, and unit.' })}
           </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="space-y-3">
+        </ErpModalHeader>
+        <ErpModalBody spacing="compact">
           <p role="status" className="text-muted-foreground">
             {selectedIds.length > 0
               ? t('inventory.catalogReview.selectedScope', { defaultValue: '{{selected}} selected · {{scanned}} products checked', selected: review.selectedCount, scanned: review.scannedCount })
@@ -91,11 +92,11 @@ export function CatalogQualityReviewDialog({
               {t('inventory.catalogReview.findingLimit', { defaultValue: 'Showing {{shown}} of {{total}} findings. Select specific products to narrow the review.', shown: review.findings.length, total: review.findingCount })}
             </p>
           )}
-        </DialogBody>
-        <DialogFooter>
+        </ErpModalBody>
+        <ErpModalFooter>
           <Button variant="outline" onClick={onClose}>{t('common.close')}</Button>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   );
 }

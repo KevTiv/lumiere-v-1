@@ -6,6 +6,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { cn } from "@lumiere/ui/lib/utils"
 import { Button } from "@lumiere/ui/components/button"
 import { XIcon } from "lucide-react"
+import { modalBodyClass, modalSurfaceClass } from "./erp-modal-styles"
 import { constrainOverlayStyle, mergeOverlayClassName, overlayWidths, type OverlaySize } from "./overlay-sizes"
 
 const navigationWidth = "18rem"
@@ -79,7 +80,11 @@ function SheetContent({
             size || bounded
               ? "group/sheet min-h-0 min-w-0 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]"
               : "data-[side=left]:w-3/4 data-[side=right]:w-3/4 data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm",
-            bounded && "gap-0",
+            bounded && [
+              modalSurfaceClass,
+              "gap-0 rounded-none border-border",
+              "sm:data-[side=left]:rounded-r-2xl sm:data-[side=right]:rounded-l-2xl sm:data-[side=top]:rounded-b-2xl sm:data-[side=bottom]:rounded-t-2xl",
+            ],
           ),
           className
         )}
@@ -127,7 +132,8 @@ function SheetBody({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sheet-body"
       className={cn(
         // Keep header and actions in view. Very short screens scroll the popup.
-        "min-h-[min(2lh,15dvh)] min-w-0 flex-auto overflow-y-auto overscroll-contain px-4 pb-4 [@media(max-height:24rem)]:min-h-0 [@media(max-height:24rem)]:flex-none [@media(max-height:24rem)]:overflow-visible",
+        modalBodyClass,
+        "overscroll-contain px-4 pb-4",
         className,
       )}
       {...props}

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { fieldWidthClasses, type FormConfig } from "../lib/form-types"
 import type { MergedFormConfiguration, ParsedFormField } from "./config/types"
 import { workspaceStyles } from "../lib/workspace-styles"
+import { modalSurfaceClass } from "../components/erp-modal-styles"
 import { ModularForm } from "./modular-form"
 import { RuntimeFormModal } from "./runtime-form-modal"
 
@@ -57,9 +58,12 @@ describe("renderer-owned form styling", () => {
     const onSubmit = vi.fn()
     render(<RuntimeFormModal open onOpenChange={vi.fn()} staticConfig={staticConfig} moduleId="accounting" organizationId={1} onSubmit={onSubmit} closeOnSubmit={false} showSubmitSuccessToast={false} />)
     const dialog = screen.getByTestId("form-modal-style-contract")
-    expectStyle(dialog, workspaceStyles.surface)
+    expectStyle(dialog, modalSurfaceClass)
+    expect(dialog.hasAttribute("data-erp-modal")).toBe(true)
+    expect(dialog.querySelectorAll("[data-form-body]")).toHaveLength(1)
+    expect(dialog.querySelectorAll('[data-modal-region="footer"]')).toHaveLength(1)
     expectStyle(screen.getByTestId("form-modal-title"), workspaceStyles.sectionTitle)
-    expect(screen.getByTestId("form-modal-title").closest(".ui-page-header")).toBeTruthy()
+    expect(screen.getByTestId("form-modal-title").closest('[data-modal-region="header"]')).toBeTruthy()
     expect(screen.getByText("Customer reference")).toBeTruthy()
     expect(screen.getByTestId("form-field-reference").classList.contains("focus-visible:ring-ring")).toBe(true)
     expectStyle(screen.getByText("Additional fields"), workspaceStyles.sectionTitle)

@@ -1,4 +1,6 @@
 "use client"
+
+import { ErpModalBody, ErpModalContent, ErpModalHeader, ModalStack } from "@lumiere/ui/components/erp-modal"
 import { useCompanyHandoff } from "@/lib/use-company-handoff"
 import { serializeHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { HistoryPeriodSelect } from "@lumiere/ui/components/history-period-select"
@@ -46,8 +48,6 @@ import {
   timeRangeToMs,
   Button,
   Dialog,
-  DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
   financialReportsTableConfig,
@@ -1594,8 +1594,8 @@ function ReportsClientLoaded({
           }
         }}
       >
-        <DialogContent size="review" className="overflow-y-auto">
-          <DialogHeader className="pr-10">
+        <ErpModalContent size="review">
+          <ErpModalHeader>
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 space-y-1">
                 <DialogTitle>{String(viewDashboard?.name ?? t("reports.dashboards.title"))}</DialogTitle>
@@ -1628,68 +1628,70 @@ function ReportsClientLoaded({
                 </div>
               ) : null}
             </div>
-          </DialogHeader>
-          {viewDashboard ? (
-            storedDashboardLoading ? (
-              <p
-                role="status"
-                className="text-sm text-muted-foreground"
-                data-testid="stored-dashboard-loading"
-              >
-                {t("common.loading", "Loading…")}
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {storedDashboardRefreshing ? (
-                  <p
-                    role="status"
-                    className="text-sm text-muted-foreground"
-                    data-testid="stored-dashboard-refreshing"
-                  >
-                    {t("reports.dashboards.sourceRefreshing")}
-                  </p>
-                ) : null}
-                {storedDashboardIssue ? (
-                  <div
-                    role="alert"
-                    className="space-y-3 rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm"
-                    data-testid={
-                      storedDashboardIssue.kind === "denied"
-                        ? "stored-dashboard-denied"
-                        : "stored-dashboard-error"
-                    }
-                  >
-                    <p>
-                      {storedDashboardIssue.kind === "denied"
-                        ? t("reports.dashboards.sourceDenied")
-                        : t("reports.dashboards.sourceError")}
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void retryStoredDashboard()}
-                      data-testid="stored-dashboard-retry"
+          </ErpModalHeader>
+          <ErpModalBody>
+            {viewDashboard ? (
+              storedDashboardLoading ? (
+                <p
+                  role="status"
+                  className="text-sm text-muted-foreground"
+                  data-testid="stored-dashboard-loading"
+                >
+                  {t("common.loading", "Loading…")}
+                </p>
+              ) : (
+                <ModalStack spacing="compact">
+                  {storedDashboardRefreshing ? (
+                    <p
+                      role="status"
+                      className="text-sm text-muted-foreground"
+                      data-testid="stored-dashboard-refreshing"
                     >
-                      {t("reports.dashboards.retrySource")}
-                    </Button>
-                  </div>
-                ) : null}
-                <StoredDashboardView
-                  ref={storedDashboardRef}
-                  dashboard={viewDashboard}
-                  widgets={dashboardWidgets as unknown as Record<string, unknown>[]}
-                  dataSources={storedDashboardDataSources}
-                  sourceStates={storedDashboardSourceStates}
-                  resolution={storedDashboardResolution ?? undefined}
-                  timeRange={viewDashboardTimeRange}
-                  organizationId={orgId}
-                  onDrillTarget={handleStoredDashboardDrill}
-                />
-              </div>
-            )
-          ) : null}
-        </DialogContent>
+                      {t("reports.dashboards.sourceRefreshing")}
+                    </p>
+                  ) : null}
+                  {storedDashboardIssue ? (
+                    <div
+                      role="alert"
+                      className="space-y-3 rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm"
+                      data-testid={
+                        storedDashboardIssue.kind === "denied"
+                          ? "stored-dashboard-denied"
+                          : "stored-dashboard-error"
+                      }
+                    >
+                      <p>
+                        {storedDashboardIssue.kind === "denied"
+                          ? t("reports.dashboards.sourceDenied")
+                          : t("reports.dashboards.sourceError")}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void retryStoredDashboard()}
+                        data-testid="stored-dashboard-retry"
+                      >
+                        {t("reports.dashboards.retrySource")}
+                      </Button>
+                    </div>
+                  ) : null}
+                  <StoredDashboardView
+                    ref={storedDashboardRef}
+                    dashboard={viewDashboard}
+                    widgets={dashboardWidgets as unknown as Record<string, unknown>[]}
+                    dataSources={storedDashboardDataSources}
+                    sourceStates={storedDashboardSourceStates}
+                    resolution={storedDashboardResolution ?? undefined}
+                    timeRange={viewDashboardTimeRange}
+                    organizationId={orgId}
+                    onDrillTarget={handleStoredDashboardDrill}
+                  />
+                </ModalStack>
+              )
+            ) : null}
+          </ErpModalBody>
+        </ErpModalContent>
       </Dialog>
     </EntityLabelsProvider>
   )

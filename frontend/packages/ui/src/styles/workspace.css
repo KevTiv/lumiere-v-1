@@ -85,7 +85,7 @@ td {
   [data-slot="dialog-close"] {
     min-width: 2.75rem;
   }
-  [data-slot="dialog-header"] {
+  [data-slot="dialog-header"]:not([data-modal-region="header"]) {
     padding-inline-end: 3.5rem;
   }
 }

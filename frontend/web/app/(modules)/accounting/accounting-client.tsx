@@ -115,10 +115,6 @@ import {
   intercompanyRulesTableConfig,
   intercompanyTransactionsTableConfig,
   Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
   csvImportForm,
   RecordChatterDialog,
@@ -129,6 +125,7 @@ import {
   type AccountingReadinessItem,
   type AccountingSetupReadinessInput,
 } from "@lumiere/ui"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import type { BadgeVariant, EntityAction, EntityRecordSheetConfig, FormField, EntityRow, EntityTableConfig, EntityViewConfig, FormConfig, ModuleConfig } from "@lumiere/ui"
 import {
   accountingParamsToJson,
@@ -6428,16 +6425,16 @@ function AccountingClientReady({
           }
         }}
       >
-        <DialogContent size="review" layout="bounded" className="[&_button]:min-h-11 [&_button]:min-w-11">
-          <DialogHeader>
+        <ErpModalContent size="review" className="[&_button]:min-h-11 [&_button]:min-w-11">
+          <ErpModalHeader>
             <DialogTitle>
               {t("accounting.bankStatementDetail.title")}
               {bankLinkSource.state.status === "ready" && currentBankStatement
                 ? ` — ${currentBankStatement.name || `Statement #${currentBankStatement.id}`}`
                   : ""}
             </DialogTitle>
-          </DialogHeader>
-          <DialogBody className="space-y-4 p-1">
+          </ErpModalHeader>
+          <ErpModalBody>
             {currentBankStatement && bankLinkSource.state.status === "ready" ? (
               <fieldset disabled={bankLinkLocked} className="min-w-0 space-y-4 text-sm">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -6658,13 +6655,13 @@ function AccountingClientReady({
               onCheckStatus={checkBankLink}
               onOperationLockChange={handleBankLinkLock}
             />
-          </DialogBody>
-          <DialogFooter className="sm:justify-end">
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button type="button" variant="outline" disabled={bankLinkLocked} onClick={() => { if (!bankLinkLockRef.current) setBankStatementDetail(null) }}>
               {t("common.close")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
 
       <FormModal

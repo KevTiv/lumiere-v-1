@@ -17,12 +17,14 @@ import type {
 import { Button } from "@lumiere/ui/components/button"
 import {
   Dialog,
-  DialogBody,
-  DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
 } from "@lumiere/ui/components/dialog"
+import {
+  ErpModalBody,
+  ErpModalContent,
+  ErpModalHeader,
+} from "@lumiere/ui/components/erp-modal"
 import { Textarea } from "@lumiere/ui/components/textarea"
 import { approvalRecordHref } from "@lumiere/query-hooks/hooks/approvals"
 import { sourceReviewHistoryHref } from "@lumiere/query-hooks/hooks/source-review-navigation"
@@ -674,8 +676,8 @@ function DecisionEditor({
         if (!open && !busy) close()
       }}
     >
-      <DialogContent size="confirmation" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="confirmation">
+        <ErpModalHeader>
           <DialogTitle>
             {t("aiChat.history.saveDecision", {
               defaultValue: "Save decision",
@@ -686,8 +688,8 @@ function DecisionEditor({
               defaultValue: "Record what you confirmed in this conversation.",
             })}
           </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="space-y-3">
+        </ErpModalHeader>
+        <ErpModalBody spacing="compact">
           <Textarea
             aria-label={t("aiChat.history.decisionNote", {
               defaultValue: "Confirmed decision",
@@ -720,8 +722,8 @@ function DecisionEditor({
               defaultValue: "Confirm and save",
             })}
           </Button>
-        </DialogBody>
-      </DialogContent>
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }
@@ -847,8 +849,8 @@ function ReferenceSource({
         if (!open) close()
       }}
     >
-      <DialogContent size="confirmation" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="confirmation">
+        <ErpModalHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             {"revision" in reference
@@ -860,8 +862,8 @@ function ReferenceSource({
                   defaultValue: "Original saved conversation source",
                 })}
           </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="space-y-3">
+        </ErpModalHeader>
+        <ErpModalBody spacing="compact">
           {failed ? (
             <p role="alert">
               {t("aiChat.history.referenceUnavailable", {
@@ -931,8 +933,8 @@ function ReferenceSource({
               )}
             </>
           )}
-        </DialogBody>
-      </DialogContent>
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }
