@@ -8,8 +8,33 @@ pub(super) fn render_shell(
     watermark: &str,
     body: &str,
 ) -> String {
+    render_shell_with_head(title, scope, watermark, body, "")
+}
+
+pub(super) fn render_private_shell(
+    title: &str,
+    scope: &ReportScope,
+    watermark: &str,
+    body: &str,
+) -> String {
+    render_shell_with_head(
+        title,
+        scope,
+        watermark,
+        body,
+        r#"<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">"#,
+    )
+}
+
+fn render_shell_with_head(
+    title: &str,
+    scope: &ReportScope,
+    watermark: &str,
+    body: &str,
+    head: &'static str,
+) -> String {
     format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title><style>\
+        "<!doctype html><html><head><meta charset=\"utf-8\">{head}<title>{title}</title><style>\
         body{{font:13px/1.45 system-ui,sans-serif;color:#111;margin:28px}}\
         h1{{font-size:24px;margin:0 0 8px}}\
         h2{{font-size:16px;margin:24px 0 8px;border-bottom:1px solid #d1d5db;padding-bottom:4px}}\
@@ -77,6 +102,9 @@ pub(super) fn format_money(amount: &MoneyAmount) -> String {
     let major = abs / divisor as u64;
     let minor = abs % divisor as u64;
     let sign = if negative { "-" } else { "" };
+    if scale == 0 {
+        return format!("{sign}{major}");
+    }
     format!("{sign}{major}.{minor:0width$}", width = scale as usize)
 }
 
@@ -87,4 +115,23 @@ pub(super) fn escape(value: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
+}
+
+#[cfg(test)]
+#[test]
+fn report_money_formats_zero_and_three_fractional_places() {
+    assert_eq!(
+        format_money(&MoneyAmount {
+            minor_units: 1_234,
+            scale: 0
+        }),
+        "1234"
+    );
+    assert_eq!(
+        format_money(&MoneyAmount {
+            minor_units: -1_234,
+            scale: 3
+        }),
+        "-1.234"
+    );
 }

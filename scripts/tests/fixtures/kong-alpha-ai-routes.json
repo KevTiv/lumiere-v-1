@@ -2,6 +2,8 @@
   "post": [
     "/api/ai/acceptance/session",
     "/api/ai/harness/profile",
+    "/api/ai/harness/privacy-policy",
+    "/api/ai/product-discount-comparison",
     "/api/ai/rag",
     "/api/ai/rag/stream",
     "/api/ai/forms/suggest",
@@ -51,6 +53,7 @@
     "/api/ai/health",
     "/api/ai/skills",
     "/api/ai/harness/profile",
+    "/api/ai/harness/privacy-policy",
     "/api/ai/skills/certifications",
     "/api/ai/skills/certifications/42",
     "/api/ai/skills/user-access",
@@ -59,7 +62,8 @@
     "/api/ai/chat/widget-receipts"
   ],
   "put": [
-    "/api/ai/skills/user-access"
+    "/api/ai/skills/user-access",
+    "/api/ai/harness/privacy-policy"
   ],
   "patch": [
     "/api/ai/skills/config"

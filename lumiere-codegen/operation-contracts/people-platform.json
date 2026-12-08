@@ -6151,6 +6151,16 @@
       "idempotency": "state_guarded",
       "semantic_kind": "command"
     },
+    "evaluate_ai_work_program_recipe": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/work_program_learning.rs: read-only eligibility check for the current draft author, returning the reviewed knowledge version ID within the requested tenant and company scope."
+    },
     "ai_metered_price_read": {
       "semantic_kind": "internal",
       "client_facing": false,

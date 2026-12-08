@@ -108,6 +108,7 @@ function bootstrap(datasets, limits, program) {
 
   const lumiere = deepFreeze({
     datasets: {
+      ids: Object.keys(datasetRows),
       open(id) {
         if (typeof id !== 'string' || !hasOwn(datasetRows, id)) throw Error('output_rejected');
         return datasetRows[id];

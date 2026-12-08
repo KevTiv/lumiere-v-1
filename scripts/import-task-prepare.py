@@ -818,7 +818,10 @@ def prepare_sections(file, mode, duplicate, *, detected_sales=None):
                 continue
             claimed[record].update(range(section.first_column, section.last_column + 1))
             rows.append((number, cells))
-        if mode == "inspect_only" or duplicate:
+        # A renamed sales export still supplies facts for comparison with revisions.
+        # Unmatched rows from exact copies are held after cross-file reconciliation.
+        evidence_only = mode == "inspect_only" or (duplicate and not classified_sales)
+        if evidence_only:
             items = [raw_observation(file, number, cells) for number, cells in rows]
         elif target == "source_observation":
             items = mapped_observation_items(file, headers, rows, section, classified_sales=classified_sales)
@@ -828,9 +831,9 @@ def prepare_sections(file, mode, duplicate, *, detected_sales=None):
             add_mapped_sales_controls(file, section, headers, rows, control_rows)
         for item in items:
             item["key"] = f"{section.key}-{item['key']}"
-            if classified_sales and mode != "inspect_only" and not duplicate:
+            if classified_sales and not evidence_only:
                 sale_line_evidence(file, section, item)
-            if section.identity_fields and mode != "inspect_only" and not duplicate:
+            if section.identity_fields and not evidence_only:
                 file["identities"].append({
                     "namespace": section.identity_namespace, "targetEntity": target,
                     "identityFields": list(section.identity_fields),
@@ -1020,7 +1023,7 @@ def prepare_file(file, mode, duplicate):
     visible = [(number, cells) for number, cells in file["rows"] if any(value.strip() for value in cells)]
     if not visible:
         fail("A selected source has no nonempty rows to review.")
-    if mode == "prepare_import" and not file["blocks"] and not duplicate:
+    if mode == "prepare_import" and not file["blocks"]:
         sales = detect_flat_sales_section(file, visible)
         if sales:
             return prepare_sections(file, mode, duplicate, detected_sales=sales)
@@ -1614,26 +1617,32 @@ def prepare(payload):
     reconciled_sales = {}
     for group in sales_reconciliation:
         retained = group.get("retainedSource")
+        issue = (
+            "This sale line matches another source row with the same stable reference and sale facts. "
+            "The matching source row is listed in the reconciliation coverage."
+            if retained else
+            "This sale line reference has conflicting or incomplete facts across source rows. "
+            "Use the reconciliation coverage to review the alternatives and prepare a corrected selection."
+        )
         for source in group["sources"]:
-            if source != retained:
-                reconciled_sales[reconciliation_item_key(source)] = (
-                    "This sale line matches another source row with the same stable reference and sale facts. "
-                    "The matching source row is listed in the reconciliation coverage."
-                    if retained else
-                    "This sale line reference has conflicting or incomplete facts across source rows. "
-                    "Use the reconciliation coverage to review the alternatives and prepare a corrected selection."
-                )
+            reconciled_sales[reconciliation_item_key(source)] = None if source == retained else issue
     reconciliation.extend(sales_reconciliation)
     datasets, coverage_files = [], {}
     sale_counts, sale_totals = Counter(), defaultdict(Decimal)
     for file, prepared_batches in prepared_files:
+        duplicate = hashes[file["sha256"]] > 1
         batches = []
         for target, items in prepared_batches:
             ready, held = [], []
             for item in items:
                 source_key = (file["name"], file["sheet"], item["key"])
-                if source_key in reconciled_sales:
-                    retain_sale_source_evidence(item, reconciled_sales[source_key])
+                duplicate_issue = None
+                if duplicate and item["proposed"].get("observation_kind") == "historical_shop_sale":
+                    duplicate_issue = ("Another selected file contains the same bytes. "
+                                       "Confirm the source sale-line identity before preparing this row.")
+                sale_issue = reconciled_sales.get(source_key, duplicate_issue)
+                if sale_issue:
+                    retain_sale_source_evidence(item, sale_issue)
                     ready.append(item)
                 elif source_key in uncertain_identities:
                     item["issue"] = clipped("Resolve the repeated, conflicting or missing business identity before creating records. " + item["issue"], 2000)

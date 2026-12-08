@@ -212,6 +212,7 @@ impl OrgFixture {
                 currency_id: None,
                 metadata: Some(r#"{"harness":"minimal"}"#.to_string()),
             },
+            Default::default(),
         )?;
         let organization_id = org.id;
         // Organization creation establishes the caller's membership and
@@ -1214,10 +1215,6 @@ fn seed_purchasing_integrity_scope(
     // company unless the org has opted in via the crm_multi_company flag.
     // Enable that flag here so the vendor contact can be company-scoped
     // for cross-company boundary assertions without hitting the guard.
-    //
-    // Note: seed_minimal uses insert_organization_with_owner which does NOT
-    // create an OrganizationSettings row (only bootstrap_new_tenant does),
-    // so we must handle both the insert and update paths.
     match ctx
         .db
         .organization_settings()

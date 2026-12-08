@@ -1,5 +1,6 @@
 "use client"
 
+import { useCompanyHandoff } from "@/lib/use-company-handoff"
 import { AskAboutRecordButton } from "../../../components/ask-about-record-button"
 
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
@@ -139,6 +140,8 @@ type WorkflowForm =
 type ExpensesCsvImportKind = "expense" | "sheet"
 
 export function ExpensesClient(props: ExpensesClientProps) {
+  const switchingCompany = useCompanyHandoff()
+  if (switchingCompany) return <p role="status">Switching operating company…</p>
   if (!hasValidOrganizationId(props.organizationId)) {
     return <MissingOrganization />
   }

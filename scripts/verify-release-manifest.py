@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -387,12 +389,144 @@ def resolve_contracts_checkout(root: Path) -> Path:
     return Path(result.stdout.strip()).resolve()
 
 
+REPORT_MODULES = frozenset({
+    "accounting", "expenses", "reports", "sales", "crm", "purchasing",
+    "subscriptions", "products", "warehouse", "fleet",
+})
+
+
+def report_ref(obj: dict[str, Any], key: str) -> str:
+    value = object_field(obj, key, str)
+    require(bool(value.strip()), f"missing {key}")
+    return value
+
+
+def report_file(root: Path, obj: dict[str, Any], key: str) -> Path:
+    ref = object_field(obj, key, dict)
+    path = relative_path(root, ref.get("path"), key)
+    require(path.is_file() and path.stat().st_size > 0, f"{key} file is missing or empty")
+    require(sha256(path) == ref.get("sha256"), f"{key} file checksum mismatch")
+    return path
+
+
+def verify_report_evidence(bundle: Path, served: Path, candidate: str) -> None:
+    """Compare separately captured report observations. This never approves a release."""
+    require(isinstance(candidate, str) and GIT_OBJECT_ID.fullmatch(candidate), "expected full candidate SHA")
+    release = read_json(served, "served release capture")
+    origin = report_ref(release, "origin")
+    url = urlsplit(origin)
+    require(url.scheme == "https" and url.hostname and not (url.username or url.password or url.path or url.query or url.fragment),
+            "expected hosted HTTPS origin in served release capture")
+    host = url.hostname.rstrip(".").lower()
+    try:
+        local = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        local = host == "localhost" or host.endswith(".localhost")
+    require(not local, "loopback origin cannot supply hosted report evidence")
+    require(release.get("evidenceKind") == "hosted" and release.get("releaseSha") == candidate,
+            "hosted served release does not match candidate")
+    index = read_json(bundle, "report evidence index")
+    require(type(index.get("schemaVersion")) is int and index["schemaVersion"] == 1, "unsupported report evidence index")
+    scope = object_field(index, "scope", dict)
+    for key in ("organizationRef", "companyRef", "actorRef"):
+        report_ref(scope, key)
+    binding = {"evidenceKind": "hosted", "releaseSha": candidate, "origin": origin, "scope": scope}
+    require(all(index.get(k) == v for k, v in binding.items()), "index does not match hosted release and scope")
+    rows = object_field(index, "modules", list)
+    require(all(type(row) is dict and type(row.get("module")) is str for row in rows), "invalid report module")
+    modules = [row["module"] for row in rows]
+    require(len(modules) == len(set(modules)), "duplicate report module")
+    require(set(modules) == REPORT_MODULES,
+            f"module coverage mismatch, missing {sorted(REPORT_MODULES - set(modules))}, unexpected {sorted(set(modules) - REPORT_MODULES)}")
+    root = bundle.parent
+    version_ids, run_ids, output_ids = set(), set(), set()
+    for row in rows:
+        module = row["module"]
+        program_id, version_id = report_ref(row, "programId"), report_ref(row, "versionId")
+        require(version_id not in version_ids, f"{module}: repeated version ID")
+        version_ids.add(version_id)
+        manifest_path = report_file(root, row, "manifest")
+        manifest = read_json(manifest_path, "immutable program manifest")
+        revision = object_field(row, "revision", int)
+        require(revision > 0 and object_field(manifest, "version", int) == revision and manifest.get("module") == module
+                and manifest.get("programKey") == report_ref(row, "programKey")
+                and HEX64.fullmatch(object_field(manifest, "graphHash", str)),
+                f"{module}: program version, module or graph pin mismatch")
+        expected = {**binding, "module": module, "programId": program_id, "versionId": version_id,
+                    "manifestSha256": row["manifest"]["sha256"]}
+        captures = {}
+        for kind in ("publication", "run", "reopen", "rerun", "boundary"):
+            capture = read_json(report_file(root, row, kind), f"{module} {kind}")
+            require(capture.get("observation") == kind and all(capture.get(k) == v for k, v in expected.items()),
+                    f"{module}: {kind} capture has wrong release, scope, version or observation")
+            if kind != "publication":
+                require(object_field(capture, "businessWrites", int) == 0, f"{module}: business write observed")
+            captures[kind] = capture
+
+        publication = captures["publication"]
+        require(publication.get("status") == "published" and publication.get("readOnly") is True,
+                f"{module}: missing read-only publication")
+        publication_id = report_ref(publication, "publicationId")
+        for kind in ("run", "reopen", "rerun"):
+            capture = captures[kind]
+            require(capture.get("publicationId") == publication_id and capture.get("readOnly") is True
+                    and capture.get("status") == "succeeded", f"{module}: missing published read-only {kind}")
+            for key in ("runId", "outputId", "watermark"):
+                report_ref(capture, key)
+            sources = object_field(capture, "sourceRefs", list)
+            require(sources, f"{module}: missing versioned sources")
+            for ref in sources:
+                require(type(ref) is dict and ref.get("organizationRef") == scope["organizationRef"]
+                        and "companyRef" in ref and ref["companyRef"] in (None, scope["companyRef"]),
+                        f"{module}: source scope mismatch")
+                report_ref(ref, "id")
+                report_ref(ref, "version")
+            report_file(root, capture, "output")
+        initial, reopened, rerun = (captures[k] for k in ("run", "reopen", "rerun"))
+        report_ref(reopened, "runtimeRestartRef")
+        require(all(reopened[k] == initial[k] for k in ("runId", "outputId", "watermark", "sourceRefs"))
+                and reopened["output"]["sha256"] == initial["output"]["sha256"],
+                f"{module}: reopened output or source provenance differs")
+        require(relative_path(root, initial["output"]["path"], "run output") !=
+                relative_path(root, reopened["output"]["path"], "reopened output"),
+                f"{module}: capture the reopened output separately")
+        require(rerun["watermark"] != initial["watermark"], f"{module}: rerun requires a fresh source watermark")
+        for capture in (initial, rerun):
+            require(capture["runId"] not in run_ids and capture["outputId"] not in output_ids,
+                    f"{module}: duplicate run or output identity")
+            run_ids.add(capture["runId"])
+            output_ids.add(capture["outputId"])
+        boundary = captures["boundary"]
+        case, status = boundary.get("case"), object_field(boundary, "httpStatus", int)
+        require(object_field(boundary, "returnedRows", int) == 0 and boundary.get("sourceRefs") == [],
+                f"{module}: boundary capture disclosed source rows")
+        allowed = set(expected) | {"case", "httpStatus", "returnedRows", "sourceRefs", "observation", "businessWrites"}
+        if case == "empty":
+            empty_run = report_ref(boundary, "runId")
+            require(status == 200 and report_ref(boundary, "watermark") and empty_run not in run_ids
+                    and set(boundary) == allowed | {"runId", "watermark"}, f"{module}: missing successful empty readback")
+            run_ids.add(empty_run)
+        else:
+            require(case in ("denied", "revoked") and status in (403, 404) and
+                    boundary.get("attemptedOutputId") == initial["outputId"] and
+                    set(boundary) == allowed | {"attemptedOutputId"}, f"{module}: missing denied output readback")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", nargs="?", type=Path, default=Path("release-compatibility-manifest.json"))
     parser.add_argument("--root", type=Path, help="repository root (defaults to the manifest's parent)")
     parser.add_argument("--contracts-root", type=Path, help="resolved lumiere-contracts checkout (for CI/tests)")
+    parser.add_argument("--report-evidence", type=Path, help="check the ten-module report evidence index separately")
+    parser.add_argument("--served-release", type=Path, help="independent sanitized hosted release capture")
+    parser.add_argument("--candidate-sha", help="expected full Git revision for report evidence")
     args = parser.parse_args()
+    if args.report_evidence or args.served_release or args.candidate_sha:
+        if not (args.report_evidence and args.served_release and args.candidate_sha):
+            parser.error("--report-evidence, --served-release and --candidate-sha are required together")
+        verify_report_evidence(args.report_evidence.resolve(), args.served_release, args.candidate_sha)
+        print("Ten-module hosted report evidence is internally consistent. Release review is still required.")
+        return
     manifest_path = args.manifest.resolve()
     root = (args.root or manifest_path.parent).resolve()
     manifest = read_json(manifest_path, "release manifest")

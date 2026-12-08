@@ -317,7 +317,7 @@ pub(crate) async fn run_from_env(args: impl IntoIterator<Item = String>) -> Resu
     let writer = client(&config.stdb_token);
     let reader = client(reader_token);
     // Do not include SQL, provider, or record values in an operator report.
-    run(&req, &config, &operator, &writer, &reader, http).await
+    run(&req, &config, &operator, &writer, &reader).await
 }
 
 async fn run(
@@ -326,7 +326,6 @@ async fn run(
     operator: &Operator,
     writer: &StdbClient,
     reader: &StdbClient,
-    http: reqwest::Client,
 ) -> Result<()> {
     let bounds = operator.authorize().await.map_err(|_| {
         anyhow::anyhow!("current persistent operator or embedding_reindex grant unavailable")
@@ -357,7 +356,7 @@ async fn run(
         config.embedding_provider == "mistral",
         "reindex requires the admitted Mistral embedding path"
     );
-    let providers = providers::build(config, http)
+    let providers = providers::build(config)
         .map_err(|_| anyhow::anyhow!("reindex provider configuration unavailable"))?;
     let rig = RigContext::new(config, providers.clone())
         .await
@@ -431,7 +430,9 @@ async fn run(
             unit: MeteredUnit::Tokens,
             allowance: u32::try_from(activity.text.len() + 128)?,
         };
+        providers::privacy::require_service_embedding(writer, config, req.org).await?;
         let vector = match execute_metered_capped(writer, reader, scope, &cap, || async {
+            providers::privacy::require_service_embedding(writer, config, req.org).await?;
             let result = providers
                 .embedder
                 .embed_batch_with_usage(std::slice::from_ref(&activity.text))

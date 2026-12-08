@@ -2458,6 +2458,10 @@
       "name": "error_intercompany_transaction",
       "shape_fingerprint": "sha256:f7246241573286a9de25b30609ec270c06d3b7f1ee4cec05337d5743b816faab"
     },
+    "erp.evaluate_ai_work_program_recipe": {
+      "name": "evaluate_ai_work_program_recipe",
+      "shape_fingerprint": "sha256:6dbcdf32a26198766b5dfeea2f78494d20042983d4de83fbdd01b24cd19e0a56"
+    },
     "erp.evaluate_dynamic_segment": {
       "name": "evaluate_dynamic_segment",
       "shape_fingerprint": "sha256:6d90417b1d40b2a672cbbddcbd7374ef699668a41bfff7738ce683e1254dc960"
@@ -6588,6 +6592,14 @@
       "current_operations_fingerprint": "sha256:127a82cc6613ef62305e40ba37bc22d5b95203b9f35d5218b93f9de85d6de485",
       "operation_count": 1535,
       "reason": "release on top of v0.3.186: add create_company_fleet_service_type; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.188",
+      "previous_ir_sha256": "sha256:729ce59f109832f8907726f4ea184efe3cef0caaeaa6f0a7db211070cf11dd37",
+      "previous_operations_fingerprint": "sha256:127a82cc6613ef62305e40ba37bc22d5b95203b9f35d5218b93f9de85d6de485",
+      "current_operations_fingerprint": "sha256:adf153496d4728fb6c04a442d78f4bc6fe619006fffcfdf8de471daf9e970dd6",
+      "operation_count": 1536,
+      "reason": "release on top of v0.3.188: add evaluate_ai_work_program_recipe; change the shape of none"
     }
   ]
 }

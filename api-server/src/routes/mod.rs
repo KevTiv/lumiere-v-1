@@ -7,6 +7,7 @@ mod ai_certifications;
 pub(crate) mod ai_chat_acceptance;
 mod ai_evidence;
 mod ai_index_jobs;
+pub(crate) mod ai_privacy;
 mod ai_skill_user_access;
 mod assistant_chat_references;
 pub(crate) mod auth;
@@ -32,6 +33,7 @@ mod mail;
 mod messaging;
 pub(crate) mod operations;
 mod presentation;
+mod product_discount_comparison;
 mod proposals;
 pub(crate) mod queries;
 pub(crate) mod reports;
@@ -57,7 +59,9 @@ pub fn domain_router() -> Router<Arc<AppState>> {
         .merge(ai_certifications::router())
         .merge(ai_evidence::router())
         .merge(ai_index_jobs::router())
+        .merge(ai_privacy::router())
         .merge(ai_skill_user_access::router())
+        .merge(product_discount_comparison::router())
         .merge(assistant_chat_references::router())
         .merge(chat_context::router())
         .merge(crate::evidence_ingestion::router())

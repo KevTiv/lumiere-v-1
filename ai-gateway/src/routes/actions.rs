@@ -354,6 +354,14 @@ async fn draft_actions_llm(
         .org_id
         .filter(|id| *id > 0)
         .ok_or_else(|| DraftActionsError::other("org_id is required for LLM draft generation"))?;
+    let actor = ActorCredentials::new(req.stdb_token.clone(), req.identity_hex.clone())
+        .map_err(DraftActionsError::from_generation)?;
+    let transport =
+        crate::providers::privacy::PrivacyCheckedLlm::new(state, org_id, req.company_id, &actor);
+    transport
+        .require_generation()
+        .await
+        .map_err(DraftActionsError::from_generation)?;
     let entries =
         allowed_catalog_entries(&req.allowed_reducers).map_err(DraftActionsError::other)?;
     if entries.is_empty() {
@@ -422,7 +430,7 @@ async fn draft_actions_llm(
         req.company_id,
         &run,
         &agent,
-        state.providers.llm.as_ref(),
+        &transport,
         "action_draft_generation",
         prompt,
         json!({

@@ -6,12 +6,14 @@
 mod chromium;
 mod commercial;
 mod daily_summary;
+mod expense_posting;
 mod financial;
 mod html;
 mod inventory;
 pub use self::chromium::render_pdf;
 use self::commercial::render_commercial;
 use self::daily_summary::render_daily_summary;
+use self::expense_posting::render_expense_posting_review;
 use self::financial::{render_cash_report, render_customer_balances, render_supplier_payables};
 use self::html::format_money;
 use self::inventory::{render_low_stock, render_stock_movement};
@@ -31,6 +33,7 @@ fn preview_key(preview: &ReportPreview) -> &'static str {
         ReportPreview::PaymentFeeSummaryV1(_) => "payment-fee-summary",
         ReportPreview::MonthlyOwnerReportV1(_) => "monthly-owner-report",
         ReportPreview::MarginSupplyOutlookV1(_) => "margin-supply-outlook",
+        ReportPreview::ExpensePostingReviewV1(_) => "expense-posting-review",
     }
 }
 
@@ -133,6 +136,7 @@ fn render_html(preview: &ReportPreview) -> String {
                 ),
             )
         }
+        ReportPreview::ExpensePostingReviewV1(envelope) => render_expense_posting_review(envelope),
     }
 }
 

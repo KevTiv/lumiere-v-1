@@ -9,6 +9,7 @@ import {
   PRODUCT_SURFACES,
   getProductSurface,
   getProductSurfaceForPathname,
+  isFirstOrgPathAdmitted,
   isFirstOrgNavigationAdmitted,
   isFirstOrgRouteAdmitted,
   isFirstOrgSurfaceAdmitted,
@@ -96,6 +97,14 @@ describe("first-org product surface census", () => {
     expect(isFirstOrgRouteAdmitted("map", true)).toBe(false)
     expect(isFirstOrgRouteAdmitted("ai-harness", true)).toBe(false)
     expect(isFirstOrgRouteAdmitted("ai-skills", true)).toBe(false)
+  })
+
+  it("limits the tenant privacy settings exception to its exact path and organization writers", () => {
+    expect(isFirstOrgPathAdmitted("/settings/tenant-privacy", false, true)).toBe(true)
+    expect(isFirstOrgPathAdmitted("/settings/tenant-privacy", true, false)).toBe(false)
+    for (const path of ["/settings", "/settings/import-jobs/4", "/settings/tenant-privacy/other", "/ai-harness"]) {
+      expect(isFirstOrgPathAdmitted(path, true, true)).toBe(false)
+    }
   })
 
   it("keeps every navigation destination aligned with the product surface authority", () => {

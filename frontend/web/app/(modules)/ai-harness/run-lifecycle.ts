@@ -57,6 +57,9 @@ export type LifecycleIntent =
   | { kind: 'fork'; continuation: ContinuationView; forkKey: string; childRunKey: string; idempotencyKey: string }
   | { kind: 'compare'; continuation: ContinuationView; rightRunId: number; right: ContinuationView; idempotencyKey: string }
 
+export type LifecycleAction = Exclude<LifecycleIntent, { kind: 'compare' }>
+  | Omit<Extract<LifecycleIntent, { kind: 'compare' }>, 'right'>
+
 const MAX_TEXT = 2_000
 const MAX_ITEMS = 100
 
@@ -84,9 +87,10 @@ export function mapContinuation(value: unknown): ContinuationView | null {
   const runId = positiveInteger(item.runId)
   const cursor = nonnegativeInteger(item.cursor)
   const concurrencyVersion = positiveInteger(item.concurrencyVersion)
-  const checkpointHash = text(item.checkpointHash, 64)
-  if (!runId || cursor === null || !concurrencyVersion || !/^[a-fA-F0-9]{64}$/.test(checkpointHash)) return null
-  return { runId, checkpointHash, cursor, concurrencyVersion }
+  const checkpointHash = item.checkpointHash
+  if (!runId || cursor === null || !concurrencyVersion || typeof checkpointHash !== 'string' ||
+      checkpointHash.length !== 64 || !/^[a-fA-F0-9]{64}$/.test(checkpointHash)) return null
+  return { runId, checkpointHash: checkpointHash.toLowerCase(), cursor, concurrencyVersion }
 }
 
 export function mapRunLifecycle(payload: unknown): RunLifecycleView | null {
@@ -95,7 +99,7 @@ export function mapRunLifecycle(payload: unknown): RunLifecycleView | null {
   const runId = positiveInteger(root.runId)
   if (!runId) return null
   const continuation = root.continuation == null ? null : mapContinuation(root.continuation)
-  if (root.continuation != null && !continuation) return null
+  if (root.continuation != null && continuation?.runId !== runId) return null
 
   const questions = Array.isArray(root.questions) ? root.questions.slice(0, MAX_ITEMS).flatMap((value) => {
     const item = record(value)
@@ -161,6 +165,8 @@ export function mapRunLifecycle(payload: unknown): RunLifecycleView | null {
   const comparison = leftRunId && rightRunId && leftContinuation && rightContinuation
     ? { leftRunId, rightRunId, leftContinuation, rightContinuation, details }
     : null
+  if (root.comparison != null && (!comparison || comparison.leftRunId !== runId ||
+      comparison.leftContinuation.runId !== runId || comparison.rightContinuation.runId !== comparison.rightRunId)) return null
 
   return {
     runId,
@@ -175,4 +181,48 @@ export function mapRunLifecycle(payload: unknown): RunLifecycleView | null {
 
 export function lifecycleRequest(companyId: number, intent: LifecycleIntent) {
   return { companyId, intent }
+}
+
+function sameContinuation(left: ContinuationView, right: ContinuationView): boolean {
+  return left.runId === right.runId && left.checkpointHash === right.checkpointHash &&
+    left.cursor === right.cursor && left.concurrencyVersion === right.concurrencyVersion
+}
+
+type LifecycleReadback =
+  | { ok: true; data: RunLifecycleView }
+  | { ok: false; error: 'runDenied' | 'runNotFound' | 'operationFailed' | 'responseIncomplete' | 'checkpointChanged' }
+
+/** The scoped view supplies the second checkpoint. Only the checked compare can accept the pair. */
+export async function executeLifecycleAction(
+  companyId: number, action: LifecycleAction, signal: AbortSignal, send = fetch,
+): Promise<LifecycleReadback> {
+  async function request(intent: LifecycleIntent): Promise<LifecycleReadback> {
+    signal.throwIfAborted()
+    const response = await send('/api/ai/runs/lifecycle', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(lifecycleRequest(companyId, intent)), signal,
+    })
+    if (!response.ok) {
+      if (response.status === 401 || response.status === 403) return { ok: false, error: 'runDenied' }
+      if (response.status === 404) return { ok: false, error: 'runNotFound' }
+      if (response.status === 409) return { ok: false, error: 'checkpointChanged' }
+      return { ok: false, error: 'operationFailed' }
+    }
+    const data = mapRunLifecycle(await response.json().catch(() => null))
+    const expectedId = intent.kind === 'inspect' ? intent.runId : intent.continuation.runId
+    if (!data || data.runId !== expectedId) return { ok: false, error: 'responseIncomplete' }
+    if (intent.kind === 'compare') {
+      if (!data.comparison || !sameContinuation(data.comparison.leftContinuation, intent.continuation) ||
+          !sameContinuation(data.comparison.rightContinuation, intent.right)) return { ok: false, error: 'responseIncomplete' }
+    } else if (data.comparison) return { ok: false, error: 'responseIncomplete' }
+    return { ok: true, data }
+  }
+  if (action.kind !== 'compare') return request(action)
+  if (!positiveInteger(action.rightRunId) || action.rightRunId === action.continuation.runId) {
+    return { ok: false, error: 'operationFailed' }
+  }
+  const other = await request({ kind: 'inspect', runId: action.rightRunId })
+  if (!other.ok) return other
+  if (!other.data.continuation) return { ok: false, error: 'responseIncomplete' }
+  return request({ ...action, right: other.data.continuation })
 }

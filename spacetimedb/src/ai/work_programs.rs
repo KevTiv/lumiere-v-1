@@ -455,13 +455,7 @@ fn prepare_manifest(raw: &str) -> Result<(DraftManifest, String), String> {
         return Err("module is outside the Alpha work program scope".into());
     }
     slug("reviewed skill key", &manifest.reviewed_skill_key)?;
-    reference("application contract", &manifest.application_contract)?;
-    if ["latest", "main", "master", "dev", "head"]
-        .contains(&manifest.application_contract.to_ascii_lowercase().as_str())
-    {
-        return Err("application contract must be an immutable pin".into());
-    }
-    require_hash(&manifest.graph_hash)?;
+    validate_program_pins(&manifest.graph_hash, &manifest.application_contract)?;
     reference("input schema reference", &manifest.input_schema_ref)?;
     reference("output schema reference", &manifest.output_schema_ref)?;
     for pins in [&manifest.code_artifacts, &manifest.runtime_profiles] {
@@ -552,6 +546,19 @@ fn require_hash(value: &str) -> Result<(), String> {
     } else {
         Err("content hash must be lowercase SHA-256 hex".into())
     }
+}
+
+pub(super) fn validate_program_pins(
+    graph_hash: &str,
+    application_contract: &str,
+) -> Result<(), String> {
+    reference("application contract", application_contract)?;
+    if ["latest", "main", "master", "dev", "head"]
+        .contains(&application_contract.to_ascii_lowercase().as_str())
+    {
+        return Err("application contract must be an immutable pin".into());
+    }
+    require_hash(graph_hash)
 }
 
 fn slug(name: &str, value: &str) -> Result<(), String> {

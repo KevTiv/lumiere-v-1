@@ -62,6 +62,7 @@ RUN scripts/prepare-vendored-contracts-rust.sh
 COPY Cargo.toml Cargo.lock ./
 COPY api-server ./api-server
 COPY ai-gateway ./ai-gateway
+COPY sandbox-controller/programs/manifest.json ./sandbox-controller/programs/manifest.json
 COPY erp-skills ./erp-skills
 COPY iot-gateway ./iot-gateway
 COPY lumiere-codegen ./lumiere-codegen

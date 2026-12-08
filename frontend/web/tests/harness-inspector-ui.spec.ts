@@ -149,3 +149,110 @@ for (const width of [320, 390]) {
     })
   })
 }
+
+test("compares saved runs by ID and shows the evidence visible to the reviewer", async ({ page }) => {
+  test.setTimeout(60_000)
+  const calls: string[] = []
+  const metadataReads: number[] = []
+  const left = { runId: 42, checkpointHash, cursor: 3, concurrencyVersion: 2 }
+  const right = { runId: 71, checkpointHash: "b".repeat(64), cursor: 4, concurrencyVersion: 6 }
+
+  await page.route("**/api/ai/**", async (route) => {
+    const path = new URL(route.request().url()).pathname
+    const body = route.request().postDataJSON()
+    expect(body.companyId).toBe(7)
+    if (path.endsWith("/history")) return route.fulfill({ json: { runs: [run], nextCursor: null } })
+    if (path.endsWith("/runs/inspect")) {
+      const first = body.runId === left.runId
+      expect([left.runId, right.runId]).toContain(body.runId)
+      if (calls.includes("compare")) expect(body.metadataOnly).toBe(true)
+      if (body.metadataOnly) metadataReads.push(body.runId)
+      return route.fulfill({ json: {
+        runId: body.runId, status: "completed", stepCount: 1, tokensUsed: first ? 22 : 36,
+        claimIds: first ? [301] : [302], contributionIds: first ? [71] : [82],
+        answer: "Sensitive report data", claims: [{ statement: "Sensitive claim text" }],
+        transcript: [{ id: 1, stepNo: 0, toolName: "report.read", inputHash: first ? checkpointHash : right.checkpointHash,
+          durationMs: 5, outputRowCount: first ? 2 : 5, error: false }],
+      } })
+    }
+    expect(path).toBe("/api/ai/runs/lifecycle")
+    calls.push(body.intent.kind)
+    if (body.intent.kind === "inspect") {
+      const token = body.intent.runId === left.runId ? left : right
+      expect(body.intent).toEqual({ kind: "inspect", runId: token.runId })
+      return route.fulfill({ json: { runId: token.runId, state: "completed", continuation: token } })
+    }
+    expect(body.intent).toEqual({ kind: "compare", continuation: left, rightRunId: right.runId, right, idempotencyKey: expect.any(String) })
+    return route.fulfill({ json: {
+      runId: left.runId, state: "completed", continuation: left,
+      comparison: { leftRunId: left.runId, rightRunId: right.runId, leftContinuation: left, rightContinuation: right },
+    } })
+  })
+
+  await page.goto("/harness-inspector", { waitUntil: "domcontentloaded" })
+  await expect(page.getByTestId("harness-inspector-fixture")).toHaveAttribute("data-ready", "true", { timeout: 30_000 })
+  await page.getByRole("button", { name: "Load history", exact: true }).click()
+  await page.getByRole("button", { name: "Run #42", exact: true }).click()
+  await page.locator("#lifecycle-command").click()
+  await page.getByRole("option", { name: "Compare", exact: true }).click()
+  const submit = page.getByRole("button", { name: "Execute Compare" })
+  await page.getByLabel("Other run ID").fill("42")
+  await expect(submit).toBeDisabled()
+  await page.getByLabel("Other run ID").fill("71")
+  await submit.click()
+  const result = page.getByRole("table", { name: "Comparison" })
+  await expect(result.getByRole("row").filter({ hasText: "Claim IDs" })).toHaveText(/301.*302/)
+  await expect(result.getByRole("row").filter({ hasText: "Recorded usage" })).toHaveText(/22 tokens.*36 tokens/)
+  await expect(result.getByRole("row").filter({ hasText: "Different input hashes" })).toHaveText(/2 row\(s\).*5 row\(s\)/)
+  await expect(page.getByText(/Sensitive (report data|claim text)/)).toHaveCount(0)
+  expect(calls).toEqual(["inspect", "inspect", "compare"])
+  expect([...new Set(metadataReads)].sort((a, b) => a - b)).toEqual([left.runId, right.runId])
+})
+
+test("tenant admins can grant a protected report to one role and preview its current access", async ({ page }) => {
+  const operation = "expense_posting_review_v1"
+  const policy = { preset: "balanced", providerMode: "approvedZeroRetention", externalSearch: false,
+    allowMarginComparison: false, fields: {}, roles: {}, users: {} }
+  let saved = false
+  let wrongOrg = false
+  const actor = "a".repeat(64)
+  await page.route("**/api/ai/harness/privacy-policy", async route => {
+    const method = route.request().method()
+    const original = { organizationId: wrongOrg ? "28" : "27", revision: 1, policy, fieldCatalog: ["hr_expense.total_amount"],
+      operationCatalog: [{ id: operation, inputFields: ["hr_expense.total_amount"], result: "expense_posting_summary", release: "initiating_actor" }] }
+    if (method === "GET") return route.fulfill({ json: original })
+    const body = route.request().postDataJSON()
+    expect(body.expectedOrganizationId).toBe("27")
+    expect(body.policy.roles["9"].operationGrants).toEqual({ [operation]: true })
+    expect(body.policy.operationGrants).toBeUndefined()
+    if (method === "POST") {
+      expect(body.actorIdentity).toBe(actor)
+      expect(body.companyId).toBe("7")
+      return route.fulfill({ json: { privacy: { providerMode: "approvedZeroRetention", externalSearch: false, sensitiveFields: [] },
+        operations: { [operation]: { allowed: true, externalRelease: false } }, mayReadBuyingPrice: false, maySeeWinner: false,
+        mayReleaseWinnerToModel: false } })
+    }
+    expect(method).toBe("PUT")
+    expect(body.expectedRevision).toBe(1)
+    saved = true
+    return route.fulfill({ json: { ...original, revision: 2, policy: body.policy } })
+  })
+  await page.goto("/harness-inspector")
+  await expect(page.getByTestId("harness-inspector-fixture")).toHaveAttribute("data-ready", "true")
+  await page.getByRole("button", { name: "Privacy settings" }).click()
+  await page.getByLabel("Role ID").fill("9")
+  await page.getByRole("combobox", { name: "Review monthly expense posting evidence" }).click()
+  await page.getByRole("option", { name: "Allow", exact: true }).click()
+  await page.getByRole("combobox", { name: "Company", exact: true }).click()
+  await page.getByRole("option", { name: "Synthetic review company", exact: true }).click()
+  await page.getByLabel("User identity").fill(actor)
+  await page.getByRole("button", { name: "Check access" }).click()
+  await expect(page.getByRole("definition").filter({ hasText: /^Allowed$/ })).toHaveCount(1)
+  await page.getByRole("button", { name: "Save policy" }).click()
+  await expect(page.getByRole("status").filter({ hasText: "Privacy policy saved" })).toBeVisible()
+  expect(saved).toBe(true)
+  wrongOrg = true
+  await page.getByRole("button", { name: "Reload policy" }).click()
+  await expect(page.getByRole("alert").filter({ hasText: "could not be loaded" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Save policy" })).toHaveCount(0)
+})

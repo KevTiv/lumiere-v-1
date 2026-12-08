@@ -18,7 +18,8 @@ export async function dispatchControllerRequest({method,url,body,broker,controll
     return {dataset:await broker.issue(body)};
   }
   if (method==='POST' && url.pathname==='/v1/executions') {
-    fields(body,['scope','requestKey','program','datasetIds','profileRef']);
+    const source = body && Object.hasOwn(body, 'computationId') ? 'computationId' : 'program';
+    fields(body,['scope','requestKey',source,'datasetIds','profileRef']);
     return {execution:await controller.execute(body)};
   }
   const artifact=/^\/v1\/executions\/([a-f0-9]{64})\/artifacts\/([a-f0-9]{64})$/.exec(url.pathname);

@@ -4,8 +4,10 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import test from 'node:test';
 import { AuthorityError, createActorAuthorizer } from '../src/authority.mjs';
+import { getReviewedComputation } from '../src/reviewed-computations.mjs';
 
 const GENERATION = { placementGeneration: 3, policySnapshotHash: 'sha256:policy1', capabilityGrantsHash: 'sha256:grants1' };
+const expenseReviewId = 'expense_posting_review_v1';
 const SCOPE = Object.freeze({ actorIdentity: 'actor-1', organizationId: '1', companyId: '2', runId: '3',
   policyGeneration: createHash('sha256').update(JSON.stringify(GENERATION)).digest('hex') });
 const TOKEN = 'synthetic-actor-token';
@@ -42,6 +44,7 @@ test('actual API request uses actor credentials, fixed path and company selectio
   for (const operation of ['issue', 'materialize', 'export', 'revoke', 'execute', 'inspect', 'cancel']) {
     assert.equal(await f.authorize(request({ operation })), true);
   }
+  assert.equal(await f.authorize(request({ computationId: 'expense_posting_review_v1' })), false);
   assert.equal(f.calls.length, 7);
   for (const call of f.calls) {
     assert.equal(call.url, '/v1/ai/capability-grants?companyId=2');
@@ -60,6 +63,46 @@ test('current actor/company/org and all generation changes deny without broadeni
     { placementGeneration: 4 }, { policySnapshotHash: 'sha256:policy2' }, { capabilityGrantsHash: 'sha256:grants2' }]) {
     current = envelope(change);
     assert.equal(await f.authorize(request()), false);
+  }
+});
+
+test('reviewed operation requires fresh ERP field authority, tenant grant and matching revisions on each release', async t => {
+  const generation = { ...GENERATION, computationId: expenseReviewId, privacyRevision: 7 };
+  const scope = { ...SCOPE, policyGeneration: createHash('sha256').update(JSON.stringify(generation)).digest('hex') };
+  const native = { organizationId: 1, companyId: 2, actorIdentity: scope.actorIdentity,
+    privacy: { revision: 7, allowedOperations: [expenseReviewId] }, operation: {
+      id: expenseReviewId, allowed: true, externalRelease: false,
+      placementGeneration: GENERATION.placementGeneration, policyRevision: 7,
+    } };
+  let proof = native;
+  let capabilityEnvelope = envelope();
+  const f = await fixture(t, (req, res) => {
+    if (req.url === '/v1/ai/capability-grants?companyId=2') return json(res, capabilityEnvelope);
+    if (req.url === '/v1/ai/harness/privacy-policy/effective?companyId=2&operation=expense_posting_review_v1') {
+      return json(res, proof);
+    }
+    return json(res, {}, 404);
+  }, { scope });
+  const req = request({ scope, computationId: expenseReviewId, operation: 'export',
+    sourceCapabilities: getReviewedComputation(expenseReviewId).sourceCapabilities });
+  assert.equal(await f.authorize(req), true);
+  for (const change of [{ allowed: false }, { id: 'other' }, { externalRelease: true },
+    { placementGeneration: 4 }, { policyRevision: 8 }]) {
+    proof = { ...native, operation: { ...native.operation, ...change } };
+    assert.equal(await f.authorize(req), false);
+  }
+  for (const changed of [{ ...native, privacy: { ...native.privacy, allowedOperations: [] } },
+    { ...native, companyId: 3 }, { ...native, actorIdentity: 'different' },
+    { ...native, privacy: { ...native.privacy, revision: 8 }, operation: { ...native.operation, policyRevision: 8 } }]) {
+    proof = changed;
+    assert.equal(await f.authorize(req), false);
+  }
+  proof = native;
+  capabilityEnvelope = envelope({ grants: [] });
+  assert.equal(await f.authorize(req), false);
+  for (const call of f.calls) {
+    assert.equal(call.authorization, `Bearer ${TOKEN}`);
+    assert.equal(call.identity, scope.actorIdentity);
   }
 });
 

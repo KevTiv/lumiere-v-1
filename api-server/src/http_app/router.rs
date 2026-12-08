@@ -2,6 +2,9 @@
 use crate::routes::{health, operations, queries};
 use crate::{middleware::metrics::track_http_metrics, realtime, routes, state::AppState};
 use axum::{
+    body::Body,
+    extract::MatchedPath,
+    http::Request,
     middleware::from_fn,
     routing::{get, post},
     Router,
@@ -39,7 +42,16 @@ pub(super) fn app(state: Arc<AppState>, cors: CorsLayer) -> Router {
         .nest("/v1", v1)
         .layer(CookieManagerLayer::new())
         .layer(cors)
-        .layer(TraceLayer::new_for_http())
+        .layer(
+            TraceLayer::new_for_http().make_span_with(|request: &Request<Body>| {
+                let route = request
+                    .extensions()
+                    .get::<MatchedPath>()
+                    .map(MatchedPath::as_str)
+                    .unwrap_or("unmatched");
+                tracing::debug_span!("http_request", method = %request.method(), route)
+            }),
+        )
         .layer(from_fn(track_http_metrics))
         .with_state(state)
 }

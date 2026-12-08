@@ -1,5 +1,6 @@
 /// Platform billing and entitlements (Lumiere SaaS plans — not customer subscription billing).
 use crate::core::business_changes::write_business_audit;
+use lumiere_policy_core::tenant_privacy::retain_policy_flags;
 use spacetimedb::{ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::{organization_settings, OrganizationSettings};
@@ -87,6 +88,7 @@ fn sync_org_feature_flags(
         .organization_id()
         .find(&organization_id)
     {
+        let flags = retain_policy_flags(&settings.feature_flags, flags);
         ctx.db
             .organization_settings()
             .organization_id()

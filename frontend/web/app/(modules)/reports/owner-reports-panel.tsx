@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import { useTranslation } from "@lumiere/i18n"
 import { Button, buttonVariants } from "@lumiere/ui/components/button"
 import {
@@ -50,10 +51,13 @@ import type {
   ReportPreview,
   StockMovementReportV1,
 } from "@lumiere/erp-shared/report-schemas"
+import { accountMoveHref, expenseSheetHref, moduleTabHref } from "@lumiere/erp-shared/record-links"
 import { isReportPreviewAvailable } from "@lumiere/erp-shared/report-schemas"
 import {
+  exactReportId,
   useReportCatalog,
   useGeneratedOwnerReportHistory,
+  useRerunOwnerReport,
   useReportPdf,
   useReportPreview,
   useCreateOwnerReportSchedule,
@@ -105,6 +109,15 @@ function timezoneInputValue(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone
 }
 
+function downloadReportPdf(blob: Blob, reportKey: string) {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement("a")
+  anchor.href = url
+  anchor.download = `${reportKey}.pdf`
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
 function ownerReportXlsxData(preview: ReportPreview): { title: string; headers: string[]; rows: (string | number)[][] } {
   if (preview.reportKey === "margin_supply_outlook_v1") return marginSupplyXlsxData(preview)
   if (preview.reportKey === "low_stock_v1") return { title: "Low Stock Report", headers: ["Product", "SKU", "Available", "Reorder point", "Forecast"], rows: preview.report.lines.map((line) => [line.name, line.sku ?? "", line.available, line.reorderPoint, line.forecast]) }
@@ -124,33 +137,48 @@ export function OwnerReportsPanel({
   const { t } = useTranslation()
   const catalog = useReportCatalog(organizationId)
   const preview = useReportPreview(organizationId)
-  const pdf = useReportPdf()
+  const params = useSearchParams()
+  const expenseReviewRequested = params?.get("ownerReportKey") === "expense_posting_review_v1"
+  const preferredReportId = exactReportId(params?.get("ownerReportId") ?? undefined)
+  const pinGeneratedReport = (id: string) => {
+    const url = new URL(window.location.href)
+    url.searchParams.set("ownerReportId", id)
+    url.searchParams.set("ownerReportCompanyId", selectedCompanyId)
+    window.history.replaceState(null, "", url)
+  }
+  const pdf = useReportPdf(pinGeneratedReport)
+  const rerun = useRerunOwnerReport(pinGeneratedReport)
   const createSchedule = useCreateOwnerReportSchedule(organizationId)
   const updateSchedule = useUpdateOwnerReportSchedule()
   const runSchedule = useRunOwnerReportSchedule()
-  const recipients = useOwnerReportScheduleRecipients(organizationId)
+  const recipients = useOwnerReportScheduleRecipients(organizationId, !expenseReviewRequested)
 
   const companyOptions = useMemo(
     () => companyRowsToSelectOptions(companies),
     [companies],
   )
 
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string>(() => {
-    if (defaultCompanyId && defaultCompanyId > 0) return String(defaultCompanyId)
-    const first = companyOptions[0]
-    return first?.value ?? ""
-  })
-  const [date, setDate] = useState(todayInputValue)
+  const savedCompany = params?.get("ownerReportCompanyId")
+  const pinnedCompany = preferredReportId && companyOptions.some(option => option.value === savedCompany) ? savedCompany : null
+  const [companyChoice, setCompanyChoice] = useState<{ id: string; defaultId?: number } | null>(null)
+  const selectedCompanyId = pinnedCompany ?? (companyChoice && companyChoice.defaultId === defaultCompanyId
+    ? companyChoice.id : defaultCompanyId ? String(defaultCompanyId) : companyOptions[0]?.value ?? "")
+  const requestedMonth = params?.get("reviewMonth")
+  const [date, setDate] = useState(() => requestedMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)
+    ? requestedMonth + "-01" : todayInputValue())
   const [timezone] = useState(timezoneInputValue)
   const [scenarioDraft, setScenarioDraft] = useState(DEFAULT_MARGIN_SUPPLY_SCENARIO_DRAFT)
   const [importedScenario, setImportedScenario] = useState<ImportedMarginSupplyScenario | null>(null)
-  const [activePreview, setActivePreview] = useState<
-    ReportPreview | null
-  >(null)
+  const [loadedPreview, setActivePreview] = useState<{ requestedDate: string; preview: ReportPreview } | null>(null)
   const selectedCompanyNumber = Number(selectedCompanyId)
+  const activePreview = loadedPreview?.preview.scope.companyId === selectedCompanyNumber
+    && String(loadedPreview.preview.scope.organizationId) === String(organizationId) && loadedPreview.requestedDate === date
+    ? loadedPreview.preview : null
+  const schedulableReports = useMemo(() => (catalog.data?.reports ?? []).filter(entry =>
+    !entry.manualOnly), [catalog.data?.reports])
   const schedules = useOwnerReportSchedules(
     organizationId,
-    Number.isFinite(selectedCompanyNumber) ? selectedCompanyNumber : undefined,
+    !expenseReviewRequested && Number.isFinite(selectedCompanyNumber) ? selectedCompanyNumber : undefined,
   )
   const [scheduledReportKey, setScheduledReportKey] = useState<string>("")
   const [scheduledFrequency, setScheduledFrequency] = useState<"daily" | "weekly" | "monthly">("daily")
@@ -162,23 +190,19 @@ export function OwnerReportsPanel({
   const validScheduleTime = scheduledHour.trim() !== "" && Number.isInteger(hour) && hour >= 0 && hour <= 23
     && scheduledMinute.trim() !== "" && Number.isInteger(minute) && minute >= 0 && minute <= 59
   const timing = { frequency: scheduledFrequency, hour, minute, timezone }
-  const canPreviewSchedule = selectedCompanyNumber > 0 && Boolean(scheduledReportKey) && validScheduleTime
+  const canPreviewSchedule = !expenseReviewRequested && selectedCompanyNumber > 0 && Boolean(scheduledReportKey) && validScheduleTime
   const schedulePreview = useOwnerReportSchedulePreview(organizationId, timing, canPreviewSchedule)
   const history = useGeneratedOwnerReportHistory(
     organizationId,
     Number.isFinite(selectedCompanyNumber) ? selectedCompanyNumber : undefined,
+    preferredReportId,
   )
 
   useEffect(() => {
-    if (defaultCompanyId && defaultCompanyId > 0) {
-      setSelectedCompanyId(String(defaultCompanyId))
+    if (!schedulableReports.some(entry => entry.key === scheduledReportKey)) {
+      setScheduledReportKey(schedulableReports[0]?.key ?? "")
     }
-  }, [defaultCompanyId])
-
-  useEffect(() => {
-    const first = catalog.data?.reports[0]?.key
-    if (!scheduledReportKey && first) setScheduledReportKey(first)
-  }, [catalog.data?.reports, scheduledReportKey])
+  }, [schedulableReports, scheduledReportKey])
 
   useEffect(() => {
     if (scheduledRecipients.length || !recipients.data) return
@@ -218,25 +242,38 @@ export function OwnerReportsPanel({
         return
       }
     }
-    const result = await preview.mutateAsync({
+    preview.mutate({
       reportKey: entry.key,
       companyId,
       date,
       timezone,
       scenario: marginSupplyScenario,
-    })
-    setActivePreview(result)
+    }, { onSuccess: result => setActivePreview({ requestedDate: date, preview: result }) })
   }
 
   const handlePdf = async () => {
     if (!activePreview) return
-    const blob = await pdf.mutateAsync({ reportKey: activePreview.reportKey, companyId: activePreview.scope.companyId, date: activePreview.scope.localDate, timezone: activePreview.scope.timezone, scenario: activePreview.reportKey === "margin_supply_outlook_v1" ? activePreview.report.scenario : undefined })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement("a")
-    anchor.href = url
-    anchor.download = `${activePreview.reportKey}.pdf`
-    anchor.click()
-    URL.revokeObjectURL(url)
+    try {
+      const blob = await pdf.mutateAsync({
+        reportKey: activePreview.reportKey, companyId: activePreview.scope.companyId, date: activePreview.scope.localDate,
+        timezone: activePreview.scope.timezone,
+        scenario: activePreview.reportKey === "margin_supply_outlook_v1" ? activePreview.report.scenario : undefined,
+      })
+      downloadReportPdf(blob, activePreview.reportKey)
+      await history.refetch()
+    } catch {
+      toast.error("Could not generate the report PDF.")
+    }
+  }
+
+  const handleRerun = async (id: string, reportKey: string) => {
+    try {
+      const blob = await rerun.mutateAsync(id)
+      downloadReportPdf(blob, reportKey)
+      await history.refetch()
+    } catch {
+      toast.error("Could not rerun this report with your current access.")
+    }
   }
 
   const handleXlsx = async () => {
@@ -252,7 +289,8 @@ export function OwnerReportsPanel({
       return
     }
     if (!validScheduleTime || !schedulePreview.isSuccess) return
-    const catalogEntry = entries.find((entry) => entry.key === scheduledReportKey)
+    const catalogEntry = schedulableReports.find((entry) => entry.key === scheduledReportKey)
+    if (!catalogEntry) return
     try {
       await createSchedule.mutateAsync({
         name: `${catalogEntry?.title ?? scheduledReportKey} schedule`,
@@ -284,7 +322,7 @@ export function OwnerReportsPanel({
     )
   }
 
-  const entries = catalog.data?.reports ?? []
+  const entries = (catalog.data?.reports ?? []).filter(entry => !expenseReviewRequested || entry.key === "expense_posting_review_v1")
 
   return (
     <div className="flex flex-col gap-6">
@@ -295,6 +333,7 @@ export function OwnerReportsPanel({
         <p className="text-sm text-muted-foreground">
           {t("reports.ownerReports.description")}
         </p>
+        {expenseReviewRequested && <a className="w-fit text-sm underline" href="/reports?tab=owner-reports">All owner reports</a>}
       </div>
 
       <Card>
@@ -304,7 +343,15 @@ export function OwnerReportsPanel({
               <FieldLabel>{t("reports.ownerReports.companyLabel")}</FieldLabel>
               <Select
                 value={selectedCompanyId}
-                onValueChange={setSelectedCompanyId}
+                onValueChange={id => {
+                  if (preferredReportId) {
+                    const url = new URL(window.location.href)
+                    url.searchParams.delete("ownerReportId")
+                    url.searchParams.delete("ownerReportCompanyId")
+                    window.history.replaceState(null, "", url)
+                  }
+                  setCompanyChoice({ id, defaultId: defaultCompanyId })
+                }}
                 disabled={companyOptions.length === 0}
               >
                 <SelectTrigger>
@@ -341,6 +388,7 @@ export function OwnerReportsPanel({
         </CardContent>
       </Card>
 
+      {!expenseReviewRequested && <>
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Margin & supply scenario</CardTitle>
@@ -391,7 +439,7 @@ export function OwnerReportsPanel({
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <FieldGroup className="grid grid-cols-1 gap-4 md:grid-cols-4">
-            <Field><FieldLabel>Report</FieldLabel><Select value={scheduledReportKey} onValueChange={setScheduledReportKey}><SelectTrigger><SelectValue placeholder="Choose report" /></SelectTrigger><SelectContent>{entries.map((entry) => <SelectItem key={entry.key} value={entry.key}>{entry.title}</SelectItem>)}</SelectContent></Select></Field>
+            <Field><FieldLabel>Report</FieldLabel><Select value={scheduledReportKey} onValueChange={setScheduledReportKey}><SelectTrigger><SelectValue placeholder="Choose report" /></SelectTrigger><SelectContent>{schedulableReports.map((entry) => <SelectItem key={entry.key} value={entry.key}>{entry.title}</SelectItem>)}</SelectContent></Select></Field>
             <Field><FieldLabel>Cadence</FieldLabel><Select value={scheduledFrequency} onValueChange={(value) => setScheduledFrequency(value as "daily" | "weekly" | "monthly")}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="daily">Daily</SelectItem><SelectItem value="weekly">Weekly</SelectItem><SelectItem value="monthly">Monthly</SelectItem></SelectContent></Select></Field>
             <Field><FieldLabel htmlFor="owner-report-schedule-hour">Hour</FieldLabel><InputGroup><InputGroupInput id="owner-report-schedule-hour" type="number" min="0" max="23" value={scheduledHour} onChange={(event) => setScheduledHour(event.target.value)} /></InputGroup></Field>
             <Field><FieldLabel htmlFor="owner-report-schedule-minute">Minute</FieldLabel><InputGroup><InputGroupInput id="owner-report-schedule-minute" type="number" min="0" max="59" value={scheduledMinute} onChange={(event) => setScheduledMinute(event.target.value)} /></InputGroup></Field>
@@ -414,6 +462,8 @@ export function OwnerReportsPanel({
           {(schedules.data?.schedules.length ?? 0) > 0 && <div className="flex flex-col gap-2 text-sm">{schedules.data?.schedules.map((schedule) => <div key={schedule.id} className="flex flex-wrap items-center justify-between gap-3 rounded border p-3"><span>{schedule.ownerReportKey} · {schedule.frequency} · {String(schedule.hour).padStart(2, "0")}:{String(schedule.minute).padStart(2, "0")} · {schedule.isActive ? "active" : "paused"}</span><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => void updateSchedule.mutateAsync({ scheduleId: schedule.id, input: { isActive: !schedule.isActive } }).then(() => schedules.refetch())}>{schedule.isActive ? "Pause" : "Resume"}</Button><Button size="sm" onClick={() => void runSchedule.mutateAsync(schedule.id).then(() => schedules.refetch())}>Run now</Button></div></div>)}</div>}
         </CardContent>
       </Card>
+
+      </>}
 
       {entries.length === 0 ? (
         <Alert>
@@ -451,7 +501,7 @@ export function OwnerReportsPanel({
       )}
 
       {activePreview && !preview.isPending && (
-        <div className="flex flex-col gap-4"><div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={() => void handleXlsx()}>XLSX</Button><Button size="sm" onClick={() => void handlePdf()} disabled={pdf.isPending}><Download data-icon="inline-start" />PDF</Button></div><ReportPreviewPanel preview={activePreview} /></div>
+        <div className="flex flex-col gap-4"><div className="flex justify-end gap-2">{activePreview.reportKey !== "expense_posting_review_v1" && <Button size="sm" variant="outline" onClick={() => void handleXlsx()}>XLSX</Button>}<Button size="sm" onClick={() => void handlePdf()} disabled={pdf.isPending}><Download data-icon="inline-start" />PDF</Button></div><ReportPreviewPanel preview={activePreview} /></div>
       )}
 
       {!history.isLoading && (history.data?.length ?? 0) > 0 && (
@@ -461,12 +511,18 @@ export function OwnerReportsPanel({
             <CardDescription>Immutable render provenance for this company.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 text-sm">
-            {history.data?.slice(0, 10).map((item) => (
-              <div key={item.id} className="flex items-center justify-between gap-3 rounded border p-3">
+            {history.data?.slice(0, 10).map(item => {
+              const id = exactReportId(item.idText ?? item.id)
+              return <div key={id ?? item.correlationId} className="flex items-center justify-between gap-3 rounded border p-3">
                 <span>{item.reportKey} · v{item.schemaVersion}</span>
-                <div className="flex items-center gap-3"><span className="text-muted-foreground">{item.generatedAt}</span><a className={buttonVariants({ variant: "outline", size: "sm" })} href={`/api/reports/history/${item.id}/pdf`}>PDF</a></div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-muted-foreground">{item.generatedAt}</span>
+                  {id && item.reportKey === "expense_posting_review_v1" && <Button size="sm" variant="outline" disabled={rerun.isPending}
+                    onClick={() => void handleRerun(id, item.reportKey)}>Rerun for the same period</Button>}
+                  {id && <a className={buttonVariants({ variant: "outline", size: "sm" })} href={`/api/reports/history/${id}/pdf`}>PDF</a>}
+                </div>
               </div>
-            ))}
+            })}
           </CardContent>
         </Card>
       )}
@@ -690,12 +746,54 @@ function ReportPreviewPanel({ preview }: ReportPreviewPanelProps) {
   )
 }
 
+function ExpensePostingReviewPanel({ preview }: {
+  preview: Extract<ReportPreview, { reportKey: "expense_posting_review_v1" }>
+}) {
+  const { report } = preview
+  const companyParam = `&companyId=${preview.scope.companyId}`
+  return (
+    <div className="flex flex-col gap-4">
+      <h3 className="text-lg font-semibold">Expense posting review</h3>
+      <p>{preview.watermark}</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Expenses reviewed" value={String(report.expenseCount)} />
+        <StatCard label="Company-currency total" value={formatMoney(report.total)} />
+        <StatCard label="Missing receipts" value={String(report.missingReceiptCount)} />
+        <StatCard label="On hold" value={String(report.holdCount)} />
+        <StatCard label="Linked to a posted entry" value={String(report.postedEvidenceCount)} />
+        <StatCard label="Missing posting evidence" value={String(report.missingPostingCount)} />
+      </div>
+      {report.excludedOtherCurrencyCount > 0 && <p>Excluded from company-currency totals: {report.excludedOtherCurrencyCount} expenses in other currencies.</p>}
+      {report.states.length > 0 && <table className="w-full text-left text-sm">
+        <caption className="text-left font-medium">Expenses by workflow state</caption>
+        <thead><tr><th>State</th><th>Expenses</th><th>Amount</th></tr></thead>
+        <tbody>{report.states.map(row => <tr key={row.state}><td>{row.state}</td><td>{row.count}</td><td>{formatMoney(row.total)}</td></tr>)}</tbody>
+      </table>}
+      {report.evidence.length > 0 && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+        <caption className="text-left font-medium">Supporting records</caption>
+        <thead><tr><th>Expense</th><th>Sheet</th><th>Posted entry</th><th>State</th><th>Receipt exception</th><th>On hold</th></tr></thead>
+        <tbody>{report.evidence.map(row => <tr key={row.expenseId}>
+          <td><a className="underline" href={moduleTabHref("expenses", "expenses", { id: row.expenseId }) + companyParam}>{row.expenseId}</a></td>
+          <td>{row.sheetId ? <a className="underline" href={expenseSheetHref(row.sheetId) + companyParam}>{row.sheetId}</a> : "—"}</td>
+          <td>{row.postedMoveId ? <a className="underline" href={accountMoveHref(row.postedMoveId) + companyParam}>{row.postedMoveId}</a> : "—"}</td>
+          <td>{row.state}</td><td>{row.missingReceipt ? "Missing receipt" : "None"}</td><td>{row.onHold ? "Yes" : "No"}</td>
+        </tr>)}</tbody>
+      </table></div>}
+      {report.evidenceOmittedCount > 0 && <p>Additional records beyond the evidence limit: {report.evidenceOmittedCount}.</p>}
+      <ReportMetadata preview={preview} />
+    </div>
+  )
+}
+
 function LedgerReportPreviewPanel({
   preview,
 }: {
   preview: Exclude<ReportPreview, { reportKey: "daily_business_summary_v1" }>
 }) {
   const { t } = useTranslation()
+  if (preview.reportKey === "expense_posting_review_v1") {
+    return <ExpensePostingReviewPanel preview={preview} />
+  }
   if (preview.reportKey === "margin_supply_outlook_v1") {
     return <MarginSupplyOutlookCard preview={preview} />
   }

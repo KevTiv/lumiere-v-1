@@ -1,8 +1,9 @@
 import assert from "node:assert/strict"
 import { describe, it, beforeEach, afterEach } from "node:test"
 
+import { NextRequest } from "next/server"
 import { apiUrl } from "./api-url"
-import { resolveApiServerBaseUrl } from "../lib/api-server-forward"
+import { forwardToApiServerRequired, resolveApiServerBaseUrl } from "../lib/api-server-forward"
 
 function setEnvVar(key: "LUMIERE_API_SERVER_URL" | "NODE_ENV", value: string | undefined) {
   if (value === undefined) {
@@ -50,6 +51,33 @@ describe("resolveApiServerBaseUrl", () => {
     setEnvVar("NODE_ENV", "production")
     assert.equal(resolveApiServerBaseUrl(), null)
   })
+})
+
+it("forwarding a private query keeps its URL out of debug logs and transport errors", async t => {
+  const original = {
+    LUMIERE_API_SERVER_URL: process.env.LUMIERE_API_SERVER_URL,
+    LUMIERE_DEBUG_API_FORWARD: process.env.LUMIERE_DEBUG_API_FORWARD,
+    WORKOS_CLIENT_ID: process.env.WORKOS_CLIENT_ID,
+  }
+  t.after(() => {
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+  process.env.LUMIERE_API_SERVER_URL = "http://local-api.invalid"
+  process.env.LUMIERE_DEBUG_API_FORWARD = "1"
+  delete process.env.WORKOS_CLIENT_ID
+  const marker = "synthetic-private-ledger-query"
+  const log = t.mock.method(console, "info", () => undefined)
+  const transport = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    throw new Error(String(input))
+  })
+  const response = await forwardToApiServerRequired(new NextRequest(`http://web.invalid/api/guides?q=${marker}`))
+  assert.equal(transport.mock.calls[0]?.arguments[0], `http://local-api.invalid/v1/guides?q=${marker}`)
+  assert.equal(response.status, 502)
+  assert.ok(!(await response.text()).includes(marker))
+  assert.deepEqual(log.mock.calls.map(call => call.arguments), [["[lumiere:api-forward]", "GET"]])
 })
 
 describe("authoritative draft readback gateway URL", () => {

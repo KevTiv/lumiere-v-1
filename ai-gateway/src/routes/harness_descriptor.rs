@@ -455,7 +455,7 @@ pub(crate) mod test_support {
 
     pub(crate) async fn state(config: Config) -> AppState {
         let http = reqwest::Client::new();
-        let providers = providers::build(&config, http.clone()).expect("test providers");
+        let providers = providers::build(&config).expect("test providers");
         let vector_store = Arc::new(
             VectorStore::new(
                 &config.qdrant_url,

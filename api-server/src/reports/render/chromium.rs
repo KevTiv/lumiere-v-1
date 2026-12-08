@@ -18,9 +18,24 @@ pub async fn render_pdf(state: &AppState, preview: &ReportPreview) -> Result<Vec
             ApiError::Unavailable("owner-report renderer is not configured".into())
         })?;
     let filename = format!("{}.pdf", preview_key(preview));
-    let response = state
-        .http
-        .post(format!("{}/v1/render/pdf", url.trim_end_matches('/')))
+    let private_document = matches!(preview, ReportPreview::ExpensePostingReviewV1(_));
+    // Keep protected report content on the deployment-owned renderer route,
+    // including when that service returns a redirect or a proxy is configured.
+    let (client, path) = if private_document {
+        (
+            reqwest::Client::builder()
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(std::time::Duration::from_secs(30))
+                .build()
+                .map_err(ApiError::internal)?,
+            "/v1/render/private-pdf",
+        )
+    } else {
+        (state.http.clone(), "/v1/render/pdf")
+    };
+    let response = client
+        .post(format!("{}{path}", url.trim_end_matches('/')))
         .json(&ChromiumRenderRequest {
             html: render_html(preview),
             filename: &filename,

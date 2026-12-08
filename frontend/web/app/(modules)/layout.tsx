@@ -1,8 +1,9 @@
 import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
+import { isFirstOrgPathAdmitted } from '@lumiere/ui/lib/product-surface-catalog'
 import { getBrowserStdbSession, hasAuthenticatedIdentity } from '@/lib/browser-session'
+import { sessionAllowsPermission } from '@/lib/session-permissions'
 import {
-  isFirstOrgPathAdmitted,
   isFirstTestOrganization,
   sessionIsOrganizationAdmin,
 } from '@/lib/first-org-exposure'
@@ -42,7 +43,8 @@ export default async function ModulesLayout({
   if (firstOrgProfile) {
     const pathname = headersList.get('x-lumiere-pathname')
     if (pathname === '/overview') redirect('/accounting')
-    if (!pathname || !isFirstOrgPathAdmitted(pathname, sessionIsOrganizationAdmin(session))) {
+    const canManageTenantPrivacy = sessionAllowsPermission(session, 'organization', 'write')
+    if (!pathname || !isFirstOrgPathAdmitted(pathname, sessionIsOrganizationAdmin(session), canManageTenantPrivacy)) {
       redirect('/first-org-unavailable')
     }
   }
