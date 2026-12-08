@@ -187,8 +187,12 @@ test("empty CRM sources keep the dashboard available and recover when data retur
 })
 
 
-for (const width of [1024, 1280, 1440]) {
-  test(`uses the dashboard content width with the assistant closed and docked at ${width}px`, async ({ page }) => {
+for (const { width, mode } of [
+  { width: 1024, mode: "full" },
+  { width: 1280, mode: "side" },
+  { width: 1440, mode: "side" },
+]) {
+  test(`uses the dashboard content width with the assistant in ${mode} mode at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 })
     await page.goto("/module-insights?workspace=1")
     await expect(page.getByTestId("module-insights-disclosure")).toHaveAttribute("data-hydrated", "true")
@@ -213,8 +217,15 @@ for (const width of [1024, 1280, 1440]) {
     }
     const closedWidth = await expectLayout()
     await page.getByRole("button", { name: "Open dashboard assistant" }).click()
-    await expect(page.getByTestId("erp-ai-chat-panel")).toHaveAttribute("data-mode", "side")
-    expect(await expectLayout()).toBeLessThan(closedWidth)
+    const assistant = page.getByTestId("erp-ai-chat-panel")
+    await expect(assistant).toHaveAttribute("data-mode", mode)
+    if (mode === "side") {
+      expect(await expectLayout()).toBeLessThan(closedWidth)
+    } else {
+      await assistant.getByRole("button", { name: "Close", exact: true }).click()
+      await expect(assistant).toBeHidden()
+      expect(await expectLayout()).toBe(closedWidth)
+    }
     await expect(trend.locator(".recharts-area")).toBeVisible()
     await expect(breakdown.locator(".recharts-bar")).toBeVisible()
   })

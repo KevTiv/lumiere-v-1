@@ -431,7 +431,6 @@ export function ModularForm({
       .find((element) => element.dataset.formField === name)
     if (!field) return
     const control = field.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled), input:not(:disabled), textarea:not(:disabled), button:not(:disabled)')
-    control?.focus({ preventScroll: true })
     if (scrollable && body.scrollHeight > body.clientHeight) {
       const bodyRect = body.getBoundingClientRect()
       let { top, bottom } = field.getBoundingClientRect()
@@ -449,6 +448,7 @@ export function ModularForm({
     } else {
       field.scrollIntoView?.({ block: "nearest" })
     }
+    control?.focus({ preventScroll: true })
   }, [errors, scrollable])
 
   const validateForm = (): boolean => {
@@ -494,7 +494,7 @@ export function ModularForm({
         toast.warning(t("common.formSubmit.noHandler"))
       }
     } catch (error) {
-      console.error("Form submission error:", error)
+      console.warn("Form submission failed:", error)
       const message =
         error instanceof Error && error.message.trim() !== ""
           ? error.message
@@ -730,7 +730,7 @@ export function ModularForm({
         <FormActions
           data-form-actions
           className={cn(
-            scrollable ? "ui-form-actions items-start sm:items-center" : workspaceStyles.formActions,
+            scrollable ? "ui-form-actions items-start py-3 sm:items-center sm:py-4" : workspaceStyles.formActions,
             leadingActions ? "justify-between sm:justify-between" : "justify-end",
           )}
         >

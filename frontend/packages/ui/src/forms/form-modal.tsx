@@ -205,7 +205,7 @@ export function FormModal({
         showCloseButton={!loadingBlocksDismissal}
         className={className}
       >
-        <ErpModalHeader className="border-s-2 border-s-primary/45 bg-card/95 backdrop-blur">
+        <ErpModalHeader className="border-s-2 border-s-primary/45 bg-card/95 py-3 backdrop-blur sm:py-4">
           <div className="flex items-center gap-3">
             {HeaderIcon && (
               <div className={cn(
