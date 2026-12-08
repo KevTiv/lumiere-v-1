@@ -30,8 +30,8 @@ interface WorkspaceDock {
 }
 
 const DOCK_MIN_REM: Record<WorkspaceTool, number> = { assistant: 22.5, notebook: 25 }
-// Leave 32rem for work, 4rem for its gutters, 3rem for icon navigation, and .75rem for the gap.
-const WORKSPACE_MIN_REM = 32 + 4 + 3 + 0.75
+// Leave 32rem for work, 4rem for its gutters, and 3rem for icon navigation.
+const WORKSPACE_MIN_REM = 32 + 4 + 3
 
 function WorkspaceBreadcrumbs() {
   const pathname = usePathname()
@@ -60,10 +60,11 @@ function WorkspaceBreadcrumbs() {
 }
 
 function WorkspaceNavigationTrigger() {
-  const { isMobile, openMobile, open } = useSidebar()
+  const { isMobile, openMobile, open, forceCollapsed } = useSidebar()
   const { t } = useTranslation()
   return <SidebarTrigger aria-label={t("workspaceShell.toggleNavigation", { defaultValue: "Toggle navigation" })}
-    aria-expanded={isMobile ? openMobile : open} aria-controls="dashboard-navigation" data-testid="workspace-navigation-toggle" />
+    aria-expanded={isMobile ? openMobile : open} aria-controls="dashboard-navigation" data-testid="workspace-navigation-toggle"
+    disabled={!isMobile && forceCollapsed} />
 }
 
 function MobileCompanySwitcher() {
@@ -95,7 +96,7 @@ function WorkspaceAccountMenu({
 }) {
   const { theme, setTheme, density, setDensity } = useTheme()
   const { t } = useTranslation()
-  const { open, setOpen } = useSidebar()
+  const { preferredOpen, setOpen } = useSidebar()
   const { currentUser, roles } = useRBAC()
   const [signingOut, setSigningOut] = useState(false)
   const userLabel = accountUserLabel(userProfile) || currentUser?.name?.trim() || t("nav.signedIn")
@@ -167,9 +168,9 @@ function WorkspaceAccountMenu({
         <fieldset className="hidden space-y-2 md:block">
           <legend className="text-xs font-medium">{t("workspaceShell.navigation", { defaultValue: "Navigation" })}</legend>
           <div className="grid grid-cols-2 gap-1">
-            <Button size="sm" variant={open ? "secondary" : "outline"} aria-pressed={open}
+            <Button size="sm" variant={preferredOpen ? "secondary" : "outline"} aria-pressed={preferredOpen}
               onClick={() => setOpen(true)}>{t("workspaceShell.expanded", { defaultValue: "Expanded" })}</Button>
-            <Button size="sm" variant={!open ? "secondary" : "outline"} aria-pressed={!open}
+            <Button size="sm" variant={!preferredOpen ? "secondary" : "outline"} aria-pressed={!preferredOpen}
               onClick={() => setOpen(false)}>{t("workspaceShell.compact", { defaultValue: "Compact" })}</Button>
           </div>
         </fieldset>
@@ -225,8 +226,9 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
       const styles = getComputedStyle(element)
       const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize)
       const contentWidth = element.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight)
-      // The two workspace borders are outside its content width.
-      setAvailableRem((contentWidth - 2) / rootSize)
+      // Reserve the gutters between the sidebar, workspace, and prospective dock.
+      const panelGap = parseFloat(styles.columnGap) || 0
+      setAvailableRem((contentWidth - 2 * panelGap - 4) / rootSize)
     }
     measure()
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure)
@@ -252,13 +254,12 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
 
   return (
     <DashboardWorkspaceContext value={true}>
-      <SidebarProvider ref={shell} resizable open={collapseNavigation ? false : sidebarOpen} onOpenChange={setSidebarOpen}
-        className="h-svh min-h-0 overflow-hidden bg-sidebar text-foreground"
-        style={{ "--sidebar-width-icon": "3rem" } as React.CSSProperties}>
-        <div data-testid="erp-workspace-stack" className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden bg-sidebar [&_[data-slot=sidebar-container]]:absolute [&_[data-slot=sidebar-container]]:h-full">
+      <SidebarProvider ref={shell} resizable open={sidebarOpen} onOpenChange={setSidebarOpen} forceCollapsed={collapseNavigation}
+        className="h-svh min-h-0 overflow-hidden bg-muted/20 text-foreground md:gap-3 md:p-3">
+        <div data-testid="erp-workspace-stack" className="relative isolate flex min-h-0 min-w-0 flex-1 md:gap-3">
           {typeof sidebar === "function" ? sidebar(collapseNavigation) : sidebar}
-          <SidebarInset className="group/workspace min-h-0 min-w-0 overflow-auto scroll-smooth bg-background [--workspace-header-height:3rem] md:my-2 md:mr-2 md:rounded-xl md:border md:border-border/60 md:shadow-xs">
-            <header data-testid="workspace-header" className="sticky top-0 z-20 flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 px-3 backdrop-blur-sm sm:px-4">
+          <SidebarInset className="group/workspace min-h-0 min-w-0 overflow-auto scroll-smooth bg-background [--workspace-header-height:3rem] md:rounded-2xl md:border md:border-border/70 md:shadow-sm">
+            <header data-testid="workspace-header" className="@container sticky top-0 z-20 flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 px-3 backdrop-blur-sm sm:px-4">
               <div className="flex min-w-0 items-center gap-2">
                 <WorkspaceNavigationTrigger />
                 <span className="h-4 w-px bg-border/70" aria-hidden="true" />
@@ -267,10 +268,10 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <Button variant="ghost" size="sm" onClick={onOpenSearch} aria-label={t("workspaceShell.search", { defaultValue: "Search modules and records" })}
-                  data-testid="workspace-search" className="h-8 min-w-0 gap-2 border border-transparent text-muted-foreground hover:border-border/60 hover:bg-muted/60 sm:w-52 sm:justify-start">
+                  data-testid="workspace-search" className="h-8 min-w-0 gap-2 border border-transparent text-muted-foreground hover:border-border/60 hover:bg-muted/60 @sm:w-52 @sm:justify-start">
                   <Search className="size-3.5 shrink-0" />
-                  <span className="hidden truncate text-xs sm:inline">{t("workspaceShell.searchShort", { defaultValue: "Search..." })}</span>
-                  <kbd className="ml-auto hidden rounded border border-border/80 bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground sm:inline-block">{shortcutLabel}</kbd>
+                  <span className="hidden truncate text-xs @sm:inline">{t("workspaceShell.searchShort", { defaultValue: "Search..." })}</span>
+                  <kbd className="ml-auto hidden rounded border border-border/80 bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground @lg:inline-block">{shortcutLabel}</kbd>
                 </Button>
                 {headerTools}
                 <WorkspaceAccountMenu
@@ -296,7 +297,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
           data-docked={docked ?? undefined}
           className={cn(
             "min-h-0 min-w-0",
-            docked ? "relative flex-none overflow-hidden bg-background md:my-2 md:mr-2 md:rounded-xl md:border md:border-border/60 md:shadow-xs" : "contents",
+            docked ? "relative flex-none overflow-hidden bg-background md:rounded-2xl md:border md:border-border/70 md:shadow-sm" : "contents",
           )}
           style={docked ? { width: `${DOCK_MIN_REM[docked]}rem` } : undefined}
         />}

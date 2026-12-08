@@ -5,15 +5,8 @@ import { cn } from "@/lib/utils"
 import type { FormField } from "@/lib/form-types"
 import type { EntryData } from "@/lib/entry-table-types"
 import { FormFieldRenderer } from "../forms/forms-field-render"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import { Button } from "@/components/ui/button"
 import { MarkdownView } from "@/components/ui/markdown-view"
 import { Pencil, Save, X, ImageIcon } from "lucide-react"
@@ -181,8 +174,8 @@ export function EntryDetailModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="form" layout="bounded" className="bg-card border-border">
-        <DialogHeader>
+      <ErpModalContent size="form" className="bg-card border-border">
+        <ErpModalHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <DialogTitle>{title || (mode === "view" ? "View Entry" : "Edit Entry")}</DialogTitle>
@@ -200,9 +193,9 @@ export function EntryDetailModal({
               </Button>
             )}
           </div>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <DialogBody className="space-y-6 py-4">
+        <ErpModalBody>
           {mode === "view" ? (
             <div className="grid grid-cols-12 gap-4">
               {fields.map((field) => (
@@ -232,9 +225,9 @@ export function EntryDetailModal({
               ))}
             </div>
           )}
-        </DialogBody>
+        </ErpModalBody>
 
-        <DialogFooter className="gap-2">
+        <ErpModalFooter>
           <Button variant="outline" onClick={handleCancel}>
             <X className="h-4 w-4 mr-2" />
             {mode === "edit" ? "Cancel" : "Close"}
@@ -245,8 +238,8 @@ export function EntryDetailModal({
               Save Changes
             </Button>
           )}
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

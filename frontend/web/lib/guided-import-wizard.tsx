@@ -1,5 +1,16 @@
 "use client"
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@lumiere/ui/components/alert-dialog"
 import { FileIdentity } from "@lumiere/ui/components/file-identity"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { FileUploadField } from "@lumiere/ui/components/file-upload-field"
@@ -778,8 +789,12 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
   )
 
   const handleDeleteTemplate = useCallback(async () => {
-    if (!selectedTemplateId) return
-    await deleteTemplate.mutateAsync(BigInt(selectedTemplateId))
+    if (!selectedTemplateId || deleteTemplate.isPending) return
+    try {
+      await deleteTemplate.mutateAsync(BigInt(selectedTemplateId))
+    } catch {
+      return
+    }
     setSelectedTemplateId(null)
     setAppliedTemplateId(null)
     setDeleteConfirmOpen(false)
@@ -933,15 +948,36 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
 
       {selectedTemplateId ? (
         <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setDeleteConfirmOpen(true)}
-            disabled={operationBusy}
+          <AlertDialog
+            open={deleteConfirmOpen}
+            onOpenChange={(open) => {
+              if (deleteTemplate.isPending) return
+              if (open) deleteTemplate.reset()
+              setDeleteConfirmOpen(open)
+            }}
           >
-            {t("settings.import.deleteTemplate", "Delete template")}
-          </Button>
+            <AlertDialogTrigger render={<Button type="button" variant="outline" size="sm" disabled={operationBusy} />}>
+              {t("settings.import.deleteTemplate", "Delete template")}
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t("settings.import.deleteTemplateConfirm", "Delete this mapping template?")}</AlertDialogTitle>
+                <AlertDialogDescription>{t("settings.import.deleteTemplateHint", "This cannot be undone.")}</AlertDialogDescription>
+              </AlertDialogHeader>
+              {deleteTemplate.error ? <p role="alert" className="text-sm text-destructive">{deleteTemplate.error.message}</p> : null}
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={deleteTemplate.isPending}>{t("common.cancel", "Cancel")}</AlertDialogCancel>
+                <AlertDialogAction
+                  type="button"
+                  variant="destructive"
+                  disabled={deleteTemplate.isPending}
+                  onClick={() => void handleDeleteTemplate()}
+                >
+                  {t("settings.import.deleteTemplate", "Delete template")}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       ) : null}
 
@@ -1259,32 +1295,6 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
         showSubmitSuccessToast
       />
 
-      {deleteConfirmOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="rounded-lg border bg-background p-4 shadow-lg max-w-sm space-y-3">
-            <p className="text-sm font-medium">
-              {t("settings.import.deleteTemplateConfirm", "Delete this mapping template?")}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {t("settings.import.deleteTemplateHint", "This cannot be undone.")}
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setDeleteConfirmOpen(false)}>
-                {t("common.cancel", "Cancel")}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                disabled={deleteTemplate.isPending}
-                onClick={() => void handleDeleteTemplate()}
-              >
-                {t("settings.import.deleteTemplate", "Delete template")}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
       {discardDialog}
     </div>
   )

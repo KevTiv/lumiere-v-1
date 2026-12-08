@@ -9,7 +9,8 @@ import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { Button } from "@lumiere/ui/components/button"
 import { Checkbox } from "@lumiere/ui/components/checkbox"
 import { Input } from "@lumiere/ui/components/input"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 
 export function TaskAssigneesDialog({
@@ -74,12 +75,12 @@ export function TaskAssigneesDialog({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !assign.isPending) onClose() }}>
-      <DialogContent size="form" layout="bounded" showCloseButton={!assign.isPending}>
-        <DialogHeader>
+      <ErpModalContent size="form" showCloseButton={!assign.isPending}>
+        <ErpModalHeader>
           <DialogTitle>Assign task</DialogTitle>
           <DialogDescription>Select active members of this company. Clear the selection to leave the task unassigned.</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="space-y-3" data-testid="task-assignees-body">
+        </ErpModalHeader>
+        <ErpModalBody spacing="compact" data-testid="task-assignees-body">
           <p className="break-words text-sm font-medium">{task.name}</p>
           <Input aria-label="Find an assignee" placeholder="Find a person" value={search} onChange={(event) => setSearch(event.target.value)} />
           {canAssign && online && !ready && !directory.isError ? <p role="status">Loading eligible people…</p> : null}
@@ -114,15 +115,15 @@ export function TaskAssigneesDialog({
           {invalidAssignment ? <p role="alert" className="text-sm text-destructive">The current assignment could not be read. Clear the selection to replace it explicitly.</p> : null}
           {!canAssign ? <p role="status" className="text-sm text-muted-foreground">You do not have permission to change task assignments.</p> : null}
           {error ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
-        </DialogBody>
-        <DialogFooter>
+        </ErpModalBody>
+        <ErpModalFooter>
           <Button variant="ghost" disabled={!canAssign || assign.isPending} onClick={() => { setSelected(new Set()); setInvalidAssignment(false) }}>Clear selection</Button>
           <Button variant="outline" disabled={assign.isPending} onClick={onClose}>Cancel</Button>
           <Button disabled={!canAssign || !ready || unavailable.length > 0 || invalidAssignment || assign.isPending} onClick={() => void save()}>
             {assign.isPending ? "Saving…" : "Save assignment"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

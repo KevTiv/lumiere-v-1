@@ -4,7 +4,8 @@ import { useState } from "react"
 import { FileUploadField } from "@lumiere/ui/components/file-upload-field"
 import { reconciliationModules } from "./reconciliation-modules"
 import { Button } from "@lumiere/ui/components/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 
 const labels = {
   review_candidate: "Ready for review",
@@ -124,15 +125,15 @@ export function ChatReconciliationPreview({ organizationId, companyId }: {
       {proposals ? <p className="text-xs text-muted-foreground">
         {proposals.length} proposals · {feedbackCount} marked for follow-up or matched
       </p> : null}
-      <DialogContent size="review" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="review">
+        <ErpModalHeader>
           <DialogTitle>Review reconciliation preview</DialogTitle>
           <DialogDescription>
             Company #{companyId}. Load a prepared proposal export and review its matches.
             Your selections are temporary and do not update ERP records.
           </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="space-y-4 [&_button]:h-auto [&_button]:min-h-8 [&_button]:max-w-full [&_button]:whitespace-normal">
+        </ErpModalHeader>
+        <ErpModalBody className="[&_button]:h-auto [&_button]:min-h-8 [&_button]:max-w-full [&_button]:whitespace-normal">
           <FileUploadField
             accept=".json,application/json"
             chooseLabel="Choose proposal export"
@@ -210,8 +211,8 @@ export function ChatReconciliationPreview({ organizationId, companyId }: {
               </div> : null}
             </>
           ) : null}
-        </DialogBody>
-      </DialogContent>
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }

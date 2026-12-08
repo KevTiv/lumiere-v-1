@@ -4,14 +4,11 @@ import { useTranslation } from "@lumiere/i18n"
 import {
   Button,
   Dialog,
-  DialogBody,
-  DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
   ModularForm,
 } from "@lumiere/ui"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import type { FormConfig } from "@lumiere/ui"
 import { LifeBuoy } from "lucide-react"
 import { phCapture } from "@/lib/posthog-browser"
@@ -48,8 +45,8 @@ export function HelpdeskTicketDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="record" layout="bounded" className="bg-card">
-        <DialogHeader className="border-b border-border/50 pb-4">
+      <ErpModalContent size="record" className="bg-card">
+        <ErpModalHeader>
           <div className="flex items-center gap-3">
             <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary/10 flex-shrink-0">
               <HeaderIcon className="h-4 w-4 text-primary" />
@@ -65,9 +62,9 @@ export function HelpdeskTicketDialog({
               ) : null}
             </div>
           </div>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <DialogBody>
+        <ErpModalBody>
           <ModularForm
             key={formConfig.id}
             config={{
@@ -79,15 +76,15 @@ export function HelpdeskTicketDialog({
             onCancel={() => onOpenChange(false)}
           />
           {discussion ? (
-            <section className="mt-6 border-t border-border/50 pt-5" data-testid="helpdesk-ticket-discussion">
+            <section className="border-t border-border/50 pt-4" data-testid="helpdesk-ticket-discussion">
               <h3 className="mb-3 text-sm font-medium">{t("helpdesk.discussion", { defaultValue: "Discussion" })}</h3>
               {discussion}
             </section>
           ) : null}
-        </DialogBody>
+        </ErpModalBody>
 
         {(canClose || canReopen) && (
-          <DialogFooter className="sm:justify-start">
+          <ErpModalFooter className="sm:justify-start">
             {canClose && (
               <Button
                 type="button"
@@ -111,9 +108,9 @@ export function HelpdeskTicketDialog({
                 {t("helpdesk.forms.ticketDetail.reopenTicket")}
               </Button>
             )}
-          </DialogFooter>
+          </ErpModalFooter>
         )}
-      </DialogContent>
+      </ErpModalContent>
     </Dialog>
   )
 }

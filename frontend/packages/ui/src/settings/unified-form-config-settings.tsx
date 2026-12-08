@@ -41,15 +41,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -726,12 +719,12 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
       </Tabs>
 
       <Dialog open={isFieldDialogOpen} onOpenChange={setIsFieldDialogOpen}>
-        <DialogContent size="form" layout="bounded">
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{t("settings.formConfig.fieldDialog.title")}</DialogTitle>
             <DialogDescription>{t("settings.formConfig.fieldDialog.descriptionCustom")}</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="@container space-y-4 py-4">
+          </ErpModalHeader>
+          <ErpModalBody className="@container">
             <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
               <div className="space-y-2">
                 <Label>{t("settings.formConfig.fieldDialog.fieldKey")}</Label>
@@ -772,16 +765,16 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
                 <Label htmlFor="required">{t("settings.formConfig.fieldDialog.required")}</Label>
               </div>
             </div>
-          </DialogBody>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setIsFieldDialogOpen(false)} type="button">
               {t("common.cancel")}
             </Button>
             <Button onClick={() => void handleAddCustomField()} disabled={isSaving} type="button" data-testid="form-config-save-field">
               {t("settings.formConfig.fieldDialog.saveField")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </div>
   )

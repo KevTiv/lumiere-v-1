@@ -55,10 +55,20 @@ describe("FormModal unsaved-changes guard", () => {
   it("keeps one dialog through initial loading, retry and editing", async () => {
     const onRetry = vi.fn()
     const props = { open: true, onOpenChange: vi.fn(), config, onSubmit: vi.fn(), draft: false as const }
-    const { rerender } = render(<FormModal {...props} initialState={{ status: "loading", label: "Loading saved note" }} />)
+    const { rerender } = render(
+      <FormModal
+        {...props}
+        initialState={{ status: "loading", label: "Loading saved note", testId: "runtime-loading-note", dismissible: false }}
+      />,
+    )
     const dialog = screen.getByRole("dialog", { name: "New note" })
+    expect(screen.getByTestId("runtime-loading-note")).toBe(dialog)
+    expect(screen.queryByTestId("form-modal-new-note")).toBeNull()
     expect(screen.getByRole("status").textContent).toBe("Loading saved note")
     expect(screen.queryByTestId("form-submit-new-note")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull()
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    expect(props.onOpenChange).not.toHaveBeenCalled()
 
     rerender(<FormModal {...props} initialState={{ status: "error", message: "Could not load the note", onRetry }} />)
     expect(screen.getByRole("dialog", { name: "New note" })).toBe(dialog)
@@ -68,6 +78,7 @@ describe("FormModal unsaved-changes guard", () => {
 
     rerender(<FormModal {...props} />)
     expect(screen.getByRole("dialog", { name: "New note" })).toBe(dialog)
+    expect(screen.getByTestId("form-modal-new-note")).toBe(dialog)
     expect(screen.queryByRole("status")).toBeNull()
     edit("Keep these edits")
     rerender(<FormModal {...props} isPending />)

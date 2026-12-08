@@ -8,7 +8,8 @@ import type { ChatDecisionAnswer } from "@lumiere/ui/lib/chat-decision-types"
 import type { ChatImportInitialMode } from "@lumiere/ui/lib/chat-import-files"
 import { FileIdentity } from "@lumiere/ui/components/file-identity"
 import { Button } from "@lumiere/ui/components/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { apiFetch } from "./api-fetch"
 import { ChatImportReceipt } from "./chat-import-receipt"
 import { ChatReconciliationPreview } from "./chat-reconciliation-preview"
@@ -399,8 +400,8 @@ export function useChatImportTasks(args: {
       ? renderReceipt(focusedTask.requestId)
       : null}
     {selectedReview ? <Dialog open onOpenChange={open => { if (!open) { setReview(null); void reload() } }}>
-      <DialogContent size="document" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="document">
+        <ErpModalHeader>
           <DialogTitle>{!selectedReview.taskId
             ? t("settings.importTask.continueShortcut", { defaultValue: "Continue saved import" })
             : inspecting
@@ -413,13 +414,13 @@ export function useChatImportTasks(args: {
             : inspecting
               ? t("aiChat.import.inspectionDescription", { defaultValue: "Review the source evidence. This action does not prepare business records." })
               : t("aiChat.import.reviewDescription", { defaultValue: "Resolve uncertain values, then use the import preview to confirm the records to create." })}</DialogDescription>
-        </DialogHeader>
-        <DialogBody>
+        </ErpModalHeader>
+        <ErpModalBody>
           {selectedReview.taskId
             ? <DataImportWorkspace organizationId={scope.organizationId} taskId={selectedReview.taskId} initialReviewId={selectedReview.id} initialView={selectedReview.view} resumeAtNextStep={!selectedReview.view} syncUrl={false} onTaskFocus={focusTask} />
             : <ChatSavedImportPicker scope={scope} onSelect={openSavedTask} />}
-        </DialogBody>
-      </DialogContent>
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog> : null}
   </div> : null
 

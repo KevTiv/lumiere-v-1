@@ -6,11 +6,10 @@ import { Command as CommandPrimitive } from "cmdk"
 import { cn } from "@lumiere/ui/lib/utils"
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
 } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import {
   InputGroup,
   InputGroupAddon,
@@ -47,22 +46,33 @@ function CommandDialog({
   showCloseButton?: boolean
   children: React.ReactNode
 }) {
+  const popupRef = React.useRef<HTMLDivElement>(null)
+
   return (
     <Dialog {...props}>
-      <DialogContent
+      <ErpModalContent
+        ref={popupRef}
         size="confirmation"
         className={cn(
-          "top-1/3 flex translate-y-0 flex-col overflow-hidden rounded-xl! p-0 [@media(max-height:36rem)]:top-1/2 [@media(max-height:36rem)]:-translate-y-1/2 [&>[data-slot=command]]:min-h-0",
+          "top-1/3 translate-y-0 [@media(max-height:36rem)]:top-1/2 [@media(max-height:36rem)]:-translate-y-1/2",
           className
         )}
         showCloseButton={showCloseButton}
+        initialFocus={(interactionType) => {
+          const popup = popupRef.current
+          return interactionType === "touch"
+            ? popup ?? true
+            : popup?.querySelector<HTMLInputElement>('[data-slot="command-input"]') ?? true
+        }}
       >
-        <DialogHeader className="sr-only">
+        <ErpModalHeader className="sr-only">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        {children}
-      </DialogContent>
+        </ErpModalHeader>
+        <ErpModalBody padding="none" scroll="contained" className="flex flex-col [&>[data-slot=command]]:min-h-0">
+          {children}
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }

@@ -27,7 +27,9 @@ vi.mock("./hooks/use-runtime-form-modal-config", () => ({
 }))
 
 vi.mock("./form-modal", () => ({
-  FormModal: (props: FormModalProps) => (
+  FormModal: (props: FormModalProps) => props.initialState?.status === "loading" ? (
+    <p data-testid={props.initialState.testId} data-dismissible={props.initialState.dismissible}>Loading</p>
+  ) : (
     <div>
       {props.submitError ? <p role="alert">{props.submitError}</p> : null}
       {props.config.sections.flatMap((section) => section.fields).map((field) => <div key={field.id}><span>{field.label}</span><input aria-label={field.label ?? field.name} disabled={field.disabled} defaultValue={typeof field.defaultValue === "string" ? field.defaultValue : ""} /></div>)}
@@ -211,9 +213,16 @@ describe("RuntimeFormModal custom-field create readiness", () => {
   it("waits for runtime configuration instead of opening a temporary unguarded create form", () => {
     runtimeState.error = null
     runtimeState.isLoading = true
-    render(<RuntimeFormModal open onOpenChange={vi.fn()} staticConfig={createConfig} moduleId="purchasing" organizationId={1} onSubmit={vi.fn()} />)
-    expect(screen.getByTestId("runtime-form-modal-loading-critical-form")).toBeTruthy()
+    const onOpenChange = vi.fn()
+    const props = { open: true, onOpenChange, staticConfig: createConfig, moduleId: "purchasing", organizationId: 1, onSubmit: vi.fn() }
+    const { rerender } = render(<RuntimeFormModal {...props} />)
+    expect(screen.getByTestId("runtime-form-modal-loading-critical-form").getAttribute("data-dismissible")).toBe("false")
     expect(screen.queryByRole("button", { name: "Submit" })).toBeNull()
+
+    runtimeState.isLoading = false
+    rerender(<RuntimeFormModal {...props} />)
+    expect(screen.queryByTestId("runtime-form-modal-loading-critical-form")).toBeNull()
+    expect(screen.getByRole("button", { name: "Submit" })).toBeTruthy()
   })
 
   it("keeps runtime failure and caller errors explicit rather than falling through to a create", () => {

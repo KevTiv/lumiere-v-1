@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react"
 import { Button } from "@lumiere/ui/components/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody } from "@lumiere/ui/components/erp-modal"
 
 import { apiFetch } from "./api-fetch"
 
@@ -90,12 +91,12 @@ export function ChatAlphaAnalytics({ companyId, companyName }: { companyId: numb
       <DialogTrigger render={<Button type="button" variant="outline" />}>
         Analyze company data
       </DialogTrigger>
-      <DialogContent size="record" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="record">
+        <ErpModalHeader>
           <DialogTitle>Company analytics</DialogTitle>
           <DialogDescription>{companyName ?? `Company ${companyId}`} · Authorized data preview</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="@container/analytics space-y-4">
+        </ErpModalHeader>
+        <ErpModalBody className="@container/analytics">
           <label className="grid min-w-0 gap-1 text-sm">
             Analysis
             <select className="w-full min-w-0 rounded-md border bg-background p-2" value={view} onChange={(event) => {
@@ -141,8 +142,8 @@ export function ChatAlphaAnalytics({ companyId, companyName }: { companyId: numb
             <p>This analysis is unavailable for the selected company and access level.</p>
             <Button type="button" variant="outline" onClick={() => { reset(); setAttempt((value) => value + 1) }}>Retry</Button>
           </div> : !result ? <p role="status">Reading company data…</p> : <AnalyticsResult result={result} />}
-        </DialogBody>
-      </DialogContent>
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }

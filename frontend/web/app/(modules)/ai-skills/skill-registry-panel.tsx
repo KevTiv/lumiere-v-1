@@ -25,15 +25,8 @@ import {
 import type { AiSkillListItem } from "@lumiere/query-hooks/hooks/ai-skills"
 import { Button, Input } from "@lumiere/ui"
 import { Textarea } from "@lumiere/ui/components/textarea"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import {
   Select,
   SelectContent,
@@ -679,12 +672,12 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
         </div> : null}
       </div>
       <Dialog open={activationVersionId != null} onOpenChange={(open) => { if (!open) setActivationVersionId(null) }}>
-        <DialogContent size="form" layout="bounded">
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{t("aiSkills.registry.validation.reviewActivate", { defaultValue: "Review and activate" })}</DialogTitle>
             <DialogDescription>{t("aiSkills.registry.validation.releaseApprovalPolicy", { defaultValue: "Owners and organization administrators can approve their own skill versions. Other authors and reviewers need an independent approver. The decision and approval note are recorded." })}</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-4">
+          </ErpModalHeader>
+          <ErpModalBody>
             <p className="text-sm">{selectedSkill?.name} · v{activationVersion?.version} · {activationVersion?.risk}</p>
             {!activationTested ? (
               <p className="text-sm text-muted-foreground">
@@ -700,8 +693,8 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
               {t("aiSkills.registry.validation.confirmRelease", { defaultValue: "I reviewed this skill version and approve activation for this organization." })}
             </label>
             {actionError ? <p role="alert" className="text-sm text-destructive">{actionError}</p> : null}
-          </DialogBody>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button variant="outline" disabled={promoteVersion.isPending} onClick={() => setActivationVersionId(null)}>{t("common.cancel")}</Button>
             <Button disabled={!activationVersion || !activationTested || !activationNote.trim() || !activationConfirmed || promoteVersion.isPending} onClick={() => void runAction(async () => {
               if (activationVersionId == null || !activationVersion) return
@@ -709,8 +702,8 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
               setActivationVersionId(null)
               if (draftTestVersionId === activationVersionId) setDraftTestVersionId(null)
             })}>{t("aiSkills.registry.validation.activateVersion", { defaultValue: "Activate skill version" })}</Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </section>
   )

@@ -6,15 +6,13 @@ import type { JsonObject } from "@lumiere/api-client/json-object"
 import {
   Button,
   Dialog,
-  DialogBody,
-  DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
   Input,
   Label,
   usePermission,
 } from "@lumiere/ui"
+import { ErpModalContent, ErpModalHeader, ErpModalBody } from "@lumiere/ui/components/erp-modal"
 import type { UseMutationResult } from "@tanstack/react-query"
 import type {
   SignalWorkflowInput,
@@ -241,8 +239,8 @@ export function WorkflowsRowDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="record" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="record">
+        <ErpModalHeader>
           <DialogTitle>
             {tabId === "versions"
               ? t("workflows.rowDialog.versionTitle", { defaultValue: `Version #${id}` })
@@ -273,9 +271,9 @@ export function WorkflowsRowDialog({
                       ? "Activate the plan or leave it inactive."
                       : "Workflow definition and runtime detail."}
           </DialogDescription>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <DialogBody className="space-y-4 text-sm" data-testid={`workflow-row-dialog-${tabId}`}>
+        <ErpModalBody className="text-sm" data-testid={`workflow-row-dialog-${tabId}`}>
           {error ? (
             <p
               className="rounded border border-destructive/40 bg-destructive/5 px-3 py-2 text-destructive"
@@ -768,8 +766,8 @@ export function WorkflowsRowDialog({
               <dd>{String(row.errorSummary ?? row.error_summary ?? "—")}</dd>
             </dl>
           ) : null}
-        </DialogBody>
-      </DialogContent>
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }

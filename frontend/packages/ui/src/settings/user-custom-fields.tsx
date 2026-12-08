@@ -21,15 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   Plus,
   Trash2,
@@ -356,13 +349,13 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
       </Card>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent size="form" layout="bounded">
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{t("settings.customFields.addTitle")}</DialogTitle>
             <DialogDescription>{t("settings.customFields.createDescription")}</DialogDescription>
-          </DialogHeader>
+          </ErpModalHeader>
 
-          <DialogBody className="@container space-y-4 py-4">
+          <ErpModalBody className="@container">
             <div className="space-y-2">
               <Label htmlFor="field-label">{t("settings.customFields.fieldLabel")}</Label>
               <Input
@@ -446,9 +439,9 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
                 </div>
               </div>
             )}
-          </DialogBody>
+          </ErpModalBody>
 
-          <DialogFooter>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setIsDialogOpen(false)} disabled={isSaving}>
               {t("common.cancel")}
             </Button>
@@ -459,8 +452,8 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
                 t("settings.customFields.addField")
               )}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </div>
   )

@@ -7,14 +7,8 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog"
+import { Dialog, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   Search,
   Plus,
@@ -86,12 +80,12 @@ function PaymentDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="confirmation" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="confirmation">
+        <ErpModalHeader>
           <DialogTitle className="text-xl">{t("pos.payment.title")}</DialogTitle>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <DialogBody className="space-y-4">
+        <ErpModalBody>
           {done ? (
             <div className="flex flex-col items-center py-10 gap-4">
               <div className="w-16 h-16 rounded-full bg-success/10 flex items-center justify-center">
@@ -164,10 +158,10 @@ function PaymentDialog({
               )}
             </>
           )}
-        </DialogBody>
+        </ErpModalBody>
 
         {!done && (
-          <DialogFooter>
+          <ErpModalFooter>
             <Button variant="outline" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
             <Button
               onClick={handleCharge}
@@ -177,9 +171,9 @@ function PaymentDialog({
               <CheckCircle2 className="h-4 w-4" />
               {t("pos.payment.charge", { amount: fmt(total) })}
             </Button>
-          </DialogFooter>
+          </ErpModalFooter>
         )}
-      </DialogContent>
+      </ErpModalContent>
     </Dialog>
   )
 }
@@ -190,11 +184,11 @@ function ReceiptDialog({ order, onClose }: { order: POSOrder | null; onClose: ()
   if (!order) return null
   return (
     <Dialog open={!!order} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="confirmation" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="confirmation">
+        <ErpModalHeader>
           <DialogTitle>{t("pos.receipt.title")}</DialogTitle>
-        </DialogHeader>
-        <DialogBody className="space-y-3 font-mono text-sm">
+        </ErpModalHeader>
+        <ErpModalBody spacing="compact" className="font-mono text-sm">
           <div className="text-center space-y-0.5">
             <p className="font-bold text-base">{t("pos.receipt.storeName")}</p>
             <p className="text-muted-foreground text-xs">{t("pos.receipt.storeAddress")}</p>
@@ -222,11 +216,11 @@ function ReceiptDialog({ order, onClose }: { order: POSOrder | null; onClose: ()
           </div>
           <Separator />
           <p className="text-center text-muted-foreground text-xs">{t("pos.receipt.thankYou")}</p>
-        </DialogBody>
-        <DialogFooter>
+        </ErpModalBody>
+        <ErpModalFooter>
           <Button variant="outline" className="w-full" onClick={onClose}>{t("pos.receipt.close")}</Button>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

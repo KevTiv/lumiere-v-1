@@ -773,6 +773,24 @@ for (const width of [390, 1440]) {
   })
 }
 
+test("a short document modal keeps the workbook grid reachable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 340 })
+  await setup(page)
+  const trigger = page.getByRole("region", { name: "Documents entry point" })
+    .getByRole("button", { name: "Season workbook", exact: true })
+  await trigger.click()
+  const dialog = page.getByRole("dialog", { name: "File preview" })
+  const grid = dialog.getByRole("grid")
+  const cell = grid.getByText("Coffee", { exact: true })
+
+  await expectDialogFitsViewport(page, dialog)
+  await cell.scrollIntoViewIfNeeded()
+  await expect(cell).toBeInViewport()
+  expect(await grid.evaluate((element) => element.clientHeight)).toBeGreaterThan(32)
+  await page.keyboard.press("Escape")
+  await expect(trigger).toBeFocused()
+})
+
 test("overrides the detected CSV delimiter without fetching the file again", async ({
   page,
 }) => {

@@ -17,13 +17,10 @@ import {
 } from "@/components/ui/table"
 import {
   Dialog,
-  DialogBody,
-  DialogFooter,
   DialogDescription,
-  DialogContent,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Search, Plus, Calculator, Sparkles, X } from "lucide-react"
 import { ErpDataGrid, type ErpGridColumn } from "../entity-views/erp-data-grid"
 import type { AccountMove } from "../lib/accounting-types"
@@ -451,10 +448,10 @@ export function GeneralLedgerView({
           if (!open) closeMoveDetails()
         }}
       >
-        <DialogContent size="review" layout="bounded" finalFocus={moveTrigger}>
+        <ErpModalContent size="review" finalFocus={moveTrigger}>
           {selectedMove && selected && (
             <>
-              <DialogHeader>
+              <ErpModalHeader>
                 <DialogTitle className="text-lg leading-snug [overflow-wrap:anywhere]">
                   {selectedMove.name || `#${selectedMove.id}`}
                 </DialogTitle>
@@ -464,9 +461,9 @@ export function GeneralLedgerView({
                     {selected.state.label}
                   </Badge>
                 </DialogDescription>
-              </DialogHeader>
-              <DialogBody className="@container">
-                <dl className="grid grid-cols-1 gap-x-4 gap-y-3 border-t py-4 @xs:grid-cols-2 @lg:grid-cols-3">
+              </ErpModalHeader>
+              <ErpModalBody className="@container">
+                <dl className="grid grid-cols-1 gap-x-4 gap-y-3 @xs:grid-cols-2 @lg:grid-cols-3">
                   <LedgerDetail
                     label={t("accounting.journalEntries.date")}
                     value={formatTimestamp(selectedMove.date)}
@@ -533,7 +530,7 @@ export function GeneralLedgerView({
                 {selected.lines.length > 0 ? (
                   <section
                     aria-labelledby="ledger-entry-lines"
-                    className="mt-4 min-w-0 space-y-2"
+                    className="min-w-0 space-y-2"
                   >
                     <h3 id="ledger-entry-lines" className="font-medium">
                       {t("accounting.tabs.moveLines")}
@@ -606,13 +603,13 @@ export function GeneralLedgerView({
                     />
                   </section>
                 ) : null}
-              </DialogBody>
+              </ErpModalBody>
               {onAskAboutMove ||
               (selected.draft &&
                 (onPostMove ||
                   (selected.paymentApplies && onComputeInvoiceTotals))) ||
               selected.cancellable ? (
-                <DialogFooter>
+                <ErpModalFooter>
                   {onAskAboutMove ? (
                     <Button
                       type="button"
@@ -663,11 +660,11 @@ export function GeneralLedgerView({
                       {t("accounting.journalEntries.postEntry")}
                     </Button>
                   ) : null}
-                </DialogFooter>
+                </ErpModalFooter>
               ) : null}
             </>
           )}
-        </DialogContent>
+        </ErpModalContent>
       </Dialog>
     </div>
   )

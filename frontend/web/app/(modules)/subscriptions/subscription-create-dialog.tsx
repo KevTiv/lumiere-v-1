@@ -5,7 +5,8 @@ import { NewTabLink } from '../../../components/new-tab-link';
 import type { FormValues } from '@lumiere/ui/lib/form-types';
 import { useTranslation } from '@lumiere/i18n';
 import { Button, ModularForm, newSubscriptionForm, mergeSelectOptionsForFields, type FormConfig, type FormField } from '@lumiere/ui';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@lumiere/ui/components/dialog';
+import { Dialog, DialogDescription, DialogTitle } from '@lumiere/ui/components/dialog';
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from '@lumiere/ui/components/erp-modal';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@lumiere/ui/components/alert-dialog';
 import { useUnsavedChangesGuard } from '@lumiere/ui/forms/use-unsaved-changes-guard';
 import type { ModuleDataState } from '@lumiere/ui/lib/module-data-state';
@@ -35,6 +36,7 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
   const verified = sourceState.status === 'ready' && scope.companyId > 0n;
   const missingOrder = verified && eligibleOrders.length === 0;
   const missingPlan = verified && eligiblePlans.length === 0;
+  const needsSetup = !verified || missingOrder || missingPlan;
   const source = mergeSelectOptionsForFields(newSubscriptionForm(t), {
     saleOrderId: eligibleOrders.map((row) => ({ value: String(row.id), label: String(row.reference ?? row.id) })),
     planId: eligiblePlans.map((row) => ({ value: String(row.id), label: String(row.name ?? row.code ?? row.id) })),
@@ -76,16 +78,16 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
   return <>
     {unsaved}
     <Dialog open={open} onOpenChange={(next) => { if (!next) requestClose(); }}>
-      <DialogContent size="record" className="flex min-h-0 flex-col gap-0 overflow-hidden p-0" data-testid="subscription-create-dialog">
-        <DialogHeader className="shrink-0 space-y-3 border-b px-6 py-5 pr-12">
+      <ErpModalContent size="record" data-testid="subscription-create-dialog">
+        <ErpModalHeader>
           <DialogTitle>{t('subscriptions.workflow.newSubscription')}</DialogTitle>
           <DialogDescription>{t('subscriptions.workflow.stepProgress', { current: step + 1, total: STEPS.length, step: t(`subscriptions.workflow.steps.${STEPS[step]}`) })}</DialogDescription>
           <ol className="flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label={t('subscriptions.workflow.stepsLabel')}>
             {STEPS.map((name, index) => <li key={name} aria-current={index === step ? 'step' : undefined} className={index === step ? 'font-semibold' : 'text-muted-foreground'}>{index + 1}. {t(`subscriptions.workflow.steps.${name}`)}</li>)}
           </ol>
-        </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {!verified || missingOrder || missingPlan ? <div className="space-y-4 overflow-y-auto p-6">
+        </ErpModalHeader>
+        {needsSetup ? <>
+          <ErpModalBody>
             {!verified ? <><SubscriptionSourceNotice state={sourceState} /><Button variant="outline" onClick={onRetry}>{t('common.retry')}</Button></> : <>
               <h3 className="font-medium">{t('subscriptions.workflow.setupNeeded')}</h3>
               {missingOrder && <p className="text-sm">{t('subscriptions.workflow.missingOrder')}</p>}
@@ -96,36 +98,42 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
                 <Button variant="outline" onClick={onRetry}>{t('subscriptions.workflow.refreshSetup')}</Button>
               </div>
             </>}
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button variant="outline" onClick={requestClose}>{t('common.cancel')}</Button>
-          </div> : <ModularForm key={`${scope.organizationId}:${scope.companyId}:${step}`} config={config} scrollable draft={false} isPending={pending}
-            aiAssist={assistantPrompt ? { companyId: Number(scope.companyId), entityType: 'subscription', initialPrompt: assistantPrompt } : undefined}
-            onDirtyChange={setDirty} onValuesChange={(next) => { currentValues.current = { ...currentValues.current, ...next }; }}
-            onCancel={requestClose} renderPreview={preview}
-            leadingActions={step > 0 ? <Button type="button" variant="outline" disabled={pending} onClick={() => {
-              setValues((previous) => ({ ...previous, ...currentValues.current })); setStep((previous) => previous - 1);
-            }}>{t('subscriptions.workflow.back')}</Button> : undefined}
-            onSubmit={async (next) => {
-              const payload = { ...values, ...currentValues.current, ...next };
-              if (step === 1 && payload.planId !== values.planId) {
-                const plan = eligiblePlans.find((row) => String(row.id) === String(payload.planId));
-                const periods: Record<string, string> = { day: 'daily', week: 'weekly', month: 'monthly', year: 'yearly' };
-                payload.recurringRuleType = periods[String(plan?.billingPeriod)] ?? 'monthly';
-                payload.recurringInterval = plan?.billingPeriodUnit ?? 1;
-                payload.recurringInvoiceDay = plan?.recurringInvoiceDay ?? 1;
-                payload.paymentMode = plan?.paymentMode === 'automated_payment' ? 'automatic' : 'manual';
-                payload.isTrial = plan?.trialPeriod === true;
-              }
-              currentValues.current = payload;
-              setValues(payload);
-              if (step < 3) { setStep(step + 1); return; }
-              if (!eligibleOrders.some((row) => String(row.id) === String(payload.saleOrderId)) || !eligiblePlans.some((row) => String(row.id) === String(payload.planId))) {
-                throw new Error(t('subscriptions.workflow.selectionChanged'));
-              }
-              await onSubmit(payload);
-              onClose();
-            }} />}
-        </div>
-      </DialogContent>
+          </ErpModalFooter>
+        </> : (
+          <ErpModalBody padding="none" scroll="contained">
+            <ModularForm key={`${scope.organizationId}:${scope.companyId}:${step}`} config={config} scrollable draft={false} isPending={pending}
+              aiAssist={assistantPrompt ? { companyId: Number(scope.companyId), entityType: 'subscription', initialPrompt: assistantPrompt } : undefined}
+              onDirtyChange={setDirty} onValuesChange={(next) => { currentValues.current = { ...currentValues.current, ...next }; }}
+              onCancel={requestClose} renderPreview={preview}
+              leadingActions={step > 0 ? <Button type="button" variant="outline" disabled={pending} onClick={() => {
+                setValues((previous) => ({ ...previous, ...currentValues.current })); setStep((previous) => previous - 1);
+              }}>{t('subscriptions.workflow.back')}</Button> : undefined}
+              onSubmit={async (next) => {
+                const payload = { ...values, ...currentValues.current, ...next };
+                if (step === 1 && payload.planId !== values.planId) {
+                  const plan = eligiblePlans.find((row) => String(row.id) === String(payload.planId));
+                  const periods: Record<string, string> = { day: 'daily', week: 'weekly', month: 'monthly', year: 'yearly' };
+                  payload.recurringRuleType = periods[String(plan?.billingPeriod)] ?? 'monthly';
+                  payload.recurringInterval = plan?.billingPeriodUnit ?? 1;
+                  payload.recurringInvoiceDay = plan?.recurringInvoiceDay ?? 1;
+                  payload.paymentMode = plan?.paymentMode === 'automated_payment' ? 'automatic' : 'manual';
+                  payload.isTrial = plan?.trialPeriod === true;
+                }
+                currentValues.current = payload;
+                setValues(payload);
+                if (step < 3) { setStep(step + 1); return; }
+                if (!eligibleOrders.some((row) => String(row.id) === String(payload.saleOrderId)) || !eligiblePlans.some((row) => String(row.id) === String(payload.planId))) {
+                  throw new Error(t('subscriptions.workflow.selectionChanged'));
+                }
+                await onSubmit(payload);
+                onClose();
+              }} />
+          </ErpModalBody>
+        )}
+      </ErpModalContent>
     </Dialog>
     <AlertDialog open={discarding} onOpenChange={setDiscarding}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{t('common.discardChanges.title')}</AlertDialogTitle><AlertDialogDescription>{t('common.discardChanges.navigate')}</AlertDialogDescription></AlertDialogHeader>

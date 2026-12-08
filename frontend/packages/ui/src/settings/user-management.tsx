@@ -21,15 +21,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   Select,
   SelectContent,
@@ -398,8 +391,8 @@ export function UserManagement() {
       )}
 
       <Dialog open={isDialogOpen} onOpenChange={(open) => { if (!isSaving) setIsDialogOpen(open) }}>
-        <DialogContent size="form" layout="bounded" showCloseButton={!isSaving}>
-          <DialogHeader className="shrink-0">
+        <ErpModalContent size="form" showCloseButton={!isSaving}>
+          <ErpModalHeader>
             <DialogTitle>
               {editingUser ? t("settings.users.editUser") : t("settings.users.createUser")}
             </DialogTitle>
@@ -409,15 +402,15 @@ export function UserManagement() {
                 : t("settings.users.createDescription")
               }
             </DialogDescription>
-          </DialogHeader>
+          </ErpModalHeader>
           <form
             onSubmit={(event) => {
               event.preventDefault()
               void handleSaveUser(new FormData(event.currentTarget))
             }}
-            className="flex min-h-0 flex-auto flex-col gap-4"
+            className="flex min-h-0 flex-auto flex-col"
           >
-            <DialogBody>
+            <ErpModalBody>
             <fieldset disabled={isSaving} className="flex min-w-0 flex-col gap-4">
             {editingUser && <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
@@ -493,17 +486,17 @@ export function UserManagement() {
             </div>
             {memberError && <p role="alert" className="break-words text-sm text-destructive">{memberError}</p>}
             </fieldset>
-            </DialogBody>
-            <DialogFooter>
+            </ErpModalBody>
+            <ErpModalFooter>
               <Button type="button" variant="outline" disabled={isSaving} onClick={() => setIsDialogOpen(false)}>
                 {t("common.cancel")}
               </Button>
               <Button type="submit" data-testid="settings-user-save" disabled={isSaving || !orgReady}>
                 {editingUser ? t("settings.users.saveChanges") : t("settings.users.createUser")}
               </Button>
-            </DialogFooter>
+            </ErpModalFooter>
           </form>
-        </DialogContent>
+        </ErpModalContent>
       </Dialog>
 
       {memberModal ? (

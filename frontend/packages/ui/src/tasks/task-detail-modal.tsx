@@ -2,13 +2,8 @@
 
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody } from "@lumiere/ui/components/erp-modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -153,8 +148,8 @@ export function TaskDetailModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="record" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="record">
+        <ErpModalHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className={cn("", taskTypeConfig[currentTask.type].color.replace("bg-", "text-"))}>
@@ -195,9 +190,9 @@ export function TaskDetailModal({
               currentTask.title
             )}
           </DialogTitle>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <DialogBody className="@container">
+        <ErpModalBody className="@container">
           <div className="grid grid-cols-1 gap-6 py-4 @2xl:grid-cols-3">
             {/* Main Content */}
             <div className="min-w-0 space-y-4 @2xl:col-span-2">
@@ -471,8 +466,8 @@ export function TaskDetailModal({
               </div>
             </div>
           </div>
-        </DialogBody>
-      </DialogContent>
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }

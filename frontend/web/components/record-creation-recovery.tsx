@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from '@lumiere/i18n';
 import { Button } from '@lumiere/ui/components/button';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@lumiere/ui/components/dialog';
+import { ErpModal } from '@lumiere/ui/components/erp-modal';
 import { useRecordCreationRecovery, type CreationRecoveryAccess } from '@lumiere/query-hooks/hooks/record-creation-recovery';
 import type { ConfigurableCreationModel, PendingRecordCreation } from '@lumiere/query-hooks/hooks/record-creation-invocation';
 import { moduleTabHref } from '@lumiere/erp-shared/record-links';
@@ -68,23 +68,28 @@ export function RecordCreationRecovery({ organizationId, companyId, models, refr
         <Button type="button" variant="outline" disabled={recovery.busy} onClick={() => { void recovery.check(item.model); }}>{t('common.creationRecovery.check')}</Button>
       </div>
     </div>)}
-    <Dialog open={Boolean(active?.pending)} onOpenChange={(open) => { if (!open) setSelected(undefined); }}>
-      <DialogContent size="record" layout="bounded" finalFocus={() => reviewTrigger.current?.isConnected ? reviewTrigger.current : true} data-testid="record-creation-review">
-        <DialogHeader><DialogTitle>{t('common.creationRecovery.review')}</DialogTitle><DialogDescription>{t('common.creationRecovery.reviewHint')}</DialogDescription></DialogHeader>
-        {active && <>
-          <DialogBody className="space-y-4">
-            <p className="font-medium">{t(`common.creationRecovery.models.${active.model}`)}</p>
-            <p role="status" className="text-sm">{t(`common.creationRecovery.status.${active.status}`)}</p>
-            {invalidEntries ? <p role="alert">{t('common.creationRecovery.entriesUnavailable')}</p> : <dl className="space-y-3 text-sm">{fields.map((field, index) => <div key={`${field.label}:${index}`}><dt className="capitalize text-muted-foreground">{field.label}</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{field.value === '' ? t('common.creationRecovery.emptyValue') : field.value}</dd></div>)}</dl>}
-            {active.recordId && <a href={creationResultHref(active.model, active.recordId)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">{t('common.creationRecovery.openSaved')}</a>}
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setSelected(undefined)}>{t('common.close')}</Button>
-            <Button type="button" variant="outline" disabled={recovery.busy} onClick={() => { void recovery.check(active.model); }}>{t('common.creationRecovery.check')}</Button>
-            {active.recordId && <Button type="button" disabled={recovery.busy} onClick={() => { void recovery.check(active.model, true, active.pending!.operationKey); }}>{t('common.creationRecovery.finish')}</Button>}
-          </DialogFooter>
-        </>}
-      </DialogContent>
-    </Dialog>
+    <ErpModal
+      open={Boolean(active?.pending)}
+      onOpenChange={(open) => { if (!open) setSelected(undefined); }}
+      size="record"
+      title={t('common.creationRecovery.review')}
+      description={t('common.creationRecovery.reviewHint')}
+      contentProps={{
+        finalFocus: () => reviewTrigger.current?.isConnected ? reviewTrigger.current : true,
+        'data-testid': 'record-creation-review',
+      }}
+      actions={active && <>
+        <Button type="button" variant="outline" onClick={() => setSelected(undefined)}>{t('common.close')}</Button>
+        <Button type="button" variant="outline" disabled={recovery.busy} onClick={() => { void recovery.check(active.model); }}>{t('common.creationRecovery.check')}</Button>
+        {active.recordId && <Button type="button" disabled={recovery.busy} onClick={() => { void recovery.check(active.model, true, active.pending!.operationKey); }}>{t('common.creationRecovery.finish')}</Button>}
+      </>}
+    >
+      {active && <>
+        <p className="font-medium">{t(`common.creationRecovery.models.${active.model}`)}</p>
+        <p role="status" className="text-sm">{t(`common.creationRecovery.status.${active.status}`)}</p>
+        {invalidEntries ? <p role="alert">{t('common.creationRecovery.entriesUnavailable')}</p> : <dl className="space-y-3 text-sm">{fields.map((field, index) => <div key={`${field.label}:${index}`}><dt className="capitalize text-muted-foreground">{field.label}</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{field.value === '' ? t('common.creationRecovery.emptyValue') : field.value}</dd></div>)}</dl>}
+        {active.recordId && <a href={creationResultHref(active.model, active.recordId)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">{t('common.creationRecovery.openSaved')}</a>}
+      </>}
+    </ErpModal>
   </section>;
 }

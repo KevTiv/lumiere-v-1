@@ -20,14 +20,11 @@ import {
 } from "../components/alert-dialog"
 import {
   Dialog,
-  DialogBody,
-  DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogSkeleton,
   DialogTitle,
 } from "../components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "../components/erp-modal"
 import type { AiFormAssistConfig, FormConfig, FormPreviewRenderer } from "../lib/form-types"
 import { showSemanticOperationOutcome } from "../lib/semantic-operation-outcome"
 import { cn } from "../lib/utils"
@@ -41,7 +38,9 @@ export interface FormModalProps {
   onOpenChange: (open: boolean) => void
   config: FormConfig
   /** State before the initial values are available. Leave unset during saves and background refreshes. */
-  initialState?: { status: "loading"; label?: string } | { status: "error"; message: string; onRetry?: () => void }
+  initialState?:
+    | { status: "loading"; label?: string; testId?: string; dismissible?: boolean }
+    | { status: "error"; message: string; onRetry?: () => void }
   onSubmit?: (data: Record<string, unknown>) => void | Promise<void>
   className?: string
   /**
@@ -110,6 +109,8 @@ export function FormModal({
   const submittingRef = React.useRef(false)
   const draftStorageKey = useFormDraftStorageKey(config.id, draftKey)
   const [submitting, setSubmitting] = React.useState(false)
+  const loadingState = initialState?.status === "loading" ? initialState : undefined
+  const loadingBlocksDismissal = loadingState?.dismissible === false
 
   // Clear local dirty and discard state when the dialog closes.
   React.useEffect(() => {
@@ -128,7 +129,7 @@ export function FormModal({
   /** Ask before dismissal when edits have no durable recovery checkpoint. */
   const requestOpenChange = (next: boolean) => {
     // Closing during a save loses the form and its eventual failure feedback.
-    if (!next && (submittingRef.current || isPending)) return
+    if (!next && (loadingBlocksDismissal || submittingRef.current || isPending)) return
     if (!next && dirty && !hasDurableRecovery) {
       setConfirmingDiscard(true)
       return
@@ -198,17 +199,13 @@ export function FormModal({
 
   return (
     <Dialog open={open} onOpenChange={requestOpenChange}>
-      <DialogContent
-        data-testid={`form-modal-${config.id}`}
+      <ErpModalContent
+        data-testid={loadingState?.testId ?? `form-modal-${config.id}`}
         size={size}
-        layout="bounded"
-        className={cn(
-          workspaceStyles.surface,
-          "gap-0 p-0",
-          className
-        )}
+        showCloseButton={!loadingBlocksDismissal}
+        className={className}
       >
-        <DialogHeader className={cn(workspaceStyles.formHeader, "bg-card/95 px-4 py-3 pe-12 backdrop-blur sm:px-6 sm:py-5 sm:pe-12")}>
+        <ErpModalHeader className="border-s-2 border-s-primary/45 bg-card/95 py-3 backdrop-blur sm:py-4">
           <div className="flex items-center gap-3">
             {HeaderIcon && (
               <div className={cn(
@@ -224,24 +221,24 @@ export function FormModal({
               </DialogTitle>
             </div>
           </div>
-        </DialogHeader>
+        </ErpModalHeader>
 
         {initialState ? (
           <>
-            <DialogBody className="space-y-4 px-6 py-5">
+            <ErpModalBody>
               {description}
               {initialState.status === "loading"
                 ? <DialogSkeleton label={initialState.label} />
                 : <p role="alert" className="text-destructive">{initialState.message}</p>}
-            </DialogBody>
+            </ErpModalBody>
             {initialState.status === "error" ? (
-              <DialogFooter className="mx-0 mb-0">
+              <ErpModalFooter>
                 <Button type="button" variant="outline" onClick={handleCancel}>{t("common.close")}</Button>
                 {initialState.onRetry ? <Button type="button" variant="outline" onClick={initialState.onRetry}>{t("common.retry")}</Button> : null}
-              </DialogFooter>
+              </ErpModalFooter>
             ) : null}
           </>
-        ) : <DialogBody className="flex flex-col overflow-hidden">
+        ) : <ErpModalBody padding="none" scroll="contained">
           <ModularForm
             key={formRevision}
             config={{ ...config, title: "", description: "", layout: "default" }}
@@ -261,7 +258,7 @@ export function FormModal({
             draft={draft}
             draftKey={draftKey}
           />
-        </DialogBody>}
+        </ErpModalBody>}
         <AlertDialog open={confirmingDiscard} onOpenChange={setConfirmingDiscard}>
           <AlertDialogContent data-testid="discard-changes-dialog">
             <AlertDialogHeader>
@@ -295,7 +292,7 @@ export function FormModal({
           </AlertDialogContent>
         </AlertDialog>
         {navigationDialog}
-      </DialogContent>
+      </ErpModalContent>
     </Dialog>
   )
 }

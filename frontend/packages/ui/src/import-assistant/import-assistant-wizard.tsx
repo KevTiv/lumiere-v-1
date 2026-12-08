@@ -52,14 +52,11 @@ import { Badge } from "../components/badge"
 import { Button } from "../components/button"
 import {
   Dialog,
-  DialogBody,
-  DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogSkeleton,
   DialogTitle,
 } from "../components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "../components/erp-modal"
 import { FileUploadField } from "../components/file-upload-field"
 import { Label } from "../components/label"
 import { ImportJobHistoryPanel } from "./import-job-history-panel"
@@ -547,13 +544,13 @@ export function ImportAssistantWizard({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!importBusy && !isReading) onOpenChange(next) }}>
-      <DialogContent size="review" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="review">
+        <ErpModalHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{t("common.importAssistant.description")}</DialogDescription>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <DialogBody className="space-y-4">
+        <ErpModalBody>
           <ModuleDataNotice state={sourceState} />
           {sourceState?.status === "loading" ? (
             step === "upload" && !fileName ? <DialogSkeleton /> :
@@ -715,9 +712,9 @@ export function ImportAssistantWizard({
               />
             </div>
           ) : null}
-        </DialogBody>
+        </ErpModalBody>
 
-        <DialogFooter className="sm:justify-between">
+        <ErpModalFooter className="sm:justify-between">
           <div className="text-xs text-muted-foreground">
             {t("common.importAssistant.targetEntity")}: <code>{targetEntity}</code>
             {bundleActive ? (
@@ -788,8 +785,8 @@ export function ImportAssistantWizard({
               </Button>
             ) : null}
           </div>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

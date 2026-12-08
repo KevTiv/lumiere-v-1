@@ -46,23 +46,46 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  closeLabel = "Close",
+  closeButtonProps,
   size,
   layout,
+  viewport,
+  ref,
   style,
   ...props
-}: DialogPrimitive.Popup.Props & {
+}: React.ComponentProps<typeof DialogPrimitive.Popup> & {
   showCloseButton?: boolean
+  closeLabel?: string
+  closeButtonProps?: Omit<DialogPrimitive.Close.Props, "children" | "render">
   size?: OverlaySize
   /** Use with DialogHeader, DialogBody and DialogFooter to scroll the body. */
   layout?: "bounded"
+  viewport?: "fullscreen" | "fullscreen-on-mobile"
 }) {
   const popupRef = React.useRef<HTMLDivElement>(null)
+  const setPopupRef = React.useCallback((popup: HTMLDivElement | null) => {
+    popupRef.current = popup
+    if (typeof ref === "function") {
+      const cleanup = ref(popup)
+      if (typeof cleanup === "function") return () => {
+        popupRef.current = null
+        cleanup()
+      }
+    } else if (ref) {
+      ref.current = popup
+    }
+  }, [ref])
   const overlaySize = size ?? (layout === "bounded" ? "confirmation" : undefined)
+  const fullscreen = viewport === "fullscreen"
+  const fullscreenOnMobile = viewport === "fullscreen-on-mobile"
+  const maxWidth = `min(${overlaySize ? overlayWidths[overlaySize] : "24rem"}, calc(100% - 2rem))`
+  const maxHeight = "calc(100dvh - 2rem)"
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
-        ref={popupRef}
+        ref={setPopupRef}
         initialFocus={(interactionType) => {
           const popup = popupRef.current
           // Read long dialogs from their heading rather than jumping to a footer action.
@@ -74,18 +97,21 @@ function DialogContent({
         data-slot="dialog-content"
         data-size={overlaySize}
         data-layout={layout}
+        data-viewport={viewport}
         data-reserve-close={overlaySize && showCloseButton ? layout ?? "legacy" : undefined}
         className={mergeOverlayClassName(
           cn(
             "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-full min-w-0 max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl bg-background p-4 text-sm [overflow-wrap:anywhere] ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
             layout === "bounded" ? "flex flex-col" : "grid grid-cols-1",
             overlaySize ? "group/dialog min-h-0" : "sm:max-w-sm",
+            fullscreen && "inset-0 h-dvh max-h-dvh max-w-none translate-x-0 translate-y-0 rounded-none sm:max-w-none",
+            fullscreenOnMobile && "max-sm:inset-0 max-sm:h-dvh max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:[--dialog-max-width:100dvw] max-sm:[--dialog-max-height:100dvh]",
           ),
           className,
         )}
-        style={overlaySize ? constrainOverlayStyle(style, {
-          maxWidth: `min(${overlayWidths[overlaySize]}, calc(100% - 2rem))`,
-          maxHeight: "calc(100dvh - 2rem)",
+        style={viewport || overlaySize ? constrainOverlayStyle(style, {
+          maxWidth: fullscreen ? "100dvw" : fullscreenOnMobile ? `var(--dialog-max-width, ${maxWidth})` : maxWidth,
+          maxHeight: fullscreen ? "100dvh" : fullscreenOnMobile ? `var(--dialog-max-height, ${maxHeight})` : maxHeight,
           ...(layout === "bounded" ? { minWidth: 0, minHeight: 0 } : {}),
         }) : style}
         {...props}
@@ -94,6 +120,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
+            {...closeButtonProps}
             render={
               <Button
                 variant="ghost"
@@ -102,9 +129,8 @@ function DialogContent({
               />
             }
           >
-            <XIcon
-            />
-            <span className="sr-only">Close</span>
+            <XIcon />
+            <span className="sr-only">{closeLabel}</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Popup>
@@ -176,10 +202,12 @@ function DialogSkeleton({ label, variant = "form", className }: {
 function DialogFooter({
   className,
   showCloseButton = false,
+  closeLabel = "Close",
   children,
   ...props
 }: React.ComponentProps<"div"> & {
   showCloseButton?: boolean
+  closeLabel?: string
 }) {
   return (
     <div
@@ -195,7 +223,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close render={<Button variant="outline" />}>
-          Close
+          {closeLabel}
         </DialogPrimitive.Close>
       )}
     </div>
