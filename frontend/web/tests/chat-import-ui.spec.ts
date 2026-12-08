@@ -557,8 +557,11 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
     },
   ])
   expect(requests.businessWrites).toBe(0)
+  const receipt = page.getByRole("region", { name: "Saved import status" })
+  await expect(receipt.getByRole("button", { name: "Check outcome", exact: true })).toBeEnabled()
   await page.getByRole("button", { name: "Review Synthetic farm history", exact: true }).click()
   const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("heading", { name: "Review source and prepare import", exact: true })).toBeVisible()
   await dialog.getByRole("button", { name: "Preview shop sales" }).click()
   await expect(dialog.getByText("Quantity times price differs from the source amount.", { exact: false })).toBeVisible()
   const duplicate = dialog.getByRole("group", { name: "Possible duplicate for Brochette", exact: true })
