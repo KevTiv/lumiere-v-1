@@ -27,6 +27,10 @@ pub(super) fn app(state: Arc<AppState>, cors: CorsLayer) -> Router {
             post(operations::post_compat_reducer),
         )
         .route("/realtime/ws", get(realtime::realtime_ws_upgrade))
+        .route(
+            "/realtime/native/ws",
+            get(realtime::native_realtime_ws_upgrade),
+        )
         .route("/realtime/info", get(realtime::realtime_info))
         .merge(routes::domain_router());
 

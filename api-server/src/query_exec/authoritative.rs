@@ -204,6 +204,22 @@ pub async fn execute_authorized_resource_record(
 
 const RELATION_LIMIT: usize = 20;
 const RELATION_BYTE_LIMIT: usize = 256 * 1024;
+const EXPENSE_LINE_SCAN_LIMIT: usize = 200;
+const EXPENSE_LINE_SCOPE_FIELDS: &[&str] = &[
+    "id",
+    "organization_id",
+    "company_id",
+    "employee_id",
+    "sheet_id",
+];
+const EXPENSE_LINE_FIELDS: &[&str] = &[
+    "name",
+    "date",
+    "state",
+    "total_amount",
+    "currency_id",
+    "has_receipt",
+];
 
 async fn bounded_rows(
     client: &StdbClient,
@@ -413,6 +429,71 @@ fn verified_relation_rows(
     .then_some(rows)
 }
 
+fn expense_report_line_sql(
+    organization_id: u64,
+    company_id: u64,
+    employee_id: u64,
+    access: &FieldAccessContext,
+) -> Option<String> {
+    if employee_id == 0 || !has_resource_read_permission(Some(access), "expenses") {
+        return None;
+    }
+    let columns = EXPENSE_LINE_SCOPE_FIELDS
+        .iter()
+        .chain(EXPENSE_LINE_FIELDS)
+        .copied()
+        .filter(|field| has_resource_field_read_permission(Some(access), "expenses", field))
+        .collect::<Vec<_>>();
+    if !EXPENSE_LINE_SCOPE_FIELDS
+        .iter()
+        .all(|required| columns.contains(required))
+    {
+        return None;
+    }
+    // Pinned SQL cannot compare the optional sheet_id column with a scalar.
+    // A linked expense can only belong to the same company and employee.
+    Some(format!(
+        "SELECT {} FROM hr_expense WHERE organization_id = {organization_id} AND company_id = {company_id} AND employee_id = {employee_id} LIMIT {}",
+        columns.join(", "),
+        EXPENSE_LINE_SCAN_LIMIT + 1,
+    ))
+}
+
+fn verified_expense_report_lines(
+    rows: Vec<Value>,
+    organization_id: u64,
+    company_id: u64,
+    employee_id: u64,
+    report_id: u64,
+) -> Option<Vec<Value>> {
+    if rows.len() > EXPENSE_LINE_SCAN_LIMIT {
+        return None;
+    }
+    let mut ids = BTreeSet::new();
+    let mut lines = Vec::new();
+    for row in rows {
+        let id = row_u64(&row, "id", "id")
+            .ok()
+            .flatten()
+            .filter(|id| *id != 0)?;
+        if !ids.insert(id)
+            || row_u64(&row, "organizationId", "organization_id") != Ok(Some(organization_id))
+            || !row_company_matches(&row, company_id, false)
+            || row_u64(&row, "employeeId", "employee_id") != Ok(Some(employee_id))
+            || (row.get("sheetId").is_none() && row.get("sheet_id").is_none())
+        {
+            return None;
+        }
+        if row_u64(&row, "sheetId", "sheet_id").ok()? == Some(report_id) {
+            lines.push(row);
+            if lines.len() > RELATION_LIMIT {
+                return None;
+            }
+        }
+    }
+    Some(lines)
+}
+
 /// Load child rows for an already authorized parent. Missing grants, incomplete
 /// reads, and scope mismatches omit the relation instead of reporting it empty.
 pub(crate) async fn execute_authorized_resource_relations(
@@ -431,6 +512,32 @@ pub(crate) async fn execute_authorized_resource_relations(
             record_matches_scope(parent, organization_id, company_id, parent_id, scope)
         })
     {
+        return relations;
+    }
+    if resource == "expense-sheets" {
+        let Ok(Some(employee_id)) = row_u64(parent, "employeeId", "employee_id") else {
+            return relations;
+        };
+        let Some(sql) = expense_report_line_sql(organization_id, company_id, employee_id, access)
+        else {
+            return relations;
+        };
+        match bounded_rows(client, &sql, EXPENSE_LINE_SCAN_LIMIT + 1).await {
+            Ok(rows) => {
+                if let Some(lines) = verified_expense_report_lines(
+                    rows,
+                    organization_id,
+                    company_id,
+                    employee_id,
+                    parent_id,
+                ) {
+                    relations.insert("lines".into(), Value::Array(lines));
+                }
+            }
+            Err(error) => {
+                tracing::warn!(resource, %error, "Authoritative expense lines unavailable")
+            }
+        }
         return relations;
     }
     for relation in related_resources(resource) {
@@ -805,6 +912,78 @@ mod tests {
         let row = json!({"id": 1, "organization_id": 42, "cycle_count_id": 9});
         assert!(verified_relation_rows(vec![row.clone()], count, 42, 7, 9).is_some());
         assert!(verified_relation_rows(vec![row], count, 42, 7, 10).is_none());
+    }
+
+    #[test]
+    fn expense_report_line_projection_is_bounded_and_obeys_child_field_grants() {
+        let report_only = access(&["expense_sheet:read"]);
+        assert!(expense_report_line_sql(42, 7, 81, &report_only).is_none());
+        let mut allowed = access(&["expense_sheet:read", "hr_expense:read"]);
+        let sql = expense_report_line_sql(42, 7, 81, &allowed).unwrap();
+        assert!(sql.contains("sheet_id"));
+        assert!(sql.ends_with("FROM hr_expense WHERE organization_id = 42 AND company_id = 7 AND employee_id = 81 LIMIT 201"));
+        assert!(!sql.contains("client_request_id"));
+        assert!(!sql.contains("attachment_ids"));
+        allowed.field_permissions.push(
+            serde_json::from_value(json!({
+                "organizationId":42,"roleId":1,"resource":"expenses","action":"read",
+                "allowedFields":["company_id","employee_id","sheet_id","name"]
+            }))
+            .unwrap(),
+        );
+        let sql = expense_report_line_sql(42, 7, 81, &allowed).unwrap();
+        assert!(!sql.contains("total_amount"));
+        allowed.field_permissions[0]
+            .allowed_fields
+            .retain(|field| field != "sheet_id");
+        assert!(expense_report_line_sql(42, 7, 81, &allowed).is_none());
+    }
+
+    #[test]
+    fn expense_report_lines_require_exact_relationship_and_complete_scan() {
+        let linked = json!({"id": 1, "organization_id": 42, "company_id": 7, "employee_id": 81, "sheet_id": {"some": [9]}});
+        let unrelated = json!({"id": 2, "organization_id": 42, "company_id": 7, "employee_id": 81, "sheet_id": 10});
+        let unlinked = json!({"id": 3, "organization_id": 42, "company_id": 7, "employee_id": 81, "sheet_id": null});
+        assert_eq!(
+            verified_expense_report_lines(
+                vec![unrelated.clone(), linked.clone(), unlinked],
+                42,
+                7,
+                81,
+                9
+            ),
+            Some(vec![linked.clone()])
+        );
+        assert_eq!(
+            verified_expense_report_lines(vec![unrelated.clone()], 42, 7, 81, 9),
+            Some(Vec::new())
+        );
+        let mut wrong = linked.clone();
+        wrong["company_id"] = json!(8);
+        assert!(verified_expense_report_lines(vec![wrong], 42, 7, 81, 9).is_none());
+        let mut masked = linked.clone();
+        masked.as_object_mut().unwrap().remove("sheet_id");
+        assert!(verified_expense_report_lines(vec![masked], 42, 7, 81, 9).is_none());
+        assert!(
+            verified_expense_report_lines(vec![linked.clone(), linked.clone()], 42, 7, 81, 9)
+                .is_none()
+        );
+        let overflow = (1..=RELATION_LIMIT + 1)
+            .map(|id| {
+                let mut row = linked.clone();
+                row["id"] = json!(id);
+                row
+            })
+            .collect();
+        assert!(verified_expense_report_lines(overflow, 42, 7, 81, 9).is_none());
+        assert!(verified_expense_report_lines(
+            vec![unrelated; EXPENSE_LINE_SCAN_LIMIT + 1],
+            42,
+            7,
+            81,
+            9
+        )
+        .is_none());
     }
 
     #[test]
