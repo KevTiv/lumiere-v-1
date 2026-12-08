@@ -317,7 +317,7 @@ fn additional_tenant_is_approved(ctx: &ReducerContext, target_code: &str) -> boo
 }
 
 /// Shared insert path for `create_organization` and `bootstrap_new_tenant`.
-fn insert_organization_with_owner(
+pub(crate) fn insert_organization_with_owner(
     ctx: &ReducerContext,
     params: CreateOrganizationParams,
     settings: UpsertOrganizationSettingsParams,

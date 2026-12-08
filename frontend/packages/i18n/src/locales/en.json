@@ -14030,6 +14030,18 @@
     }
   },
   "aiChat": {
+    "discountComparison": {
+      "denied": "Your company policy or product access does not permit this comparison.",
+      "dismiss": "Dismiss",
+      "failed": "The comparison is unavailable. Try again.",
+      "question": "Which of the {{count}} selected products has the most room to discount?",
+      "run": "Compare products",
+      "running": "Comparing…",
+      "tie": "The highest discount room is tied.",
+      "title": "Discount room",
+      "unavailable": "The selected products could not be compared.",
+      "winner": "{{product}} has the most room to discount as a percentage of its current list price."
+    },
     "recovery": {
       "attachSource": "Attach source",
       "retryQuestion": "Retry question",
@@ -14550,6 +14562,9 @@
     "skillSetupUnavailable": "Ask your Lumière administrator to check AI setup for this company."
   },
   "aiHarness": {
+    "tenantPrivacy": {
+      "tab": "Tenant privacy"
+    },
     "groups": {
       "reviews": "Reviews",
       "inspection": "Runs and evidence",
@@ -15629,6 +15644,9 @@
     }
   },
   "settings": {
+    "tenantPrivacy": {
+      "title": "Tenant AI privacy"
+    },
     "importOperator": {
       "needsMe": "Needs me",
       "withReviewer": "With reviewer",

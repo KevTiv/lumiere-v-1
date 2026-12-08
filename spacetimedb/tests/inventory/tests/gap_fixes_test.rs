@@ -9,8 +9,8 @@ use crate::accounting::chart_of_accounts::{
 };
 use crate::accounting::journal_entries::{account_move, account_move_line};
 use crate::core::organization::{
-    company, create_company, organization_settings, CompanyScopeParams, CreateCompanyParams,
-    OrganizationSettings,
+    company, create_company, upsert_organization_settings, CompanyScopeParams, CreateCompanyParams,
+    UpsertOrganizationSettingsParams,
 };
 use crate::core::reference::{
     create_uom, create_uom_conversion, uom, CreateUomConversionParams, CreateUomParams,
@@ -3532,14 +3532,15 @@ pub fn test_consignment_excluded_from_atp(ctx: &ReducerContext) -> Result<(), St
     // This fixture intentionally exercises an advanced purchasing reducer.
     // Production tenants must be explicitly opted in during the Phase 0
     // containment window.
-    ctx.db.organization_settings().insert(OrganizationSettings {
-        organization_id: org_id,
-        module_config: None,
-        feature_flags: vec![PURCHASING_RI_PHASE0_UNSAFE_ACTIONS_FLAG.to_string()],
-        integration_keys: None,
-        updated_at: ctx.timestamp,
-        metadata: Some(r#"{"test":"inventory-consignment"}"#.to_string()),
-    });
+    upsert_organization_settings(
+        ctx,
+        org_id,
+        UpsertOrganizationSettingsParams {
+            feature_flags: vec![PURCHASING_RI_PHASE0_UNSAFE_ACTIONS_FLAG.to_string()],
+            metadata: Some(r#"{"test":"inventory-consignment"}"#.to_string()),
+            ..Default::default()
+        },
+    )?;
     let partner = ctx
         .db
         .contact()
