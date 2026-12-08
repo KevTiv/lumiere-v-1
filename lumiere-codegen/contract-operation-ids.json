@@ -607,6 +607,7 @@
     "enqueue_job": "erp.enqueue_job",
     "ensure_dev_admin": "erp.ensure_dev_admin",
     "error_intercompany_transaction": "erp.error_intercompany_transaction",
+    "evaluate_ai_work_program_recipe": "erp.evaluate_ai_work_program_recipe",
     "evaluate_dynamic_segment": "erp.evaluate_dynamic_segment",
     "execute_cross_dock": "erp.execute_cross_dock",
     "execute_directed_putaway": "erp.execute_directed_putaway",
