@@ -41,13 +41,25 @@ function boundedCount(value: unknown): value is number {
 
 const anonymousId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 
+type ProductEventProperties = {
+  distinct_id: string
+  $geoip_disable: true
+  route_group?: string
+  mapped_columns?: number
+  rows_imported?: number
+  duplicates_skipped?: number
+  ai_mapped?: boolean
+  status?: "applied" | "approval_pending" | "failed"
+  durationMs?: number
+}
+
 /** Allow explicit business events and their coarse metrics at the SDK send boundary. */
 export function privateProductEvent(event: CaptureResult | null): CaptureResult | null {
   if (!event || !productEvents.has(event.event)) return null
 
   const input = event.properties
   if (typeof input.distinct_id !== "string" || !anonymousId.test(input.distinct_id)) return null
-  const properties: Record<string, unknown> = {
+  const properties: ProductEventProperties = {
     distinct_id: input.distinct_id,
     $geoip_disable: true,
   }

@@ -3,6 +3,13 @@
 import { Fragment, useEffect, useState, type FormEvent } from "react"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
+import {
+  radixSelectControlledValue,
+  radixSelectItemValue,
+  storedValueFromRadixSelect,
+} from "@lumiere/ui/forms/utils/radix-select-empty-value"
+import { companyRowsToSelectOptions, type CompanyLookupRow } from "@/lib/form-lookup"
 
 const endpoint = "/api/ai/harness/privacy-policy"
 const presets = {
@@ -50,7 +57,25 @@ type EffectivePreview = {
   mayReleaseWinnerToModel: boolean
 }
 
-const selectClass = "h-9 w-full rounded-md border bg-background px-2 text-sm"
+function PrivacySelect({ value, options, onChange, disabled }: {
+  value: string
+  options: readonly { value: string; label: string }[]
+  onChange: (choice: string) => void
+  disabled?: boolean
+}) {
+  return (
+    <Select value={radixSelectControlledValue(value, options)} disabled={disabled}
+      onValueChange={choice => onChange(storedValueFromRadixSelect(choice))}>
+      <SelectTrigger><SelectValue /></SelectTrigger>
+      <SelectContent>
+        {options.map((option, index) => {
+          const itemValue = radixSelectItemValue(option, index)
+          return <SelectItem key={itemValue} value={itemValue}>{option.label}</SelectItem>
+        })}
+      </SelectContent>
+    </Select>
+  )
+}
 
 function boolOverride(value: string) {
   return value === "inherit" ? undefined : value === "yes"
@@ -71,12 +96,8 @@ function BoolSelect({ value, onChange, yes = "Allow", no = "Deny" }: {
   no?: string
 }) {
   return (
-    <select className={selectClass} value={value === undefined ? "inherit" : value ? "yes" : "no"}
-      onChange={event => onChange(event.target.value)}>
-      <option value="inherit">Inherit</option>
-      <option value="yes">{yes}</option>
-      <option value="no">{no}</option>
-    </select>
+    <PrivacySelect value={value === undefined ? "inherit" : value ? "yes" : "no"} onChange={onChange}
+      options={[{ value: "inherit", label: "Inherit" }, { value: "yes", label: yes }, { value: "no", label: no }]} />
   )
 }
 
@@ -97,11 +118,9 @@ function FieldRules({ fields, catalog, tightenOnly = false, onChange }: {
         <label key={field} className="grid gap-1 sm:grid-cols-2 sm:items-center">
           <span className="break-all">{field}</span>
           {tightenOnly ? (
-            <select className={selectClass} value={value ? "yes" : "inherit"}
-              onChange={event => onChange(fieldOverride(fields, field, event.target.value))}>
-              <option value="inherit">Inherit</option>
-              <option value="yes">Sensitive</option>
-            </select>
+            <PrivacySelect value={value ? "yes" : "inherit"}
+              onChange={choice => onChange(fieldOverride(fields, field, choice))}
+              options={[{ value: "inherit", label: "Inherit" }, { value: "yes", label: "Sensitive" }]} />
           ) : <BoolSelect value={value} yes="Sensitive" no="Standard" onChange={choice => onChange(fieldOverride(fields, field, choice))} />}
         </label>
       ))}
@@ -114,10 +133,10 @@ function FieldRules({ fields, catalog, tightenOnly = false, onChange }: {
       <div className="flex items-end gap-2">
         <label className="grid min-w-0 flex-1 gap-1">
           <span>Add a field rule</span>
-          <select className={selectClass} value={selected} onChange={event => setSelected(event.target.value)}>
-            <option value="">Select a field</option>
-            {suggestions.map(field => <option key={field} value={field}>{field}</option>)}
-          </select>
+          <PrivacySelect value={selected} onChange={setSelected} options={[
+            { value: "", label: "Select a field" },
+            ...suggestions.map(field => ({ value: field, label: field })),
+          ]} />
         </label>
         <Button type="button" variant="outline" disabled={!selected} onClick={() => {
           onChange(fieldOverride(fields, selected, "yes"))
@@ -128,7 +147,7 @@ function FieldRules({ fields, catalog, tightenOnly = false, onChange }: {
   )
 }
 
-export function TenantPrivacyPanel({ organizationId, companies }: { organizationId: string; companies: Record<string, unknown>[] }) {
+export function TenantPrivacyPanel({ organizationId, companies }: { organizationId: string; companies: readonly CompanyLookupRow[] }) {
   const [document, setDocument] = useState<PolicyDocument>()
   const [draft, setDraft] = useState<Policy>()
   const [group, setGroup] = useState<"roles" | "users">("roles")
@@ -236,23 +255,21 @@ export function TenantPrivacyPanel({ organizationId, companies }: { organization
       <fieldset disabled={saving || previewPending} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1">Preset
-            <select className={selectClass} value={draft.preset} onChange={event => {
-              const preset = event.target.value as Preset
-              setDraft({
-                ...draft,
-                preset,
-                providerMode: preset === "strict" ? "privateOnly" : draft.providerMode,
-                externalSearch: preset === "strict" ? false : draft.externalSearch,
-              })
-            }}>
-              {Object.entries(presets).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
+            <PrivacySelect value={draft.preset} options={Object.entries(presets).map(([value, label]) => ({ value, label }))}
+              onChange={choice => {
+                const preset = choice as Preset
+                setDraft({
+                  ...draft,
+                  preset,
+                  providerMode: preset === "strict" ? "privateOnly" : draft.providerMode,
+                  externalSearch: preset === "strict" ? false : draft.externalSearch,
+                })
+              }} />
           </label>
           <label className="grid gap-1">AI processing
-            <select className={selectClass} value={strict ? "privateOnly" : draft.providerMode} disabled={strict}
-              onChange={event => setDraft({ ...draft, providerMode: event.target.value as ProviderMode })}>
-              {Object.entries(processingModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
+            <PrivacySelect value={strict ? "privateOnly" : draft.providerMode} disabled={strict}
+              options={Object.entries(processingModes).map(([value, label]) => ({ value, label }))}
+              onChange={choice => setDraft({ ...draft, providerMode: choice as ProviderMode })} />
           </label>
         </div>
         <p className="text-muted-foreground">
@@ -296,13 +313,11 @@ export function TenantPrivacyPanel({ organizationId, companies }: { organization
           <legend className="font-medium">Role and user rules</legend>
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="grid gap-1">Apply to a
-              <select className={selectClass} value={group} onChange={event => {
-                setGroup(event.target.value === "roles" ? "roles" : "users")
-                setSubject("")
-              }}>
-                <option value="roles">Role</option>
-                <option value="users">User</option>
-              </select>
+              <PrivacySelect value={group} options={[{ value: "roles", label: "Role" }, { value: "users", label: "User" }]}
+                onChange={choice => {
+                  setGroup(choice === "roles" ? "roles" : "users")
+                  setSubject("")
+                }} />
             </label>
             <label className="grid gap-1">{group === "roles" ? "Role ID" : "User identity"}
               <Input value={subject} list="tenant-privacy-subjects" maxLength={66} onChange={event => setSubject(event.target.value)} />
@@ -325,12 +340,13 @@ export function TenantPrivacyPanel({ organizationId, companies }: { organization
                 </label>
               ))}
               <label className="grid gap-1 sm:grid-cols-2 sm:items-center">Tighten AI processing
-                <select className={selectClass} value={override?.providerMode ?? ""} onChange={event =>
-                  updateOverride({ ...override, providerMode: event.target.value ? event.target.value as ProviderMode : undefined })}>
-                  <option value="">Inherit</option>
-                  <option value="approvedZeroRetention">{processingModes.approvedZeroRetention}</option>
-                  <option value="privateOnly">{processingModes.privateOnly}</option>
-                </select>
+                <PrivacySelect value={override?.providerMode ?? ""} onChange={choice =>
+                  updateOverride({ ...override, providerMode: choice ? choice as ProviderMode : undefined })}
+                  options={[
+                    { value: "", label: "Inherit" },
+                    { value: "approvedZeroRetention", label: processingModes.approvedZeroRetention },
+                    { value: "privateOnly", label: processingModes.privateOnly },
+                  ]} />
               </label>
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={override?.externalSearch === false}
@@ -347,13 +363,10 @@ export function TenantPrivacyPanel({ organizationId, companies }: { organization
           <legend className="font-medium">Preview a user's access</legend>
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="grid gap-1">Company
-              <select className={selectClass} value={previewCompany} onChange={event => setPreviewCompany(event.target.value)}>
-                <option value="">Select a company</option>
-                {companies.map(company => {
-                  const id = String(company.id ?? "")
-                  return id ? <option value={id} key={id}>{String(company.name ?? id)}</option> : null
-                })}
-              </select>
+              <PrivacySelect value={previewCompany} onChange={setPreviewCompany} options={[
+                { value: "", label: "Select a company" },
+                ...companyRowsToSelectOptions(companies).filter(({ value }) => value !== ""),
+              ]} />
             </label>
             <label className="grid gap-1">User identity
               <Input value={previewActor} maxLength={66} onChange={event => setPreviewActor(event.target.value)} />
