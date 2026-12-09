@@ -1,6 +1,6 @@
 //! Credential-free, syscall-restricted workbook extraction with bounded pipes.
 
-use std::{process::Stdio, time::Duration};
+use std::{collections::HashSet, process::Stdio, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -14,7 +14,9 @@ use crate::error::ApiError;
 
 pub(crate) const VIEWER_POLICY_VERSION: &str = "xlsx-viewer-seccomp-v1";
 pub(crate) const XLSX_POLICY_VERSION: &str = "xlsx-static-seccomp-v2";
+pub(crate) const SALES_WORKBOOK_POLICY_VERSION: &str = "sales-workbook-cached-v1";
 pub(crate) const MAX_WORKBOOK_BYTES: usize = 5_000_000;
+pub(crate) const MAX_WRITEBACK_REQUEST_BYTES: usize = 8_000_000;
 pub(crate) const OFFICE_PREVIEW_POLICY_VERSION: &str = "office-static-seccomp-v1";
 pub(crate) const XLSX_MIME: &str =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -30,8 +32,28 @@ static EXTRACTION_SLOTS: Semaphore = Semaphore::const_new(2);
 pub(crate) struct ExtractedWorkbook {
     pub csv_text: String,
     pub sheet_name: String,
+    pub source_rows: Vec<usize>,
     pub source_sha256: String,
     pub policy_version: String,
+    #[serde(default)]
+    pub workbook_review: Option<WorkbookReview>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct WorkbookReview {
+    pub formulas: Vec<SavedFormula>,
+    pub contains_vba: bool,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct SavedFormula {
+    cell: String,
+    formula: String,
+    saved_value: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shared_from: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -75,12 +97,96 @@ enum WordBlock {
 #[serde(deny_unknown_fields)]
 struct WorkerFailure {
     error: String,
+    cell: Option<String>,
 }
 
 /// Parse original workbook bytes; neither a browser conversion nor a caller
 /// verdict can replace this boundary. No in-process fallback is permitted.
 pub(crate) async fn inspect_xlsx(bytes: &[u8]) -> Result<ExtractedWorkbook, ApiError> {
     inspect_xlsx_with_script(bytes, &worker_script()).await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum SalesWorkbookInspection {
+    Workbook(ExtractedWorkbook),
+    Selection(WorksheetSelection),
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct WorksheetSelection {
+    pub worksheet_names: Vec<String>,
+    pub source_sha256: String,
+    pub policy_version: String,
+}
+
+/// Inspect the exact sheet selected by a previously recorded admission.
+pub(crate) async fn inspect_sales_workbook(
+    bytes: &[u8],
+    format: &str,
+    worksheet_index: Option<usize>,
+) -> Result<ExtractedWorkbook, ApiError> {
+    match inspect_sales_workbook_source(bytes, format, worksheet_index).await? {
+        SalesWorkbookInspection::Workbook(workbook) => Ok(workbook),
+        SalesWorkbookInspection::Selection(_) => {
+            Err(ApiError::Conflict("select a worksheet".into()))
+        }
+    }
+}
+
+/// A multi-sheet source initially returns just its names. Parsing and review
+/// of its data require an explicit sheet selection.
+pub(crate) async fn inspect_sales_workbook_source(
+    bytes: &[u8],
+    format: &str,
+    worksheet_index: Option<usize>,
+) -> Result<SalesWorkbookInspection, ApiError> {
+    if !matches!(format, "xlsx" | "xlsm") || worksheet_index.is_some_and(|index| index >= 24) {
+        return Err(ApiError::BadRequest("invalid workbook selection".into()));
+    }
+    let mode = match worksheet_index {
+        Some(index) => format!("--sales-{format}:{index}"),
+        None => format!("--sales-{format}"),
+    };
+    let output = run_worker(bytes, &worker_script(), Some(&mode), MAX_OUTPUT_BYTES).await?;
+    let result: SalesWorkbookInspection = decode_result(&output)?;
+    match &result {
+        SalesWorkbookInspection::Workbook(extracted) => {
+            match &extracted.workbook_review {
+                Some(review)
+                    if extracted.policy_version == SALES_WORKBOOK_POLICY_VERSION
+                        && (format == "xlsm" || !review.contains_vba)
+                        && review.formulas.len() <= 50_000 => {}
+                None if format == "xlsx"
+                    && worksheet_index.is_none()
+                    && extracted.policy_version == XLSX_POLICY_VERSION => {}
+                _ => {
+                    return Err(ApiError::Unavailable(
+                        "invalid workbook review evidence".into(),
+                    ))
+                }
+            }
+            validate_dataset(extracted, bytes)?;
+        }
+        SalesWorkbookInspection::Selection(choice)
+            if worksheet_index.is_none()
+                && choice.policy_version == SALES_WORKBOOK_POLICY_VERSION
+                && choice.source_sha256 == hex::encode(Sha256::digest(bytes))
+                && (2..=24).contains(&choice.worksheet_names.len())
+                && choice
+                    .worksheet_names
+                    .iter()
+                    .all(|n| !n.trim().is_empty() && n.len() <= 255)
+                && choice.worksheet_names.iter().collect::<HashSet<_>>().len()
+                    == choice.worksheet_names.len() => {}
+        _ => {
+            return Err(ApiError::Unavailable(
+                "invalid workbook selection evidence".into(),
+            ))
+        }
+    }
+    Ok(result)
 }
 
 pub(crate) async fn inspect_xlsx_viewer(
@@ -196,15 +302,30 @@ fn decode_result<T: serde::de::DeserializeOwned>(output: &[u8]) -> Result<T, Api
         .map_err(|_| ApiError::Unavailable("workbook inspection returned an invalid result".into()))
 }
 
+pub(crate) async fn writeback_workbook(bytes: &[u8]) -> Result<Vec<u8>, ApiError> {
+    run_worker(
+        bytes,
+        &worker_script(),
+        Some("--writeback"),
+        MAX_OUTPUT_BYTES,
+    )
+    .await
+}
+
 async fn run_worker(
     bytes: &[u8],
     script: &str,
     mode: Option<&str>,
     max_output_bytes: u64,
 ) -> Result<Vec<u8>, ApiError> {
-    if bytes.is_empty() || bytes.len() > MAX_WORKBOOK_BYTES {
+    let input_limit = if mode == Some("--writeback") {
+        MAX_WRITEBACK_REQUEST_BYTES
+    } else {
+        MAX_WORKBOOK_BYTES
+    };
+    if bytes.is_empty() || bytes.len() > input_limit {
         return Err(ApiError::BadRequest(
-            "workbook exceeds the 5 MB input limit".into(),
+            "workbook request exceeds the input limit".into(),
         ));
     }
     let _slot = EXTRACTION_SLOTS
@@ -293,10 +414,28 @@ async fn run_worker(
                         .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
             })
         {
-            return Err(ApiError::BadRequest(format!(
-                "workbook inspection rejected the file: {}",
-                reason.map(|r| r.error).unwrap_or_default()
-            )));
+            let cell = reason
+                .as_ref()
+                .and_then(|failure| failure.cell.as_deref())
+                .filter(|cell| workbook_cell_position(cell).is_some());
+            let code = reason
+                .as_ref()
+                .map(|r| r.error.as_str())
+                .unwrap_or_default();
+            let message = match code {
+                "workbook_formula_missing_cache" => "A formula has no saved result. Recalculate and save a copy in Excel, then review it again.",
+                "workbook_formula_error_cache" | "workbook_formula_invalid_cache" => "A formula has an error or invalid saved result. Correct it in Excel and save a copy.",
+                "workbook_external_formula_reference" => "A formula refers to an external source. Save a copy containing reviewed local values.",
+                "workbook_formula_type" => "This formula uses an array or unsupported calculation. Save a copy with reviewed values.",
+                "workbook_formula_shared_group" => "A shared formula group is incomplete. Recalculate and save a copy in Excel, then review it again.",
+                "workbook_single_visible_sheet_required" => "Save a copy containing one visible worksheet to review for import.",
+                "workbook_visible_sheets_required" => "This workbook includes hidden sheets or an unsupported sheet structure. Save a copy containing only visible worksheets.",
+                _ => return Err(ApiError::BadRequest(format!("workbook inspection rejected the file: {code}"))),
+            };
+            return Err(ApiError::BadRequest(match cell {
+                Some(cell) => format!("Cell {cell}. {message}"),
+                None => message.to_owned(),
+            }));
         }
         return Err(ApiError::Unavailable(
             "workbook isolation is unavailable".into(),
@@ -306,9 +445,17 @@ async fn run_worker(
 }
 
 fn validate_result(result: &ExtractedWorkbook, source: &[u8]) -> Result<(), ApiError> {
+    if result.policy_version != XLSX_POLICY_VERSION || result.workbook_review.is_some() {
+        return Err(ApiError::Unavailable(
+            "workbook inspection policy mismatch".into(),
+        ));
+    }
+    validate_dataset(result, source)
+}
+
+fn validate_dataset(result: &ExtractedWorkbook, source: &[u8]) -> Result<(), ApiError> {
     let source_sha256 = format!("{:x}", Sha256::digest(source));
-    if result.policy_version != XLSX_POLICY_VERSION
-        || result.source_sha256 != source_sha256
+    if result.source_sha256 != source_sha256
         || result.sheet_name.len() > 255
         || result.csv_text.len() > lumiere_file_inspection::MAX_CONTENT_BYTES
     {
@@ -317,14 +464,103 @@ fn validate_result(result: &ExtractedWorkbook, source: &[u8]) -> Result<(), ApiE
         ));
     }
     // The worker is an untrusted parser result, not an admission authority.
-    lumiere_file_inspection::inspect_csv(&result.csv_text)
+    let dataset = lumiere_file_inspection::inspect_csv(&result.csv_text)
         .map_err(|error| ApiError::BadRequest(error.to_string()))?;
+    if result.source_rows.len() != dataset.rows.len() + 1
+        || result
+            .source_rows
+            .iter()
+            .any(|row| !(1..=25_000).contains(row))
+        || result.source_rows.windows(2).any(|pair| pair[0] >= pair[1])
+    {
+        return Err(ApiError::Unavailable("invalid workbook source rows".into()));
+    }
+    if let Some(review) = &result.workbook_review {
+        if dataset.report.blocked_cell_count > 0 {
+            return Err(ApiError::BadRequest(
+                "Workbook values contain unsafe cell content.".into(),
+            ));
+        }
+        let anchors: HashSet<_> = review
+            .formulas
+            .iter()
+            .filter(|cell| cell.shared_from.is_none())
+            .map(|cell| cell.cell.as_str())
+            .collect();
+        let mut seen = HashSet::new();
+        for cell in &review.formulas {
+            let formula_valid = match cell.shared_from.as_deref() {
+                Some(anchor) => cell.formula.is_empty() && anchors.contains(anchor),
+                None => !cell.formula.trim().is_empty() && cell.formula.len() <= 4_000,
+            };
+            let saved = workbook_cell_position(&cell.cell).and_then(|(row, col)| {
+                let index = result.source_rows.binary_search(&row).ok()?;
+                let record = if index == 0 {
+                    &dataset.headers
+                } else {
+                    dataset.rows.get(index - 1)?
+                };
+                record.get(col)
+            });
+            if !formula_valid
+                || !seen.insert(&cell.cell)
+                || cell.saved_value.trim().is_empty()
+                || cell.saved_value.len() > 4_000
+                || saved.map(String::as_str) != Some(cell.saved_value.trim())
+            {
+                return Err(ApiError::Unavailable(
+                    "invalid workbook formula evidence".into(),
+                ));
+            }
+        }
+    }
     Ok(())
+}
+
+fn workbook_cell_position(cell: &str) -> Option<(usize, usize)> {
+    let count = cell.bytes().take_while(u8::is_ascii_uppercase).count();
+    if !(1..=2).contains(&count) {
+        return None;
+    }
+    let (letters, digits) = cell.split_at(count);
+    if digits.starts_with('0') || !digits.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let row = digits.parse::<usize>().ok()?;
+    let column = letters
+        .bytes()
+        .fold(0, |col, c| col * 26 + usize::from(c - b'A' + 1));
+    (column <= 200 && row <= 25_000).then_some((row, column - 1))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn sales_workbook_uses_the_selected_sheet_and_retains_saved_results() {
+        let bytes = include_bytes!("../tests/fixtures/sales-formula-sheets.xlsx");
+        let choices = inspect_sales_workbook_source(bytes, "xlsx", None)
+            .await
+            .unwrap();
+        let SalesWorkbookInspection::Selection(choices) = choices else {
+            panic!("expected an explicit worksheet selection");
+        };
+        assert_eq!(choices.worksheet_names, ["Summary", "Orders"]);
+        let mut workbook = inspect_sales_workbook(bytes, "xlsx", Some(1))
+            .await
+            .unwrap();
+        assert_eq!(workbook.source_rows, [3, 8]);
+        assert_eq!(workbook.sheet_name, "Orders");
+        let formula = &mut workbook.workbook_review.as_mut().unwrap().formulas[0];
+        assert_eq!(
+            (&*formula.cell, &*formula.formula, &*formula.saved_value),
+            ("B8", "40+1", "42")
+        );
+        formula.saved_value = "41".into();
+        assert!(validate_dataset(&workbook, bytes).is_err());
+    }
 
     #[cfg(target_os = "linux")]
     #[tokio::test]
@@ -377,6 +613,8 @@ mod tests {
             sheet_name: "Sheet 1".into(),
             source_sha256: format!("{:x}", Sha256::digest(bytes)),
             policy_version: XLSX_POLICY_VERSION.into(),
+            workbook_review: None,
+            source_rows: vec![1, 2],
         };
         assert!(validate_result(&result, bytes).is_ok());
         assert!(validate_result(&result, b"substituted bytes").is_err());

@@ -693,11 +693,12 @@ export const saleOrdersWithBoard = (
   config: EntityViewConfig,
   /** Same display name the table's reference column shows. */
   formatSaleOrderDisplayName?: (row: Record<string, unknown>) => string,
+  customGroupKeys: readonly string[] = [],
 ): EntityViewConfig =>
   withReadOnlyStateBoard(t, config, {
     groupKey: "state",
     pivot: {
-      groupKeys: ["state", "invoiceSummary", "deliverySummary", "paymentSummary"],
+      groupKeys: ["state", "invoiceSummary", "deliverySummary", "paymentSummary", ...customGroupKeys],
       measureKeys: ["amountTotal", "amountResidual"],
       currencyKey: "currencyId",
     },

@@ -69,6 +69,7 @@ import {
   type QueryBuilderDraft,
 } from "@/app/(modules)/reports/query-builder-definition";
 import { useStoredDashboardDataSources } from "@/hooks/use-stored-dashboard-data-sources";
+import { usesSalesCustomDimension } from "./sale-order-custom-fields";
 import { assistantHistoryScope } from "./assistant-history";
 import {
   assistantWidgetReceiptQueryKey,
@@ -410,13 +411,14 @@ function ScopedModulePageHost({
     ],
     [displayedSavedIds, savedById],
   );
-  const { dataSources, sourceStates } = useStoredDashboardDataSources(
+  const { dataSources, sourceStates, customDimensions } = useStoredDashboardDataSources(
     BigInt(scope.organizationId),
     models,
     {
       companyId: scope.companyId,
       identity: scope.identity,
       enabled: canReadWidgets && !layout.error,
+      includeSaleOrderCustomFields: displayedSavedIds.some((id) => usesSalesCustomDimension(savedById.get(id))),
     },
   );
   const searchParams = useSearchParams();
@@ -448,11 +450,12 @@ function ScopedModulePageHost({
         dataSources,
         {
           sourceStates,
+          customDimensions,
           startMs: bounds?.startMs ?? undefined,
           endMs: bounds?.endMs ?? undefined,
         },
       ),
-    [savedRows, displayedSavedIds, dataSources, sourceStates, bounds],
+    [savedRows, displayedSavedIds, dataSources, sourceStates, customDimensions, bounds],
   );
   const renderedById = useMemo(
     () => new Map(resolution.widgets.map((widget) => [widget.id, widget])),

@@ -5,6 +5,7 @@ import { deflateRawSync } from "node:zlib"
 import {
   buildMappedImportCsv,
   filterMappingForHeaders,
+  inspectImportFile,
   parseXlsxWorkbook,
   readImportFile,
 } from "./import-spreadsheet-file"
@@ -528,5 +529,74 @@ test("CSV admission sends a delimiter override without rewriting the uploaded fi
     )
   } finally {
     globalThis.fetch = originalFetch
+  }
+})
+
+test("Sales workbook inspection requires explicit confirmation of the reviewed evidence", async () => {
+  const priorFetch = globalThis.fetch
+  const sha256 = "d".repeat(64)
+  const file = new File(["original workbook bytes"], "orders.xlsx")
+  let confirmed = false
+  let containsVba = false
+  const reply = () => ({
+    companyId: "42", csvText: '"Amount"\n"71"\n', headers: ["Amount"], rows: [["71"]],
+    format: "xlsx", sheetName: "Orders", sourceSha256: "f".repeat(64),
+    policyVersion: "sales-workbook-cached-v1", workbookReviewSha256: sha256,
+    workbookReview: { containsVba, formulas: [{ cell: "A2", formula: "12*4", savedValue: "71" }] },
+    ...(confirmed ? { sourceAdmissionId: "a".repeat(32) } : {}),
+  })
+  let url = ""
+  globalThis.fetch = async (input, init) => {
+    url = String(input)
+    assert.equal(init?.body, file)
+    return Response.json(reply())
+  }
+  try {
+    const scope = { companyId: 42, reviewSalesWorkbook: true }
+    const preview = await readImportFile(file, scope)
+    assert.match(url, /workbookReview=sale_order/)
+    assert.equal(preview.sourceAdmissionId, undefined)
+    assert.equal(preview.workbookReview?.formulas[0]?.savedValue, "71")
+    confirmed = true
+    const source = await readImportFile(file, { ...scope, reviewedWorkbookSha256: sha256 })
+    assert.match(url, new RegExp("reviewedWorkbookSha256=" + sha256))
+    assert.equal(source.sourceAdmissionId, "a".repeat(32))
+    await assert.rejects(() => readImportFile(file, scope), /inconsistent/)
+    await assert.rejects(() => readImportFile(file, { ...scope, reviewedWorkbookSha256: "b".repeat(64) }), /inconsistent/)
+    containsVba = true
+    await assert.rejects(() => readImportFile(file, { ...scope, reviewedWorkbookSha256: sha256 }), /inconsistent/)
+  } finally {
+    globalThis.fetch = priorFetch
+  }
+})
+
+test("worksheet choice pins the original bytes, name and index throughout review", async () => {
+  const priorFetch = globalThis.fetch
+  const sha256 = "d".repeat(64)
+  const file = new File(["workbook"], "orders.xlsx")
+  const base = { sourceSha256: sha256, policyVersion: "sales-workbook-cached-v1", companyId: "42", format: "xlsx" }
+  let reply: Record<string, unknown> = { ...base, worksheetNames: ["Cover", "Orders"] }
+  let path = ""
+  globalThis.fetch = async (url) => {
+    path = String(url)
+    return Response.json(reply)
+  }
+  try {
+    const scope = { companyId: 42, reviewSalesWorkbook: true }
+    assert.deepEqual(await inspectImportFile(file, scope), { worksheetNames: ["Cover", "Orders"], sourceSha256: sha256 })
+    const selection = { ...scope, selectedWorksheet: { index: 1, name: "Orders", sourceSha256: sha256 } }
+    reply = {
+      ...base, sheetName: "Orders", worksheetIndex: 1, csvText: '"Amount"\n"18"\n', headers: ["Amount"], rows: [["18"]],
+      workbookReview: { containsVba: false, formulas: [] }, workbookReviewSha256: "c".repeat(64),
+    }
+    assert.equal((await readImportFile(file, selection)).sourceAdmissionId, undefined)
+    assert.match(path, /worksheetIndex=1/)
+    reply.worksheetIndex = 0
+    await assert.rejects(() => readImportFile(file, selection), /inconsistent/)
+    reply.worksheetIndex = 1
+    reply.sourceSha256 = "b".repeat(64)
+    await assert.rejects(() => readImportFile(file, selection), /invalid result/)
+  } finally {
+    globalThis.fetch = priorFetch
   }
 })

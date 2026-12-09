@@ -75,7 +75,7 @@ const AGGREGATIONS = ["count", "sum", "avg", "min", "max"] as const
 const CHART_TYPES = ["bar", "line", "area", "pie"] as const
 
 /** Tables that make no sense as self-serve widget sources. */
-const EXCLUDED_TABLES = new Set(["field_permission", "ai_reducer_allowlist"])
+const EXCLUDED_TABLES = new Set(["field_permission", "ai_reducer_allowlist", "record_custom_field_value"])
 
 function humanize(name: string): string {
   return name
@@ -133,8 +133,12 @@ export function QueryBuilder({
 
   const models = useMemo(() => (model ? [model] : []), [model])
   const modelTriggerRef = useRef<HTMLButtonElement>(null)
-  const { dataSources, sourceStates, isRefreshing, retry } =
-    useStoredDashboardDataSources(organizationId, models, { companyId: companyId?.toString(), identity: identity ?? undefined })
+  const { dataSources, sourceStates, customDimensions, saleOrderCustomFields = [], isRefreshing, retry } =
+    useStoredDashboardDataSources(organizationId, models, {
+      companyId: companyId?.toString(),
+      identity: identity ?? undefined,
+      includeSaleOrderCustomFields: true,
+    })
   const rows = useMemo(() => (model ? dataSources[model] ?? [] : []), [dataSources, model])
   const sourceState = queryBuilderSourceState(
     model,
@@ -144,6 +148,9 @@ export function QueryBuilder({
   const sourceMessage = model ? sourceStates[model]?.message : undefined
 
   const fields = useMemo(() => discoverQueryBuilderFields(rows), [rows])
+  const groupFields = aggregation === "count"
+    ? [...fields, ...saleOrderCustomFields.map(({ key, label }) => ({ field: key, label }))]
+    : fields
   const numericFields = useMemo(() => fields.filter((field) => field.kind === "measure"), [fields])
   const timestampFields = useMemo(
     () => fields.filter((field) => field.kind === "timestamp"),
@@ -194,6 +201,7 @@ export function QueryBuilder({
 
     return resolveStoredDashboard([syntheticRow], [0], dataSources, {
       sourceStates,
+      customDimensions,
       startMs: historyBounds?.startMs ?? undefined,
       endMs: historyBounds?.endMs ?? undefined,
     })
@@ -212,6 +220,7 @@ export function QueryBuilder({
     limit,
     dataSources,
     sourceStates,
+    customDimensions,
     historyBounds,
     t,
   ])
@@ -414,7 +423,10 @@ export function QueryBuilder({
             <div className="grid min-w-0 gap-4 @min-[26rem]/query-form:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor={`${id}-aggregation`}>{t("reports.queryBuilder.aggregation")}</Label>
-                <Select value={aggregation} onValueChange={setAggregation}>
+                <Select value={aggregation} onValueChange={(value) => {
+                  setAggregation(value)
+                  if (value !== "count" && groupBy.startsWith("custom:")) setGroupBy("")
+                }}>
                   <SelectTrigger id={`${id}-aggregation`} data-testid="qb-aggregation">
                     <SelectValue />
                   </SelectTrigger>
@@ -479,7 +491,7 @@ export function QueryBuilder({
                     <SelectValue placeholder="—" />
                   </SelectTrigger>
                   <SelectContent className="max-h-72">
-                    {fields.map((f) => (
+                    {groupFields.map((f) => (
                       <SelectItem key={f.field} value={f.field}>
                         {f.label}
                       </SelectItem>

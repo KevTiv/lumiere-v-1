@@ -17,6 +17,7 @@ use crate::helpers::{
 };
 use crate::inventory::product::{product, Product};
 use crate::inventory::warehouse::stock_location;
+use crate::sales::sales_core::sale_order;
 use crate::{
     accounting::journal_entries::{account_move, account_move_line},
     types::{AccountMoveState, PaymentState},
@@ -336,6 +337,21 @@ pub fn record_import_created_id(
                 row.company_id,
                 "import_stock_location_csv",
                 "stock_location",
+                native_row_snapshot(&row)?,
+            )
+        }
+        "sale_order" => {
+            let row = ctx
+                .db
+                .sale_order()
+                .id()
+                .find(&record_id)
+                .ok_or("Imported Sales order missing")?;
+            (
+                row.organization_id,
+                Some(row.company_id),
+                "import_sale_order_csv",
+                "sale_order",
                 native_row_snapshot(&row)?,
             )
         }
@@ -1221,7 +1237,7 @@ fn dispatch_tracked_import(
             organization_id,
             params.csv_data,
         ),
-        "sale_order" => crate::data_ops::sales_imports::import_sale_order_csv(
+        "sale_order" => crate::data_ops::sales_imports::import_tracked_sale_order_csv(
             ctx,
             organization_id,
             company()?,
@@ -1297,6 +1313,12 @@ pub fn import_csv_tracked(
     if params.entity != "product" && currency_id.is_some() {
         return Err("currency_id is not used by this import".to_string());
     }
+    if params.csv_data.starts_with(super::sales_workbook::PAYLOAD_PREFIX) {
+        if params.entity != "sale_order" {
+            return Err("connected workbooks require the Sales order import owner".into());
+        }
+        super::sales_workbook::require_admin(ctx, organization_id)?;
+    }
     let sha256 = import_content_sha256(&params.csv_data);
     let expected = tracked_import_metadata(&params.request_id, &sha256, company_id, currency_id);
     let mut previous = HashSet::new();
@@ -1328,12 +1350,23 @@ pub fn import_csv_tracked(
             retry = Some(job.id);
         }
     }
+    let mut revision_changes = Vec::new();
     let job_id = if let Some(job_id) = retry {
         job_id
     } else {
         let entity = params.entity.clone();
         let file_name = params.file_name.clone();
-        dispatch_tracked_import(ctx, organization_id, company_id, currency_id, params)?;
+        if let Some(payload) = params.csv_data.strip_prefix(super::sales_workbook::PAYLOAD_PREFIX) {
+            revision_changes = super::sales_workbook::apply(
+                ctx,
+                organization_id,
+                company_id.ok_or("workbook company is required")?,
+                &params.request_id,
+                payload,
+            )?;
+        } else {
+            dispatch_tracked_import(ctx, organization_id, company_id, currency_id, params)?;
+        }
         let job_id = exact_new_import_job_id(
             &previous,
             ctx.db
@@ -1403,6 +1436,7 @@ pub fn import_csv_tracked(
             organization_id,
             job_id,
             &submission_audit,
+            revision_changes,
         )?;
     }
     Ok(())

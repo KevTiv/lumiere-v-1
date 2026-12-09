@@ -3,6 +3,7 @@ import type { ChatMessageSourceRef } from "@lumiere/ui"
 import { z } from "zod"
 
 import { apiFetch } from "./api-fetch"
+import { readWorkbookActivity, workbookEventLabels, workbookReviewHref } from "./sales-workbook-activity"
 import { readAssistantFarmMetrics } from "./assistant-farm-metrics"
 import { isModuleBackfillRecordId, moduleBackfillRecordHref } from "./module-backfill-navigation"
 
@@ -12,12 +13,13 @@ type FarmSelector = { id: string } | { reference: string }
 
 export type AssistantDomainRead =
   | ({ kind: "sales"; module: SalesModule; label?: string } & DateRange)
+  | { kind: "workbook_activity" }
   | { kind: "farm"; selectors: FarmSelector[]; asOf?: string }
   | { kind: "farm_portfolio"; asOf?: string }
   | { kind: "clarify"; message: string }
 
 type Answer = { content: string; sources: ChatMessageSourceRef[] }
-type ReadOptions = { companyId: number; locale: string; signal?: AbortSignal }
+type ReadOptions = { organizationId?: number; companyId: number; locale: string; signal?: AbortSignal }
 
 const months = [
   "january", "february", "march", "april", "may", "june",
@@ -137,6 +139,9 @@ function parseFarmRead(query: string): AssistantDomainRead | undefined {
 export function parseAssistantDomainRead(query: string, options: { farmEnabled: boolean }): AssistantDomainRead | undefined {
   const prompt = query.trim().replace(/[.?!]+$/, "").trim()
   if (!prompt || prompt.length > 512) return undefined
+  if (/^(?:(?:show|list)(?: me)?(?: the)? (?:latest |recent )?(?:sales )?workbook (?:activity|changes|revisions)|what changed (?:in|with) (?:our |my |the )?(?:connected |sales )?workbooks?)$/i.test(prompt)) {
+    return { kind: "workbook_activity" }
+  }
   return parseSalesRead(prompt) ?? (options.farmEnabled ? parseFarmRead(prompt) : undefined)
 }
 
@@ -302,6 +307,20 @@ export async function readAssistantDomainRead(request: AssistantDomainRead, opti
   try {
     switch (request.kind) {
       case "sales": return await readSales(request, options)
+      case "workbook_activity": {
+        if (!options.organizationId) return empty("Select an organization and company to read workbook activity.")
+        const page = await readWorkbookActivity(options.organizationId, options.companyId, options.signal)
+        const events = page.events.slice(0, 5)
+        if (!events.length) return empty("No Sales workbook activity has been recorded for this company.")
+        return {
+          content: ["Recent Sales workbook activity", ...events.map((event, index) =>
+            `${index + 1}. ${workbookEventLabels[event.kind]}${event.revision === null ? "" : ` · revision ${event.revision}`} · ${event.occurredAt.slice(0, 10)}`)].join("\n"),
+          sources: events.map(event => ({
+            kind: "activity", trust: "persisted", entity_type: "sales_workbook", entity_id: event.workbookId,
+            label: event.name, href: workbookReviewHref(options.companyId, event),
+          })),
+        }
+      }
       case "farm": return await readFarms(request, options)
       case "farm_portfolio": return await readFarmPortfolio(request, options)
       case "clarify": return empty(request.message)

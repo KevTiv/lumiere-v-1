@@ -16,6 +16,15 @@ import { useCompanyHandoff } from "@/lib/use-company-handoff"
 import { useWarehouseChoice } from "@/lib/use-warehouse-choice"
 import { withFormChoiceSetup } from "@lumiere/ui/lib/form-choice-setup"
 import { CompanyModuleInsights } from "../../../components/module-insights"
+import { useQuery } from '@tanstack/react-query';
+import { fetchSaleOrderCustomFields } from '@/lib/sale-order-custom-fields';
+import {
+  companySaleOrderIds,
+  orderCustomColumns,
+  orderCustomPivotGroups,
+  rowsWithOrderCustomFields,
+  salesProjectedCustomFieldTypes,
+} from './sale-order-custom-columns';
 
 import { phCapture } from '@/lib/posthog-browser';
 import { useEffect, useMemo, useState, useCallback } from 'react';
@@ -418,6 +427,7 @@ function SalesClientLoaded({
     roleId: runtimeRoleId,
     listViewKey: `list-filters:sales:orders:${organizationId}`,
     fieldAliases: saleOrderListFieldAliases,
+    projectedCustomFieldTypes: salesProjectedCustomFieldTypes,
   });
   const [quickActionForm, setQuickActionForm] = useState<{
     form: FormConfig;
@@ -876,6 +886,37 @@ function SalesClientLoaded({
     salesTabIds,
   );
   const urlFilters = useModuleFilters();
+
+  const orderFieldCompany = permissionsReady === true &&
+    documentSession.identity && currentUser?.id === documentSession.identity &&
+    documentSession.organizationId === organizationId && documentSession.activeCompanyReady &&
+    typeof documentSession.activeCompanyId === 'number' &&
+    documentSession.companyIds?.includes(documentSession.activeCompanyId) &&
+    checkPermission('sale_order', 'read').allowed
+    ? String(documentSession.activeCompanyId)
+    : undefined;
+  const orderFieldIds = useMemo(() =>
+    orderFieldCompany ? companySaleOrderIds(orders as EntityRow[], orderFieldCompany) : [],
+  [orderFieldCompany, orders]);
+  const orderFieldsEnabled = activeTab === 'orders' && orderFieldCompany !== undefined && ordersRead.state.status === 'ready';
+  const orderFieldsQuery = useQuery({
+    queryKey: ['sale-order-custom-fields', organizationId, orderFieldCompany, documentSession.identity, currentUser?.roles, orderFieldIds],
+    queryFn: ({ signal }) => {
+      if (!orderFieldCompany) throw new Error('An active company is required to read order fields');
+      return fetchSaleOrderCustomFields(orderFieldCompany, orderFieldIds, signal);
+    },
+    enabled: orderFieldsEnabled,
+    gcTime: 0,
+    staleTime: 30_000,
+    refetchOnWindowFocus: 'always',
+    retry: false,
+  });
+  const orderFields = orderFieldsEnabled && orderFieldsQuery.isSuccess
+    ? orderFieldsQuery.data
+    : undefined;
+  const orderFieldsState = orderFieldsEnabled
+    ? moduleQueryState({ ...orderFieldsQuery, data: orderFields?.values })
+    : undefined;
 
   const navigateToOrdersByState = useCallback(
     (state: string) => {
@@ -1515,7 +1556,13 @@ function SalesClientLoaded({
       formatSaleOrderDisplayName: saleOrderPrimaryLabel,
       onEmptyAction: openCreateSaleOrder,
     });
-    const runtimeView = saleOrdersTableRuntime;
+    const runtimeView = orderFields
+      ? orderCustomColumns(saleOrdersTableRuntime, orderFields.fields)
+      : {
+          ...saleOrdersTableRuntime,
+          // Wait for dynamic columns before applying and saving the stored view.
+          listViewKey: orderFieldsEnabled ? undefined : saleOrdersTableRuntime.listViewKey,
+        };
     return {
       ...base,
       view: {
@@ -1626,6 +1673,8 @@ function SalesClientLoaded({
   }, [
     t,
     saleOrdersTableRuntime,
+    orderFields,
+    orderFieldsEnabled,
     openCreateSaleOrder,
     saleOrderWorkflow.actions,
     saleOrderWorkflow.cancel,
@@ -2167,7 +2216,9 @@ function SalesClientLoaded({
           if (tab.id === 'orders' && tab.type === 'entity') {
             return {
               ...tab,
-              entityConfig: saleOrdersWithBoard(t, ordersEntityConfig, saleOrderPrimaryLabel),
+              entityConfig: saleOrdersWithBoard(
+                t, ordersEntityConfig, saleOrderPrimaryLabel, orderCustomPivotGroups(orderFields?.fields ?? []),
+              ),
               createForm: saleOrderFormConfig,
               recordSheet: saleOrderRecordSheet,
             };
@@ -2447,6 +2498,7 @@ function SalesClientLoaded({
       addSaleOrderLineFormConfig,
       editSaleOrderLineFormConfig,
       ordersEntityConfig,
+      orderFields,
       saleOrderRecordSheet,
       pricelistsEntityConfig,
       pricelistItemsEntityConfig,
@@ -2509,10 +2561,13 @@ function SalesClientLoaded({
   );
 
   // Data keyed by tab id
+  const ordersForTable = useMemo(() => orderFieldCompany && orderFields
+    ? rowsWithOrderCustomFields(orders as EntityRow[], orderFieldCompany, orderFields)
+    : orders as EntityRow[], [orderFieldCompany, orderFields, orders]);
   const data = useMemo(
     () => ({
       // Delivery / invoice / payment / balance are derived from canonical lines and invoices.
-      orders: withAvailableOrderCashSummary(orders as EntityRow[], {
+      orders: withAvailableOrderCashSummary(ordersForTable, {
         lines: orderLinesRead.state.status === 'ready' ? orderLines as unknown as EntityRow[] : undefined,
         moves: accountMovesRead.state.status === 'ready' ? accountMoves as unknown as EntityRow[] : undefined,
         pickings: stockPickingsRead.state.status === 'ready' ? stockPickings as unknown as EntityRow[] : undefined,
@@ -2541,7 +2596,7 @@ function SalesClientLoaded({
       'loyalty-cards': loyaltyCards as unknown as Record<string, unknown>[],
     }),
     [
-      orders,
+      ordersForTable,
       orderLines,
       accountMoves,
       stockPickings,
@@ -2760,7 +2815,12 @@ function SalesClientLoaded({
       {savedQuotationNotice && <p role="status" className="mx-4 mb-3 rounded-lg border p-4 text-sm">{t('sales.workspace.savedOpenQuotation', { defaultValue: 'Quotation saved. Open it from Quotations & orders to add products.' })}</p>}
       {activeTab === 'orders' && ordersRead.state.status === 'ready' ? (
         <div className="mx-4 empty:hidden [&:not(:empty)]:mb-3">
-          <OrderSummaryNotices lines={orderLinesRead.state} transfers={stockPickingsRead.state} invoices={accountMovesRead.state} />
+          <OrderSummaryNotices
+            lines={orderLinesRead.state}
+            transfers={stockPickingsRead.state}
+            invoices={accountMovesRead.state}
+            customFields={orderFieldsState}
+          />
         </div>
       ) : null}
       <ModuleWorkView

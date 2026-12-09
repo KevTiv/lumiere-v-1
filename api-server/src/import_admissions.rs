@@ -8,20 +8,26 @@ use sha2::{Digest, Sha256};
 use crate::{
     document_blob_store::{self as storage, DocumentBlobStoreConfig},
     error::ApiError,
-    file_extraction::{MAX_WORKBOOK_BYTES, XLSX_POLICY_VERSION},
+    file_extraction::{MAX_WORKBOOK_BYTES, SALES_WORKBOOK_POLICY_VERSION, XLSX_POLICY_VERSION},
 };
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SourceAdmission {
+pub(crate) struct SourceAdmission {
     organization_id: u64,
     company_id: u64,
     actor: String,
-    source_sha256: String,
+    pub(crate) source_sha256: String,
     source_size: usize,
-    dataset_sha256: String,
-    format: String,
-    policy_version: String,
+    pub(crate) dataset_sha256: String,
+    pub(crate) format: String,
+    #[serde(default)]
+    pub(crate) worksheet_index: Option<usize>,
+    #[serde(default)]
+    pub(crate) sheet_name: Option<String>,
+    #[serde(default)]
+    reviewed_workbook_sha256: Option<String>,
+    pub(crate) policy_version: String,
     content_policy_version: String,
     instruction_trust: String,
 }
@@ -51,6 +57,9 @@ pub(crate) async fn record_source_admission(
     format: &str,
     dataset_sha256: &str,
     policy_version: &str,
+    worksheet_index: Option<usize>,
+    sheet_name: Option<&str>,
+    reviewed_workbook_sha256: Option<&str>,
 ) -> Result<String, ApiError> {
     if bytes.is_empty() || bytes.len() > MAX_WORKBOOK_BYTES || org == 0 || company == 0 {
         return Err(ApiError::BadRequest("invalid source admission".into()));
@@ -67,10 +76,14 @@ pub(crate) async fn record_source_admission(
         source_size: bytes.len(),
         dataset_sha256: dataset_sha256.into(),
         format: format.into(),
+        worksheet_index,
+        sheet_name: sheet_name.map(str::to_owned),
+        reviewed_workbook_sha256: reviewed_workbook_sha256.map(str::to_owned),
         policy_version: policy_version.into(),
         content_policy_version: lumiere_file_inspection::INSPECTION_POLICY_VERSION.into(),
         instruction_trust: "untrusted".into(),
     };
+    validate_scope(&receipt, org, company, actor)?;
     let metadata = serde_json::to_vec(&receipt).map_err(ApiError::internal)?;
     // Only this metadata makes the source resolvable. A failed second write can
     // leave a private orphan, never an admitted or public file.
@@ -92,6 +105,9 @@ fn validate_scope(
     }
     let expected_policy = match receipt.format.as_str() {
         "csv" => lumiere_file_inspection::INSPECTION_POLICY_VERSION,
+        "xlsx" | "xlsm" if receipt.policy_version == SALES_WORKBOOK_POLICY_VERSION => {
+            SALES_WORKBOOK_POLICY_VERSION
+        }
         "xlsx" => XLSX_POLICY_VERSION,
         _ => {
             return Err(ApiError::Conflict(
@@ -99,7 +115,21 @@ fn validate_scope(
             ))
         }
     };
-    if receipt.policy_version != expected_policy
+    if receipt
+        .worksheet_index
+        .is_some_and(|index| index >= 24 || receipt.policy_version != SALES_WORKBOOK_POLICY_VERSION)
+        || (receipt.policy_version == SALES_WORKBOOK_POLICY_VERSION)
+            != receipt.reviewed_workbook_sha256.is_some()
+        || receipt
+            .reviewed_workbook_sha256
+            .as_ref()
+            .is_some_and(|digest| {
+                digest.len() != 64
+                    || !digest
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            })
+        || receipt.policy_version != expected_policy
         || receipt.content_policy_version != lumiere_file_inspection::INSPECTION_POLICY_VERSION
         || receipt.instruction_trust != "untrusted"
         || receipt.source_size == 0
@@ -120,17 +150,13 @@ fn validate_scope(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn verify_import_source(
+pub(crate) async fn read_admitted_source(
     store: &DocumentBlobStoreConfig,
     organization_id: u64,
     company_id: u64,
     actor: &str,
     admission_id: &str,
-    request_id: &str,
-    entity: &str,
-    final_content_sha256: &str,
-) -> Result<Value, ApiError> {
+) -> Result<(SourceAdmission, Vec<u8>), ApiError> {
     let (data_key, meta_key) = keys(organization_id, admission_id)?;
     let metadata = storage::read(store, &meta_key, 4096)
         .await?
@@ -150,12 +176,37 @@ pub(crate) async fn verify_import_source(
             "admitted source identity changed".into(),
         ));
     }
-    let audit = json!({"organizationId":organization_id.to_string(),"companyId":company_id.to_string(),
+    Ok((receipt, bytes))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn verify_import_source(
+    store: &DocumentBlobStoreConfig,
+    organization_id: u64,
+    company_id: u64,
+    actor: &str,
+    admission_id: &str,
+    request_id: &str,
+    entity: &str,
+    final_content_sha256: &str,
+) -> Result<Value, ApiError> {
+    let (receipt, _) =
+        read_admitted_source(store, organization_id, company_id, actor, admission_id).await?;
+    if receipt.policy_version == SALES_WORKBOOK_POLICY_VERSION && entity != "sale_order" {
+        return Err(ApiError::Conflict(
+            "workbook review applies only to sale orders".into(),
+        ));
+    }
+    let mut audit = json!({"organizationId":organization_id.to_string(),"companyId":company_id.to_string(),
         "actor":actor,"sourceAdmissionId":admission_id,"sourceSha256":receipt.source_sha256,
         "sourceDatasetSha256":receipt.dataset_sha256,"sourcePolicyVersion":receipt.policy_version,
         "contentPolicyVersion":receipt.content_policy_version,"instructionTrust":"untrusted",
         "derivation":"user_prepared_derivative","finalContentSha256":final_content_sha256,
         "requestId":request_id,"entity":entity});
+    if let Some(review_digest) = receipt.reviewed_workbook_sha256 {
+        audit["reviewedWorkbookSha256"] = json!(review_digest);
+        audit["worksheet"] = json!(receipt.sheet_name);
+    }
     let digest = hex::encode(Sha256::digest(format!(
         "import-preparation-v1:{organization_id}:{company_id}:{actor}:{request_id}"
     )));
@@ -285,6 +336,9 @@ mod tests {
             "csv",
             &"f".repeat(64),
             lumiere_file_inspection::INSPECTION_POLICY_VERSION,
+            None,
+            None,
+            None,
         )
         .await
         .unwrap();
@@ -367,6 +421,9 @@ mod tests {
             "csv",
             &inspected.dataset_sha256,
             lumiere_file_inspection::INSPECTION_POLICY_VERSION,
+            None,
+            None,
+            None,
         )
         .await
         .unwrap();

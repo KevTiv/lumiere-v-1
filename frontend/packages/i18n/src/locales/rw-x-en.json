@@ -1,4 +1,15 @@
 {
+  "workbookDrive": {
+    "watch": {
+      "title": "Amakuru y’impinduka muri file y’umwimerere"
+    }
+  },
+  "workbookActivity": {
+    "remote_change_reported": "Impinduka kuri file y’umwimerere yamenyeshejwe",
+    "remote_linked": "File y’umwimerere yahujwe",
+    "remote_pulled": "File y’umwimerere yabonetse",
+    "remote_published": "File y’umwimerere yavuguruwe yatangajwe"
+  },
   "aiChat": {
     "recovery": {
       "chooseSavedImport": "Hitamo file yabitswe yo kwinjiza amakuru y’iyi sosiyete kugira ngo ukomeze ku ntambwe ikurikira."
@@ -693,6 +704,14 @@
     }
   },
   "settings": {
+    "workbookWriteback": {
+      "title": "Andika indangamuntu z’amakomande muri file y’imbonerahamwe",
+      "savedOriginal": "Koresha file y’umwimerere yabitswe",
+      "savedSourceUnavailable": "File y’umwimerere yemejwe ntiyashoboye gusomwa.",
+      "originalFile": "File y’umwimerere",
+      "checking": "File iri kugenzurwa…",
+      "download": "Manura file yasuzumwe"
+    },
     "importOperator": {
       "inspect": "Suzuma file z’isoko"
     },
@@ -703,7 +722,29 @@
       "description": "Gena account yawe n’imikorere ya sisitemu"
     },
     "import": {
-      "file": "File ya CSV cyangwa Excel"
+      "formulaReview": {
+        "explanation": "Aya makuru yabazwe na Excel igihe file yabikwaga. Yagereranye n’amaforimile mbere yo kuyinjiza.",
+        "vba": "Iyi file irimo VBA. Ushobora kugenzura amakuru yayo. Bika kopi itarimo amakoro kugira ngo uyinjize.",
+        "fileHint": "Hitamo CSV, .xlsx cyangwa .xlsm. Niba file ifite impapuro nyinshi zigaragara, hitamo urwo winjiza. File zirimo VBA ushobora kuzigenzura."
+      },
+      "file": "File ya CSV cyangwa Excel",
+      "workbook": {
+        "connection": "Ihuza rya file y’imbonerahamwe",
+        "connectNew": "Huza file nshya y’imbonerahamwe",
+        "connectionHint": "Ohereza file y’umwimerere cyangwa verisiyo nshya. Suzuma impinduka mbere yo kuzemeza mu byagurishijwe.",
+        "name": "Izina rya file",
+        "keyHint": "Koresha ikiranga buri order gikomeza kuba kimwe nubwo imirongo ihindura umwanya.",
+        "usingKey": "Iyi file ikoresha {{column}} kugira ngo ihuze amakomande.",
+        "preview": "Gereranya verisiyo ya file",
+        "previewTitle": "Isuzuma rya verisiyo ya file",
+        "apply": "Emeza verisiyo ya file",
+        "pendingProposal": "Hari isuzuma rya file ryabitswe. Ongera ufungure aha kugira ngo urisuzume.",
+        "sourceChanged": "Verisiyo yasabwe itandukanye na file yasuzumwe."
+      },
+      "customFieldSourceRequired": "Ohereza file y’umwimerere ya order z’abakiriya mbere yo guhuza imyanya yihariye.",
+      "customFieldSetup": "Tangaza umwanya usangiwe ku ifishi ya order y’umukiriya mu igenamiterere ry’amafishi kugira ngo winjize inkingi y’inyongera.",
+      "savedOrders": "Order z’abakiriya zabitswe",
+      "savedOrderLink": "Umurongo watanzwe {{row}} · Order y’umukiriya #{{id}}"
     },
     "importPreparation": {
       "reportControlPurpose": "Koresha ibi biteranyo kugira ngo ugenzure imirongo yabazwe kandi usuzume ibinyuranyo biri muri report y’umwimerere."

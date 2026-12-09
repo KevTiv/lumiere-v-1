@@ -6,11 +6,19 @@ export function isSkippedMappingTarget(target: string | undefined): boolean {
   return !target || target === SKIP_TARGET
 }
 
+export function isCustomImportMappingTarget(target: string): boolean {
+  return /^custom:/i.test(target.trimStart())
+}
+
 export function escapeCsvField(value: string): string {
   if (/[",\n\r]/.test(value)) {
     return `"${value.replace(/"/g, '""')}"`
   }
   return value
+}
+
+function canonicalField(target: string): string {
+  return target.startsWith("custom:") ? target : target.toLowerCase()
 }
 
 function tryParseMetadata(raw: string): Record<string, unknown> {
@@ -39,12 +47,12 @@ export function buildCanonicalCsv(
     if (target.startsWith("metadata.extra.")) {
       canonicalFields.add("metadata")
     } else {
-      canonicalFields.add(target.toLowerCase())
+      canonicalFields.add(canonicalField(target))
     }
   }
 
   const fieldList = [...canonicalFields].sort()
-  const lines = [fieldList.join(",")]
+  const lines = [fieldList.map(escapeCsvField).join(",")]
 
   for (const row of rows) {
     const values: Record<string, string> = {}
@@ -53,7 +61,8 @@ export function buildCanonicalCsv(
     for (const [source, target] of Object.entries(mapping)) {
       if (isSkippedMappingTarget(target)) continue
       const index = headerIndex[source]
-      const raw = index != null ? (row[index] ?? "").trim() : ""
+      const sourceValue = index != null ? row[index] ?? "" : ""
+      const raw = target.startsWith("custom:") ? sourceValue : sourceValue.trim()
 
       if (target.startsWith("metadata.extra.")) {
         const key = target.slice("metadata.extra.".length)
@@ -66,7 +75,7 @@ export function buildCanonicalCsv(
         continue
       }
 
-      values[target.toLowerCase()] = raw
+      values[canonicalField(target)] = raw
     }
 
     if (Object.keys(metadataExtra).length > 0) {

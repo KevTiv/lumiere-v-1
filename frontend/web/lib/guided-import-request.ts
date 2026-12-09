@@ -1,6 +1,7 @@
 import { createCsvImportRequest, supportsTrackedCsvImport } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { buildMappedImportCsv } from "./import-spreadsheet-file"
 import { parseCsvText } from "@lumiere/erp-shared/csv-import-safety"
+import { isCustomImportMappingTarget } from "@lumiere/erp-shared/csv-import-transform"
 
 // UI aliases map to the job tables returned by the existing import API.
 const JOB_TABLES: Record<string, string> = {
@@ -13,6 +14,17 @@ const JOB_TABLES: Record<string, string> = {
 export function trackedImportEntity(entity: string): string { return JOB_TABLES[entity] ?? entity }
 export function isExplicitProductPrice(value: string): boolean { return /^\d{1,12}(?:\.\d{1,6})?$/.test(value.trim()) }
 
+export function standardImportMapping(mapping: Record<string, string>) {
+  return Object.fromEntries(Object.entries(mapping).filter(([, key]) => !isCustomImportMappingTarget(key)))
+}
+
+export function guidedCustomColumns(headers: readonly string[], mapping: Record<string, string>) {
+  return headers.flatMap((header, index) => {
+    const key = mapping[header]
+    return key && isCustomImportMappingTarget(key) ? [{ header, index, key }] : []
+  })
+}
+
 /** Scoped source evidence follows each mapped row and cannot be remapped. */
 export function buildGuidedImportCsv(
   headers: string[],
@@ -21,6 +33,9 @@ export function buildGuidedImportCsv(
   skipped: Set<number>,
   reviewTaskId?: string,
 ): string {
+  const customColumns = guidedCustomColumns(headers, mapping)
+  if (new Set(customColumns.map(({ key }) => key)).size !== customColumns.length)
+    throw new Error("Map only one source column to each custom field.")
   if (!reviewTaskId) return buildMappedImportCsv(headers, rows, mapping, skipped)
   const evidence = ["_review_item_id", "_review_revision"]
   if (evidence.some((key) => !headers.includes(key)))

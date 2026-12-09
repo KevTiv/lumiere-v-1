@@ -127,6 +127,7 @@ import { singleCurrencyId } from "../accounting/accounting-dashboard-charts"
 import { expenseBreakdown, profitAndLossByMonth } from "./finance-dashboard-charts"
 import { useAccountPeriods } from "@lumiere/query-hooks/hooks/accounting/fiscal-periods"
 import { useStoredDashboardDataSources } from "@/hooks/use-stored-dashboard-data-sources"
+import { usesSalesCustomDimension } from "@/lib/sale-order-custom-fields"
 import {
   companyRowsToSelectOptions,
   accountAccountRowsToSelectOptions,
@@ -372,14 +373,25 @@ function ReportsClientLoaded({
     )
   }, [viewDashboard, dashboardWidgets])
 
+  const customGroupSelected = dashboardWidgets.some((widget) =>
+    ((viewDashboard?.widgetIds ?? viewDashboard?.widget_ids) as Array<unknown> | undefined)
+      ?.some((id) => String(id) === String(widget.id))
+    && usesSalesCustomDimension(widget),
+  )
   const {
     dataSources: storedDashboardDataSources,
     sourceStates: storedDashboardSourceStates,
+    customDimensions: storedDashboardCustomDimensions,
     isLoading: storedDashboardLoading,
     isRefreshing: storedDashboardRefreshing,
     issue: storedDashboardIssue,
     retry: retryStoredDashboard,
-  } = useStoredDashboardDataSources(orgId, viewDashboardModels, { companyId: operatingCompanyId?.toString(), identity: identity ?? undefined, enabled: Boolean(identity && operatingCompanyId) })
+  } = useStoredDashboardDataSources(orgId, viewDashboardModels, {
+    companyId: operatingCompanyId?.toString(),
+    identity: identity ?? undefined,
+    enabled: Boolean(identity && operatingCompanyId),
+    includeSaleOrderCustomFields: customGroupSelected,
+  })
 
   const viewDashboardTimeRange = useMemo(
     () => (viewDashboardRange === "all" ? undefined : timeRangeToMs(viewDashboardRange)),
@@ -398,10 +410,11 @@ function ReportsClientLoaded({
       {
         ...(viewDashboardTimeRange ?? {}),
         sourceStates: storedDashboardSourceStates,
+        customDimensions: storedDashboardCustomDimensions,
         onDrillTarget: handleStoredDashboardDrill,
       },
     )
-  }, [viewDashboard, dashboardWidgets, storedDashboardDataSources, storedDashboardSourceStates, viewDashboardTimeRange, handleStoredDashboardDrill])
+  }, [viewDashboard, dashboardWidgets, storedDashboardDataSources, storedDashboardSourceStates, storedDashboardCustomDimensions, viewDashboardTimeRange, handleStoredDashboardDrill])
 
   const storedDashboardExport = useMemo(
     () => storedDashboardResolution

@@ -382,6 +382,10 @@ async fn main() -> anyhow::Result<()> {
             get(routes::skill_bindings::get_bindings),
         )
         .route(
+            "/v1/internal/harness/sales-workbook-activity",
+            get(routes::workbook_activity::get_activity),
+        )
+        .route(
             "/v1/harness/governed/readiness",
             post(routes::harness_skills::post_governed_readiness),
         )
