@@ -1,5 +1,23 @@
 {
   "workbookDrive": {
+    "automation": {
+      "title": "Automatic review preparation",
+      "hint": "Check the linked file for changes even after you close this page. Review each proposal before applying it to Sales.",
+      "enable": "Enable automatic reviews",
+      "now": "Prepare a review now",
+      "disable": "Turn off automatic reviews",
+      "refresh": "Refresh review status",
+      "next": "Next check {{date}}",
+      "last": "Last check {{date}}",
+      "unchanged": "The original matches the approved revision.",
+      "prepared": "A proposal is ready.",
+      "needsReview": "Pull the latest file to review its source or column mapping.",
+      "retry": "The last check failed. A retry is scheduled.",
+      "accessDenied": "Automatic reviews stopped because the connection or access changed.",
+      "open": "Review proposed changes",
+      "failed": "Automatic review status is unavailable.",
+      "approveSaved": "I reviewed the selected worksheet and its saved values."
+    },
     "watch": {
       "title": "Original file notifications",
       "failed": "Drive notification status is unavailable.",
@@ -15826,7 +15844,7 @@
         "previewTitle": "Workbook revision preview",
         "missingHint": "Orders from missing source rows stay in Sales.",
         "change": "Change",
-        "previewLimit": "Showing the first 100 rows. Counts cover the full revision.",
+        "previewRange": "Rows {{first}}–{{last}} of {{total}}",
         "conflictHint": "Resolve conflicts in the source or Sales and compare again before applying the revision.",
         "approve": "Apply this reviewed revision to the linked Sales orders and create drafts for new rows.",
         "apply": "Apply workbook revision",

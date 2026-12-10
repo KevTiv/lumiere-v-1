@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { z } from "zod"
 import { useTranslation } from "@lumiere/i18n"
 import { apiFetch } from "../lib/api-fetch"
+import { WorkbookAutomation } from "./workbook-automation"
 import { WorkbookRemoteWatch } from "./workbook-remote-watch"
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/)
@@ -182,6 +183,7 @@ function DriveControls({ companyId, workbookId, onPulled }: Props) {
       )}
       {bound && (
         <>
+          <WorkbookAutomation companyId={companyId} workbookId={workbookId} />
           <WorkbookRemoteWatch companyId={companyId} workbookId={workbookId} />
           <div className="flex flex-wrap items-center gap-3">
             <span>{t("workbookDrive.document", { id: documentId })}</span>

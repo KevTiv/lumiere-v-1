@@ -17,6 +17,7 @@ mod chat_context;
 mod country_packs;
 mod crm;
 mod documents;
+pub(crate) use documents::workbook_remote::automation::start_worker as start_workbook_automation;
 mod evidence_inspection;
 pub(crate) mod farm_batches;
 mod finance_reviews;

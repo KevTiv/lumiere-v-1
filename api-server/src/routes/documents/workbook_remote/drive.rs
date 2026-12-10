@@ -36,7 +36,7 @@ pub(super) trait WriteIntent {
     async fn reject(&self) -> Result<(), ApiError>;
 }
 
-pub(super) struct Snapshot {
+pub(crate) struct Snapshot {
     pub name: String,
     pub etag: String,
     pub bytes: Vec<u8>,

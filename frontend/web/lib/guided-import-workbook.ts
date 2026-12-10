@@ -21,6 +21,11 @@ const workbook = source.extend({
   rows: z.array(savedRow),
 })
 const proposal = source.extend({
+  workbookReviewSha256: checksum.nullish(),
+  workbookReview: z.object({
+    containsVba: z.boolean(),
+    formulas: z.array(z.object({ cell: z.string(), formula: z.string(), savedValue: z.string(), sharedFrom: z.string().optional() })).max(50_000),
+  }).nullish(),
   workbookId: identifier,
   proposalId: identifier,
   expectedRevision: revision,
@@ -33,7 +38,7 @@ const proposal = source.extend({
     message: z.string().nullish(),
     changes: z.array(z.object({ field: z.string(), before: z.string().nullable(), after: z.string(), erp: z.string().nullish() })).optional(),
   })),
-})
+}).refine(value => !value.workbookReviewSha256 || (value.workbookReview != null && !value.workbookReview.containsVba), "Workbook review evidence is missing or unsupported")
 const receipt = source.extend({ workbookId: identifier, revision, rows: z.array(savedRow), jobId: orderId.optional() })
 
 export type SaleOrderWorkbook = z.infer<typeof workbook>
@@ -133,10 +138,12 @@ export async function readSaleOrderWorkbookProposal(companyId: number, saved: Wo
   return result
 }
 
-export async function applySaleOrderWorkbook(companyId: number, approved: WorkbookRevisionProposal) {
+export async function applySaleOrderWorkbook(companyId: number, approved: WorkbookRevisionProposal, reviewedWorkbookSha256?: string) {
+  if ((approved.workbookReviewSha256 ?? undefined) !== reviewedWorkbookSha256) throw new Error("Review the saved workbook values before applying this revision.")
   const result = await workbookRequest(`${path}/${encodeURIComponent(approved.workbookId)}/apply`, receipt, {
     companyId,
     proposalId: approved.proposalId,
+    ...(reviewedWorkbookSha256 ? { reviewedWorkbookSha256 } : {}),
   })
   if (result.workbookId !== approved.workbookId ||
       result.sourceSha256 !== approved.sourceSha256 ||

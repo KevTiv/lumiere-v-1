@@ -1,5 +1,7 @@
 //! Reviewed Sales revisions prepared from the exact admitted source bytes.
 mod current_values;
+pub(crate) mod preparation;
+pub(crate) use preparation::prepare_latest;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -52,6 +54,7 @@ struct Preview {
 struct Approval {
     company_id: u64,
     proposal_id: String,
+    reviewed_workbook_sha256: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -379,6 +382,7 @@ async fn download_source(
         .map_err(ApiError::internal)?
         .ok_or_else(not_found)?;
     let source: Value = row.get("source_json");
+    preparation::require_review_access(&state, &session, input.company_id, &source).await?;
     let get = |key| source[key].as_str().ok_or_else(not_found);
     let (receipt, bytes) = read_admitted_source(
         &state.config.document_blob_store,
@@ -487,9 +491,9 @@ async fn load_proposal(
     let db = pool.get().await.map_err(ApiError::internal)?;
     let row = db
         .query_opt(
-            "SELECT preview_json FROM lumiere_platform.sales_workbook_proposal
+            "SELECT preview_json,source_json FROM lumiere_platform.sales_workbook_proposal
         WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric
-        AND workbook_id=$3 AND id=$4 AND submitting_actor=$5",
+        AND workbook_id=$3 AND id=$4 AND (submitting_actor=$5 OR source_json->>'preparation'='linked_drive')",
             &[
                 &context.organization_id().to_string(),
                 &scope.company_id.to_string(),
@@ -501,6 +505,8 @@ async fn load_proposal(
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(not_found)?;
+    preparation::require_review_access(&state, &session, scope.company_id, &row.get("source_json"))
+        .await?;
     Ok(Json(row.get("preview_json")))
 }
 
@@ -513,18 +519,31 @@ async fn preview(
     if !file_name(&body.file_name) || body.expected_revision < 0 {
         return Err(bad("Invalid workbook name or expected revision"));
     }
+    let (inspected, source, source_rows) =
+        load_rows(&state, &session, context.organization_id(), &body).await?;
+    save_proposal(&context, body, inspected, source, &source_rows, None)
+        .await
+        .map(Json)
+}
+
+async fn save_proposal(
+    context: &crate::trusted_context::TrustedOperationContext,
+    body: Preview,
+    inspected: InspectedCsv,
+    mut source: Value,
+    source_rows: &[usize],
+    grant_lease: Option<&str>,
+) -> Result<Value, ApiError> {
     let org = context.organization_id().to_string();
     let company = body.company_id.to_string();
     let actor = context.actor_identity();
-    let (inspected, mut source, source_rows) =
-        load_rows(&state, &session, context.organization_id(), &body).await?;
     let mapping = normalize_mapping(body.mapping)?;
     let rows = map_rows(
         inspected,
         &body.row_key_column,
         &mapping,
         source["sheetName"].as_str(),
-        &source_rows,
+        source_rows,
     )?;
     let name = body.name.as_deref().unwrap_or(&body.file_name).trim();
     if !file_name(name) {
@@ -605,10 +624,31 @@ async fn preview(
         .await
         .map_err(ApiError::internal)?;
     }
+    if let Some(lease) = grant_lease {
+        crate::routes::documents::workbook_remote::automation::require_lease(
+            &tx,
+            &org,
+            &company,
+            workbook_id,
+            actor,
+            lease,
+        )
+        .await?;
+    }
+    let linked = source["preparation"] == "linked_drive";
+    let linked_id = linked
+        .then(|| preparation::linked_proposal_id(&org, &company, workbook_id, revision, &source));
+    if let Some(id) = &linked_id {
+        if let Some(existing) = tx.query_opt("SELECT preview_json FROM lumiere_platform.sales_workbook_proposal
+            WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND workbook_id=$3 AND id=$4",
+            &[&org,&company,&workbook_id,id]).await.map_err(ApiError::internal)? {
+            return Ok(existing.get("preview_json"));
+        }
+    }
     let baseline = bound_rows(&binding)?;
     let mut review = review_rows(&rows, &baseline);
     current_values::mark_conflicts(
-        &context,
+        context,
         body.company_id,
         workbook_id,
         &mut review,
@@ -628,7 +668,7 @@ async fn preview(
         ]))
         .map_err(ApiError::internal)?,
     );
-    let proposal_id = &proposal_digest[..32];
+    let proposal_id = linked_id.as_deref().unwrap_or(&proposal_digest[..32]);
     let native_payload = json!({
         "workbookId":workbook_id,"requestId":proposal_id,"sourceVersion":source["sourceVersion"],
         "expectedRevision":revision,"rows":rows,
@@ -639,17 +679,20 @@ async fn preview(
             "The prepared workbook exceeds the supported import size",
         ));
     }
-    let result = json!({"workbookId":workbook_id,"proposalId":proposal_id,"expectedRevision":revision,
+    let mut result = json!({"workbookId":workbook_id,"proposalId":proposal_id,"expectedRevision":revision,
         "rows":review,"sourceSha256":source["sourceSha256"],
         "fileName":source["fileName"],"sheetName":source["sheetName"],"rowKeyColumn":source["rowKeyColumn"],
         "workbookReview":source["workbookReview"]});
+    if linked {
+        result["workbookReviewSha256"] = source["workbookReviewSha256"].clone();
+    }
     tx.execute("INSERT INTO lumiere_platform.sales_workbook_proposal
         (organization_id,company_id,workbook_id,id,submitting_actor,expected_revision,source_json,payload,preview_json)
         VALUES($1::text::numeric,$2::text::numeric,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING",
         &[&org,&company,&workbook_id,&proposal_id,&actor,&revision,&source,&payload,&result])
         .await.map_err(ApiError::internal)?;
     tx.commit().await.map_err(ApiError::internal)?;
-    Ok(Json(result))
+    Ok(result)
 }
 
 fn receipt_rows(
@@ -752,58 +795,91 @@ async fn apply(
     }
     let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
     let mut db = pool.get().await.map_err(ApiError::internal)?;
-    let tx = db.transaction().await.map_err(ApiError::internal)?;
-    let binding = tx
-        .query_opt(
-            &format!(
-                "{WORKBOOK_SELECT} WHERE organization_id=$1::text::numeric
-        AND company_id=$2::text::numeric AND id=$3 FOR UPDATE"
-            ),
-            &[&org, &company, &workbook_id],
+    let (tx, binding, revision, payload, source) = loop {
+        let tx = db.transaction().await.map_err(ApiError::internal)?;
+        let binding = tx
+            .query_opt(
+                &format!(
+                    "{WORKBOOK_SELECT} WHERE organization_id=$1::text::numeric
+            AND company_id=$2::text::numeric AND id=$3 FOR UPDATE"
+                ),
+                &[&org, &company, &workbook_id],
+            )
+            .await
+            .map_err(ApiError::internal)?
+            .ok_or_else(not_found)?;
+        let proposal = tx
+            .query_opt(
+                "SELECT expected_revision,source_json,payload,receipt_json,preview_json
+            FROM lumiere_platform.sales_workbook_proposal
+            WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric
+            AND workbook_id=$3 AND id=$4 AND (submitting_actor=$5 OR source_json->>'preparation'='linked_drive')",
+                &[&org, &company, &workbook_id, &body.proposal_id, &actor],
+            )
+            .await
+            .map_err(ApiError::internal)?
+            .ok_or_else(not_found)?;
+        let mut source: Value = proposal.get("source_json");
+        preparation::require_review_access(&state, &session, body.company_id, &source).await?;
+        if let Some(receipt) = proposal.get::<_, Option<Value>>("receipt_json") {
+            return Ok(Json(receipt));
+        }
+        if proposal.get::<_, Value>("preview_json")["rows"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|row| row["state"] == "conflict"))
+        {
+            return Err(changed(
+                "Resolve workbook conflicts and prepare another review before applying it",
+            ));
+        }
+        let expected: i32 = proposal.get("expected_revision");
+        if expected != binding.get::<_, i32>("revision") {
+            return Err(changed(
+                "This proposal is out of date. Review the current workbook revision.",
+            ));
+        }
+        let revision = expected
+            .checked_add(1)
+            .ok_or_else(|| changed("Workbook revision limit reached"))?;
+        let payload: String = proposal.get("payload");
+        if source["rowKeyColumn"] != binding.get::<_, String>("row_key_column")
+            || source["mapping"] != binding.get::<_, Value>("mapping_json")
+        {
+            return Err(changed(
+                "The workbook mapping changed. Preview the source again.",
+            ));
+        }
+        if source["preparation"] != "linked_drive" {
+            break (tx, binding, revision, payload, source);
+        }
+        if let Some(approver) = source["sourceActor"].as_str() {
+            if approver != actor {
+                return Err(changed(
+                    "An approval is already in progress. The original reviewer can retry it.",
+                ));
+            }
+            break (tx, binding, revision, payload, source);
+        }
+        preparation::admit_approved_snapshot(
+            &state,
+            context.organization_id(),
+            body.company_id,
+            actor,
+            &workbook_id,
+            &body.proposal_id,
+            &mut source,
+            body.reviewed_workbook_sha256.as_deref(),
+            &digest(&payload),
         )
-        .await
-        .map_err(ApiError::internal)?
-        .ok_or_else(not_found)?;
-    let proposal = tx
-        .query_opt(
-            "SELECT expected_revision,source_json,payload,receipt_json,preview_json
-        FROM lumiere_platform.sales_workbook_proposal
-        WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric
-        AND workbook_id=$3 AND id=$4 AND submitting_actor=$5",
-            &[&org, &company, &workbook_id, &body.proposal_id, &actor],
-        )
-        .await
-        .map_err(ApiError::internal)?
-        .ok_or_else(not_found)?;
-    if let Some(receipt) = proposal.get::<_, Option<Value>>("receipt_json") {
-        return Ok(Json(receipt));
-    }
-    if proposal.get::<_, Value>("preview_json")["rows"]
-        .as_array()
-        .is_some_and(|rows| rows.iter().any(|row| row["state"] == "conflict"))
-    {
-        return Err(changed(
-            "Resolve workbook conflicts and prepare another review before applying it",
-        ));
-    }
-    let expected: i32 = proposal.get("expected_revision");
-    if expected != binding.get::<_, i32>("revision") {
-        return Err(changed(
-            "This proposal is out of date. Review the current workbook revision.",
-        ));
-    }
-    let revision = expected
-        .checked_add(1)
-        .ok_or_else(|| changed("Workbook revision limit reached"))?;
-    let payload: String = proposal.get("payload");
-    let source: Value = proposal.get("source_json");
-    if source["rowKeyColumn"] != binding.get::<_, String>("row_key_column")
-        || source["mapping"] != binding.get::<_, Value>("mapping_json")
-    {
-        return Err(changed(
-            "The workbook mapping changed. Preview the source again.",
-        ));
-    }
+        .await?;
+        // Native receipt lookup is scoped to the reviewer who sent the request.
+        // Persist that reviewer before any native side effect so a lost response
+        // or an API restart can replay the same approval safely.
+        tx.execute("UPDATE lumiere_platform.sales_workbook_proposal SET source_json=$5
+            WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND workbook_id=$3 AND id=$4",
+            &[&org,&company,&workbook_id,&body.proposal_id,&source]).await.map_err(ApiError::internal)?;
+        tx.commit().await.map_err(ApiError::internal)?;
+    };
     let field = |key| {
         source[key]
             .as_str()
@@ -847,9 +923,9 @@ async fn apply(
     tx.execute("UPDATE lumiere_platform.sales_workbook SET revision=$4,current_source_json=$5,current_rows_json=$6,updated_at=now()
         WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND id=$3",
         &[&org,&company,&workbook_id,&revision,&source,&storage]).await.map_err(ApiError::internal)?;
-    tx.execute("UPDATE lumiere_platform.sales_workbook_proposal SET receipt_json=$5
+    tx.execute("UPDATE lumiere_platform.sales_workbook_proposal SET receipt_json=$5,source_json=$6
         WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND workbook_id=$3 AND id=$4",
-        &[&org,&company,&workbook_id,&body.proposal_id,&result]).await.map_err(ApiError::internal)?;
+        &[&org,&company,&workbook_id,&body.proposal_id,&result,&source]).await.map_err(ApiError::internal)?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(Json(result))
 }
@@ -862,6 +938,10 @@ pub(super) fn router() -> Router<Arc<AppState>> {
             get(get_workbook),
         )
         .route("/import/sale-order-workbooks/preview", post(preview))
+        .route(
+            "/import/sale-order-workbooks/:workbook_id/prepare",
+            post(preparation::prepare),
+        )
         .route(
             "/import/sale-order-workbooks/:workbook_id/proposals/:proposal_id",
             get(load_proposal),

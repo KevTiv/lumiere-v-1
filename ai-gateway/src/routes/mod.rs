@@ -26,6 +26,7 @@ pub(crate) mod runner_inventory;
 pub mod search;
 pub mod skill_bindings;
 pub mod skills;
+pub(crate) mod workbook_actions;
 pub(crate) mod workbook_activity;
 
 pub mod platform_profile;

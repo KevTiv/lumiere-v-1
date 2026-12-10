@@ -95,7 +95,7 @@ fn unavailable() -> AppError {
     AppError::Unavailable("Sales workbook activity is unavailable".into())
 }
 
-fn valid_id(id: &str) -> bool {
+pub(super) fn valid_id(id: &str) -> bool {
     id.len() == 32
         && id
             .bytes()
