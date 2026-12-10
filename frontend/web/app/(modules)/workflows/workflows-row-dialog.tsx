@@ -19,6 +19,8 @@ import type { UseMutationResult } from "@tanstack/react-query"
 import type {
   SignalWorkflowInput,
   StartWorkflowInput,
+  WorkflowEdgeReadRow,
+  WorkflowNodeReadRow,
   WorkflowSimulationInput,
 } from "@lumiere/query-hooks/hooks/workflows"
 import type {
@@ -145,8 +147,8 @@ export interface WorkflowsRowDialogProps {
   mutations: WorkflowMutationsBundle
   decisionEvents?: Record<string, unknown>[]
   activePlans?: Record<string, unknown>[]
-  workflowNodes?: Record<string, unknown>[]
-  workflowEdges?: Record<string, unknown>[]
+  workflowNodes?: readonly WorkflowNodeReadRow[]
+  workflowEdges?: readonly WorkflowEdgeReadRow[]
   diagramState?: ModuleDataState
   operatingCompanyId?: number | null
 }

@@ -7,8 +7,7 @@ import Link from "next/link"
 import { ArrowDownRight, ArrowUpRight, ChartNoAxesCombined } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
-import { ErpModal, ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
-import { DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModal } from "@lumiere/ui/components/erp-modal"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { reportExportSourceProvenance } from "@lumiere/ui/lib/report-export-provenance"
 import type { BarChartWidget, AreaChartWidget } from "@lumiere/ui/lib/dashboard-types"
@@ -213,34 +212,33 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
       </nav>
     </section>
     {agingDetail && agingSide && (
-      <ErpModal open onOpenChange={(open) => { if (!open) setAgingSelection(undefined) }}>
-        <ErpModalContent size="review" data-testid="accounting-aging-records">
-          <ErpModalHeader>
-            <DialogTitle>{agingSideNames[agingSide]} · {agingNames[agingDetail.bucket]}</DialogTitle>
-            <DialogDescription>{date(model.asOfMs)} · {money(agingDetail[agingSide])}</DialogDescription>
-          </ErpModalHeader>
-          <ErpModalBody>
-            <Table>
-              {head(agingSideNames[agingSide], t("accounting.invoices.dueDate"), t(agingSide === "invoices" ? "accounting.insights.openInvoices" : "accounting.insights.openBills"))}
-              <TableBody>
-                {agingDetail.records[agingSide].map((record) => (
-                  <tr key={record.id} className="border-b last:border-0">
-                    <td className="py-2 pr-3">
-                      <Link
-                        href={invoiceRecordPageHref(record.id)}
-                        className="rounded-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                      >
-                        {record.name ?? `#${record.id}`}
-                      </Link>
-                    </td>
-                    <td className="px-2 py-2 text-right">{record.due === null ? "—" : date(record.due)}</td>
-                    <td className="py-2 pl-2 text-right tabular-nums">{money(record.residual)}</td>
-                  </tr>
-                ))}
-              </TableBody>
-            </Table>
-          </ErpModalBody>
-        </ErpModalContent>
+      <ErpModal
+        open
+        onOpenChange={(open) => { if (!open) setAgingSelection(undefined) }}
+        size="review"
+        title={`${agingSideNames[agingSide]} · ${agingNames[agingDetail.bucket]}`}
+        description={`${date(model.asOfMs)} · ${money(agingDetail[agingSide])}`}
+        contentProps={{ "data-testid": "accounting-aging-records" }}
+      >
+        <Table>
+          {head(agingSideNames[agingSide], t("accounting.invoices.dueDate"), t(agingSide === "invoices" ? "accounting.insights.openInvoices" : "accounting.insights.openBills"))}
+          <TableBody>
+            {agingDetail.records[agingSide].map((record) => (
+              <tr key={record.id} className="border-b last:border-0">
+                <td className="py-2 pr-3">
+                  <Link
+                    href={invoiceRecordPageHref(record.id)}
+                    className="rounded-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    {record.name ?? `#${record.id}`}
+                  </Link>
+                </td>
+                <td className="px-2 py-2 text-right">{record.due === null ? "—" : date(record.due)}</td>
+                <td className="py-2 pl-2 text-right tabular-nums">{money(record.residual)}</td>
+              </tr>
+            ))}
+          </TableBody>
+        </Table>
       </ErpModal>
     )}
   </div>

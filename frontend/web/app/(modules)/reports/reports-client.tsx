@@ -1190,7 +1190,7 @@ function ReportsClientLoaded({
               <QueryBuilder
                 organizationId={orgId}
                 companyId={operatingCompanyId}
-                dashboards={dashboards as unknown as Record<string, unknown>[]}
+                dashboards={dashboards}
                 status={queryBuilderStatus}
                 onStatusChange={setQueryBuilderStatus}
               />
@@ -1624,8 +1624,8 @@ function ReportsClientLoaded({
           key={`${insightScopeKey}:${selectedInsight.id}`}
           organizationId={orgId}
           companyId={operatingCompanyId}
-          widget={selectedInsight as unknown as DashboardRecord}
-          dashboards={insightDashboards as unknown as DashboardRecord[]}
+          widget={selectedInsight}
+          dashboards={insightDashboards}
           dashboardState={insightDashboardState}
           canDuplicate={checkPermission("dashboard_widget", "create").allowed}
           canAttach={checkPermission("dashboard", "write").allowed}

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import type { TFunction } from "i18next"
 import { skipToken, useQuery } from "@tanstack/react-query"
 import { Button } from "@lumiere/ui"
+import type { WorkflowEdgeReadRow, WorkflowNodeReadRow } from "@lumiere/query-hooks/hooks/workflows"
 import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import { RecordGraph, type RecordGraphEdge, type RecordGraphNode } from "@/lib/record-graph/record-graph"
 import { workflowVersionGraph } from "./workflow-version-graph"
@@ -11,8 +12,8 @@ import { readWorkflowSimulationTrace, type WorkflowSimulationReference } from ".
 
 interface WorkflowVersionDiagramProps {
   versionId: string
-  workflowNodes: readonly Record<string, unknown>[]
-  workflowEdges: readonly Record<string, unknown>[]
+  workflowNodes: readonly WorkflowNodeReadRow[]
+  workflowEdges: readonly WorkflowEdgeReadRow[]
   state: ModuleDataState
   simulation: WorkflowSimulationReference | null
   t: TFunction

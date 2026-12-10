@@ -91,8 +91,8 @@ function WorkflowsClientLoaded({
   const workflows = workflowsRead.rows
   const versionsRead = moduleCollection(useWorkflowVersions(orgId, initialVersions))
   const versionsRaw = versionsRead.rows
-  const nodesRead = moduleCollection<Record<string, unknown>>(useWorkflowNodes(orgId))
-  const edgesRead = moduleCollection<Record<string, unknown>>(useWorkflowEdges(orgId))
+  const nodesRead = moduleCollection(useWorkflowNodes(orgId))
+  const edgesRead = moduleCollection(useWorkflowEdges(orgId))
   const nodesRaw = nodesRead.rows
   const edgesRaw = edgesRead.rows
   const instancesRead = moduleCollection(useWorkflowInstances(orgId, initialInstances))

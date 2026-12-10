@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { useAddWidgetToDashboard } from "@lumiere/query-hooks/hooks/reports"
+import { useAddWidgetToDashboard, type Dashboard, type DashboardWidget } from "@lumiere/query-hooks/hooks/reports"
 import { Button } from "@lumiere/ui/components/button"
 import { ErpModal, ModalStack } from "@lumiere/ui/components/erp-modal"
 import { Label } from "@lumiere/ui/components/label"
@@ -22,8 +22,8 @@ import { queryBuilderDraftFromWidget } from "./query-builder-definition"
 interface InsightLibraryDialogProps {
   organizationId: bigint
   companyId: bigint
-  widget: Record<string, unknown>
-  dashboards: Record<string, unknown>[]
+  widget: DashboardWidget
+  dashboards: Dashboard[]
   dashboardState: ModuleDataState
   canDuplicate: boolean
   canAttach: boolean

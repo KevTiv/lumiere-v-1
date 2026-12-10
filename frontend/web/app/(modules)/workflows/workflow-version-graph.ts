@@ -1,7 +1,10 @@
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import type {
+  WorkflowDefinitionRow,
+  WorkflowEdgeReadRow,
+  WorkflowNodeReadRow,
+} from "@lumiere/query-hooks/hooks/workflows"
 import { enumTag } from "../../../lib/workflow-enum"
-
-type WorkflowRow = Readonly<Record<string, unknown>>
 
 export interface WorkflowDiagramNode {
   key: string
@@ -45,11 +48,11 @@ function signalKey(value: unknown): string | null {
   return text(value && typeof value === "object" && "some" in value ? value.some : value)
 }
 
-function belongsToVersion(row: WorkflowRow, version: bigint): boolean {
+function belongsToVersion(row: WorkflowDefinitionRow, version: bigint): boolean {
   return parseStrictU64(row.workflowVersionId ?? row.workflow_version_id) === version
 }
 
-function orderedRows(rows: readonly WorkflowRow[], version: bigint): WorkflowRow[] {
+function orderedRows<Row extends WorkflowDefinitionRow>(rows: readonly Row[], version: bigint): Row[] {
   return rows.filter((row) => belongsToVersion(row, version)).sort((left, right) => {
     const leftSequence = Number(left.sequence) || 0
     const rightSequence = Number(right.sequence) || 0
@@ -59,7 +62,7 @@ function orderedRows(rows: readonly WorkflowRow[], version: bigint): WorkflowRow
 
 export function workflowVersionSignals(
   versionId: unknown,
-  edges: readonly WorkflowRow[],
+  edges: readonly WorkflowEdgeReadRow[],
 ): string[] {
   const version = parseStrictU64(versionId)
   if (!version) return []
@@ -103,8 +106,8 @@ function diagramColumns(
 
 export function workflowVersionGraph(
   versionId: unknown,
-  nodeRows: readonly WorkflowRow[],
-  edgeRows: readonly WorkflowRow[],
+  nodeRows: readonly WorkflowNodeReadRow[],
+  edgeRows: readonly WorkflowEdgeReadRow[],
 ) {
   const nodes = new Map<string, WorkflowDiagramNode>()
   const transitions = new Map<string, WorkflowDiagramTransition>()
