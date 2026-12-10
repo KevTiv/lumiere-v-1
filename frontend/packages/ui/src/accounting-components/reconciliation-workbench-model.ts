@@ -1,3 +1,4 @@
+import { bankSettlementAttempt, type BankSettlementAttempt } from "@lumiere/erp-shared/bank-settlement-lifecycle"
 import type { ModuleDataState } from "../lib/module-data-state"
 import { formatTimestampLike } from "../lib/entity-row-values"
 
@@ -11,7 +12,7 @@ export interface ReconciliationBankLineSource {
   date?: unknown; amount?: unknown; amountCurrency?: unknown; currencyId?: unknown
   journalCurrencyId?: unknown; foreignCurrencyId?: unknown; isReconciled?: unknown
   partnerId?: unknown; accountNumber?: unknown; transactionType?: unknown; moveIds?: readonly unknown[]
-  paymentIds?: readonly unknown[]; metadata?: unknown
+  paymentIds?: readonly unknown[]; metadata?: unknown; amountResidual?: unknown
 }
 export interface ReconciliationMoveLineSource extends ScopedRow {
   moveId?: unknown; accountId?: unknown; name?: unknown; ref?: unknown; ref_?: unknown
@@ -52,6 +53,11 @@ export interface ReconciliationContext {
   key: string; organizationId: string; companyId: string; statementId: string; lineId: string
   statementLabel: string; lineLabel: string; amount: number; currencyId: string; currencyCode?: string; decimalPlaces: number
   dateLabel?: string; partnerLabel?: string
+}
+export interface ReconciliationAllocationItem {
+  id: string
+  documentLabel: string
+  amount: number
 }
 export type ReconciliationProjection =
   | { status: "unavailable"; state: ModuleDataState }
@@ -126,6 +132,52 @@ export function reconciliationLifecycleContext(source: ReconciliationSource): Re
   return { key: [organizationId, companyId, statementId, lineId].join(":"), organizationId, companyId, statementId, lineId,
     statementLabel: text(statement.name) || text(statement.reference) || `Statement #${statementId}`, lineLabel: text(line.transactionType) || `Bank line #${lineId}`,
     amount: bankAmount, currencyId, decimalPlaces, ...(/^[A-Z]{3}$/.test(code) ? { currencyCode: code } : {}) }
+}
+
+/** Display booked amounts only after lifecycle readback verifies the settlement. */
+export function reconciliationBookedAllocations(
+  source: ReconciliationSource,
+  verified: BankSettlementAttempt | undefined,
+  request: ReconciliationRequest,
+): { context: ReconciliationContext; items: ReconciliationAllocationItem[]; residual: number } | null {
+  if (verified?.status !== "settled" || verified.allocationApplied !== true || !verified.selectedResiduals) return null
+  const context = reconciliationLifecycleContext(source)
+  if (!context || context.lineId !== request.lineId || context.statementId !== request.statementId
+    || context.organizationId !== request.organizationId || context.companyId !== request.companyId) return null
+  const line = uniqueRows(source.bankLines).get(context.lineId)
+  const current = bankSettlementAttempt(line?.metadata)
+  const residual = amount(line?.amountResidual)
+  if (!line || current?.attemptId !== verified.attemptId || current.generation !== verified.generation
+    || current.paymentId !== verified.paymentId || current.status !== "settled" || current.allocationApplied !== true
+    || line.isReconciled !== true || residual !== 0 || !Array.isArray(line.paymentIds)
+    || line.paymentIds.length !== 1 || reconciliationId(line.paymentIds[0]) !== verified.paymentId
+    || !Array.isArray(line.moveIds) || line.moveIds.length !== request.moveLineIds.length
+    || verified.selectedResiduals.length !== request.moveLineIds.length) return null
+
+  const linked = new Set(line.moveIds.map(reconciliationId))
+  const requested = new Set(request.moveLineIds)
+  if (linked.size !== requested.size || linked.has(null) || !request.moveLineIds.every((id) => linked.has(id))) return null
+  const moveLines = uniqueRows(source.moveLines)
+  const moves = uniqueRows(source.moves)
+  const items: ReconciliationAllocationItem[] = []
+  let totalMinor = 0n
+  for (const snapshot of verified.selectedResiduals) {
+    if (!requested.delete(snapshot.lineId)) return null
+    const journalItem = moveLines.get(snapshot.lineId)
+    const move = snapshot.moveId ? moves.get(snapshot.moveId) : undefined
+    const allocated = minorUnits(snapshot.residual, context.decimalPlaces)
+    if (!journalItem || !move || !snapshot.moveId || reconciliationId(journalItem.moveId) !== snapshot.moveId
+      || !inScope(journalItem, context.organizationId, context.companyId)
+      || !inScope(move, context.organizationId, context.companyId)
+      || tag(journalItem.parentState) !== "Posted" || tag(move.state) !== "Posted"
+      || reconciliationId(journalItem.currencyId) !== context.currencyId || amount(journalItem.amountResidual) !== 0
+      || allocated === null || Math.sign(allocated) !== Math.sign(context.amount)) return null
+    totalMinor += BigInt(allocated)
+    const { documentLabel } = documentItem(snapshot.lineId, snapshot.moveId, move)
+    items.push({ id: snapshot.lineId, documentLabel, amount: snapshot.residual })
+  }
+  if (totalMinor !== BigInt(minorUnits(context.amount, context.decimalPlaces)!) || requested.size) return null
+  return { context, items, residual }
 }
 
 /**

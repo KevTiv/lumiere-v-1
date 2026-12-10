@@ -117,6 +117,13 @@
     "sourceRevision": "Toleo la {{revision}}"
   },
   "aiHarness": {
+    "runLineage": {
+      "title": "Shughuli na matawi ya utekelezaji",
+      "description": "Kagua maeneo ya kuendelea, utekelezaji ulioendelea, maswali yanayosubiri na utekelezaji uliotokana na maombi ya ufuatiliaji.",
+      "promotedFollowUp": "Utekelezaji wa ufuatiliaji",
+      "openFollowUp": "Fungua utekelezaji wa ufuatiliaji",
+      "partial": "Ni sehemu tu ya shughuli za utekelezaji huu inayopatikana."
+    },
     "platformProfile": {
       "tab": "Wasifu wa AI",
       "title": "Wasifu wa AI wa jukwaa",
@@ -314,6 +321,39 @@
     "expandNavigation": "Panua urambazaji",
     "collapseNavigation": "Bana urambazaji",
     "search": "Tafuta moduli na rekodi"
+  },
+  "recordGraph": {
+    "view": "Mwonekano wa mchoro",
+    "diagram": "Mchoro",
+    "list": "Orodha",
+    "relationships": "Mahusiano",
+    "relationship": "{{source}} hadi {{target}}",
+    "zoomIn": "Kuza",
+    "zoomOut": "Punguza",
+    "fit": "Onyesha mchoro mzima"
+  },
+  "workflows": {
+    "diagram": {
+      "title": "Mchoro",
+      "label": "Mchoro wa toleo la mtiririko wa kazi",
+      "loading": "Inapakia mchoro…",
+      "unavailable": "Mchoro wa mtiririko wa kazi haupatikani.",
+      "empty": "Toleo hili halina hatua za kazi.",
+      "traceLoading": "Inapakia njia ya uigaji…",
+      "traceUnavailable": "Njia ya uigaji haipatikani.",
+      "traceReady": "Uigaji umeonyesha hatua {{steps}} na miunganisho {{transitions}}.",
+      "key": "Ufunguo",
+      "step": "Hatua",
+      "kind": "Aina",
+      "split": "Mgawanyo",
+      "join": "Muungano",
+      "from": "Kutoka",
+      "to": "Hadi",
+      "signal": "Ishara",
+      "condition": "Sharti",
+      "conditional": "Kwa masharti",
+      "conditionConfigured": "Limesanidiwa"
+    }
   },
   "common": {
     "importMenu": "Ingiza",
@@ -2615,6 +2655,13 @@
     }
   },
   "purchasing": {
+    "relatedRecords": {
+      "title": "Rekodi zinazohusiana",
+      "requisition": "Makubaliano ya ununuzi",
+      "payment": "Malipo",
+      "partial": "Baadhi ya makubaliano au malipo hayapatikani.",
+      "paymentUnavailable": "Baadhi ya viunganishi vya malipo havikuweza kuthibitishwa."
+    },
     "handoffs": {
       "title": "Mapokezi na ankara za wasambazaji",
       "receipt": "Risiti",
@@ -3098,6 +3145,21 @@
     }
   },
   "sales": {
+    "relatedRecords": {
+      "title": "Rekodi zinazohusiana",
+      "order": "Oda ya mauzo",
+      "delivery": "Uwasilishaji",
+      "backorder": "Bidhaa zinazosubiri kutumwa",
+      "return": "Bidhaa zilizorejeshwa",
+      "returnPicking": "Uhamisho wa bidhaa zilizorejeshwa",
+      "invoice": "Ankara",
+      "creditNote": "Hati ya mkopo",
+      "payment": "Malipo",
+      "loading": "Inapakia rekodi zinazohusiana…",
+      "partial": "Baadhi ya rekodi zinazohusiana hazipatikani.",
+      "paymentUnavailable": "Baadhi ya viunganishi vya malipo havikuweza kuthibitishwa.",
+      "openBalance": "Salio linalodaiwa"
+    },
     "workspace": {
       "deliveryDestination": {
         "setup": "Hakuna eneo la mteja kwenye orodha ya kampuni hii. Ikiwa eneo hilo linahitajika ili kuthibitisha oda, unda eneo la aina ya Mteja katika Ghala. Kisha rudi hapa uhakiki tena.",
@@ -5177,6 +5239,13 @@
         "isActive": "Inatumika"
       }
     },
+    "insightLibrary": {
+      "whereUsed": "Inapotumika",
+      "noDashboards": "Hakuna dashibodi inayoonekana katika kampuni hii inayotumia uchanganuzi huu.",
+      "selectDashboard": "Chagua dashibodi…",
+      "duplicate": "Nakili uchanganuzi",
+      "copyName": "{{name}} (nakala)"
+    },
     "actions": {
       "exportCsv": "Hamisha CSV",
       "delete": "Futa",
@@ -5611,6 +5680,8 @@
     "someLinkedCostsAreOutsideThisSubtotal": "Baadhi ya gharama zilizounganishwa hazijajumuishwa kwenye jumla hii ndogo. Angalia vyanzo vyake kwenye kichupo cha Gharama.",
     "metricsAreUnavailableForThisBatch": "Vipimo vya kundi hili havipatikani.",
     "growthAndSurvival": "Ukuaji na uhai",
+    "recordedMeasurements": "Vipimo vilivyorekodiwa",
+    "meanWeightChart": "Wastani wa uzito wa wanyama waliopimwa (kg kwa kila mnyama)",
     "recordedDeaths": "Vifo vilivyorekodiwa",
     "mortalityRate": "Kiwango cha vifo",
     "averageDailyGain": "Ongezeko la wastani la uzito kwa siku",
@@ -5708,6 +5779,7 @@
     "loadRevisionsFailed": "Matoleo ya tukio hayakuweza kupakiwa."
   },
   "fleet": {
+    "maintenanceTimeline": "Matengenezo ya hivi karibuni",
     "workspace": {
       "loadingSetup": "Inapakia chaguo za huduma na uhasibu…",
       "setupTitle": "Sanidi kurekodi gharama za huduma",

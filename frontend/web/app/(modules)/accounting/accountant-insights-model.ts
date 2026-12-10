@@ -11,7 +11,19 @@ export interface InsightCurrency { id: string; label: string; decimals: number |
 export interface InsightPanel<T> { state: ModuleDataState; value: T | null }
 export interface InsightComparison { current: number; previous: number | null; percent: number | null }
 export interface InsightTrend { startMs: number; label: string; invoices: number; bills: number }
-export interface InsightAging { bucket: "current" | "1-30" | "31-60" | "61-90" | "90+" | "undated"; invoices: number; bills: number }
+interface InsightAgingRecord {
+  id: string
+  name: string | null
+  due: number | null
+  residual: number
+}
+export type InsightAgingSide = "invoices" | "bills"
+export interface InsightAging {
+  bucket: "current" | "1-30" | "31-60" | "61-90" | "90+" | "undated"
+  invoices: number
+  bills: number
+  records: Record<InsightAgingSide, InsightAgingRecord[]>
+}
 export interface InsightTurnover { dso: number | null; dpo: number | null }
 export interface InsightCashPoint { startMs: number; label: string; balance: number | null }
 export interface InsightCash { position: number; asOfMs: number; accounts: number; months: InsightCashPoint[] }
@@ -134,10 +146,14 @@ export function buildAccountantInsights(data: AccountantOverviewData, selection:
   })
   const aging = panel(documentState, () => {
     const buckets = ["current", "1-30", "31-60", "61-90", "90+", "undated"] as const
-    const points = buckets.map((bucket) => ({ bucket, invoices: 0n, bills: 0n }))
+    const places = required(decimals)
+    const points = buckets.map((bucket) => {
+      const records: InsightAging["records"] = { invoices: [], bills: [] }
+      return { bucket, invoices: 0n, bills: 0n, records }
+    })
     const today = Date.parse(historyDateAt(now.getTime(), timeZone))
     for (const row of selected) {
-      const residual = required(minor(row.amountResidual ?? row.amount_residual, required(decimals)))
+      const residual = required(minor(row.amountResidual ?? row.amount_residual, places))
       if (residual < 0n) throw new Error("negative open invoice balance")
       if (residual === 0n) continue
       const raw = row.invoiceDateDue !== undefined ? row.invoiceDateDue : row.invoice_date_due
@@ -145,9 +161,22 @@ export function buildAccountantInsights(data: AccountantOverviewData, selection:
       const due = raw == null ? null : required(accountingDate(raw, timeZone))
       const daysLate = due === null ? null : Math.floor((today - Date.parse(historyDateAt(due, timeZone))) / DAY)
       const index = daysLate === null ? 5 : daysLate <= 0 ? 0 : daysLate <= 30 ? 1 : daysLate <= 60 ? 2 : daysLate <= 90 ? 3 : 4
-      points[index]![isInvoice(row) ? "invoices" : "bills"] += residual
+      const point = points[index]!
+      const side = isInvoice(row) ? "invoices" : "bills"
+      point[side] += residual
+      point.records[side].push({
+        id: key(row.id),
+        name: typeof row.name === "string" && row.name.trim() ? row.name : null,
+        due,
+        residual: major(residual, places),
+      })
     }
-    return points.map((point): InsightAging => ({ bucket: point.bucket, invoices: major(point.invoices, required(decimals)), bills: major(point.bills, required(decimals)) }))
+    return points.map(({ bucket, invoices, bills, records }): InsightAging => ({
+      bucket,
+      invoices: major(invoices, places),
+      bills: major(bills, places),
+      records,
+    }))
   })
   // Days sales / payables outstanding: open balance relative to what was posted in the period,
   // scaled to the period's length. No posted total in the period means no meaningful figure.

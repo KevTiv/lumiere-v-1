@@ -2,6 +2,7 @@
 
 import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
 import { useCallback, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { FileText, ListOrdered, MoreHorizontal, PackagePlus, Truck } from 'lucide-react';
@@ -108,6 +109,7 @@ import { saleOrderStatusBar } from '../../sale-order-status';
 import { parseCommissionRatePercent } from '../../sales-ops-panel';
 import { optionRowsForOrder } from '../../commission-plans';
 import { saleOrderNextStep, nextStepActionIds } from '../../sale-order-next-step';
+import { projectSaleOrderRelatedRecords } from '../../sale-order-related-records';
 import { SaleOrderNextAction, SaleOrderWorkspace } from '../../sale-order-workspace';
 import { OrderSummaryNotices } from '../../order-summary-notices';
 import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
@@ -132,6 +134,11 @@ const INLINE_ERROR_TRANSITIONS: ReadonlySet<string> = new Set([
 
 const TAB_IDS = ['overview', 'lines', 'options', 'handoffs', 'discussion', 'audit'] as const;
 type TabId = (typeof TAB_IDS)[number];
+
+const SaleOrderRelatedRecords = dynamic(
+  () => import('../../sale-order-related-records-view').then((module) => module.SaleOrderRelatedRecords),
+  { ssr: false },
+);
 
 export function SaleOrderPageClient(props: SaleOrderPageClientProps) {
   if (!hasValidOrganizationId(props.organizationId)) {
@@ -308,6 +315,12 @@ function SaleOrderPageLoaded({
     },
     [pathname, router, searchParams],
   );
+  const selectRelatedRecord = (recordId: string | null) => {
+    const next = new URLSearchParams(searchParams.toString());
+    if (recordId) next.set('relatedRecord', recordId);
+    else next.delete('relatedRecord');
+    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+  };
 
   const report = useCallback((error: unknown, title: string) => {
     showWorkflowToast({
@@ -656,13 +669,21 @@ function SaleOrderPageLoaded({
     ? <p role="status" className="text-sm text-muted-foreground">{t('sales.workspace.handoffsUnavailable', { defaultValue: 'Linked records are unavailable. Wait for loading to finish or refresh to try again.' })}</p>
     : <div data-testid="sale-order-handoffs"><OrderHandoffLinks testIdPrefix="sale-order-handoff" handoffs={handoffs} /></div>;
   const currencyId = order.currencyId ?? order.currency_id;
-  const currency = currenciesQuery.data?.find((row) => String(row.id) === String(currencyId));
-  const code = currenciesQuery.isSuccess && typeof currency?.code === 'string' ? currency.code : undefined;
-  const money = (raw: unknown): string => {
+  const money = (raw: unknown, amountCurrencyId: unknown = currencyId): string => {
+    const currency = currenciesQuery.data?.find((row) => String(row.id) === String(amountCurrencyId));
+    const code = currenciesQuery.isSuccess && typeof currency?.code === 'string' ? currency.code : undefined;
     if (raw == null || raw === '' || !Number.isFinite(Number(raw)) || !code) return t('sales.workspace.amountUnavailable', { defaultValue: 'Unavailable' });
     try { return new Intl.NumberFormat(locale, { style: 'currency', currency: code }).format(Number(raw)); }
     catch { return t('sales.workspace.amountUnavailable', { defaultValue: 'Unavailable' }); }
   };
+  const relatedRecords = activeTab === 'handoffs'
+    ? projectSaleOrderRelatedRecords(order, { organizationId: orgId, companyId: operatingCompanyId }, {
+        pickings: stockPickings,
+        returns: returnOrders,
+        moves: accountMoves,
+        payments: accountPayments,
+      })
+    : null;
   const lineState = moduleQueryState(linesQuery);
   const deliveryState = moduleQueryState(stockPickingsQuery);
   const invoiceState = moduleQueryState(accountMovesQuery);
@@ -830,8 +851,17 @@ function SaleOrderPageLoaded({
           },
           {
             id: 'handoffs',
-            label: t('sales.order.handoffs', { defaultValue: 'Deliveries & invoices' }),
-            content: handoffLinks,
+            label: t('sales.relatedRecords.title', { defaultValue: 'Related records' }),
+            content: relatedRecords && relatedRecords.records.length > 0 ? (
+              <SaleOrderRelatedRecords
+                graph={relatedRecords}
+                selectedId={searchParams.get('relatedRecord')}
+                onSelect={selectRelatedRecord}
+                formatBalance={money}
+                status={handoffQueries.some((query) => query.isError) ? 'partial'
+                  : handoffQueries.some((query) => !query.isSuccess) ? 'loading' : 'ready'}
+              />
+            ) : handoffLinks,
           },
           {
             id: 'discussion',

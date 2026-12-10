@@ -311,6 +311,31 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Fleet vehicle record read and action boundaries", () => {
+  it("opens the exact scoped maintenance record from the overview timeline", () => {
+    const time = "2026-11-04T10:00:00Z";
+    const owned = { organizationId: 7, companyId: 8, vehicleId: "41" };
+    query.service = ready([
+      { ...owned, id: "9007199254740993", servicedAt: time, notes: "Depot service" },
+      { ...owned, id: "52", companyId: 9, servicedAt: time, notes: "Other company" },
+    ]);
+    query.inspections = ready([
+      { ...owned, id: "53", inspectedAt: "2026-11-05T10:00:00Z" },
+    ]);
+    const { rerender } = render(view());
+    const timeline = screen.getByTestId("fleet-maintenance-timeline");
+    const entries = Array.from(timeline.querySelectorAll("a"), (link) => link.getAttribute("href"));
+    expect(entries).toEqual([
+      "/fleet/vehicles/41?tab=inspections&record=53",
+      "/fleet/vehicles/41?tab=service&record=9007199254740993",
+    ]);
+    search = "tab=service&record=9007199254740993";
+    rerender(view());
+    expect(screen.getByTestId("fleet-timeline-record").textContent).toContain("#9007199254740993");
+    search = "tab=service&record=52";
+    rerender(view());
+    expect(screen.queryByTestId("fleet-timeline-record")).toBeNull();
+  });
+
   it("keeps the exact vehicle and review tab in the Assistant handoff", () => {
     search = "tab=inspections";
     render(view());

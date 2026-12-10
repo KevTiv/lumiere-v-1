@@ -412,5 +412,14 @@ pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
     ensure!(audit.1[0][0]["note"] == "Original ticket confirms another sale");
     ensure!(audit.1[0][0]["approvedBy"] == scope.actor);
     tx.commit().await?;
+    drop(client);
+    super::super::durable_runs::exercise_shop_sales_trace_readback(
+        pool,
+        scope,
+        &task_id,
+        batch,
+        &first_receipt,
+    )
+    .await?;
     Ok(())
 }

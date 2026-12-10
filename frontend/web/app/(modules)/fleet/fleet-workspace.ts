@@ -147,6 +147,26 @@ export function fleetHistoryRows(
   }));
 }
 
+export function fleetMaintenanceEntries(
+  serviceRecords: readonly EntityRow[],
+  inspections: readonly EntityRow[],
+) {
+  const entries = [
+    { rows: serviceRecords, tab: "service", dateField: "serviced_at" },
+    { rows: inspections, tab: "inspections", dateField: "inspected_at" },
+  ] as const;
+  return entries
+    .flatMap(({ rows, tab, dateField }) =>
+      rows.flatMap((row) => {
+        const id = parseStrictU64(row.id);
+        const date = kpiDate(row[dateField]);
+        if (id == null || !date || !Number.isFinite(date.getTime())) return [];
+        return [{ id: id.toString(), date, tab, row }];
+      }),
+    )
+    .sort((left, right) => right.date.getTime() - left.date.getTime());
+}
+
 /** Facets describe the scoped dataset; no guessed vehicle categories are offered. */
 export function fleetVehicleTypes(rows: readonly EntityRow[]): string[] {
   return [

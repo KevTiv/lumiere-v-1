@@ -431,6 +431,11 @@
     }
   },
   "sales": {
+    "relatedRecords": {
+      "order": "Order y’umukiriya",
+      "invoice": "Invoice",
+      "creditNote": "Inyandiko ikosora invoice"
+    },
     "order": {
       "invoices": "Invoice",
       "status": {

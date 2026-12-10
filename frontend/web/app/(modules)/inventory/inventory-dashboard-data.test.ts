@@ -75,6 +75,8 @@ test('3D view displays scoped active warehouse zones and real location stock and
   const view = buildWarehouse3DView(7n, zones, locations, quants, products, reorder.entries);
   assert.equal(view.zones.length, 1);
   assert.deepEqual(view.slots.map((slot) => slot.locationId), ['22']);
+  assert.equal(view.slots[0]?.name, 'Rack one');
+  assert.equal(view.slots[0]?.positionEstimated, true);
   assert.deepEqual(view.items.map((item) => [
     item.id, item.category, item.quantity, item.availableQuantity, item.lowStock, item.minStock, item.lastUpdated,
   ]), [

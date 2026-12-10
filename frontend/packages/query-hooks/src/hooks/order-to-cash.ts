@@ -53,6 +53,7 @@ interface TimestampProjection {
 export type PickingHandoff = { readonly id: bigint; readonly state: string; readonly name: string }
 export type ReturnHandoff = { readonly id: bigint; readonly state: string; readonly name: string }
 export type PaymentHandoff = { readonly id: bigint; readonly state: string; readonly name: string }
+type ReconciledPaymentHandoff = PaymentHandoff & { readonly invoiceIds: readonly bigint[] }
 export type InvoiceHandoff = {
   readonly id: bigint
   readonly state: string
@@ -134,6 +135,40 @@ function byId<T extends { readonly id: bigint }>(items: T[]): T[] {
   return items.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 }
 
+/** Bind posted payments only to the scoped invoices whose saved reconciliation they name. */
+export function reconciledPaymentHandoffs(
+  invoiceIds: ReadonlySet<bigint>,
+  scope: OrderToCashScope,
+  payments: readonly OrderToCashProjection[],
+): { payments: ReconciledPaymentHandoff[]; paymentNotice?: OrderHandoffs["paymentNotice"] } {
+  const linkedPayments: ReconciledPaymentHandoff[] = []
+  let paymentNotice: OrderHandoffs["paymentNotice"]
+  const seenPayments = new Set<bigint>()
+  for (const payment of payments) {
+    if (!inScope(payment, scope)) continue
+    const raw = payment.reconciledInvoiceIds ?? payment.reconciled_invoice_ids
+    if (!Array.isArray(raw)) {
+      paymentNotice = "relation_unavailable"
+      continue
+    }
+    const reconciled = raw.map(parseStrictU64)
+    if (!reconciled.every((id): id is bigint => id != null) || new Set(reconciled).size !== reconciled.length) {
+      paymentNotice = "invariant_failure"
+      continue
+    }
+    const matchedInvoiceIds = reconciled.filter((id) => invoiceIds.has(id))
+    if (stateName(payment.state) !== "paid" || matchedInvoiceIds.length === 0) continue
+    const id = parseStrictU64(payment.id)
+    if (id == null || id === 0n || seenPayments.has(id)) {
+      paymentNotice = "invariant_failure"
+      continue
+    }
+    seenPayments.add(id)
+    linkedPayments.push({ id, state: "paid", name: String(payment.name ?? ""), invoiceIds: matchedInvoiceIds })
+  }
+  return { payments: byId(linkedPayments), paymentNotice }
+}
+
 /**
  * The deliveries and customer invoices linked to one order by exact foreign key. Returns,
  * cancelled documents and non-invoice moves are excluded; documents are ordered by id.
@@ -183,43 +218,13 @@ export function orderHandoffs(
     if (state === "cancel" || state === "cancelled") continue
     linkedReturns.push({ id, state, name: String(returned.name ?? "") })
   }
-  const linkedPayments: PaymentHandoff[] = []
-  let paymentNotice: OrderHandoffs["paymentNotice"]
-  if (payments != null) {
-    const invoiceIds = new Set(invoices.map((invoice) => invoice.id.toString()))
-    const seenPayments = new Set<string>()
-    for (const payment of payments) {
-      if (!inScope(payment, scope)) continue
-      const raw = payment.reconciledInvoiceIds ?? payment.reconciled_invoice_ids
-      if (!Array.isArray(raw)) {
-        paymentNotice = "relation_unavailable"
-        continue
-      }
-      const reconciled = raw.map(parseStrictU64)
-      if (!reconciled.every((id): id is bigint => id != null)) {
-        paymentNotice = "invariant_failure"
-        continue
-      }
-      if (new Set(reconciled.map(String)).size !== reconciled.length) {
-        paymentNotice = "invariant_failure"
-        continue
-      }
-      if (stateName(payment.state) !== "paid" || !reconciled.some((id) => invoiceIds.has(id.toString()))) continue
-      const id = parseStrictU64(payment.id)
-      if (id == null || id === 0n || seenPayments.has(id.toString())) {
-        paymentNotice = "invariant_failure"
-        continue
-      }
-      seenPayments.add(id.toString())
-      linkedPayments.push({ id, state: "paid", name: String(payment.name ?? "") })
-    }
-  }
+  const paymentHandoffs = payments && reconciledPaymentHandoffs(new Set(invoices.map(({ id }) => id)), scope, payments)
   return {
     pickings: byId(deliveries),
     invoices: byId(invoices),
     returns: byId(linkedReturns),
-    payments: byId(linkedPayments),
-    paymentNotice,
+    payments: paymentHandoffs?.payments.map(({ id, state, name }) => ({ id, state, name })) ?? [],
+    paymentNotice: paymentHandoffs?.paymentNotice,
   }
 }
 

@@ -7,13 +7,16 @@ import Link from "next/link"
 import { ArrowDownRight, ArrowUpRight, ChartNoAxesCombined } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
+import { ErpModal, ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
+import { DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { reportExportSourceProvenance } from "@lumiere/ui/lib/report-export-provenance"
 import type { BarChartWidget, AreaChartWidget } from "@lumiere/ui/lib/dashboard-types"
 import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import { DashboardWidgetRenderer } from "../../../../packages/ui/src/pages/dashboard-widget-renderer"
-import { buildAccountantInsights, type InsightComparison } from "./accountant-insights-model"
+import { buildAccountantInsights, type InsightAging, type InsightAgingSide, type InsightComparison } from "./accountant-insights-model"
 import { serializeHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
+import { invoiceRecordPageHref } from "@lumiere/erp-shared/record-links"
 import { HistoryPeriodSelect } from "@lumiere/ui/components/history-period-select"
 import type { AccountantOverviewData } from "./accountant-overview-model"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
@@ -30,6 +33,11 @@ function ReadNotice({ state }: { state: ModuleDataState }) {
 export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodChange }: { data: AccountantOverviewData; now?: Date; historyPeriod: HistoryPeriod; onHistoryPeriodChange: (period: HistoryPeriod) => void }) {
   const { t } = useTranslation()
   const [currencyId, setCurrencyId] = useState<string>()
+  const [agingSelection, setAgingSelection] = useState<{
+    bucket: InsightAging["bucket"]
+    side: InsightAgingSide
+    scope: string
+  }>()
   const model = useMemo(() => buildAccountantInsights(data, historyPeriod, currencyId, now), [data, historyPeriod, currencyId, now])
   const currency = model.currency
   const currencyLabel = currency ? `${currency.label} (#${currency.id})` : t("accounting.insights.currencyUnavailable")
@@ -44,6 +52,30 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
   const actualLabel = t("accounting.insights.actual")
   const series = [{ name: invoiceLabel, color: "hsl(var(--chart-1))" }, { name: billLabel, color: "hsl(var(--chart-2))" }]
   const agingNames = { current: t("accounting.insights.current"), "1-30": "1–30", "31-60": "31–60", "61-90": "61–90", "90+": "90+", undated: t("accounting.insights.undated") }
+  const agingScope = `${data.organizationId}:${data.companyId}:${model.selectedId}`
+  const agingDetail = agingSelection?.scope === agingScope
+    ? model.aging.value?.find((point) => point.bucket === agingSelection.bucket)
+    : undefined
+  const agingSide = agingSelection?.side
+  const agingSideNames = { invoices: invoiceLabel, bills: billLabel }
+
+  function showAgingRecords(point: InsightAging, side: InsightAgingSide) {
+    if (point.records[side].length > 0) setAgingSelection({ bucket: point.bucket, side, scope: agingScope })
+  }
+
+  function agingAmount(point: InsightAging, side: InsightAgingSide) {
+    const formatted = money(point[side])
+    return point.records[side].length > 0 ? (
+      <button
+        type="button"
+        className="rounded-sm font-medium underline decoration-border underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-ring"
+        aria-label={`${agingSideNames[side]} · ${agingNames[point.bucket]} · ${formatted}`}
+        onClick={() => showAgingRecords(point, side)}
+      >
+        {formatted}
+      </button>
+    ) : formatted
+  }
 
   function comparison(value: InsightComparison) {
     const Icon = (value.percent ?? 0) < 0 ? ArrowDownRight : ArrowUpRight
@@ -91,7 +123,19 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
   </div>
   const head = (first: string, left: string, right: string) => <thead><tr className="border-b"><th scope="col" className="py-3 pr-3 text-left font-medium">{first}</th><th scope="col" className="px-2 py-3 font-medium">{left}</th><th scope="col" className="pl-2 py-3 font-medium">{right}</th></tr></thead>
   const trend: AreaChartWidget = { id: "insight-trend", type: "area-chart", width: "full", title: t("accounting.insights.trendTitle"), data: { xAxisKey: "month", series, values: (model.period.value?.months ?? []).map((point) => ({ month: month(point.startMs), [invoiceLabel]: point.invoices, [billLabel]: point.bills })) } }
-  const aging: BarChartWidget = { id: "insight-aging", type: "bar-chart", width: "full", title: t("accounting.insights.agingTitle"), data: { categoryKey: "bucket", layout: "horizontal", series, values: (model.aging.value ?? []).map((point) => ({ bucket: agingNames[point.bucket], [invoiceLabel]: point.invoices, [billLabel]: point.bills })) } }
+  const aging: BarChartWidget = {
+    id: "insight-aging", type: "bar-chart", width: "full", title: t("accounting.insights.agingTitle"),
+    data: {
+      categoryKey: "bucket", layout: "horizontal", series,
+      values: (model.aging.value ?? []).map((point) => ({
+        bucket: agingNames[point.bucket], [invoiceLabel]: point.invoices, [billLabel]: point.bills,
+      })),
+      onSegmentClick: (name, category) => {
+        const point = model.aging.value?.find(({ bucket }) => agingNames[bucket] === category)
+        if (point) showAgingRecords(point, name === invoiceLabel ? "invoices" : "bills")
+      },
+    },
+  }
   const balanceLabel = t("accounting.insights.bankBalance")
   const bankBalance: AreaChartWidget = { id: "insight-bank-balance", type: "area-chart", width: "full", title: t("accounting.insights.bankBalanceTitle"), data: { xAxisKey: "month", series: [{ name: balanceLabel, color: "hsl(var(--chart-1))" }], values: (model.cash.value?.months ?? []).flatMap((point) => point.balance === null ? [] : [{ month: point.label, [balanceLabel]: point.balance }]) } }
   const budgets: BarChartWidget = { id: "insight-budgets", type: "bar-chart", width: "full", title: t("accounting.insights.budgetTitle"), data: { categoryKey: "budget", series: [{ name: plannedLabel, color: "hsl(var(--chart-1))" }, { name: actualLabel, color: "hsl(var(--chart-2))" }], values: (model.budgets.value ?? []).slice(0, 8).map((point) => ({ budget: `#${point.id}`, [plannedLabel]: point.planned, [actualLabel]: point.actual })) } }
@@ -103,7 +147,10 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
           <label className="min-w-0 space-y-1 text-xs font-medium"><span>{t("accounting.insights.currency")}</span><Select
             value={model.selectedId || "__none__"}
-            onValueChange={(nextValue) => setCurrencyId(nextValue === "__none__" ? undefined : nextValue)}
+            onValueChange={(nextValue) => {
+              setAgingSelection(undefined)
+              setCurrencyId(nextValue === "__none__" ? undefined : nextValue)
+            }}
           >
             <SelectTrigger
               className="h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
@@ -148,7 +195,16 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
         <thead><tr className="border-b"><th scope="col" className="py-3 pr-3 text-left font-medium">{t("common.historyPeriod.label")}</th><th scope="col" className="pl-2 py-3 font-medium">{balanceLabel}</th></tr></thead>
         <TableBody>{model.cash.value?.months.map((point) => <tr key={point.startMs} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{point.label}</th><td className="pl-2 py-3">{point.balance === null ? "—" : money(point.balance)}</td></tr>)}</TableBody></>, "account_bank_statement")}
       <div className="grid min-w-0 gap-5 xl:grid-cols-2">
-        {chart(aging, model.aging.state, t("accounting.insights.agingHint"), <>{head(t("accounting.insights.daysOverdue"), invoiceLabel, billLabel)}<TableBody>{model.aging.value?.map((point) => <tr key={point.bucket} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{agingNames[point.bucket]}</th><td className="px-2 py-3">{money(point.invoices)}</td><td className="pl-2 py-3">{money(point.bills)}</td></tr>)}</TableBody></>)}
+        {chart(aging, model.aging.state, t("accounting.insights.agingHint"), <>
+          {head(t("accounting.insights.daysOverdue"), invoiceLabel, billLabel)}
+          <TableBody>{model.aging.value?.map((point) => (
+            <tr key={point.bucket} className="border-b last:border-0">
+              <th scope="row" className="py-3 pr-3 text-left font-normal">{agingNames[point.bucket]}</th>
+              <td className="px-2 py-3">{agingAmount(point, "invoices")}</td>
+              <td className="pl-2 py-3">{agingAmount(point, "bills")}</td>
+            </tr>
+          ))}</TableBody>
+        </>)}
         {chart(budgets, model.budgets.state, `${t("accounting.insights.budgetHint")} ${model.companyCurrencyId && model.companyCurrencyId !== model.selectedId ? t("accounting.insights.budgetCurrencyHint", { currency: model.currencies.find((item) => item.id === model.companyCurrencyId)?.label ?? `#${model.companyCurrencyId}` }) : ""}`, <>{head(t("accounting.insights.budget"), plannedLabel, actualLabel)}<TableBody>{model.budgets.value?.map((point) => <tr key={point.id} className="border-b last:border-0"><th scope="row" className="max-w-48 break-words py-3 pr-3 text-left font-normal">{point.name} (#{point.id})</th><td className="px-2 py-3">{money(point.planned)}</td><td className="pl-2 py-3">{money(point.actual)}<span className="block text-muted-foreground">{t("accounting.insights.variance")}: {money(point.variance)}</span></td></tr>)}</TableBody></>, "crossovered_budget")}
       </div>
       <nav aria-label={t("accounting.insights.browse")} className="flex flex-wrap gap-2">
@@ -156,5 +212,36 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
         <Link className="inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" href="/accounting?tab=budgets">{t("accounting.insights.browseBudgets")}<ArrowUpRight className="size-3.5" /></Link>
       </nav>
     </section>
+    {agingDetail && agingSide && (
+      <ErpModal open onOpenChange={(open) => { if (!open) setAgingSelection(undefined) }}>
+        <ErpModalContent size="review" data-testid="accounting-aging-records">
+          <ErpModalHeader>
+            <DialogTitle>{agingSideNames[agingSide]} · {agingNames[agingDetail.bucket]}</DialogTitle>
+            <DialogDescription>{date(model.asOfMs)} · {money(agingDetail[agingSide])}</DialogDescription>
+          </ErpModalHeader>
+          <ErpModalBody>
+            <Table>
+              {head(agingSideNames[agingSide], t("accounting.invoices.dueDate"), t(agingSide === "invoices" ? "accounting.insights.openInvoices" : "accounting.insights.openBills"))}
+              <TableBody>
+                {agingDetail.records[agingSide].map((record) => (
+                  <tr key={record.id} className="border-b last:border-0">
+                    <td className="py-2 pr-3">
+                      <Link
+                        href={invoiceRecordPageHref(record.id)}
+                        className="rounded-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        {record.name ?? `#${record.id}`}
+                      </Link>
+                    </td>
+                    <td className="px-2 py-2 text-right">{record.due === null ? "—" : date(record.due)}</td>
+                    <td className="py-2 pl-2 text-right tabular-nums">{money(record.residual)}</td>
+                  </tr>
+                ))}
+              </TableBody>
+            </Table>
+          </ErpModalBody>
+        </ErpModalContent>
+      </ErpModal>
+    )}
   </div>
 }

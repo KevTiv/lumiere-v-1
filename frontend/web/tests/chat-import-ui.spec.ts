@@ -481,6 +481,9 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
     chunks: [{
       id: "e".repeat(32), ordinal: 0, status: finished ? "verified" : "running",
       attempts: 1, rowCount: 2, error: null,
+      ...(finished && {
+        sourceRows: sales.slice(0, 2).map((row) => ({ batchId: review.id, itemId: row.id, revision: row.revision })),
+      }),
       receipt: finished ? {
         module: "shop_sales", verifiedItemIds: ["711", "712"], failedRows: 0, heldRows: 0,
         results: sales.slice(0, 2).map((row, index) => ({
@@ -503,6 +506,14 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
     return route.fulfill({
       json: { runs, coverage: { reviewRowCount: 4, verifiedRowCount: finished ? 2 : 0, complete: false } },
     })
+  })
+  await page.route(/\/api\/import-tasks\/([a-f0-9]{32})\/runs\/([a-f0-9]{64})\?/, (route) => {
+    const url = new URL(route.request().url())
+    const [, , , taskId, , requestedRunId] = url.pathname.split("/")
+    expect(taskId).toBe(savedTaskId)
+    expect(requestedRunId).toBe(runId)
+    expect(url.searchParams.get("companyId")).toBe("9001")
+    return route.fulfill({ json: runReceipt(taskId!) })
   })
   await page.route("**/api/import-reviews/71/module-backfill", route => {
     const request = route.request().postDataJSON()
@@ -640,6 +651,18 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
   await expect(dialog.getByText("2 verified ERP records", { exact: false })).toBeVisible()
   await dialog.getByText("Exact ERP records", { exact: true }).click()
   await expect(dialog.getByRole("link", { name: /Inkoko/ })).toHaveAttribute(
+    "href", `/sales?tab=shop-sales&backfillCompany=9001&backfillRecord=${recordIds[0]}`,
+  )
+  await dialog.getByRole("tab", { name: "Trace", exact: true }).click()
+  await expect(dialog.getByRole("link", { name: "Open this task in Data import", exact: true })).toHaveAttribute(
+    "href", /[?&]importView=trace(?:&|#)/,
+  )
+  const trace = dialog.getByTestId("saved-import-trace")
+  const receiptRow = trace.getByRole("listitem").filter({ hasText: "Source row #711 · revision 3" })
+  await expect(receiptRow.getByRole("link", { name: "Open source review" })).toHaveAttribute(
+    "href", "/settings?section=imports&sourceReview=71&sourceReviewCompany=9001&sourceReviewItem=711&sourceReviewRevision=3#source-review-history",
+  )
+  await expect(receiptRow.getByRole("link", { name: `Open saved record #${recordIds[0]}` })).toHaveAttribute(
     "href", `/sales?tab=shop-sales&backfillCompany=9001&backfillRecord=${recordIds[0]}`,
   )
   expect(previews).toHaveLength(2)

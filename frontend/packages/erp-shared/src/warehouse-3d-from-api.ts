@@ -70,6 +70,7 @@ function buildSlots(zone: Zone, childLocations: QueryRows): StorageSlot[] {
         id: String(location.id),
         zoneId: zone.id,
         locationId: String(location.id),
+        name: typeof location.name === "string" ? location.name.trim() || undefined : undefined,
         row,
         column,
         level,
@@ -78,6 +79,7 @@ function buildSlots(zone: Zone, childLocations: QueryRows): StorageSlot[] {
           y: zone.position.y + (level + 0.5) * slotHeight,
           z: zone.position.z + (row + 0.5) * slotDepth,
         },
+        positionEstimated: !hasPosition,
         occupied: false,
       })
     }

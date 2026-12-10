@@ -86,6 +86,7 @@ import {
   transferStatusBadges,
   runRecordActionForRows,
   stockMovesTableConfig,
+  EntityRecordSheet,
   EntityView,
   type TimeRangeValue,
   timeRangeToMs,
@@ -1104,6 +1105,7 @@ function InventoryClientLoaded({
   }, [t, editWarehouseRow, qcLocationOptions]);
 
   const [warehouseSelection, setWarehouseSelection] = useState('');
+  const [warehouseLotId, setWarehouseLotId] = useState<string | null>(null);
   const activeWarehouses = useMemo(
     () => scopedStockRows(warehouses, { organizationId: orgId, companyId: operatingCompanyId }).filter(
       (warehouse) => warehouse.active !== false && warehouse.isActive !== false,
@@ -1111,6 +1113,7 @@ function InventoryClientLoaded({
   );
   const selectedWarehouse = activeWarehouses.find((warehouse) => String(warehouse.id) === warehouseSelection)
     ?? (activeWarehouses.length === 1 ? activeWarehouses[0] : undefined);
+  useEffect(() => setWarehouseLotId(null), [catalogScope, selectedWarehouse?.id, activeTab]);
   const warehouseZonesRead = moduleCollection(useWarehouse3DZones(orgId, operatingCompanyId, workspace === 'inventory' && activeTab === '3d-view'));
   const warehouseViewerState = mergeModuleStates([
     warehousesRead.state, warehouseZonesRead.state, locationsRead.state,
@@ -1168,6 +1171,22 @@ function InventoryClientLoaded({
     detailConfig: trackingDetailConfig(lotDetailForm(t), t),
     auditTableName: 'stock_production_lot',
   }), [t]);
+  const canReadLotTrace = permissionsReady !== false && checkPermission('serial_lot_traceability', 'read').allowed;
+  const warehouseLotRecordSheet = useMemo((): EntityRecordSheetConfig => ({
+    ...lotRecordSheet,
+    actions: canReadLotTrace ? (record, close) => {
+      const lotId = parseStrictU64(getRowField(record, 'id'));
+      if (!lotId) return null;
+      return (
+        <Button type="button" size="sm" variant="outline" onClick={() => {
+          close();
+          navigateToTab('traceability-records', { key: 'lotId', value: String(lotId) });
+        }}>
+          {t('ui.stock3d.details.openLotHistory')}
+        </Button>
+      );
+    } : undefined,
+  }), [lotRecordSheet, canReadLotTrace, navigateToTab, t]);
 
   const createTraceabilityRecord = useCreateTraceabilityRecord(
     orgId,
@@ -1989,6 +2008,24 @@ function InventoryClientLoaded({
     );
   }, [selectedWarehouse, warehouseZonesRead.rows, locations, scopedQuants, products, categoryByProduct, stockQueue]);
   const zones = warehouseView?.zones ?? [];
+  const warehouseLowStockLocationIds = useMemo(
+    () => new Set(stockQueue.entries.map((entry) => entry.locationId)),
+    [stockQueue.entries],
+  );
+  const canReadWarehouseLots = permissionsReady !== false && checkPermission('stock_production_lot', 'read').allowed;
+  const warehouseLots = useMemo(
+    () => new Map(canReadWarehouseLots && lotsRead.state.status === 'ready'
+      ? scopedStockRows(lots, stockScope).map((lot) => [String(lot.id), lot] as const)
+      : []),
+    [canReadWarehouseLots, lotsRead.state.status, lots, stockScope],
+  );
+  const warehouseLot = warehouseLotId === null ? undefined : warehouseLots.get(warehouseLotId);
+  const getWarehouseLotAction = useCallback((itemId: string) => {
+    const quant = scopedQuants.find((row) => String(row.id) === itemId);
+    const lotId = quant && parseStrictU64(unwrapEntityValue(getRowField(quant, 'lotId')));
+    if (!lotId || !warehouseLots.has(String(lotId))) return undefined;
+    return () => setWarehouseLotId(String(lotId));
+  }, [scopedQuants, warehouseLots]);
   const canMoveQuant = permissionsReady !== false && checkPermission('stock_quant', 'write').allowed;
   const canEditWarehouseZone = permissionsReady !== false && checkPermission('warehouse', 'write').allowed;
   const canDeleteWarehouseZone = permissionsReady !== false && checkPermission('warehouse', 'delete').allowed;
@@ -2130,6 +2167,8 @@ function InventoryClientLoaded({
                 slots={warehouseView.slots}
                 items={warehouseView.items}
                 warehouseName={selectedWarehouse?.name}
+                lowStockLocationIds={warehouseLowStockLocationIds}
+                getLotAction={getWarehouseLotAction}
                 onMoveItem={canMoveQuant ? (itemId) => {
                   const quant = scopedQuants.find((row) => String(row.id) === itemId);
                   if (!quant || (inventoryQuantity(quant.availableQuantity) ?? 0) <= 0) return;
@@ -2144,6 +2183,7 @@ function InventoryClientLoaded({
     }),
     [
       activeWarehouses, selectedWarehouse, warehouseView, warehouseViewerState.status, zones, scopedQuants, stockQueue.incomplete,
+      warehouseLowStockLocationIds, getWarehouseLotAction,
       canMoveQuant, canEditWarehouseZone, canDeleteWarehouseZone, t, isMounted, warehouse3dZoneFormConfig, updateWarehouse3dZone, deleteWarehouse3dZone, askForm, cancelForm,
     ],
   );
@@ -3975,6 +4015,16 @@ function InventoryClientLoaded({
         onDashboardTimeRangeChange={setDashboardTimeRange}
         onActiveTabChange={setActiveTab}
       />
+      {workspace === 'inventory' && activeTab === '3d-view' && warehouseLot && (
+        <EntityRecordSheet
+          open
+          onOpenChange={(open) => {
+            if (!open) setWarehouseLotId(null);
+          }}
+          config={warehouseLotRecordSheet}
+          record={warehouseLot}
+        />
+      )}
       {showCatalogReview && (
         <CatalogQualityReviewDialog
           key={catalogScope}
