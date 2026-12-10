@@ -197,16 +197,25 @@ pub(super) async fn require_review_access(
     source: &Value,
 ) -> Result<(), ApiError> {
     if source["preparation"] == "linked_drive" {
-        let document = source["documentId"]
-            .as_str()
-            .and_then(|id| id.parse::<u64>().ok())
-            .filter(|id| *id > 0)
-            .ok_or_else(not_found)?;
-        crate::routes::documents::workbook_remote::require_document(
-            state, session, company, document,
-        )
-        .await?;
+        let document = source["documentId"].as_str().ok_or_else(not_found)?;
+        require_review_document(state, session, company, document).await?;
     }
+    Ok(())
+}
+
+pub(in crate::routes::import_reviews) async fn require_review_document(
+    state: &AppState,
+    session: &ApiSession,
+    company: u64,
+    document: &str,
+) -> Result<(), ApiError> {
+    let id = document
+        .parse::<u64>()
+        .ok()
+        .filter(|id| *id > 0)
+        .ok_or_else(not_found)?;
+    crate::routes::documents::workbook_remote::require_document(state, session, company, id)
+        .await?;
     Ok(())
 }
 

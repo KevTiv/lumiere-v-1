@@ -398,11 +398,17 @@ pub(super) async fn renew_if_due(
     if configured_callback().is_none() {
         return Ok(());
     }
-    let due=db().await?.query_opt(&format!("SELECT 1 FROM lumiere_platform.sales_workbook_automation WHERE {KEY}
-        AND enabled AND renew_watch AND lease_id=$4 AND NOT EXISTS (
-            SELECT 1 FROM {TABLE} WHERE {KEY} AND resource_id IS NOT NULL AND expires_at>now()+interval '20 minutes')"),
-        &[&book.org,&book.company,&book.id,&lease]).await.map_err(ApiError::internal)?.is_some();
-    if due {
+    let sql = format!(
+        "SELECT 1 FROM lumiere_platform.sales_workbook_automation WHERE {KEY}
+         AND enabled AND renew_watch AND lease_id=$4 AND NOT EXISTS (
+            SELECT 1 FROM {TABLE} WHERE {KEY} AND resource_id IS NOT NULL AND expires_at>now()+interval '20 minutes')"
+    );
+    let due = db()
+        .await?
+        .query_opt(&sql, &[&book.org, &book.company, &book.id, &lease])
+        .await
+        .map_err(ApiError::internal)?;
+    if due.is_some() {
         register(state, session, company, book, target, Some(lease)).await?;
     }
     Ok(())

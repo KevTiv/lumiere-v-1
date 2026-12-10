@@ -1885,6 +1885,9 @@ test("linked workbook automation hands a prepared revision to its reviewer and r
   expect(grant).toBe(false)
   expect(applies).toBe(0)
 
+  const localDraftKey = `lumiere.import-recovery.v1:${"ab".repeat(32)}:8001:9001:workbook-proposal`
+  const localDraft = JSON.stringify({ workbookId: "2".repeat(32), proposalId: "3".repeat(32) })
+  await page.evaluate(([key, draft]) => localStorage.setItem(key!, draft!), [localDraftKey, localDraft])
   await page.goto(expected.replace("/settings?", "/import-review?"))
   await page.getByRole("button", { name: "Open import handoff fixture" }).click()
   const review = wizard.getByTestId("guided-workbook-preview")
@@ -1898,4 +1901,5 @@ test("linked workbook automation hands a prepared revision to its reviewer and r
   await submit.click()
   await expect(wizard.getByText("Workbook revision 2 saved.", { exact: false })).toBeVisible()
   expect(applies).toBe(1)
+  expect(await page.evaluate(key => localStorage.getItem(key), localDraftKey)).toBe(localDraft)
 })

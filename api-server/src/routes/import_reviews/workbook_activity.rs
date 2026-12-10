@@ -76,30 +76,28 @@ pub(super) async fn list(
         let mut available = row
             .get::<_, Option<bool>>("review_available")
             .unwrap_or(false);
-        if let (true, Some(document)) = (available, row.get::<_, Option<String>>("review_document"))
+        if let Some(document) = row
+            .get::<_, Option<String>>("review_document")
+            .filter(|_| available)
         {
-            available = if let Some(value) = access.get(&document) {
-                *value
-            } else {
-                let allowed = match document.parse::<u64>() {
-                    Ok(id) if id > 0 => {
-                        match crate::routes::documents::workbook_remote::require_document(
+            available = match access.entry(document) {
+                std::collections::btree_map::Entry::Occupied(entry) => *entry.get(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    let allowed =
+                        match super::connected_workbooks::preparation::require_review_document(
                             &state,
                             &session,
                             query.company_id,
-                            id,
+                            entry.key(),
                         )
                         .await
                         {
-                            Ok(_) => true,
+                            Ok(()) => true,
                             Err(ApiError::Forbidden(_) | ApiError::NotFound(_)) => false,
-                            Err(err) => return Err(err),
-                        }
-                    }
-                    _ => false,
-                };
-                access.insert(document, allowed);
-                allowed
+                            Err(error) => return Err(error),
+                        };
+                    *entry.insert(allowed)
+                }
             };
         }
         events.push(json!({

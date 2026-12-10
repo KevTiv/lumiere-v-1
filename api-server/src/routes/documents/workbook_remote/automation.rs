@@ -52,7 +52,10 @@ pub(crate) async fn require_lease(
          WHERE a.organization_id=$1::text::numeric AND a.company_id=$2::text::numeric AND a.workbook_id=$3
            AND a.enabled AND a.granted_by=$4 AND a.lease_id=$5 AND a.lease_until>clock_timestamp() FOR SHARE OF a, r",
         &[&org, &company, &workbook_id, &actor, &lease],
-    ).await.map_err(ApiError::internal)?.ok_or_else(|| ApiError::Forbidden("The automatic workbook preparation grant is no longer active.".into()))?;
+    )
+    .await
+    .map_err(ApiError::internal)?
+    .ok_or_else(|| ApiError::Forbidden("The automatic workbook preparation grant is no longer active.".into()))?;
     Ok(())
 }
 
