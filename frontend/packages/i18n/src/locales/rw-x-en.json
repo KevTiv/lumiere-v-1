@@ -1,5 +1,10 @@
 {
   "workbookDrive": {
+    "automation": {
+      "hint": "File ihujwe ikomeza kugenzurwa na nyuma yo gufunga uru rupapuro. Suzuma buri mpinduka mbere yo kuyemeza mu igurisha.",
+      "unchanged": "File y’umwimerere ihuye na verisiyo yemejwe.",
+      "needsReview": "Zana file iheruka kugira ngo usuzume inkomoko yayo cyangwa uko inkingi zahujwe."
+    },
     "watch": {
       "title": "Amakuru y’impinduka muri file y’umwimerere"
     }

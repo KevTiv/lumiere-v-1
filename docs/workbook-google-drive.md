@@ -59,6 +59,8 @@ The provider tests use a local HTTP server to exercise permission denial, stale 
 
 In the linked workbook, enable automatic review preparation. Lumiere checks the exact linked file when Drive reports a change and checks again every 15 minutes to catch missed notifications. The background job uses the enabling administrator's current ERP access on every check. Disable automatic preparation from the same panel to revoke that workbook's grant.
 
+Automatic preparation uses PostgreSQL migration 60 and the existing encrypted ERP operator credentials configured with `STDB_CREDENTIAL_ENCRYPTION_KEY`.
+
 For a one-time check, ask the Assistant `Check workbook "Sales register"` using the saved workbook name, or use its workbook ID. The Assistant opens the review for the selected company.
 
 The job compares the file with the last approved revision using the saved worksheet, row key and mappings, including mapped custom fields. Duplicate notifications and retries reuse the proposal for the same file bytes and approved revision. Open a prepared proposal from the workbook panel or the company's workbook activity. Review the changed rows and acknowledge any worksheet evidence shown before applying. Applying the proposal and publishing ERP results back to Drive each requires its own confirmation.
