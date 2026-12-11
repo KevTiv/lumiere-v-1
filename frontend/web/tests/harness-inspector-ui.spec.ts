@@ -50,7 +50,9 @@ test("reopens the scoped lifecycle record from its URL and denies a company outs
   const reopenedRequests = inspected.length
 
   await page.goto("/harness-inspector?tab=run-lifecycle&companyId=77&runId=42")
-  await expect(page.getByRole("alert")).toBeVisible()
+  await expect(page.getByRole("alert").filter({
+    hasText: "This run is unavailable to the current session.",
+  })).toBeVisible()
   await expect(link).toHaveCount(0)
   expect(inspected).toHaveLength(reopenedRequests)
 })
