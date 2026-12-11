@@ -203,8 +203,10 @@ test.describe(
       await paymentDialog.getByRole("button", { name: paymentMethod.name, exact: true }).click()
       await paymentDialog.getByLabel("Amount tendered").fill(String(amount))
       await paymentDialog.getByRole("button", { name: "Record payment", exact: true }).click()
-      await expect(page.getByRole("dialog")).toContainText(/TICKET-/)
-      await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click()
+      const receipt = page.getByRole("dialog", { name: "Receipt", exact: true })
+      await expect(receipt).toContainText(/TICKET-/)
+      await receipt.locator('[data-modal-region="footer"]').getByRole("button", { name: "Close", exact: true }).click()
+      await expect(receipt).toBeHidden()
 
       await expect
         .poll(async () => {
