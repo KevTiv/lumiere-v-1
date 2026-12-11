@@ -20,6 +20,7 @@ import {
   exactSaleOrderId,
   fetchSaleOrderCustomFields,
   type SaleOrderCustomField,
+  type SaleOrderCustomFields,
 } from '../lib/sale-order-custom-fields'
 import type { StoredDashboardCustomDimensions } from '@lumiere/ui/lib/stored-dashboard-resolver'
 import {
@@ -198,7 +199,7 @@ export function useStoredDashboardDataSources(
       .flatMap((model) => dashboardModelLookupKeys(model).map((key) => [key, entry])))
   }, [hasCustomFields, orderIds, salesQuery?.isLoading, customQuery.isLoading, customQuery.error, saleOrderCustomFields, models])
   const salesFieldsByOrder = useMemo(() => {
-    const values = new Map<string, Record<string, unknown>>()
+    const values = new Map<string, Record<string, SaleOrderCustomFields["values"][number]["value"]>>()
     const keys = new Set(saleOrderCustomFields.map(({ key }) => key))
     for (const { recordId, key, value } of customData?.values ?? []) {
       if (!keys.has(key)) continue

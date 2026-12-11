@@ -459,7 +459,7 @@ def _validate_conditional_outcomes(repo_root: Path, metadata: dict[str, Any], lo
         if locked.get(entry["operation"]) != entry["operation_id"]:
             raise CoverageError("conditional outcome operation must use its locked identity")
         if entry["target_selector"] != "job.table_name" or set(entry["targets"]) != {
-            "product", "contact", "stock_location", "account_move", "account_move_line"
+            "product", "contact", "stock_location", "account_move", "account_move_line", "sale_order"
         }:
             raise CoverageError("conditional tracked import target scope requires explicit source-owner review")
         source = _relative_source(repo_root, entry["source"]).read_text(encoding="utf-8")
