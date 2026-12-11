@@ -156,7 +156,7 @@ function ProposalsClientLoaded({
   const { orgId } = orgBigInts(organizationId)
   const { activeCompanyReady } = useErpSession()
   const { permissionsReady, checkPermission } = useRBAC()
-  const companyReady = activeCompanyReady && operatingCompanyId > 0n
+  const companyReady = activeCompanyReady === true && operatingCompanyId > 0n
   const canCreate = companyReady && permissionsReady !== false && checkPermission("proposal", "create").allowed
   const canWrite = companyReady && permissionsReady !== false && checkPermission("proposal", "write").allowed
   const canConvert = canWrite && checkPermission("sale_order", "create").allowed

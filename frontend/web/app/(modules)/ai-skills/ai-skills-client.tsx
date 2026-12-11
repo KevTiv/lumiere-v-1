@@ -666,12 +666,12 @@ function AiSkillsLoaded({
       <section className="rounded-xl border border-border bg-card p-4 space-y-3" data-testid="ai-agent-runs-panel">
         <h2 className="text-base font-semibold">{t("aiSkills.agentRuns.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("aiSkills.agentRuns.description")}</p>
-        {agentRunsState.status === "loading" && operatingCompanyId != null ? (
-          <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
-        ) : operatingCompanyId === null ? (
+        {operatingCompanyId === null ? (
           <p role="status" className="text-sm text-muted-foreground">{t("aiSkills.agentRuns.chooseCompany", { defaultValue: "Select a company to view its agent runs." })}</p>
+        ) : agentRunsState.status === "loading" ? (
+          <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
         ) : agentRunsState.status !== "ready" ? (
-          <ModuleDataNotice state={{ ...agentRunsState, message: t("aiSkills.agentRuns.unavailable", { defaultValue: "Agent runs could not be loaded for this company." }) }} />
+          <ModuleDataNotice state={agentRunsState} />
         ) : !agentRunsQuery.data?.length ? (
           <p className="text-sm text-muted-foreground">{t("aiSkills.agentRuns.empty")}</p>
         ) : (
