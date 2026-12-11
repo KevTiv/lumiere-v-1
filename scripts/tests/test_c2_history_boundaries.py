@@ -102,7 +102,8 @@ class HistoryBoundaryTests(unittest.TestCase):
 
     def test_conditional_source_guard_must_match_declared_targets(self):
         source = self.data["conditional_outcomes"][0]["source"]
-        self.replace(source, '"product" | "contact"', '"budget" | "contact"')
+        selector = 'job.table_name.as_str(),\n        '
+        self.replace(source, selector + '"product"', selector + '"budget"')
         with self.assertRaisesRegex(checker.CoverageError, "unadmitted target"):
             checker._validate_conditional_outcomes(self.root, self.data, self.locked, set())
 

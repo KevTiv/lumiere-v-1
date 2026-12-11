@@ -11,7 +11,9 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use spacetimedb::{ReducerContext, Table};
 
-use super::import_tracker::{begin_import_job, finish_import_job, import_job, record_import_created_id};
+use super::import_tracker::{
+    begin_import_job, finish_import_job, import_job, record_import_created_id,
+};
 use crate::core::business_changes::{capture_private_business_audit, native_row_snapshot};
 use crate::core::permissions::{build_policy_snapshot_row, ensure_resource_fields_writable};
 use crate::core::persistence::{organization_commit, RowChange};
@@ -101,7 +103,9 @@ fn key_digest(workbook_id: &str, key: &str) -> String {
 }
 
 fn field_digest(row_digest: &str, key: &str, value: &Value) -> String {
-    hash(&format!("sales-workbook-field-v1\n{row_digest}\n{key}\n{value}"))
+    hash(&format!(
+        "sales-workbook-field-v1\n{row_digest}\n{key}\n{value}"
+    ))
 }
 
 pub(super) fn commit_correlation(job_id: u64, receipt: &Value) -> String {
@@ -124,7 +128,9 @@ fn source_version(text: &str) -> Result<(u64, u64), String> {
     let (document, version) = (parse_id(document)?, parse_id(version)?);
     if (document == 0) != (version == 0)
         || digest.len() != 64
-        || !digest.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        || !digest
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
     {
         return Err("invalid workbook source version".into());
     }
@@ -133,11 +139,19 @@ fn source_version(text: &str) -> Result<(u64, u64), String> {
 
 pub(super) fn require_admin(ctx: &ReducerContext, organization_id: u64) -> Result<(), String> {
     let policy = build_policy_snapshot_row(ctx, organization_id, ctx.sender())?;
-    if !policy.role_permissions.iter().any(|permission| permission == "*:*")
+    if !policy
+        .role_permissions
+        .iter()
+        .any(|permission| permission == "*:*")
         || !policy.field_permissions.is_empty()
-        || policy.org_permission_grants.iter().any(|grant| grant.effect == "deny")
+        || policy
+            .org_permission_grants
+            .iter()
+            .any(|grant| grant.effect == "deny")
     {
-        return Err("connected workbook apply requires an unrestricted organization administrator".into());
+        return Err(
+            "connected workbook apply requires an unrestricted organization administrator".into(),
+        );
     }
     Ok(())
 }
@@ -159,11 +173,19 @@ fn latest_receipt(
         .filter_map(|commit| {
             let rest = commit.correlation_id.strip_prefix("tracked-workbook:")?;
             let (job, _) = rest.split_once(':')?;
-            Some((job.parse::<u64>().ok()?, (commit.correlation_id, commit.actor_identity)))
+            Some((
+                job.parse::<u64>().ok()?,
+                (commit.correlation_id, commit.actor_identity),
+            ))
         })
         .collect();
     let mut latest: Option<Receipt> = None;
-    for job in ctx.db.import_job().import_job_by_org().filter(&organization_id) {
+    for job in ctx
+        .db
+        .import_job()
+        .import_job_by_org()
+        .filter(&organization_id)
+    {
         if job.table_name != "sale_order" || job.status != "success" || job.completed_at.is_none() {
             continue;
         }
@@ -209,18 +231,24 @@ fn plan_changes(
 ) -> Result<Vec<String>, String> {
     let mut changes = Vec::new();
     for (field, incoming) in field_digests {
-        let accepted = baseline.get(field).ok_or("workbook field mapping changed")?;
+        let accepted = baseline
+            .get(field)
+            .ok_or("workbook field mapping changed")?;
         if incoming == accepted {
             continue;
         }
-        let erp = current.get(field).ok_or("workbook field has no current ERP value")?;
+        let erp = current
+            .get(field)
+            .ok_or("workbook field has no current ERP value")?;
         // A change already present in the ERP can become the agreed baseline
         // even when that field is owned by a different native Sales operation.
         if erp == incoming {
             continue;
         }
         if !fields::update_allowed(field) || erp != accepted {
-            return Err(format!("workbook revision conflicts with ERP field {field}"));
+            return Err(format!(
+                "workbook revision conflicts with ERP field {field}"
+            ));
         }
         changes.push(field.clone());
     }
@@ -235,8 +263,16 @@ fn plan_existing(
     field_keys: &BTreeSet<String>,
     desired: &BTreeMap<String, String>,
 ) -> Result<Existing, String> {
-    let id = binding.order_id.parse().map_err(|_| "invalid bound Sales order identity")?;
-    let order = ctx.db.sale_order().id().find(&id).ok_or("bound Sales order is unavailable")?;
+    let id = binding
+        .order_id
+        .parse()
+        .map_err(|_| "invalid bound Sales order identity")?;
+    let order = ctx
+        .db
+        .sale_order()
+        .id()
+        .find(&id)
+        .ok_or("bound Sales order is unavailable")?;
     if (order.organization_id, order.company_id) != scope {
         return Err("bound Sales order scope mismatch".into());
     }
@@ -262,7 +298,11 @@ fn plan_existing(
     {
         return Err("bound Sales order is not an eligible draft for this change".into());
     }
-    Ok(Existing { order, custom, changes })
+    Ok(Existing {
+        order,
+        custom,
+        changes,
+    })
 }
 
 pub(super) fn apply(
@@ -302,8 +342,14 @@ pub(super) fn apply(
     }
     let policy = build_policy_snapshot_row(ctx, organization_id, ctx.sender())?;
     ensure_resource_fields_writable(
-        ctx, organization_id, ctx.sender(), policy.role_id, &policy.role_name,
-        false, "sale_order", &headers,
+        ctx,
+        organization_id,
+        ctx.sender(),
+        policy.role_id,
+        &policy.role_name,
+        false,
+        "sale_order",
+        &headers,
     )?;
     if let Some(previous) = &previous {
         let (previous_doc, previous_version) = source_version(&previous.source_version)?;
@@ -327,7 +373,8 @@ pub(super) fn apply(
             Ok(row.values.values().cloned().collect())
         })
         .collect::<Result<_, _>>()?;
-    lumiere_file_inspection::inspect_matrix(&headers, &matrices).map_err(|error| error.to_string())?;
+    lumiere_file_inspection::inspect_matrix(&headers, &matrices)
+        .map_err(|error| error.to_string())?;
     let custom_fields = sales_import_fields(ctx, organization_id, &headers)?;
     if revision.rows.len() > (MAX_CHANGES - 2) / (4 + custom_fields.len()) {
         return Err("workbook revision has too many rows and custom fields for one commit".into());
@@ -343,14 +390,22 @@ pub(super) fn apply(
             || raw_key.chars().any(char::is_control)
             || !(2..=1_048_576).contains(&row.source_row)
             || row.worksheet.as_ref().is_some_and(|sheet| {
-                sheet.is_empty() || sheet.chars().count() > 31 || sheet.chars().any(char::is_control)
+                sheet.is_empty()
+                    || sheet.chars().count() > 31
+                    || sheet.chars().any(char::is_control)
             })
         {
-            return Err(format!("invalid stable key or source coordinates at row {}", row.source_row));
+            return Err(format!(
+                "invalid stable key or source coordinates at row {}",
+                row.source_row
+            ));
         }
         let digest = key_digest(&revision.workbook_id, raw_key);
         if !seen.insert(digest.clone()) {
-            return Err(format!("duplicate stable workbook key at row {}", row.source_row));
+            return Err(format!(
+                "duplicate stable workbook key at row {}",
+                row.source_row
+            ));
         }
         let order = fields::candidate_order(ctx, organization_id, company_id, &headers, input)
             .map_err(|error| format!("workbook row {}: {error}", row.source_row))?;
@@ -359,7 +414,8 @@ pub(super) fn apply(
             .map(|key| (key.clone(), fields::canonical_field(&order, key)))
             .collect();
         for field in &custom_fields {
-            if let Some(entry) = field.parse_row(input)
+            if let Some(entry) = field
+                .parse_row(input)
                 .map_err(|error| format!("workbook row {}: {error}", row.source_row))?
             {
                 let value = serde_json::from_str(&entry.value_json)
@@ -371,7 +427,10 @@ pub(super) fn apply(
             .iter()
             .map(|(key, value)| (key.clone(), field_digest(&digest, key, value)))
             .collect();
-        let existing = match previous.as_ref().and_then(|receipt| receipt.bindings.get(&digest)) {
+        let existing = match previous
+            .as_ref()
+            .and_then(|receipt| receipt.bindings.get(&digest))
+        {
             Some(binding) => Some(
                 plan_existing(ctx, scope, &digest, binding, &field_keys, &field_digests)
                     .map_err(|error| format!("workbook row {}: {error}", row.source_row))?,
@@ -382,10 +441,21 @@ pub(super) fn apply(
                 None
             }
         };
-        plans.push(Plan { key_digest: digest, source_row: row.source_row, order, desired, field_digests, existing });
+        plans.push(Plan {
+            key_digest: digest,
+            source_row: row.source_row,
+            order,
+            desired,
+            field_digests,
+            existing,
+        });
     }
 
-    if plans.iter().any(|plan| plan.existing.as_ref().is_some_and(|row| !row.changes.is_empty())) {
+    if plans.iter().any(|plan| {
+        plan.existing
+            .as_ref()
+            .is_some_and(|row| !row.changes.is_empty())
+    }) {
         check_permission(ctx, organization_id, "sale_order", "write")?;
     }
     if let Some(previous) = &previous {
@@ -394,13 +464,15 @@ pub(super) fn apply(
                 || plans.iter().any(|plan| {
                     !previous.rows.iter().any(|row| {
                         row.key_digest == plan.key_digest && row.source_row == plan.source_row
-                    })
-                        || previous.bindings.get(&plan.key_digest).is_none_or(|binding| {
-                            binding.field_digests != plan.field_digests
-                        })
+                    }) || previous
+                        .bindings
+                        .get(&plan.key_digest)
+                        .is_none_or(|binding| binding.field_digests != plan.field_digests)
                 }))
         {
-            return Err("an existing workbook source version cannot change its approved rows".into());
+            return Err(
+                "an existing workbook source version cannot change its approved rows".into(),
+            );
         }
     }
     let mut bindings = previous.map(|receipt| receipt.bindings).unwrap_or_default();
@@ -412,12 +484,18 @@ pub(super) fn apply(
     if missing_key_digests.len() + plans.len() > MAX_ROWS {
         return Err("connected workbook exceeded its bound order limit".into());
     }
-    let field_size = headers.iter().map(|field| field.len() * 2 + 72).sum::<usize>();
+    let field_size = headers
+        .iter()
+        .map(|field| field.len() * 2 + 72)
+        .sum::<usize>();
     let estimated_size = (missing_key_digests.len() + plans.len()) * (field_size + 512);
     if estimated_size > 1_000_000 {
         return Err("connected workbook exceeds its durable receipt size limit".into());
     }
-    let receipt_revision = revision.expected_revision.checked_add(1).ok_or("workbook revision overflow")?;
+    let receipt_revision = revision
+        .expected_revision
+        .checked_add(1)
+        .ok_or("workbook revision overflow")?;
     let mut job = begin_import_job(ctx, organization_id, "sale_order", None, plans.len() as u32);
     let mut receipts = Vec::with_capacity(plans.len());
     let mut changes = Vec::new();
@@ -425,27 +503,52 @@ pub(super) fn apply(
         let (order, status) = match plan.existing {
             None => {
                 let order = ctx.db.sale_order().insert(plan.order);
-                let custom_entries: Vec<_> = plan.desired.iter().filter(|(key, value)| {
-                    key.starts_with("custom:") && !value.is_null()
-                }).map(|(field_key, value)| RecordCustomFieldEntry {
-                    field_key: field_key.clone(),
-                    value_json: value.to_string(),
-                }).collect();
-                persist_sales_import_fields(ctx, organization_id, company_id, order.id, &custom_entries);
+                let custom_entries: Vec<_> = plan
+                    .desired
+                    .iter()
+                    .filter(|(key, value)| key.starts_with("custom:") && !value.is_null())
+                    .map(|(field_key, value)| RecordCustomFieldEntry {
+                        field_key: field_key.clone(),
+                        value_json: value.to_string(),
+                    })
+                    .collect();
+                persist_sales_import_fields(
+                    ctx,
+                    organization_id,
+                    company_id,
+                    order.id,
+                    &custom_entries,
+                );
                 record_import_created_id(ctx, job.id, "sale_order", order.id, plan.source_row)?;
                 (order, "created")
             }
             Some(existing) if existing.changes.is_empty() => (existing.order, "unchanged"),
             Some(existing) => {
-                let standard_changed = existing.changes.iter().any(|key| !key.starts_with("custom:"));
-                let before = standard_changed.then(|| native_row_snapshot(&existing.order)).transpose()?;
+                let standard_changed = existing
+                    .changes
+                    .iter()
+                    .any(|key| !key.starts_with("custom:"));
+                let before = standard_changed
+                    .then(|| native_row_snapshot(&existing.order))
+                    .transpose()?;
                 let mut order = existing.order;
                 fields::update_standard_fields(&mut order, &plan.order, &existing.changes);
                 order.write_uid = ctx.sender();
                 order.write_date = ctx.timestamp;
                 let order = ctx.db.sale_order().id().update(order);
-                changes.push(RowChange::upsert_stdb_row("sale_order", json!({"id": order.id}), &order)?);
-                fields::write_custom_fields(ctx, &order, &plan.desired, existing.custom, &existing.changes, &mut changes)?;
+                changes.push(RowChange::upsert_stdb_row(
+                    "sale_order",
+                    json!({"id": order.id}),
+                    &order,
+                )?);
+                fields::write_custom_fields(
+                    ctx,
+                    &order,
+                    &plan.desired,
+                    existing.custom,
+                    &existing.changes,
+                    &mut changes,
+                )?;
                 changes.extend(capture_private_business_audit(
                     ctx,
                     organization_id,
@@ -456,36 +559,52 @@ pub(super) fn apply(
                         record_id: order.id,
                         action: "UPDATE",
                         old_values: before,
-                        new_values: standard_changed.then(|| native_row_snapshot(&order)).transpose()?,
+                        new_values: standard_changed
+                            .then(|| native_row_snapshot(&order))
+                            .transpose()?,
                         changed_fields: existing.changes,
-                        metadata: Some(json!({
-                            "import_job_id": job.id.to_string(),
-                            "workbook_revision": receipt_revision,
-                            "import_row": plan.source_row
-                        }).to_string()),
+                        metadata: Some(
+                            json!({
+                                "import_job_id": job.id.to_string(),
+                                "workbook_revision": receipt_revision,
+                                "import_row": plan.source_row
+                            })
+                            .to_string(),
+                        ),
                     },
                 )?);
                 (order, "updated")
             }
         };
         let order_id = order.id.to_string();
-        bindings.insert(plan.key_digest.clone(), Binding {
-            order_id: order_id.clone(),
-            field_digests: plan.field_digests,
-            source_version: revision.source_version.clone(),
+        bindings.insert(
+            plan.key_digest.clone(),
+            Binding {
+                order_id: order_id.clone(),
+                field_digests: plan.field_digests,
+                source_version: revision.source_version.clone(),
+                source_row: plan.source_row,
+            },
+        );
+        receipts.push(RowReceipt {
+            key_digest: plan.key_digest,
+            order_id,
+            status: status.into(),
             source_row: plan.source_row,
         });
-        receipts.push(RowReceipt { key_digest: plan.key_digest, order_id, status: status.into(), source_row: plan.source_row });
     }
-    job.metadata = Some(json!({(RECEIPT_KEY): Receipt {
-        workbook_id: revision.workbook_id,
-        source_version: revision.source_version,
-        revision: receipt_revision,
-        field_keys: headers,
-        bindings,
-        rows: receipts,
-        missing_key_digests,
-    }}).to_string());
+    job.metadata = Some(
+        json!({(RECEIPT_KEY): Receipt {
+            workbook_id: revision.workbook_id,
+            source_version: revision.source_version,
+            revision: receipt_revision,
+            field_keys: headers,
+            bindings,
+            rows: receipts,
+            missing_key_digests,
+        }})
+        .to_string(),
+    );
     let processed = job.total_rows;
     finish_import_job(ctx, job, processed, 0);
     Ok(changes)

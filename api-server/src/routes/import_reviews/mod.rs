@@ -556,8 +556,14 @@ pub fn router() -> Router<Arc<AppState>> {
         .merge(tasks::router())
         .merge(connected_workbooks::router())
         .route("/sales-workbook-activity", get(workbook_activity::list))
-        .route("/sales-workbook-directory", get(workbook_activity::directory))
-        .route("/sales-workbook-directory/:book/versions", get(workbook_activity::versions))
+        .route(
+            "/sales-workbook-directory",
+            get(workbook_activity::directory),
+        )
+        .route(
+            "/sales-workbook-directory/:book/versions",
+            get(workbook_activity::versions),
+        )
         .merge(durable_runs::router())
         .merge(recipes::router())
         .merge(workflow::router())

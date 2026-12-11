@@ -56,8 +56,7 @@ pub(super) fn revise_ready_sales_workbook(ctx: &ReducerContext) -> Result<(), St
             .find_map(|job| {
                 let metadata = serde_json::from_str::<Value>(job.metadata.as_deref()?).ok()?;
                 let receipt = &metadata[RECEIPT_KEY];
-                (receipt["revision"].as_u64() == Some(revision))
-                    .then(|| (job.id, receipt.clone()))
+                (receipt["revision"].as_u64() == Some(revision)).then(|| (job.id, receipt.clone()))
             })
             .ok_or("missing connected workbook receipt".into())
     };
@@ -66,7 +65,12 @@ pub(super) fn revise_ready_sales_workbook(ctx: &ReducerContext) -> Result<(), St
         row("order-B", 3, "Sale B", "Shop"),
     ];
     let policy = build_policy_snapshot_row(ctx, org, ctx.sender())?;
-    let admin = ctx.db.role().id().find(&policy.role_id).ok_or("missing workbook admin")?;
+    let admin = ctx
+        .db
+        .role()
+        .id()
+        .find(&policy.role_id)
+        .ok_or("missing workbook admin")?;
     ctx.db.role().id().update(Role {
         permissions: vec!["sale_order:create".into(), "sale_order:write".into()],
         ..admin.clone()
@@ -74,18 +78,30 @@ pub(super) fn revise_ready_sales_workbook(ctx: &ReducerContext) -> Result<(), St
     let unapproved = submit('0', 'a', 0, first.clone());
     ctx.db.role().id().update(admin);
     if !unapproved.is_err_and(|error| error.contains("unrestricted organization administrator")) {
-        return Err("direct native workbook import did not require the review administrator".into());
+        return Err(
+            "direct native workbook import did not require the review administrator".into(),
+        );
     }
     submit('1', 'a', 0, first.clone())?;
     submit('1', 'a', 0, first)?;
     let (_, initial) = receipt(1)?;
-    let initial_rows = initial["rows"].as_array().ok_or("missing initial workbook rows")?;
+    let initial_rows = initial["rows"]
+        .as_array()
+        .ok_or("missing initial workbook rows")?;
     let [first_row, missing] = initial_rows.as_slice() else {
         return Err("initial revision omitted an order".into());
     };
-    let id = first_row["orderId"].as_str().ok_or("missing booked order ID")?;
+    let id = first_row["orderId"]
+        .as_str()
+        .ok_or("missing booked order ID")?;
     let order_id = id.parse().map_err(|_| "invalid booked order ID")?;
-    let read_order = || ctx.db.sale_order().id().find(&order_id).ok_or("missing bound Sales order");
+    let read_order = || {
+        ctx.db
+            .sale_order()
+            .id()
+            .find(&order_id)
+            .ok_or("missing bound Sales order")
+    };
     let read_field = || {
         ctx.db
             .record_custom_field_value()
@@ -121,26 +137,50 @@ pub(super) fn revise_ready_sales_workbook(ctx: &ReducerContext) -> Result<(), St
     {
         return Err("approved revision did not update the exact order and custom field".into());
     }
-    let commit = ctx.db.organization_commit().organization_commit_by_organization()
+    let commit = ctx
+        .db
+        .organization_commit()
+        .organization_commit_by_organization()
         .filter(&org)
-        .find(|commit| commit.correlation_id.starts_with(&format!("tracked-workbook:{job_id}:")))
+        .find(|commit| {
+            commit
+                .correlation_id
+                .starts_with(&format!("tracked-workbook:{job_id}:"))
+        })
         .ok_or("connected workbook revision commit missing")?;
-    let changes: Vec<_> = ctx.db.organization_row_change().organization_row_change_by_organization()
+    let changes: Vec<_> = ctx
+        .db
+        .organization_row_change()
+        .organization_row_change_by_organization()
         .filter(&org)
         .filter(|row| row.commit_sequence == commit.sequence)
         .map(|row| row.table_name)
         .collect();
-    for table in ["sale_order", "record_custom_field_value", "import_job", "business_change"] {
+    for table in [
+        "sale_order",
+        "record_custom_field_value",
+        "import_job",
+        "business_change",
+    ] {
         if !changes.iter().any(|change| change == table) {
             return Err(format!("durable workbook revision is missing {table}"));
         }
     }
 
-    ctx.db.sale_order().id().update(crate::sales::sales_core::SaleOrder {
-        reference: Some("ERP edit".into()),
-        ..order
-    });
-    if submit('5', 'c', 2, vec![row("order-A", 5, "Conflicting name", "Next")]).is_ok()
+    ctx.db
+        .sale_order()
+        .id()
+        .update(crate::sales::sales_core::SaleOrder {
+            reference: Some("ERP edit".into()),
+            ..order
+        });
+    if submit(
+        '5',
+        'c',
+        2,
+        vec![row("order-A", 5, "Conflicting name", "Next")],
+    )
+    .is_ok()
         || read_order()?.reference.as_deref() != Some("ERP edit")
         || read_field()?.value_json != r#""Wholesale""#
         || receipt(3).is_ok()

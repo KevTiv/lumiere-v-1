@@ -92,12 +92,17 @@ fn import_sale_order_rows(
         }
 
         if !custom_fields.is_empty()
-            && !ctx.db.contact().id().find(&partner_id).is_some_and(|partner| {
-                partner.organization_id == organization_id
-                    && partner.company_id.is_none_or(|id| id == company_id)
-                    && partner.is_customer
-                    && partner.deleted_at.is_none()
-            })
+            && !ctx
+                .db
+                .contact()
+                .id()
+                .find(&partner_id)
+                .is_some_and(|partner| {
+                    partner.organization_id == organization_id
+                        && partner.company_id.is_none_or(|id| id == company_id)
+                        && partner.is_customer
+                        && partner.deleted_at.is_none()
+                })
         {
             record_import_error(
                 ctx,
@@ -148,7 +153,13 @@ fn import_sale_order_rows(
             partner_id,
         ));
         if !custom_fields.is_empty() {
-            persist_sales_import_fields(ctx, organization_id, company_id, order.id, &custom_entries);
+            persist_sales_import_fields(
+                ctx,
+                organization_id,
+                company_id,
+                order.id,
+                &custom_entries,
+            );
             record_import_created_id(ctx, job.id, "sale_order", order.id, row_num)?;
         }
         imported += 1;

@@ -135,7 +135,12 @@ pub(super) fn persist_tracked_import_history(
         .ok_or("Tracked import outcome job missing")?;
     if !matches!(
         job.table_name.as_str(),
-        "product" | "contact" | "stock_location" | "account_move" | "account_move_line" | "sale_order"
+        "product"
+            | "contact"
+            | "stock_location"
+            | "account_move"
+            | "account_move_line"
+            | "sale_order"
     ) {
         return Ok(());
     }
