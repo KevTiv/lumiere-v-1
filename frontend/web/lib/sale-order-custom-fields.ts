@@ -26,8 +26,10 @@ export type SaleOrderCustomFields = z.infer<typeof responseSchema>
 
 const ORDERS_PER_REQUEST = 200
 
-export function usesSalesCustomDimension(widget: Record<string, unknown> | undefined): boolean {
-  const field = widget?.groupBy ?? widget?.group_by
+export function usesSalesCustomDimension(widget: unknown): boolean {
+  if (!widget || typeof widget !== "object") return false
+  const field = ("groupBy" in widget ? widget.groupBy : undefined)
+    ?? ("group_by" in widget ? widget.group_by : undefined)
   return typeof field === "string" && field.startsWith("custom:")
 }
 
