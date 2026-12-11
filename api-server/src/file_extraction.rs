@@ -27,6 +27,10 @@ const MAX_OUTPUT_BYTES: u64 = 12_500_000;
 const WORKER_TIMEOUT: Duration = Duration::from_secs(8);
 static EXTRACTION_SLOTS: Semaphore = Semaphore::const_new(2);
 
+// Tests that launch real workers share the process-wide extraction limit.
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) static WORKBOOK_WORKER_TEST_SLOT: Semaphore = Semaphore::const_new(1);
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(crate) struct ExtractedWorkbook {
@@ -540,6 +544,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn sales_workbook_uses_the_selected_sheet_and_retains_saved_results() {
+        let _test_slot = WORKBOOK_WORKER_TEST_SLOT.acquire().await.unwrap();
         let bytes = include_bytes!("../tests/fixtures/sales-formula-sheets.xlsx");
         let choices = inspect_sales_workbook_source(bytes, "xlsx", None)
             .await
@@ -565,6 +570,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn real_worker_parses_bound_bytes_and_fails_closed_without_runtime() {
+        let _test_slot = WORKBOOK_WORKER_TEST_SLOT.acquire().await.unwrap();
         let bytes = include_bytes!("../tests/fixtures/values-only.xlsx");
         let script = concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -586,6 +592,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn office_preview_is_bound_to_its_original_format_and_bytes() {
+        let _test_slot = WORKBOOK_WORKER_TEST_SLOT.acquire().await.unwrap();
         let bytes = include_bytes!("../tests/fixtures/values-only.xlsx");
         let script = concat!(
             env!("CARGO_MANIFEST_DIR"),
