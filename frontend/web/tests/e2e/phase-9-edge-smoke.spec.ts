@@ -54,7 +54,7 @@ test.describe("Phase 9 edge modules smoke", { tag: "@phase-9" }, () => {
     await page.goto("/map")
     await expect(page).not.toHaveURL(/\/sign-in(?:\?|$)/)
 
-    await expect(page.getByText(/loading map/i)).toBeHidden({ timeout: 30_000 })
+    await expect(page.getByText(/loading map/i)).toHaveCount(0, { timeout: 30_000 })
     const map = page.getByTestId("map-view")
     await expect(map).toBeVisible()
     const mapNode = await map.elementHandle()

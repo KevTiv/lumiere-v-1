@@ -138,6 +138,9 @@ for (const width of [390, 768, 1440]) {
       await page.getByRole("button", { name: form.trigger, exact: true }).click()
       const modal = page.getByTestId(`form-modal-${form.id}`)
       await expect(modal).toHaveAttribute("data-size", form.preview ? "review" : "form")
+      await modal.evaluate(async (element) => {
+        await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
+      })
       const controls = await Promise.all(form.fields.map(async (field) => (await modal.getByTestId(`form-field-${field}`).boundingBox())!))
       if (width === 390) {
         for (let index = 1; index < controls.length; index++) {

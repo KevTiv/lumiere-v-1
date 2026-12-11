@@ -257,7 +257,9 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
                           value={stage || "all"}
                           onValueChange={(value) => updateWorklistUrl({ stage: value === "all" ? "" : value, exception: "" })}
                         >
-                          <SelectTrigger aria-label="Stage"><SelectValue /></SelectTrigger>
+                          <SelectTrigger aria-label="Stage" data-testid="distributor-stage-filter">
+                            <SelectValue />
+                          </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="all">All stages</SelectItem>
                             {Object.entries(STAGE_LABELS).map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
