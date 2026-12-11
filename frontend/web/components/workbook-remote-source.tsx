@@ -1,8 +1,15 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { z } from "zod"
 import { useTranslation } from "@lumiere/i18n"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@lumiere/ui/components/select"
 import { apiFetch } from "../lib/api-fetch"
 import { WorkbookRemoteWatch } from "./workbook-remote-watch"
 
@@ -51,6 +58,7 @@ function DriveControls({ companyId, workbookId, onPulled }: Props) {
   const [documentId, setDocumentId] = useState("")
   const [bound, setBound] = useState<boolean | null>(null)
   const [target, setTarget] = useState("")
+  const writeFieldId = useId()
   const [field, setField] = useState("orderId")
   const [review, setReview] = useState<z.infer<typeof reviewed> | null>(null)
   const [notice, setNotice] = useState("")
@@ -194,22 +202,24 @@ function DriveControls({ companyId, workbookId, onPulled }: Props) {
             </button>
           </div>
           <div className="flex flex-wrap items-end gap-3">
-            <label className="grid gap-1">
-              {t("workbookDrive.writeValue")}
-              <select
-                className="rounded border p-1"
+            <div className="grid gap-1">
+              <label htmlFor={writeFieldId}>{t("workbookDrive.writeValue")}</label>
+              <Select
                 value={field}
-                onChange={(event) => {
+                onValueChange={(value) => {
                   setReview(null)
-                  setField(event.target.value)
+                  setField(value)
                 }}
               >
-                <option value="orderId">{t("workbookDrive.orderId")}</option>
-                <option value="importStatus">
-                  {t("workbookDrive.importStatus")}
-                </option>
-              </select>
-            </label>
+                <SelectTrigger id={writeFieldId}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="orderId">{t("workbookDrive.orderId")}</SelectItem>
+                  <SelectItem value="importStatus">{t("workbookDrive.importStatus")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <label className="grid gap-1">
               {t("workbookDrive.column")}
               <input
