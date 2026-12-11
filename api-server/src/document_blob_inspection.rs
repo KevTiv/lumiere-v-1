@@ -612,6 +612,10 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn spreadsheet_viewer_admission_preserves_formulas_without_import_or_ai_eligibility() {
+        let _test_slot = crate::file_extraction::WORKBOOK_WORKER_TEST_SLOT
+            .acquire()
+            .await
+            .unwrap();
         let mut workbook = rust_xlsxwriter::Workbook::new();
         let sheet = workbook.add_worksheet();
         sheet.write_formula(0, 0, "=SUM(1,2)").unwrap();
