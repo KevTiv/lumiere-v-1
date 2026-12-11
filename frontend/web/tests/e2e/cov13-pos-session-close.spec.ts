@@ -171,7 +171,8 @@ test.describe(
       if (!paymentMethod?.name) throw new Error("No cash payment method is available for the company")
 
       await gotoModule(page, "/pos", "pos")
-      await page.getByLabel("Session", { exact: true }).selectOption(String(openedSessionId))
+      await page.getByRole("combobox", { name: "Session", exact: true }).click()
+      await page.getByTestId(`pos-register-session-${openedSessionId}`).click()
       await page.getByRole("button", { name: new RegExp(productName) }).click()
       await page.getByRole("button", { name: /^Charge/ }).click()
       const paymentDialog = page.getByRole("dialog")

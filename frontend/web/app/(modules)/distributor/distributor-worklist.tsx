@@ -27,6 +27,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { OrderHandoffLinks, orderHref } from "../../../components/order-handoff-links"
 
 const STAGE_LABELS: Record<OrderToCashStage, string> = {
@@ -252,25 +253,29 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
                       </ListToolbarField>
                     }>
                       <ListToolbarField label="Stage">
-                        <select
-                          className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                          value={stage}
-                          onChange={(event) => updateWorklistUrl({ stage: event.target.value, exception: "" })}
+                        <Select
+                          value={stage || "all"}
+                          onValueChange={(value) => updateWorklistUrl({ stage: value === "all" ? "" : value, exception: "" })}
                         >
-                          <option value="">All stages</option>
-                          {Object.entries(STAGE_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                        </select>
+                          <SelectTrigger aria-label="Stage"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All stages</SelectItem>
+                            {Object.entries(STAGE_LABELS).map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
                       </ListToolbarField>
                       <ListToolbarField label="Sort by">
-                        <select
-                          className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                          value={sort}
-                          onChange={(event) => updateWorklistUrl({ sort: event.target.value })}
+                        <Select
+                          value={sort === "newest" || sort === "stage" ? sort : "ascending"}
+                          onValueChange={(value) => updateWorklistUrl({ sort: value === "ascending" ? "" : value })}
                         >
-                          <option value="">Order ID ascending</option>
-                          <option value="newest">Order ID descending</option>
-                          <option value="stage">Stage</option>
-                        </select>
+                          <SelectTrigger aria-label="Sort by"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="ascending">Order ID ascending</SelectItem>
+                            <SelectItem value="newest">Order ID descending</SelectItem>
+                            <SelectItem value="stage">Stage</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </ListToolbarField>
                     </ListToolbarFields>
                   </ListToolbar>

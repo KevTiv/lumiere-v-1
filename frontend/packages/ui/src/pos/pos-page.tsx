@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogTitle } from "@/components/ui/dialog"
 import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
@@ -364,15 +365,22 @@ export function POSPage({
         <div className="space-y-2 border-b p-3">
           <label className="block space-y-1 text-sm font-medium">
             <span>{t("pos.register.session", { defaultValue: "Session" })}</span>
-            <select
-              className="w-full rounded-md border bg-background px-2 py-1.5"
+            <Select
               value={register.sessionId}
-              disabled={register.isCharging || register.needsReconciliation || cart.length > 0}
-              onChange={(event) => register.setSessionId(event.target.value)}
+              disabled={register.sessions.length === 0 || register.isCharging || register.needsReconciliation || cart.length > 0}
+              onValueChange={register.setSessionId}
             >
-              <option value="">{t("pos.register.chooseSession", { defaultValue: "Choose an open session" })}</option>
-              {register.sessions.map((session) => <option key={String(session.id)} value={String(session.id)}>{session.name}</option>)}
-            </select>
+              <SelectTrigger aria-label={t("pos.register.session", { defaultValue: "Session" })}>
+                <SelectValue placeholder={t("pos.register.chooseSession", { defaultValue: "Choose an open session" })} />
+              </SelectTrigger>
+              <SelectContent>
+                {register.sessions.map((session) => (
+                  <SelectItem key={String(session.id)} value={String(session.id)} data-testid={`pos-register-session-${session.id}`}>
+                    {session.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           {!register.sessions.length ? (
             <p className="text-xs text-muted-foreground">{t("pos.register.openSessionFirst", { defaultValue: "Open a session from Administration before charging." })}</p>

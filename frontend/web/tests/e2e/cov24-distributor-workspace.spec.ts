@@ -52,7 +52,8 @@ test.describe("COV-24 distributor order-to-cash workspace", { tag: ["@p0", "@cov
     await expect(page.getByTestId(`distributor-o2c-exception-${orderId}-no_delivery`)).toHaveCount(0)
     await expect(page.getByTestId(`distributor-o2c-row-${draftOrderId}`)).toHaveCount(0)
     await page.getByLabel("Search orders").fill(String(orderId))
-    await page.getByLabel("Stage", { exact: true }).selectOption("to_deliver")
+    await page.getByRole("combobox", { name: "Stage", exact: true }).click()
+    await page.getByRole("option", { name: "To deliver", exact: true }).click()
     await row.click()
     await expect(page.getByTestId(`distributor-o2c-order-${orderId}`)).toHaveAttribute("href", orderHref(orderId))
     await expect(page.getByTestId(`distributor-o2c-${orderId}-picking-${delivery!.id}`)).toHaveAttribute(
