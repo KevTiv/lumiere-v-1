@@ -5,6 +5,7 @@ import { devices, expect, test, type Page, type Request } from "@playwright/test
 import { buildNavGroups } from "@lumiere/ui/lib/navigation-catalog"
 import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
 
+import { historyActivityModule } from "../lib/history-activity-navigation"
 import { expectNoAppError, openErpAiChat, scalarQueryId, signIn } from "./e2e/helpers"
 import { expectCanonicalPickingFocus } from "./e2e/inventory-picking-fixtures"
 
@@ -114,8 +115,13 @@ test("opens company Activity and personal Assistant history across Finance Alpha
       const response = await page.goto(href, { waitUntil: "domcontentloaded" })
       expect(response?.ok(), `Alpha route ${href} must load`).toBe(true)
       await expect(page).toHaveURL((url) => url.pathname === href)
-      const hasEvent = await openActivity(page, surfaceId, companyId, !checkedEventLink)
-      if (hasEvent) checkedEventLink = true
+      const activityModule = historyActivityModule(href)
+      if (activityModule) {
+        const hasEvent = await openActivity(page, activityModule, companyId, !checkedEventLink)
+        if (hasEvent) checkedEventLink = true
+      } else {
+        await expect(page.getByTestId("module-history-open")).toHaveCount(0)
+      }
       await openErpAiChat(page)
       await page.getByTestId("erp-ai-chat-panel").getByRole("button", { name: "History", exact: true }).click()
       await expectAssistantHistory(page, "side")

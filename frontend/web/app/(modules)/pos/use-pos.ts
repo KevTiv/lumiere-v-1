@@ -395,7 +395,7 @@ export function usePOS(
 
   const setupWarehouses = warehouses.filter((row) =>
     parseStrictU64(row.companyId) === companyId && row.active &&
-    !!parseStrictU64(row.lotStockId) && !!parseStrictU64(row.outTypeId),
+    !!parseStrictU64(row.lotStockId) && parseStrictU64(row.outTypeId) !== undefined,
   );
   const setupJournals = journals.filter((row) =>
     parseStrictU64(row.companyId) === companyId && row.active !== false &&
@@ -430,7 +430,7 @@ export function usePOS(
       const pickingTypeId = parseStrictU64(warehouse?.outTypeId);
       const currencyId = parseStrictU64(pricelist?.currencyId);
       if (!name || !warehouseId || !journalId || !pricelistId || !paymentMethodId ||
-          !stockLocationId || !pickingTypeId || !currencyId) {
+          !stockLocationId || pickingTypeId === undefined || !currencyId) {
         throw new Error('Choose a warehouse, journal, pricelist and payment method from this company.');
       }
       const params: CreatePosConfigParams = {

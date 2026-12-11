@@ -214,6 +214,35 @@ static GLOBAL_HTTP_SQL_EXCLUDED_COLUMNS: Lazy<HashSet<String>> = Lazy::new(|| {
     .collect()
 });
 
+// The register verifies the selected session, tender and recorded order against
+// canonical reads. These are default projection fields, with custom masks still
+// applied by resolve_http_sql_columns.
+const POS_REGISTER_PROJECTIONS: &[(&str, &str, &[&str])] = &[
+    (
+        "pos-configs",
+        "PosConfig",
+        &[
+            "currency_id",
+            "iface_available_categ_ids",
+            "restrict_categ",
+            "use_pricelist",
+            "payment_method_ids",
+        ],
+    ),
+    (
+        "pos-payment-methods",
+        "PosPaymentMethod",
+        &["config_ids", "is_cash_count"],
+    ),
+    ("pos-sessions", "PosSession", &["user_id", "order_ids"]),
+    (
+        "products",
+        "Product",
+        &["available_in_pos", "currency_id", "taxes_id"],
+    ),
+    ("warehouses", "Warehouse", &["lot_stock_id", "out_type_id"]),
+];
+
 /// Per-resource columns allowed to survive global exclusions when selected by field policy.
 static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy::new(|| {
     let mut m: HashMap<String, HashSet<String>> = HashMap::new();
@@ -462,6 +491,11 @@ static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy:
         .map(String::from)
         .collect(),
     );
+    for (resource, _, columns) in POS_REGISTER_PROJECTIONS {
+        m.entry((*resource).into())
+            .or_default()
+            .extend(columns.iter().map(|column| (*column).to_owned()));
+    }
     m
 });
 
@@ -961,6 +995,20 @@ pub fn resolve_http_sql_columns(
             cols.push(field.into());
         }
     }
+    if let Some((_, _, register_fields)) = POS_REGISTER_PROJECTIONS
+        .iter()
+        .find(|(resource, _, _)| *resource == resource_key)
+    {
+        for &field in *register_fields {
+            if !cols.iter().any(|column| column == field)
+                && field_access.is_none_or(|access| {
+                    has_resource_field_projection_permission(Some(access), resource_key, field)
+                })
+            {
+                cols.push(field.into());
+            }
+        }
+    }
     // `company_id` is an authorization scope column, not an optional business
     // field. Keep it in custom projections whenever the canonical default
     // projection exposes it so api-server post-filters can verify SQL scope.
@@ -1341,6 +1389,32 @@ mod tests {
             subject_user_hex: None,
             subject_role_id: Some(access.role_id),
         });
+    }
+
+    #[test]
+    fn pos_register_projection_includes_checkout_fields_and_respects_masks() {
+        let operator = field_access(&["module:pos:read"]);
+        for &(resource, row_type, fields) in POS_REGISTER_PROJECTIONS {
+            let columns = resolve_http_sql_columns(resource, Some(&operator)).unwrap();
+            let generated = sql_column_list_for_generated_type(row_type).unwrap();
+            let mut masked = operator.clone();
+            select_fields(&mut masked, resource, &["name"]);
+            let masked_columns = resolve_http_sql_columns(resource, Some(&masked)).unwrap();
+            for &field in fields {
+                assert!(
+                    generated.iter().any(|column| column == field),
+                    "unknown {resource}.{field}"
+                );
+                assert!(
+                    columns.iter().any(|column| column == field),
+                    "missing {resource}.{field}"
+                );
+                assert!(
+                    !masked_columns.iter().any(|column| column == field),
+                    "mask exposed {resource}.{field}"
+                );
+            }
+        }
     }
 
     #[test]

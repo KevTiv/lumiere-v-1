@@ -96,24 +96,58 @@ test.describe(
       test.setTimeout(240_000)
       await gotoModule(page, "/pos", "pos")
 
-      const configs = await rows(page, "pos-configs")
-      const config = configs.find(
-        (row) => String(row.name ?? "") === "Front Desk Demo POS",
+      const seedConfig = (await rows(page, "pos-configs")).find(
+        (row) => row.name === "Front Desk Demo POS",
       )
-      const configId = scalarQueryId(config?.id)
-      const companyId = scalarQueryId(config?.companyId ?? config?.company_id)
-      const organizationId = scalarQueryId(
-        config?.organizationId ?? config?.organization_id,
-      )
-      if (configId == null || companyId == null || organizationId == null) {
-        throw new Error("seeded Front Desk Demo POS config is unavailable")
+      const companyId = scalarQueryId(seedConfig?.companyId ?? seedConfig?.company_id)
+      const organizationId = scalarQueryId(seedConfig?.organizationId ?? seedConfig?.organization_id)
+      const currencyId = scalarQueryId(seedConfig?.currencyId ?? seedConfig?.currency_id)
+      const warehouseId = scalarQueryId(seedConfig?.warehouseId ?? seedConfig?.warehouse_id)
+      const journalId = scalarQueryId(seedConfig?.journalId ?? seedConfig?.journal_id)
+      if (companyId == null || organizationId == null || currencyId == null ||
+          warehouseId == null || journalId == null) {
+        throw new Error("seeded Front Desk Demo POS configuration fields are unavailable")
       }
 
-      const beforeIds = new Set(
-        (await rows(page, "pos-sessions")).map((row) => scalarQueryId(row.id)),
+      const [pricelists, paymentMethods] = await Promise.all([
+        rows(page, "pricelists"),
+        rows(page, "pos-payment-methods"),
+      ])
+      const pricelistId = scalarQueryId(pricelists.find((row) =>
+        row.name === "Default Pricelist" && scalarQueryId(row.currencyId ?? row.currency_id) === currencyId,
+      )?.id)
+      const paymentMethod = paymentMethods.find((row) =>
+        scalarQueryId(row.companyId ?? row.company_id) === companyId &&
+        row.active === true &&
+        tagged(row.paymentMethodType ?? row.payment_method_type) === "Cash",
       )
+      const paymentMethodId = scalarQueryId(paymentMethod?.id)
+      if (pricelistId == null || paymentMethodId == null || typeof paymentMethod?.name !== "string") {
+        throw new Error("The seeded company requires a default pricelist and active cash payment method")
+      }
 
+      // Each attempt owns its register, so a failed assertion cannot leave the
+      // next retry blocked by an open session on the shared demo config.
+      const registerName = smokeName("COV-13 register")
       await page.getByTestId("pos-tab-admin").click()
+      await page.getByRole("button", { name: "Create POS Config", exact: true }).click()
+      await fillField(page, "name", registerName)
+      await chooseSelectOptionByValue(page, "warehouseId", warehouseId)
+      await chooseSelectOptionByValue(page, "journalId", journalId)
+      await chooseSelectOptionByValue(page, "pricelistId", pricelistId)
+      await chooseSelectOptionByValue(page, "paymentMethodId", paymentMethodId)
+      await submitForm(page, "pos-create-config")
+
+      let configId: number | null = null
+      await expect.poll(async () => {
+        const saved = (await rows(page, "pos-configs")).find((row) =>
+          row.name === registerName && scalarQueryId(row.companyId ?? row.company_id) === companyId,
+        )
+        configId = scalarQueryId(saved?.id)
+        return configId
+      }).not.toBeNull()
+      if (configId == null) throw new Error("Test register was not saved")
+
       await page.getByRole("button", { name: "Open POS Session" }).click()
       await expect(page.getByTestId("form-modal-pos-open-session")).toBeVisible({
         timeout: 15_000,
@@ -129,7 +163,6 @@ test.describe(
             const id = scalarQueryId(row.id)
             return (
               id != null &&
-              !beforeIds.has(id) &&
               scalarQueryId(row.configId ?? row.config_id) === configId &&
               tagged(row.state) === "Opened"
             )
@@ -143,11 +176,8 @@ test.describe(
 
       const amount = 49.99
       const productName = smokeName("COV-13 register product")
-      const posCategories = config?.ifaceAvailableCategIds ?? config?.iface_available_categ_ids
-      const categoryId = scalarQueryId(Array.isArray(posCategories) ? posCategories[0] : undefined)
-        ?? scalarQueryId((await rows(page, "product-categories"))[0]?.id)
-      const currencyId = scalarQueryId(config?.currencyId ?? config?.currency_id)
-      if (categoryId == null || currencyId == null) throw new Error("Missing POS product category or currency")
+      const categoryId = scalarQueryId((await rows(page, "product-categories"))[0]?.id)
+      if (categoryId == null) throw new Error("Missing POS product category")
       const uomId = await fetchFirstUomId(page)
       await callReducerBff(page, "create_product", [
         organizationId,
@@ -164,19 +194,13 @@ test.describe(
         }, "CreateProductParams"),
       ])
 
-      const paymentMethod = (await rows(page, "pos-payment-methods")).find(
-        (row) => scalarQueryId(row.companyId ?? row.company_id) === companyId
-          && tagged(row.paymentMethodType ?? row.payment_method_type) === "Cash",
-      )
-      if (!paymentMethod?.name) throw new Error("No cash payment method is available for the company")
-
       await gotoModule(page, "/pos", "pos")
       await page.getByRole("combobox", { name: "Session", exact: true }).click()
       await page.getByTestId(`pos-register-session-${openedSessionId}`).click()
       await page.getByRole("button", { name: new RegExp(productName) }).click()
       await page.getByRole("button", { name: /^Charge/ }).click()
       const paymentDialog = page.getByRole("dialog")
-      await paymentDialog.getByRole("button", { name: String(paymentMethod.name), exact: true }).click()
+      await paymentDialog.getByRole("button", { name: paymentMethod.name, exact: true }).click()
       await paymentDialog.getByLabel("Amount tendered").fill(String(amount))
       await paymentDialog.getByRole("button", { name: "Record payment", exact: true }).click()
       await expect(page.getByRole("dialog")).toContainText(/TICKET-/)

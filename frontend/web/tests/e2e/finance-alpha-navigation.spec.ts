@@ -146,10 +146,10 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
   test("opens each expanded workspace by direct URL after reload", async ({ page }) => {
     const writes = observeWrites(page)
     for (const id of EXPANDED) {
-      await gotoModule(page, `/${id}`)
+      await gotoModule(page, `/${id}`, id)
       await page.reload()
       await expect(page).toHaveURL((url) => url.pathname === `/${id}`)
-      await expect(page.locator("main:visible")).toBeVisible()
+      await expect(page.getByTestId(`module-view-${id}`)).toBeVisible()
     }
     expect(writes).toEqual([])
   })
