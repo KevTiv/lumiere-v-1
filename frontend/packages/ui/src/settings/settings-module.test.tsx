@@ -45,16 +45,16 @@ it("keeps personal language settings accessible in the alpha without granting ad
   await act(async () => root.unmount())
 })
 
-it("shows alpha administrators their personal preferences alongside the existing AI section", async () => {
+it("shows alpha administrators standard Settings and the existing AI section", async () => {
   access.admin = true
   access.allowed = true
   const host = document.createElement("div")
   document.body.append(host)
   const root = createRoot(host)
   await act(async () => { root.render(<SettingsModule firstOrgProfile />) })
-  expect(host.querySelector('[data-testid="settings-section-my-profile"]')).not.toBeNull()
+  expect(host.querySelector('[data-testid="settings-section-profile"]')).not.toBeNull()
   expect(host.querySelector('[data-testid="settings-section-ai"]')).not.toBeNull()
-  expect(host.querySelector('[data-testid="settings-section-users"]')).toBeNull()
+  expect(host.querySelector('[data-testid="settings-section-users"]')).not.toBeNull()
   await act(async () => root.unmount())
 })
 

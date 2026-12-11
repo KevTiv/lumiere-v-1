@@ -1,6 +1,6 @@
 "use client"
 
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { apiFetch, fetchQueryList, type QueryRows, rqBigIntKey } from "../../http"
 import type {
@@ -118,6 +118,14 @@ export function useUpdateLeaveType(organizationId: bigint, companyId: bigint) {
   })
 }
 
+function invalidateLeaveWorklists(queryClient: QueryClient, organizationId: bigint) {
+  const key = rqBigIntKey(organizationId)
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['hr-leave-requests', key] }),
+    queryClient.invalidateQueries({ queryKey: ['hr-leaves-to-approve', key] }),
+  ])
+}
+
 export function useSubmitLeave(organizationId: bigint, companyId: bigint) {
   const qc = useQueryClient()
   return useMutation<CanonicalRecordRef, Error, ScalarId>({
@@ -129,9 +137,7 @@ export function useSubmitLeave(organizationId: bigint, companyId: bigint) {
       if (!r.ok) throw new Error(await responseErrorMessage(r))
       return readLeaveStateEffect(organizationId, companyId, id, ["Confirm"], "Leave did not read back as submitted")
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['hr-leave-requests', rqBigIntKey(organizationId)] })
-    },
+    onSuccess: () => invalidateLeaveWorklists(qc, organizationId),
   })
 }
 
@@ -146,9 +152,7 @@ export function useApproveLeave(organizationId: bigint, companyId: bigint) {
       if (!r.ok) throw new Error(await responseErrorMessage(r))
       return readLeaveStateEffect(organizationId, companyId, id, ["ValidatedOne", "Validated"], "Leave approval did not take effect; it may be waiting on a workflow review")
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['hr-leave-requests', rqBigIntKey(organizationId)] })
-    },
+    onSuccess: () => invalidateLeaveWorklists(qc, organizationId),
   })
 }
 
@@ -163,9 +167,7 @@ export function useRefuseLeave(organizationId: bigint, companyId: bigint) {
       if (!r.ok) throw new Error(await responseErrorMessage(r))
       return readLeaveStateEffect(organizationId, companyId, id, ["Refused"], "Leave did not read back as refused")
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['hr-leave-requests', rqBigIntKey(organizationId)] })
-    },
+    onSuccess: () => invalidateLeaveWorklists(qc, organizationId),
   })
 }
 
@@ -178,9 +180,7 @@ export function useResetLeaveToDraft(organizationId: bigint, companyId: bigint) 
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to reset leave to draft')
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['hr-leave-requests', rqBigIntKey(organizationId)] })
-    },
+    onSuccess: () => invalidateLeaveWorklists(qc, organizationId),
   })
 }
 

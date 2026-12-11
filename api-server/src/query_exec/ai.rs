@@ -119,21 +119,6 @@ pub(crate) async fn read_ai_skill_test_runs(
     return Ok(rows);
 }
 
-pub(super) async fn read_ai_action_drafts_inbox(
-    client: &StdbClient,
-    organization_id: u64,
-) -> Result<Vec<Value>, ApiError> {
-    // `ai_action_draft` has `organization_id`; `company_id IN (...)` is redundant and
-    // SpacetimeDB SQL does not support `IN` clauses. Scope by org only.
-    // HTTP SQL does not support server-side ordering on this table — sort in Rust.
-    let sql = format!(
-        "SELECT id, organization_id, company_id, status, reducer_name, params_json, summary, confidence, elevated, warnings_json, source_query, ui_context_json, proposed_by, reviewed_by, reviewed_at, reject_reason, executed_at, execution_error, execution_record_id, expires_at, create_date, write_date, metadata FROM ai_action_draft WHERE organization_id = {organization_id} AND status = 'pending'"
-    );
-    let mut rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
-    sort_rows_by_id_desc(&mut rows);
-    return Ok(rows);
-}
-
 pub(super) async fn read_ai_insights(
     client: &StdbClient,
     organization_id: u64,

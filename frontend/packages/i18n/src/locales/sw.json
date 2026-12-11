@@ -700,7 +700,8 @@
       "viewSettings": "Mipangilio ya mwonekano"
     },
     "restore": "Rejesha",
-    "previous": "Iliyotangulia"
+    "previous": "Iliyotangulia",
+    "permissionDenied": "Huna ruhusa"
   },
   "navigation": {
     "overview": "Muhtasari",

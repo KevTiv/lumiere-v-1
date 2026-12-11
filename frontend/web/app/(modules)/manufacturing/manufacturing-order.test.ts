@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { manufacturingOrderHref, manufacturingOrderStatusBar, producedPercent, workordersOfOrder } from './manufacturing-order';
+import { manufacturingCompletionTrend, manufacturingOrderHref, manufacturingOrderStatusBar, producedPercent, workordersOfOrder } from './manufacturing-order';
 
 const t = (_key: string, options?: Record<string, unknown>) => String(options?.defaultValue ?? _key);
 const stateOf = (state: string) => ({ state: { tag: state } });
@@ -42,4 +42,23 @@ test('work orders are matched to their production whichever way the id is spelle
   const rows = [{ id: 1, productionId: 5 }, { id: 2, production_id: '5' }, { id: 3, productionId: 6 }];
 
   assert.deepEqual(workordersOfOrder(rows, '5').map((r) => r.id), [1, 2]);
+});
+
+test('weekly completion counts keep planned and actual work separate across UTC weeks', () => {
+  const values = manufacturingCompletionTrend([
+    {
+      state: { tag: 'Done' },
+      datePlannedFinished: '2026-12-06T23:59:59Z',
+      dateFinished: { microsSinceUnixEpoch: BigInt(Date.parse('2026-12-07T00:00:00Z')) * 1000n },
+      qtyProduced: 100,
+    },
+    { state: 'Draft', datePlannedFinished: '2026-12-11T08:00:00Z' },
+    { state: 'Cancelled', datePlannedFinished: '2026-12-11T08:00:00Z' },
+    { state: 'Done', datePlannedFinished: '2026-10-12T08:00:00Z', dateFinished: '2026-10-12T12:00:00Z' },
+  ], new Date('2026-12-11T18:00:00Z'));
+  assert.deepEqual(values.slice(-2), [
+    { week: '2026-11-30', planned: 1, finished: 0 },
+    { week: '2026-12-07', planned: 1, finished: 1 },
+  ]);
+  assert.deepEqual(manufacturingCompletionTrend([], new Date('2026-12-11T18:00:00Z')), []);
 });

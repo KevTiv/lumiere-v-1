@@ -33,8 +33,8 @@ use access_control::{
     read_roles, read_user_organization, read_user_roles, require_ui_child_read_permission,
 };
 use ai::{
-    read_ai_action_drafts, read_ai_action_drafts_inbox, read_ai_agent_runs, read_ai_skill_fixtures,
-    read_ai_skill_releases, read_ai_skill_test_runs, read_ai_skill_versions,
+    read_ai_action_drafts, read_ai_agent_runs, read_ai_skill_fixtures, read_ai_skill_releases,
+    read_ai_skill_test_runs, read_ai_skill_versions,
 };
 pub use authoritative::execute_authorized_resource_record;
 pub(crate) use authoritative::{
@@ -145,6 +145,19 @@ async fn read_resource_query_for_company(
         )
     } else {
         None
+    };
+    let map_company_id = match (resource, requested_company_id) {
+        ("fleet-vehicles" | "pos-terminals", Some(company_id)) => Some(
+            resolve_membership_company_id(
+                client,
+                organization_id,
+                identity_hex,
+                Some(company_id),
+                "Cannot query another company's map records",
+            )
+            .await?,
+        ),
+        _ => None,
     };
     let purchasing_company_id = if purchasing_resource(resource) {
         Some(
@@ -272,7 +285,9 @@ async fn read_resource_query_for_company(
             return read_ai_skill_test_runs(client, organization_id, fa).await;
         }
         "ai-action-drafts-inbox" => {
-            return read_ai_action_drafts_inbox(client, organization_id).await;
+            return Err(ApiError::Forbidden(
+                "AI action draft inbox requires current session authority".into(),
+            ));
         }
         // Wave 4 DQ / legacy approval keys — served by `workflow_reads` before this match.
         // Arms remain so `lumiere-codegen` query_exec audit stays green.
@@ -534,8 +549,8 @@ async fn read_resource_query_for_company(
         filter_crm_company_rows(client, resource, organization_id, company_id, &mut rows).await?;
     }
     if let Some(company_id) = inventory_company_id {
-        if resource == "warehouse-3d-zones" {
-            inventory::filter_warehouse_zone_company_rows(
+        if matches!(resource, "warehouse-3d-zones" | "warehouse-geo") {
+            inventory::filter_warehouse_owned_company_rows(
                 client,
                 organization_id,
                 company_id,
@@ -546,7 +561,7 @@ async fn read_resource_query_for_company(
             inventory::filter_inventory_company_rows(resource, company_id, &mut rows);
         }
     }
-    if let Some(company_id) = purchasing_company_id {
+    if let Some(company_id) = purchasing_company_id.or(map_company_id) {
         rows.retain(|row| row_company_matches(row, company_id, false));
     }
     if let Some(company_id) = accounting_company_id {

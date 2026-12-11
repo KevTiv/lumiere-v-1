@@ -20,6 +20,7 @@ interface MapViewProps {
   defaultCenter?: [number, number]
   defaultZoom?: number
   className?: string
+  onPinClick?: (pin: MapPinData) => void
 }
 
 export function MapView({
@@ -29,6 +30,7 @@ export function MapView({
   defaultCenter = [20, 0],
   defaultZoom = 2,
   className,
+  onPinClick,
 }: MapViewProps) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const mapDivRef = useRef<HTMLDivElement>(null)
@@ -117,12 +119,13 @@ export function MapView({
           })
 
           marker.on("mouseout", () => setHovered(null))
+          if (onPinClick) marker.on("click", () => onPinClick(pin))
 
           marker.addTo(map)
           markersRef.current.push(marker)
         })
     })
-  }, [pins, layers, visibleLayers, mapReady])
+  }, [pins, layers, visibleLayers, mapReady, onPinClick])
 
   const layerMap = new Map(layers.map((l) => [l.id, l]))
   const CARD_WIDTH = 224

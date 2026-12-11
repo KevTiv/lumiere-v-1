@@ -714,7 +714,8 @@
       "viewSettings": "Igenamiterere ry’uko bigaragara"
     },
     "restore": "Garura",
-    "previous": "Ibanje"
+    "previous": "Ibanje",
+    "permissionDenied": "Nta burenganzira ufite"
   },
   "navigation": {
     "overview": "Incamake",

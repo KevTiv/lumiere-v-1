@@ -19,6 +19,8 @@ export function posOrderDisplayRow(order: Row): Row {
     reference,
     state: variantTag(order.state),
     amountTotal: Number(order.amountTotal ?? order.amount_total ?? 0),
+    amountPaid: order.amountPaid ?? order.amount_paid ?? null,
+    amountReturn: order.amountReturn ?? order.amount_return ?? null,
     partner,
     dateOrder: rawDate == null ? null : timestampToIso(rawDate),
   };

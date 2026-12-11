@@ -67,7 +67,10 @@ export const posFormConfigs = (t: TFunction): Record<PosFormAction, FormConfig> 
         id: "config",
         fields: [
           { id: "config-name", type: "text", name: "name", label: t("pos.admin.forms.fields.name"), required: true },
-          { id: "config-active", type: "switch", name: "isActive", label: t("pos.admin.forms.fields.activeByDefault"), defaultValue: true },
+          { id: "config-warehouse", type: "select", name: "warehouseId", label: t("pos.admin.forms.fields.warehouse", { defaultValue: "Warehouse" }), required: true, options: [] },
+          { id: "config-journal", type: "select", name: "journalId", label: t("pos.admin.forms.fields.journal", { defaultValue: "Sales journal" }), required: true, options: [] },
+          { id: "config-pricelist", type: "select", name: "pricelistId", label: t("pos.admin.forms.fields.pricelist", { defaultValue: "Pricelist" }), required: true, options: [] },
+          { id: "config-payment-method", type: "select", name: "paymentMethodId", label: t("pos.admin.forms.fields.paymentMethod", { defaultValue: "Payment method" }), required: true, options: [] },
         ],
       },
     ],

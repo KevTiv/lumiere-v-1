@@ -50,14 +50,24 @@ test.describe("COV-24 distributor order-to-cash workspace", { tag: ["@p0", "@cov
     await expect(page.getByTestId(`distributor-o2c-stage-${orderId}`)).toHaveText("To deliver")
     await expect(page.getByTestId(`distributor-o2c-exception-${orderId}-delivery_incomplete`)).toBeVisible()
     await expect(page.getByTestId(`distributor-o2c-exception-${orderId}-no_delivery`)).toHaveCount(0)
+    await expect(page.getByTestId(`distributor-o2c-row-${draftOrderId}`)).toHaveCount(0)
+    await page.getByLabel("Search orders").fill(String(orderId))
+    await page.getByLabel("Stage", { exact: true }).selectOption("to_deliver")
+    await row.click()
     await expect(page.getByTestId(`distributor-o2c-order-${orderId}`)).toHaveAttribute("href", orderHref(orderId))
     await expect(page.getByTestId(`distributor-o2c-${orderId}-picking-${delivery!.id}`)).toHaveAttribute(
       "href",
       pickingHref(delivery!.id),
     )
-    await expect(page.getByTestId(`distributor-o2c-row-${draftOrderId}`)).toHaveCount(0)
-
     // The picking link lands on exactly that transfer in Inventory.
+    await page.getByTestId(`distributor-o2c-${orderId}-picking-${delivery!.id}`).click()
+    await expectCanonicalPickingFocus(page, delivery!.id, "inventory")
+    await page.goBack()
+    await expect(page.getByLabel("Search orders")).toHaveValue(String(orderId))
+    await expect(page.getByLabel("Stage", { exact: true })).toHaveValue("to_deliver")
+    await expect(page.getByTestId("distributor-o2c-inspector")).toBeVisible()
+    await page.reload()
+    await expect(page.getByTestId("distributor-o2c-inspector")).toBeVisible()
     await page.getByTestId(`distributor-o2c-${orderId}-picking-${delivery!.id}`).click()
     await expectCanonicalPickingFocus(page, delivery!.id, "inventory")
 
@@ -84,8 +94,7 @@ test.describe("COV-24 distributor order-to-cash workspace", { tag: ["@p0", "@cov
       const readerPage = await readerContext.newPage()
       await signIn(readerPage, "fixture.reader@example.test", PERSONA_PASSWORD)
       await gotoModule(readerPage, "/distributor", "distributor")
-      // Live queries can keep the network busy; wait for the hydrated empty workspace.
-      await expect(readerPage.getByTestId("distributor-o2c-empty")).toBeVisible({ timeout: 30_000 })
+      await expect(readerPage.getByTestId("distributor-o2c-denied")).toBeVisible({ timeout: 30_000 })
       await expect(readerPage.getByTestId(`distributor-o2c-row-${orderId}`)).toHaveCount(0)
     } finally {
       await readerContext.close()

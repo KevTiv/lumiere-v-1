@@ -756,7 +756,8 @@
       "viewSettings": "View settings"
     },
     "restore": "Restore",
-    "previous": "Previous"
+    "previous": "Previous",
+    "permissionDenied": "Permission denied"
   },
   "navigation": {
     "overview": "Overview",
@@ -5519,7 +5520,10 @@
         "ValidatedOne": "Second Approval",
         "Validated": "Approved",
         "Refused": "Refused"
-      }
+      },
+      "reviewDescription": "Submitted leave requests awaiting a decision.",
+      "reviewEmpty": "No leave requests are awaiting approval.",
+      "reviewTab": "Review leave"
     },
     "contracts": {
       "title": "Contracts",
@@ -9808,7 +9812,8 @@
       "oeeEfficiency": "OEE Efficiency",
       "readyWorkOrders": "Ready Work Orders",
       "workCenterFallback": "Work Center {{number}}",
-      "productFallback": "Product {{id}}"
+      "productFallback": "Product {{id}}",
+      "completions": "Weekly order completions (UTC)"
     },
     "errors": {
       "noActiveCompany": "Select an active company before continuing."
@@ -10173,6 +10178,19 @@
         "finish": "Finish work order",
         "finishConfirm": "Stop the clock and mark this work order done. Open quality checks must already pass.",
         "start": "Start work order"
+      },
+      "materials": "Materials and output",
+      "plannedStartDateFilter": "Planned start (UTC)",
+      "stockMoves": {
+        "empty": "No material or output stock movements have been recorded for this order.",
+        "kind": "Movement",
+        "material": "Material consumed",
+        "move": "Stock move",
+        "output": "Output received",
+        "quantity": "Recorded quantity",
+        "title": "Recorded stock movements",
+        "unavailable": "Some recorded movements could not be verified for this order.",
+        "unit": "Unit"
       }
     }
   },
@@ -10290,7 +10308,13 @@
         "name": "Description",
         "unitAmount": "Hours",
         "amount": "Amount"
-      }
+      },
+      "awaitingReview": "To validate",
+      "rejected": "Rejected",
+      "reviewDescription": "Draft timesheets awaiting manager validation.",
+      "reviewEmpty": "No timesheets are awaiting validation.",
+      "reviewTab": "Review timesheets",
+      "validated": "Validated"
     },
     "gantt": {
       "title": "Gantt View",
@@ -10499,7 +10523,11 @@
     },
     "inlineEdit": {
       "nameRequired": "A project needs a name"
-    }
+    },
+    "resources": {
+      "title": "Resources"
+    },
+    "title": "Projects"
   },
   "calendar": {
     "confirmDelete": "Are you sure you want to delete this event?",
@@ -13569,7 +13597,10 @@
       "submit": "Submit",
       "award": "Award",
       "reject": "Reject",
-      "archive": "Archive"
+      "archive": "Archive",
+      "approveForAward": "Approve for award",
+      "openSaleOrder": "Open sales order",
+      "saleOrderCreated": "Sales order created"
     },
     "forms": {
       "newProposal": {
@@ -13866,7 +13897,10 @@
         "cash": "Cash",
         "card": "Card",
         "split": "Split"
-      }
+      },
+      "method": "Payment method",
+      "externalPayment": "Collect payment with the selected method before recording the sale.",
+      "record": "Record payment"
     },
     "receipt": {
       "title": "Receipt",
@@ -13954,7 +13988,11 @@
           "session": "Session",
           "openingBalance": "Opening balance",
           "closingBalance": "Closing balance",
-          "activeByDefault": "Active by default"
+          "activeByDefault": "Active by default",
+          "journal": "Sales journal",
+          "paymentMethod": "Payment method",
+          "pricelist": "Pricelist",
+          "warehouse": "Warehouse"
         },
         "createTerminal": {
           "title": "Create POS Terminal",
@@ -14010,7 +14048,10 @@
       },
       "stopAt": "Closed",
       "openNew": "Open a new session",
-      "orders": "Orders"
+      "orders": "Orders",
+      "cashMovement": "Closing cash less opening cash",
+      "recordedSales": "Recorded sales total",
+      "unavailable": "Session could not be loaded"
     },
     "orders": {
       "columns": {
@@ -14018,7 +14059,9 @@
         "partner": "Customer",
         "reference": "Reference",
         "state": "State",
-        "total": "Total"
+        "total": "Total",
+        "amountPaid": "Tendered",
+        "amountReturn": "Change"
       },
       "emptyMessage": "No orders in this session",
       "error": "Orders could not be loaded",
@@ -14027,6 +14070,17 @@
       "loadMoreHint": "No orders for this session in the pages loaded so far.",
       "searchPlaceholder": "Search orders",
       "title": "Orders"
+    },
+    "register": {
+      "allTerminals": "Show all terminals",
+      "checkoutUnavailable": "Checkout unavailable. Confirm your permissions and the session’s currency and payment methods.",
+      "chooseSession": "Choose an open session",
+      "noProducts": "No products match this view.",
+      "openSessionFirst": "Open a session from Administration before charging.",
+      "openSessions": "Open sessions",
+      "reviewSession": "Review session orders",
+      "session": "Session",
+      "terminalUnavailable": "The linked terminal is unavailable in this company."
     }
   },
   "aiChat": {
@@ -15311,7 +15365,16 @@
         }
       }
     },
-    "controls": "Map controls"
+    "controls": "Map controls",
+    "accessDenied": "You do not have access to the map.",
+    "emptyRecords": "There are no mappable records in the active company.",
+    "invalidCoordinates": "Enter a valid latitude and longitude.",
+    "layersDenied": "Some map layers are unavailable to your role.",
+    "layersUnavailable": "Some map records could not be loaded.",
+    "loadingResources": "Loading map resources…",
+    "noCoordinates": "No coordinates available",
+    "noVisibleRecords": "Select a map layer to see its records.",
+    "recordList": "Map records"
   },
   "fleet": {
     "workspace": {
@@ -15572,7 +15635,9 @@
   "trackers": {
     "page": {
       "title": "Trackers",
-      "description": "Dashboards and KPI trackers"
+      "description": "Dashboards and KPI trackers",
+      "emptyHint": "Edit this page to add a saved KPI, chart, or table for the active company.",
+      "emptyTitle": "No trackers on this page"
     }
   },
   "overview": {
@@ -18488,7 +18553,9 @@
   "forensics": {
     "page": {
       "title": "Forensics",
-      "description": "Incident tracking and analysis"
+      "description": "Incident tracking and analysis",
+      "activityDescription": "Inspect recorded changes and open the affected business records.",
+      "sources": "Audit sources"
     },
     "view": {
       "title": "Forensic Reports",
@@ -19193,7 +19260,12 @@
     "states": {
       "loadingSkills": "Loading skills…"
     },
-    "title": "AI Skills"
+    "title": "AI Skills",
+    "catalog": {
+      "empty": "No registered skills available",
+      "noResults": "No skills match your search",
+      "search": "Search skills"
+    }
   },
   "ui": {
     "datePicker": {

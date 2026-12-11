@@ -459,6 +459,14 @@ test.describe(
 
         if (!firstEffect) throw new Error("material effect disappeared")
         const firstMoveIds = [...firstEffect.stockMoveIds]
+        await page.goto(`/manufacturing/orders/${moId}?tab=materials`)
+        await expect(page.getByTestId("manufacturing-recorded-stock-moves")).toBeVisible()
+        for (const moveId of firstMoveIds) {
+          const href = `/inventory?tab=stock-moves&filter=${encodeURIComponent(`id:${moveId}`)}`
+          await expect(page.getByTestId(`manufacturing-recorded-move-${moveId}`)).toHaveAttribute("href", href)
+        }
+        await page.reload()
+        await expect(page.getByTestId(`manufacturing-recorded-move-${firstMoveIds[0]}`)).toBeVisible()
         const quantityAfterFirst = await componentLocationQuantity(
           page,
           companyId,

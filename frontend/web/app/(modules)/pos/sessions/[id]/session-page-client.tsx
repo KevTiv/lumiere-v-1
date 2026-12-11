@@ -4,6 +4,9 @@ import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from '@lumiere/i18n';
+import { useErpSession } from '@lumiere/erp-session';
+import { useRBAC } from '@lumiere/ui/lib/rbac-context';
+import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import {
   Button,
   EntityDetail,
@@ -44,7 +47,8 @@ import { usePosModuleSubscription } from '@/lib/module-subscription-hooks';
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { posOrderDisplayRow } from '../../pos-order-rows';
-import { cashDifference, isPosSessionOpen, posSessionStatusBar } from '../../pos-session';
+import { cashDifference, isPosSessionOpen, posSessionCanClose, posSessionStatusBar } from '../../pos-session';
+import { posSessionOwner } from '../../pos-checkout';
 
 interface PosSessionPageClientProps {
   sessionId: string;
@@ -73,15 +77,26 @@ function PosSessionPageLoaded({
 }: PosSessionPageClientProps & { organizationId: number }) {
   usePosModuleSubscription();
   const { t } = useTranslation();
+  const { identity, activeCompanyReady } = useErpSession();
+  const { permissionsReady, checkPermission } = useRBAC();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { orgId } = orgBigInts(organizationId);
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? undefined;
 
-  const { data: sessions = [], isLoading } = usePosSessions(orgId, initialSessions);
-  const { data: configs = [] } = usePosConfigs(orgId, initialConfigs);
+  const configRead = usePosConfigs(orgId, initialConfigs);
+  const sessionRead = usePosSessions(orgId, initialSessions);
+  const configs = useMemo(() => (configRead.data ?? []).filter((config) =>
+    activeCompanyReady && operatingCompanyId != null && parseStrictU64(config.companyId) === operatingCompanyId,
+  ), [configRead.data, activeCompanyReady, operatingCompanyId]);
+  const sessions = useMemo(() => (sessionRead.data ?? []).filter((row) =>
+    configs.some((config) => String(config.id) === String(row.configId)),
+  ), [sessionRead.data, configs]);
   const orders = usePosOrders(orgId, operatingCompanyId);
+  const canWrite = permissionsReady !== false && checkPermission('pos_session', 'write').allowed;
+  const canClose = canWrite && checkPermission('pos_session', 'close').allowed;
+  const canOpen = permissionsReady !== false && checkPermission('pos_session', 'create').allowed;
   const sessionOrders = useMemo(
     () => filterPosOrdersBySession(orders.rows, sessionId).map(posOrderDisplayRow),
     [orders.rows, sessionId],
@@ -102,7 +117,7 @@ function PosSessionPageLoaded({
   const configName = useMemo(() => {
     const id = String(session?.configId ?? session?.config_id ?? '');
     const config = (configs as unknown as Row[]).find((row) => String(row.id) === id);
-    return config ? String(config.name ?? id) : id;
+    return String(config?.name ?? id);
   }, [configs, session]);
 
   const navigation = useRecordNavigation<Row>({
@@ -127,8 +142,23 @@ function PosSessionPageLoaded({
     [pathname, router, searchParams],
   );
 
+  if (sessionRead.error || configRead.error) {
+    return (
+      <Empty data-testid="pos-session-page-unavailable">
+        <EmptyHeader>
+          <EmptyTitle>{t('pos.session.unavailable', { defaultValue: 'Session could not be loaded' })}</EmptyTitle>
+          <EmptyDescription>{(sessionRead.error ?? configRead.error)?.message}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button variant="outline" onClick={() => { void sessionRead.refetch(); void configRead.refetch(); }}>
+            {t('common.retry', { defaultValue: 'Retry' })}
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
   if (!session) {
-    if (isLoading) {
+    if (!activeCompanyReady || sessionRead.isLoading || configRead.isLoading) {
       return (
         <div className="space-y-4" data-testid="pos-session-page-loading">
           <Skeleton className="h-6 w-64" />
@@ -158,7 +188,9 @@ function PosSessionPageLoaded({
   const label = String(session.name || '').trim() || `#${sessionId}`;
   const status = posSessionStatusBar(session, t);
   const open = isPosSessionOpen(session);
-  const difference = cashDifference(session);
+  const difference = open ? null : cashDifference(session);
+  const canCloseThisSession = canClose && posSessionCanClose(session) && posSessionOwner(session, identity);
+  const currencyId = configs.find((config) => String(config.id) === String(session.configId ?? session.config_id))?.currencyId;
 
   const closeForm: FormConfig = {
     id: 'pos-close-session-page',
@@ -193,9 +225,10 @@ function PosSessionPageLoaded({
           { key: 'orderCount', label: t('pos.admin.sessions.columns.orderCount'), type: 'number' as const },
           { key: 'startAt', label: t('pos.session.startAt', { defaultValue: 'Opened' }), type: 'datetime' as const },
           { key: 'stopAt', label: t('pos.session.stopAt', { defaultValue: 'Closed' }), type: 'datetime' as const },
-          { key: 'cashRegisterBalanceStart', label: t('pos.session.cashStart', { defaultValue: 'Opening cash' }), type: 'currency' as const },
-          { key: 'cashRegisterBalanceEndReal', label: t('pos.session.cashEnd', { defaultValue: 'Counted cash' }), type: 'currency' as const },
-          { key: 'cashDifference', label: t('pos.session.cashDifference', { defaultValue: 'Difference' }), type: 'currency' as const },
+          { key: 'cashRegisterBalanceStart', label: t('pos.session.cashStart', { defaultValue: 'Opening cash' }), type: 'currency' as const, currencyKey: 'currencyId' },
+          { key: 'countedCash', label: t('pos.session.cashEnd', { defaultValue: 'Counted cash' }), type: 'currency' as const, currencyKey: 'currencyId' },
+          { key: 'cashDifference', label: t('pos.session.cashMovement', { defaultValue: 'Closing cash less opening cash' }), type: 'currency' as const, currencyKey: 'currencyId' },
+          { key: 'cashRegisterTotalEntryEncoding', label: t('pos.session.recordedSales', { defaultValue: 'Recorded sales total' }), type: 'currency' as const, currencyKey: 'currencyId' },
         ],
       },
     ],
@@ -218,7 +251,7 @@ function PosSessionPageLoaded({
         actions={
           open ? (
             <>
-              <Button
+              {canWrite ? <Button
                 variant="outline"
                 size="sm"
                 disabled={computeTotals.isPending}
@@ -234,12 +267,12 @@ function PosSessionPageLoaded({
                 }
               >
                 {t('pos.admin.forms.computeTotals.title')}
-              </Button>
-              <Button size="sm" data-testid="pos-session-close" onClick={() => setClosing(true)}>
+              </Button> : null}
+              {canCloseThisSession ? <Button size="sm" data-testid="pos-session-close" onClick={() => setClosing(true)}>
                 {t('pos.admin.forms.closeSession.title')}
-              </Button>
+              </Button> : null}
             </>
-          ) : configId ? (
+          ) : configId && canOpen ? (
             <Button variant="outline" size="sm" data-testid="pos-session-open-new" onClick={() => setOpening(true)}>
               {t('pos.session.openNew', { defaultValue: 'Open a new session' })}
             </Button>
@@ -251,7 +284,7 @@ function PosSessionPageLoaded({
           {
             id: 'overview',
             label: t('common.overview', { defaultValue: 'Overview' }),
-            content: <EntityDetail config={detailConfig} data={{ ...session, configName, cashDifference: difference }} />,
+            content: <EntityDetail config={detailConfig} data={{ ...session, configName, currencyId, countedCash: open ? null : session.cashRegisterBalanceEndReal, cashDifference: difference }} />,
           },
           {
             id: 'orders',
@@ -277,7 +310,7 @@ function PosSessionPageLoaded({
                   <Skeleton className="h-40 w-full" />
                 ) : (
                   <>
-                    <EntityView config={posOrdersTableConfig(t)} data={sessionOrders} />
+                    <EntityView config={posOrdersTableConfig(t)} data={sessionOrders.map((order) => ({ ...order, currencyId }))} />
                     {orders.hasNextPage ? (
                       <div className="flex items-center gap-3">
                         <Button
@@ -320,7 +353,7 @@ function PosSessionPageLoaded({
         ]}
       />
 
-      {opening ? (
+      {opening && canOpen ? (
         <FormModal
           open
           onOpenChange={(next) => {
@@ -345,7 +378,7 @@ function PosSessionPageLoaded({
         />
       ) : null}
 
-      {closing ? (
+      {closing && canCloseThisSession ? (
         <FormModal
           open
           onOpenChange={(next) => {

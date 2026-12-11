@@ -47,64 +47,41 @@ describe("first-org product surface census", () => {
     ).toEqual(currentModuleRouteHrefs())
   })
 
-  it("shows Finance and admitted operations navigation while Settings stays in REVIEW", () => {
-    const memberGroups = buildNavGroups((key) => key, {
+  it("admits the expanded pages for direct routes and shared discovery", () => {
+    const discover = (isAdmin: boolean) => buildNavGroups((key) => key, {
       firstOrgProfile: true,
-      isAdmin: false,
-    })
-    expect(memberGroups.map((group) => group.label)).toEqual([
-      "nav.groups.finance",
-      "nav.groups.operations",
-    ])
-    expect(memberGroups.flatMap((group) => group.items.map((item) => item.surfaceId))).toEqual([
-      "accounting",
-      "sales",
-      "crm",
-      "purchasing",
-      "reports",
-      "subscriptions",
-      "expenses",
-      "products",
-      "warehouse",
-      "inventory",
-      "fleet",
-    ])
-
-    const adminIds = buildNavGroups((key) => key, {
-      firstOrgProfile: true,
-      isAdmin: true,
+      workspaceProfile: "finance-alpha",
+      isAdmin,
     }).flatMap((group) => group.items.map((item) => item.surfaceId))
-    expect(adminIds).toEqual([
-      "accounting",
-      "sales",
-      "crm",
-      "purchasing",
-      "reports",
-      "subscriptions",
-      "expenses",
-      "products",
-      "warehouse",
-      "inventory",
-      "fleet",
-    ])
+
+    for (const id of [
+      "overview", "tasks", "approvals", "documents", "calendar",
+      "workflows", "manufacturing", "distributor", "pos", "proposals", "projects", "hr", "ai-harness", "ai-skills",
+    ]) {
+      expect(discover(false)).toContain(id)
+      expect(isFirstOrgPathAdmitted(`/${id}`, false, false)).toBe(true)
+      expect(isFirstOrgSurfaceAdmitted(id, true)).toBe(false)
+    }
+    for (const path of ["/manufacturing/orders/42", "/proposals/42", "/pos/sessions/42", "/projects/42"]) {
+      expect(isFirstOrgPathAdmitted(path, false, false)).toBe(true)
+    }
+    expect(discover(false)).not.toContain("settings")
+    expect(discover(true)).toContain("settings")
+
+    for (const id of ["messages", "helpdesk", "iot", "forensics", "map", "ai-action-drafts"]) {
+      expect(discover(true)).not.toContain(id)
+      expect(isFirstOrgRouteAdmitted(id, true)).toBe(id === "messages")
+    }
   })
 
-  it("keeps supporting ERP routes available without adding them to alpha navigation", () => {
-    expect(isFirstOrgRouteAdmitted("documents", false)).toBe(true)
-    expect(isFirstOrgRouteAdmitted("hr", true)).toBe(false)
-    expect(isFirstOrgRouteAdmitted("manufacturing", true)).toBe(false)
-    expect(isFirstOrgRouteAdmitted("forensics", true)).toBe(false)
-    expect(isFirstOrgRouteAdmitted("map", true)).toBe(false)
-    expect(isFirstOrgRouteAdmitted("ai-harness", true)).toBe(false)
-    expect(isFirstOrgRouteAdmitted("ai-skills", true)).toBe(false)
-  })
-
-  it("limits the tenant privacy settings exception to its exact path and organization writers", () => {
+  it("requires an admin for general settings and organization write for tenant privacy", () => {
+    for (const path of ["/settings", "/settings/import-jobs/4"]) {
+      expect(isFirstOrgPathAdmitted(path, true, false)).toBe(true)
+      expect(isFirstOrgPathAdmitted(path, false, true)).toBe(false)
+    }
     expect(isFirstOrgPathAdmitted("/settings/tenant-privacy", false, true)).toBe(true)
     expect(isFirstOrgPathAdmitted("/settings/tenant-privacy", true, false)).toBe(false)
-    for (const path of ["/settings", "/settings/import-jobs/4", "/settings/tenant-privacy/other", "/ai-harness"]) {
-      expect(isFirstOrgPathAdmitted(path, true, true)).toBe(false)
-    }
+    expect(isFirstOrgPathAdmitted("/settings/tenant-privacy/other", true, true)).toBe(false)
   })
 
   it("keeps every navigation destination aligned with the product surface authority", () => {
@@ -132,7 +109,7 @@ describe("first-org product surface census", () => {
         surface.firstOrgExposure === "hidden"
       ) {
         expect(isFirstOrgSurfaceAdmitted(surface.id, true)).toBe(false)
-        if (surface.boundedAlpha && surface.id !== "farm-batches") {
+        if (isFirstOrgNavigationAdmitted(surface.id, true) && surface.id !== "farm-batches") {
           expect(visibleSurfaceIds).toContain(surface.id)
         } else {
           expect(visibleSurfaceIds).not.toContain(surface.id)
@@ -214,7 +191,7 @@ describe("first-org product surface census", () => {
 
   it("rejects unknown and unrelated routes for members and administrators", () => {
     for (const isAdmin of [false, true]) {
-      for (const surfaceId of ["unknown", "manufacturing", "hr", "map", "forensics", "ai-harness"]) {
+      for (const surfaceId of ["unknown", "helpdesk", "iot", "map", "forensics"]) {
         expect(isFirstOrgNavigationAdmitted(surfaceId, isAdmin)).toBe(false)
         expect(isFirstOrgRouteAdmitted(surfaceId, isAdmin)).toBe(false)
       }

@@ -1,8 +1,10 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import type { TFunction } from "i18next"
 import type { JsonObject } from "@lumiere/api-client/json-object"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import {
   Button,
   Dialog,
@@ -10,7 +12,7 @@ import {
   DialogTitle,
   Input,
   Label,
-  usePermission,
+  useRBAC,
 } from "@lumiere/ui"
 import { ErpModalContent, ErpModalHeader, ErpModalBody } from "@lumiere/ui/components/erp-modal"
 import type { UseMutationResult } from "@tanstack/react-query"
@@ -174,28 +176,35 @@ export function WorkflowsRowDialog({
   const [testSignals, setTestSignals] = useState("")
   const [testCompleted, setTestCompleted] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const canStartWorkflow = usePermission("workflow_instance", "create")
-  const canSignalWorkflow = usePermission("workflow_instance", "write")
+  const { checkPermission, permissionsReady } = useRBAC()
+  const can = (resource: string, action: "read" | "write" | "create") =>
+    permissionsReady !== false && checkPermission(resource, action).allowed
+  const canReadWorkflows = can("workflow", "read")
+  const canEditWorkflows = can("workflow", "write")
+  const canStartWorkflow = can("workflow_instance", "create")
+  const canEditInstance = can("workflow_instance", "write")
 
   if (!row || !tabId) return null
 
   const id = rowId(row)
   const companyId = num(row, "companyId", "company_id")
-  const workflowId = num(row, "workflowId", "workflow_id")
+  const workflowId = parseStrictU64(row.workflowId ?? row.workflow_id)
   const workflowVersionId =
-    tabId === "versions" ? Number(id) : num(row, "workflowVersionId", "workflow_version_id")
+    parseStrictU64(tabId === "versions" ? row.id : row.workflowVersionId ?? row.workflow_version_id)
   const subjectModel = String(row.subjectModel ?? row.subject_model ?? row.model ?? "").trim()
-  const subjectId = num(row, "subjectId", "subject_id")
+  const subjectId = parseStrictU64(row.subjectId ?? row.subject_id)
   const isDraft = versionStatusTag(row.status) === "Draft" || row.statusTag === "Draft"
   const isPublished =
     versionStatusTag(row.status) === "Published" || row.statusTag === "Published"
+  const isRetired = versionStatusTag(row.status) === "Retired" || row.statusTag === "Retired"
   const isActive = instanceStateTag(row.state) === "Active" || row.stateTag === "Active"
   const signalKeys = Array.from(
     new Set(
       workflowEdges
         .filter(
           (edge) =>
-            num(edge, "workflowVersionId", "workflow_version_id") === workflowVersionId,
+            workflowVersionId != null &&
+            parseStrictU64(edge.workflowVersionId ?? edge.workflow_version_id) === workflowVersionId,
         )
         .map((edge) => optionString(edge.signalKey ?? edge.signal_key))
         .filter((key): key is string => key !== null),
@@ -233,8 +242,8 @@ export function WorkflowsRowDialog({
           },
         },
       })
-      if (isDraft) setTestCompleted(true)
-    }, !isDraft)
+      setTestCompleted(true)
+    }, false)
   }
 
   return (
@@ -243,7 +252,7 @@ export function WorkflowsRowDialog({
         <ErpModalHeader>
           <DialogTitle>
             {tabId === "versions"
-              ? t("workflows.rowDialog.versionTitle", { defaultValue: `Version #${id}` })
+              ? t("workflows.rowDialog.versionTitle", { id, defaultValue: "Version #{{id}}" })
               : tabId === "instances"
                 ? t("workflows.rowDialog.instanceTitle", { defaultValue: `Instance #${id}` })
                 : tabId === "operations"
@@ -300,14 +309,21 @@ export function WorkflowsRowDialog({
                 <dd>{String(row.name ?? "—")}</dd>
                 <dt className="text-muted-foreground">Status</dt>
                 <dd>{versionStatusTag(row.status) || String(row.statusTag ?? "—")}</dd>
+                <dt className="text-muted-foreground">Version</dt>
+                <dd>{String(row.version ?? "—")}</dd>
                 <dt className="text-muted-foreground">Draft revision</dt>
                 <dd>{String(row.draftRevision ?? row.draft_revision ?? "—")}</dd>
               </dl>
+              {optionString(row.description) ? (
+                <p className="whitespace-pre-wrap break-words text-muted-foreground">
+                  {optionString(row.description)}
+                </p>
+              ) : null}
               {isPublished &&
-              canStartWorkflow.allowed &&
+              canStartWorkflow &&
               operatingCompanyId != null &&
-              workflowId > 0 &&
-              workflowVersionId > 0 &&
+              workflowId &&
+              workflowVersionId &&
               subjectModel ? (
                 <div className="space-y-3 rounded border p-3">
                   <p className="font-medium">Start workflow</p>
@@ -360,7 +376,7 @@ export function WorkflowsRowDialog({
                   </Button>
                 </div>
               ) : null}
-              {isDraft ? (
+              {isDraft && canReadWorkflows ? (
                 <details className="rounded border p-3">
                   <summary className="cursor-pointer font-medium">Draft test inputs</summary>
                   <div className="mt-3 space-y-2">
@@ -402,9 +418,9 @@ export function WorkflowsRowDialog({
                   </div>
                 </details>
               ) : null}
-              {testCompleted ? <p role="status">Draft test completed.</p> : null}
+              {testCompleted ? <p role="status">{isDraft ? "Draft test completed." : "Simulation completed."}</p> : null}
               <div className="flex flex-wrap gap-2 pt-2">
-                {isDraft ? (
+                {isDraft && canEditWorkflows ? (
                   <Button
                     size="sm"
                     data-testid="workflow-version-publish"
@@ -423,7 +439,7 @@ export function WorkflowsRowDialog({
                     Publish
                   </Button>
                 ) : null}
-                <Button
+                {(isPublished || isRetired) && canEditWorkflows ? <Button
                   size="sm"
                   variant="outline"
                   data-testid="workflow-version-clone"
@@ -440,8 +456,8 @@ export function WorkflowsRowDialog({
                   disabled={mutations.cloneVersion.isPending}
                 >
                   Clone to draft
-                </Button>
-                <Button
+                </Button> : null}
+                {canReadWorkflows ? <Button
                   size="sm"
                   variant="outline"
                   data-testid="workflow-version-simulate"
@@ -449,9 +465,8 @@ export function WorkflowsRowDialog({
                   disabled={!subjectModel || mutations.simulateWorkflow.isPending || mutations.publishVersion.isPending}
                 >
                   {isDraft ? "Test draft" : "Simulate"}
-                </Button>
-                {versionStatusTag(row.status) === "Published" ||
-                row.statusTag === "Published" ? (
+                </Button> : null}
+                {isPublished && canEditWorkflows ? (
                   <Button
                     size="sm"
                     variant="destructive"
@@ -486,12 +501,22 @@ export function WorkflowsRowDialog({
                 <dt className="text-muted-foreground">State</dt>
                 <dd>{instanceStateTag(row.state) || String(row.stateTag ?? "—")}</dd>
                 <dt className="text-muted-foreground">Version</dt>
-                <dd>{String(row.workflowVersionId ?? row.workflow_version_id ?? "—")}</dd>
+                <dd>
+                  {workflowVersionId && canReadWorkflows ? (
+                    <Link
+                      href={`/workflows?tab=versions&highlight=${workflowVersionId}`}
+                      className="underline underline-offset-4"
+                      onClick={() => onOpenChange(false)}
+                    >
+                      {String(workflowVersionId)}
+                    </Link>
+                  ) : String(workflowVersionId ?? "—")}
+                </dd>
                 <dt className="text-muted-foreground">Revision</dt>
                 <dd>{String(row.revision ?? "—")}</dd>
               </dl>
 
-              {isActive && canSignalWorkflow.allowed && signalKeys.length > 0 ? (
+              {isActive && canEditInstance && workflowVersionId && subjectId && signalKeys.length > 0 ? (
                 <div className="space-y-3 rounded border p-3">
                   <p className="font-medium">Signal instance</p>
                   <div className="space-y-2">
@@ -534,7 +559,7 @@ export function WorkflowsRowDialog({
                 </div>
               ) : null}
 
-              {isActive ? (
+              {isActive && canEditWorkflows ? (
                 <div className="space-y-3 rounded border p-3">
                   <p className="font-medium">Migrate instance</p>
                   <div className="space-y-2">
@@ -604,29 +629,32 @@ export function WorkflowsRowDialog({
                     >
                       Migrate
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      data-testid="workflow-instance-cancel"
-                      onClick={() =>
-                        void run(() =>
-                          mutations.cancelWorkflow.mutateAsync({
-                            companyId: BigInt(companyId),
-                            instanceId: BigInt(Number(id)),
-                            expectedRevision: BigInt(Number(row.revision ?? 0)),
-                            reason: "Cancelled from workflows UI",
-                            idempotencyKey: newKey("cancel"),
-                            correlationId: newKey("corr"),
-                            causationId: undefined,
-                          }),
-                        )
-                      }
-                      disabled={mutations.cancelWorkflow.isPending}
-                    >
-                      Cancel instance
-                    </Button>
                   </div>
                 </div>
+              ) : null}
+
+              {isActive && canEditInstance ? (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  data-testid="workflow-instance-cancel"
+                  onClick={() =>
+                    void run(() =>
+                      mutations.cancelWorkflow.mutateAsync({
+                        companyId: BigInt(companyId),
+                        instanceId: BigInt(id),
+                        expectedRevision: BigInt(Number(row.revision ?? 0)),
+                        reason: "Cancelled from workflows UI",
+                        idempotencyKey: newKey("cancel"),
+                        correlationId: newKey("corr"),
+                        causationId: undefined,
+                      }),
+                    )
+                  }
+                  disabled={mutations.cancelWorkflow.isPending}
+                >
+                  Cancel instance
+                </Button>
               ) : null}
 
               <div className="space-y-2" data-testid="workflow-instance-decision-history">
@@ -659,7 +687,7 @@ export function WorkflowsRowDialog({
             </>
           ) : null}
 
-          {tabId === "operations" ? (
+          {tabId === "operations" && can("workflow_timer", "write") ? (
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
@@ -713,7 +741,7 @@ export function WorkflowsRowDialog({
                 <dt className="text-muted-foreground">Error</dt>
                 <dd>{String(row.errorSummary ?? row.error_summary ?? "—")}</dd>
               </dl>
-              <Button
+              {can("workflow_outbox", "write") ? <Button
                 size="sm"
                 variant="destructive"
                 data-testid="workflow-outbox-cancel"
@@ -732,11 +760,11 @@ export function WorkflowsRowDialog({
                 disabled={mutations.cancelOutbox.isPending}
               >
                 Cancel outbox
-              </Button>
+              </Button> : null}
             </div>
           ) : null}
 
-          {tabId === "migrations" ? (
+          {tabId === "migrations" && canEditWorkflows ? (
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"

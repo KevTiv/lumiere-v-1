@@ -70,3 +70,16 @@ test('save response advances revision without overwriting a newer local edit', (
   assert.equal(after.definition.baseRevision, '8')
   assert.equal(after.dirty, true)
 })
+
+test('save readback can add evidence to the submitted draft without leaving it dirty', () => {
+  const initial = stateFromSavedDraft(saved())
+  const submitted = updateDraft(initial, { ...initial.definition, title: 'Evidence preview' })
+  const definition = {
+    ...submitted.definition,
+    evidenceBinding: { companyId: '4', decisionIds: ['2'], claimIds: [] },
+  }
+  const result = stateAfterSave(submitted, saved({ revision: '8', definition }), submitted.definition)
+  assert.equal(result.dirty, false)
+  assert.equal(result.revision, '8')
+  assert.deepEqual(result.definition, { ...definition, baseRevision: '8' })
+})

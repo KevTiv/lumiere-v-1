@@ -17,6 +17,7 @@ import { LowStockPanel } from "./low-stock-panel"
 import { RedActionDraftPanel } from "./red-action-draft-panel"
 import { EvidenceReviewerPanel } from "./evidence-reviewer-panel"
 import { RunLifecyclePanel } from "./run-lifecycle-panel"
+import { savedLifecycleRun } from "./run-lifecycle"
 import { PlatformAiProfilePanel } from "./platform-ai-profile-panel"
 import { SearchIndexingPanel } from "./search-indexing-panel"
 import { TenantPrivacyPanel } from "./tenant-privacy-panel"
@@ -37,11 +38,7 @@ export function AiHarnessClient({
   const { t } = useTranslation()
   const calendarTimezone = useCalendarTimezone()
   const searchParams = useSearchParams()
-  const savedRunId = Number(searchParams.get("runId"))
-  const savedCompanyId = Number(searchParams.get("companyId"))
-  const savedRun = Number.isSafeInteger(savedRunId) && savedRunId > 0
-    && Number.isSafeInteger(savedCompanyId) && savedCompanyId > 0
-    ? { companyId: savedCompanyId, runId: savedRunId } : undefined
+  const savedRun = savedLifecycleRun(searchParams)
   const tabs: ModuleTab[] = [
     { id: "report-composer", label: t("aiHarness.tabs.reportComposer"), type: "custom" },
     { id: "report-analysis", label: t("aiHarness.reportAnalysis.title"), type: "custom" },
@@ -113,7 +110,12 @@ export function AiHarnessClient({
         </TabsContent>
 
         <TabsContent value="run-lifecycle">
-          <RunLifecyclePanel companies={companies} timeZone={calendarTimezone.timeZone} />
+          <RunLifecyclePanel
+            key={savedRun ? `${savedRun.companyId}:${savedRun.runId}` : "history"}
+            companies={companies}
+            timeZone={calendarTimezone.timeZone}
+            savedRun={savedRun}
+          />
         </TabsContent>
         <TabsContent value="search-indexing">
           <SearchIndexingPanel companies={companies} />

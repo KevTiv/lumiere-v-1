@@ -7,6 +7,7 @@ import {
   aiActionDraftRowToPayload,
   exactAiActionDraftPayload,
   fetchAiActionDraftPayload,
+  fetchAiActionDraftInboxRows,
   normalizeGatewayActionDraftResponse,
   resolvePersistedActionDrafts,
   type GatewayActionDraft,
@@ -240,6 +241,29 @@ test("unavailable or foreign-company exact readback never falls back to collecti
         "http://api.test/api/authoritative/ai-action-drafts/41?companyId=3",
       ),
     )
+  } finally {
+    globalThis.fetch = realFetch
+    registerLumiereApiClient(null)
+  }
+})
+
+
+test("reads the pending inbox for the selected company and keeps denial distinct from empty", async () => {
+  const realFetch = globalThis.fetch
+  registerLumiereApiClient(createLumiereApiClient({ baseUrl: "http://api.test", credentials: "omit" }))
+  try {
+    let response: Response
+    globalThis.fetch = async (input, init) => {
+      assert.equal(String(input), "http://api.test/api/query/ai-action-drafts-inbox?companyId=3")
+      assert.equal(init?.cache, "no-store")
+      return response
+    }
+    response = Response.json({ data: [] })
+    assert.deepEqual(await fetchAiActionDraftInboxRows(3), [])
+    response = Response.json({ error: "Denied" }, { status: 403 })
+    await assert.rejects(fetchAiActionDraftInboxRows(3), (error) => error instanceof HttpResponseError && error.status === 403)
+    response = Response.json({})
+    await assert.rejects(fetchAiActionDraftInboxRows(3), /Unable to read/)
   } finally {
     globalThis.fetch = realFetch
     registerLumiereApiClient(null)

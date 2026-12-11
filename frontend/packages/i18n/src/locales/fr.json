@@ -229,6 +229,11 @@
         "profile_required": "Aucun profil IA éligible n’est disponible. Demandez à l’administrateur de publier un profil par défaut, puis réessayez.",
         "preserved": "Paramètres IA existants conservés. Les réglages personnalisés ou désactivés déterminent toujours la disponibilité."
       }
+    },
+    "catalog": {
+      "empty": "Aucune compétence enregistrée",
+      "noResults": "Aucune compétence ne correspond à la recherche",
+      "search": "Rechercher une compétence"
     }
   },
   "recordChanges": {
@@ -714,7 +719,8 @@
       "viewSettings": "Paramètres d’affichage"
     },
     "restore": "Restaurer",
-    "previous": "Précédent"
+    "previous": "Précédent",
+    "permissionDenied": "Accès refusé"
   },
   "navigation": {
     "overview": "Vue d’ensemble",
@@ -5919,6 +5925,105 @@
     "review": {
       "rejectReasonRequired": "Motif du refus (requis)",
       "rejectReasonOptional": "Motif du refus (facultatif)"
+    }
+  },
+  "forensics": {
+    "page": {
+      "activityDescription": "Consultez les modifications enregistrées et ouvrez les fiches concernées.",
+      "sources": "Sources de l’audit"
+    }
+  },
+  "hr": {
+    "leaveRequests": {
+      "reviewDescription": "Demandes de congé soumises en attente d’une décision.",
+      "reviewEmpty": "Aucune demande de congé en attente d’approbation.",
+      "reviewTab": "Examiner les congés"
+    }
+  },
+  "manufacturing": {
+    "dashboard": {
+      "completions": "Ordres terminés par semaine (UTC)"
+    },
+    "page": {
+      "materials": "Matières et production",
+      "plannedStartDateFilter": "Début prévu (UTC)",
+      "stockMoves": {
+        "empty": "Aucun mouvement de matières ou de produits finis n’a été enregistré pour cet ordre.",
+        "kind": "Mouvement",
+        "material": "Matières consommées",
+        "move": "Mouvement de stock",
+        "output": "Produits reçus",
+        "quantity": "Quantité enregistrée",
+        "title": "Mouvements de stock enregistrés",
+        "unavailable": "Certains mouvements enregistrés n’ont pas pu être vérifiés pour cet ordre.",
+        "unit": "Unité"
+      }
+    }
+  },
+  "map": {
+    "accessDenied": "Vous n’avez pas accès à la carte.",
+    "emptyRecords": "Aucun enregistrement à cartographier dans la société active.",
+    "invalidCoordinates": "Saisissez une latitude et une longitude valides.",
+    "layersDenied": "Certaines couches sont indisponibles pour votre rôle.",
+    "layersUnavailable": "Certaines données cartographiques n’ont pas pu être chargées.",
+    "loadingResources": "Chargement des données cartographiques…",
+    "noCoordinates": "Coordonnées indisponibles",
+    "noVisibleRecords": "Sélectionnez une couche pour afficher ses données.",
+    "recordList": "Enregistrements de la carte"
+  },
+  "pos": {
+    "payment": {
+      "method": "Moyen de paiement",
+      "externalPayment": "Encaissez avec le moyen de paiement sélectionné avant d’enregistrer la vente.",
+      "record": "Enregistrer le paiement"
+    },
+    "register": {
+      "allTerminals": "Afficher tous les terminaux",
+      "checkoutUnavailable": "Encaissement indisponible. Vérifiez vos droits ainsi que la devise et les moyens de paiement de la session.",
+      "chooseSession": "Sélectionner une session ouverte",
+      "noProducts": "Aucun produit ne correspond à cette vue.",
+      "openSessionFirst": "Ouvrez une session dans Administration avant d’encaisser.",
+      "openSessions": "Sessions ouvertes",
+      "reviewSession": "Consulter les commandes de la session",
+      "session": "Session",
+      "terminalUnavailable": "Le terminal lié est indisponible dans cette société."
+    },
+    "admin": {
+      "forms": {
+        "fields": {
+          "journal": "Journal des ventes",
+          "paymentMethod": "Moyen de paiement",
+          "pricelist": "Liste de prix",
+          "warehouse": "Entrepôt"
+        }
+      }
+    }
+  },
+  "projects": {
+    "resources": {
+      "title": "Ressources"
+    },
+    "timesheets": {
+      "awaitingReview": "À valider",
+      "rejected": "Rejetées",
+      "reviewDescription": "Feuilles de temps en brouillon en attente de validation par un responsable.",
+      "reviewEmpty": "Aucune feuille de temps en attente de validation.",
+      "reviewTab": "Examiner les feuilles de temps",
+      "validated": "Validées"
+    },
+    "title": "Projets"
+  },
+  "proposals": {
+    "actions": {
+      "approveForAward": "Approuver avant attribution",
+      "openSaleOrder": "Ouvrir la commande client",
+      "saleOrderCreated": "Commande client créée"
+    }
+  },
+  "trackers": {
+    "page": {
+      "emptyHint": "Modifiez cette page pour ajouter un indicateur, un graphique ou un tableau enregistré pour la société active.",
+      "emptyTitle": "Aucun suivi sur cette page"
     }
   }
 }

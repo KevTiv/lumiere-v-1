@@ -52,7 +52,6 @@ import {
 import { createCountryForm, createCurrencyForm } from "../lib/settings-platform-form-configs"
 import { useRBAC } from "@/lib/rbac-context"
 import { useWorkspaceProfile } from "../lib/workspace-profile-context"
-import { isWorkspaceSurfaceVisible } from "../lib/workspace-profile"
 import { cn } from "@/lib/utils"
 import { mergeModuleStates, moduleQueryState } from "../lib/module-data-state"
 import { CountryPackReadinessPanel } from "./country-pack-readiness-panel"
@@ -1115,7 +1114,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                 {t("settings.organization.csvImport.toolbarRoles")}
               </Button>
             ) : null}
-            {isWorkspaceSurfaceVisible(workspaceProfile, "ai-skills") && canImportCsv("aiAgent") ? (
+            {workspaceProfile === "full" && canImportCsv("aiAgent") ? (
               <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("aiAgent")}>
                 {t("settings.organization.csvImport.toolbarAiAgents")}
               </Button>

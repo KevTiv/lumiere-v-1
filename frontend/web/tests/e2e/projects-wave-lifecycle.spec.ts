@@ -267,6 +267,12 @@ test.describe("Projects wave A lifecycle e2e @projects", () => {
     }
     expect((toValidateJson.data ?? []).some((r) => r.name === tsName)).toBe(true)
 
+    await page.goto(`/projects?tab=timesheet-review&filter=id%3A${timesheetId}`)
+    const queue = page.getByTestId("module-panel-projects-timesheet-review")
+    await expect(queue.getByTestId(`entity-row-${timesheetId}`)).toHaveText(/psa-hours/)
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await expect(queue.getByText(tsName, { exact: true })).toBeVisible()
+
     const unbilled = await page.request.get("/api/query/timesheets-unbilled")
     expect(unbilled.ok()).toBeTruthy()
 

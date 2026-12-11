@@ -1,9 +1,11 @@
 import { expect, test, type Page, type Request } from "@playwright/test"
+import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 
 import {
   callReducerBff,
   chooseSelectOptionByValue,
   fillField,
+  fetchFirstUomId,
   gotoModule,
   scalarQueryId,
   signIn,
@@ -15,8 +17,6 @@ import { matchesOperationResponse } from "./operation-response"
 const PERSONA_PASSWORD =
   process.env.E2E_FIRST_ORG_PERSONA_PASSWORD ?? "Password123$"
 
-const some = <T>(value: T) => ({ some: value })
-const none = { none: [] as [] }
 type Row = Record<string, unknown>
 
 function tagged(value: unknown): string {
@@ -141,68 +141,45 @@ test.describe(
       if (sessionId == null) throw new Error("opened POS session not found")
       const openedSessionId = sessionId
 
-      const product = (await rows(page, "products")).find(
-        (row) =>
-          scalarQueryId(row.id) != null &&
-          scalarQueryId(row.uomId ?? row.uom_id) != null,
-      )
-      const productId = scalarQueryId(product?.id)
-      const uomId = scalarQueryId(product?.uomId ?? product?.uom_id)
-      if (productId == null || uomId == null) {
-        throw new Error("no POS-capable product/uom is available")
-      }
+      const amount = 49.99
+      const productName = smokeName("COV-13 register product")
+      const posCategories = config?.ifaceAvailableCategIds ?? config?.iface_available_categ_ids
+      const categoryId = scalarQueryId(Array.isArray(posCategories) ? posCategories[0] : undefined)
+        ?? scalarQueryId((await rows(page, "product-categories"))[0]?.id)
+      const currencyId = scalarQueryId(config?.currencyId ?? config?.currency_id)
+      if (categoryId == null || currencyId == null) throw new Error("Missing POS product category or currency")
+      const uomId = await fetchFirstUomId(page)
+      await callReducerBff(page, "create_product", [
+        organizationId,
+        stdbParamsToJson({
+          name: productName,
+          categId: categoryId,
+          type: "consumable",
+          uomId,
+          uomPoId: uomId,
+          standardPrice: 10,
+          listPrice: amount,
+          currencyId,
+          availableInPos: true,
+        }, "CreateProductParams"),
+      ])
 
       const paymentMethod = (await rows(page, "pos-payment-methods")).find(
-        (row) =>
-          scalarQueryId(row.companyId ?? row.company_id) === companyId,
+        (row) => scalarQueryId(row.companyId ?? row.company_id) === companyId
+          && tagged(row.paymentMethodType ?? row.payment_method_type) === "Cash",
       )
-      const paymentMethodId = scalarQueryId(paymentMethod?.id)
-      if (paymentMethodId == null) {
-        throw new Error("no POS payment method is available for the company")
-      }
+      if (!paymentMethod?.name) throw new Error("No cash payment method is available for the company")
 
-      const amount = 49.99
-      await callReducerBff(page, "create_pos_order", [
-        organizationId,
-        {
-          session_id: openedSessionId,
-          partner_id: none,
-          lines: [
-            {
-              product_id: productId,
-              qty: 1,
-              uom_id: uomId,
-              price_unit: amount,
-              discount: 0,
-              tax_ids: [],
-              tax_amount: 0,
-              price_extra: 0,
-              name: some("COV-13 paid order"),
-              full_product_name: some("COV-13 paid order"),
-              customer_note: none,
-              attribute_value_ids: [],
-              is_reward_line: false,
-              reward_id: none,
-              coupon_id: none,
-              refunded_orderline_id: none,
-              loyalty_points: none,
-            },
-          ],
-          payments: [
-            {
-              payment_method_id: paymentMethodId,
-              amount,
-              transaction_id: some(smokeName("cov13-pos-payment")),
-              card_type: none,
-              cardholder_name: none,
-              card_number: none,
-              is_change: false,
-              is_tip: false,
-            },
-          ],
-          to_invoice: false,
-        },
-      ])
+      await gotoModule(page, "/pos", "pos")
+      await page.getByLabel("Session", { exact: true }).selectOption(String(openedSessionId))
+      await page.getByRole("button", { name: new RegExp(productName) }).click()
+      await page.getByRole("button", { name: /^Charge/ }).click()
+      const paymentDialog = page.getByRole("dialog")
+      await paymentDialog.getByRole("button", { name: String(paymentMethod.name), exact: true }).click()
+      await paymentDialog.getByLabel("Amount tendered").fill(String(amount))
+      await paymentDialog.getByRole("button", { name: "Record payment", exact: true }).click()
+      await expect(page.getByRole("dialog")).toContainText(/TICKET-/)
+      await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click()
 
       await expect
         .poll(async () => {
@@ -215,11 +192,11 @@ test.describe(
 
       await gotoModule(page, "/pos", "pos")
       await page.getByTestId("pos-tab-admin").click()
-      await page.getByRole("button", { name: "Close POS Session" }).click()
-      await expect(page.getByTestId("form-modal-pos-close-session")).toBeVisible({
+      await page.getByTestId(`pos-session-link-${openedSessionId}`).click()
+      await page.getByTestId("pos-session-close").click()
+      await expect(page.getByTestId("form-modal-pos-close-session-page")).toBeVisible({
         timeout: 15_000,
       })
-      await chooseSelectOptionByValue(page, "sessionId", sessionId)
       await fillField(page, "closingBalance", "149.99")
 
       const [closed] = await Promise.all([
@@ -227,7 +204,7 @@ test.describe(
           (response) => matchesOperationResponse(response, "close_pos_session"),
           { timeout: 45_000 },
         ),
-        submitForm(page, "pos-close-session"),
+        submitForm(page, "pos-close-session-page"),
       ])
       expect(closed.ok()).toBe(true)
 
@@ -257,6 +234,13 @@ test.describe(
       expect(effect.configOrganizationId).toBe(organizationId)
       expect(effect.configId).toBe(configId)
       expect(effect.stopAt).not.toBeNull()
+
+      await page.reload()
+      await expect(page.getByTestId("pos-session-close")).toHaveCount(0)
+      await page.getByRole("tab", { name: "Orders", exact: true }).click()
+      const savedOrders = page.getByTestId("pos-session-orders")
+      await expect(savedOrders.getByText(/TICKET-/)).toBeVisible()
+      await expect(savedOrders.getByText(/49[.,]99/).first()).toBeVisible()
 
       const stale = await replay(page, closed.request())
       expect(stale.status()).toBe(422)

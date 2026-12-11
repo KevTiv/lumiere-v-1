@@ -90,7 +90,7 @@ const alphaFinanceSurface = (
  * This is product admission metadata, not authorization. Server/Casbin policy
  * remains authoritative for reads and writes after a surface is admitted.
  * REVIEW entries remain fail-closed unless they carry an explicit bounded-alpha
- * decision or are an existing Finance support route. Neither exception promotes
+ * decision or are part of the alpha workspace and support scope. Neither exception promotes
  * the owning lifecycle's firstOrgExposure or its U5 evidence.
  */
 export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
@@ -281,7 +281,7 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
     firstOrgExposure: "hidden",
     owner: "GOV/CAP",
     requiredRole: null,
-    requiredCapability: "dashboard:analytics",
+    requiredCapability: "ai_action_draft",
     minimumEvidence: "P0/P1 governed AI surface admission",
     hiddenReason: "AI governance is independent of the T0 ERP denominator",
   },
@@ -307,7 +307,7 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
     firstOrgExposure: "hidden",
     owner: "GOV/CAP",
     requiredRole: null,
-    requiredCapability: "dashboard:analytics",
+    requiredCapability: "ai_skill",
     minimumEvidence: "P0/P1 governed AI surface admission",
     hiddenReason: "AI governance is independent of the T0 ERP denominator",
   },
@@ -409,6 +409,26 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
   },
 ] as const
 
+export const ALPHA_EXPANDED_WORKSPACES = new Set([
+  "workflows",
+  "manufacturing",
+  "distributor",
+  "pos",
+  "proposals",
+  "projects",
+  "hr",
+])
+
+export const ALPHA_AI_WORKSPACES = new Set(["ai-harness", "ai-skills"])
+
+const FIRST_ORG_SUPPORT_WORKSPACES = new Set([
+  "overview",
+  "tasks",
+  "approvals",
+  "documents",
+  "calendar",
+])
+
 const surfacesById = new Map(
   PRODUCT_SURFACES.map((surface) => [surface.id, surface]),
 )
@@ -454,7 +474,13 @@ export function isFirstOrgNavigationAdmitted(
 ): boolean {
   const surface = surfacesById.get(surfaceId)
   if (!surface) return false
-  if (isFirstOrgSurfaceAdmitted(surfaceId, isAdmin)) return true
+  if (
+    isFirstOrgSurfaceAdmitted(surfaceId, isAdmin) ||
+    ALPHA_EXPANDED_WORKSPACES.has(surfaceId) ||
+    ALPHA_AI_WORKSPACES.has(surfaceId) ||
+    FIRST_ORG_SUPPORT_WORKSPACES.has(surfaceId)
+  ) return true
+  if (surfaceId === "settings") return isAdmin
   return (
     surface.kind === "route" &&
     surface.target === "t0-business" &&
@@ -462,28 +488,12 @@ export function isFirstOrgNavigationAdmitted(
   )
 }
 
-const FIRST_ORG_FINANCE_SUPPORT_ROUTE_IDS = new Set([
-  "tasks",
-  "workflows",
-  "approvals",
-  "documents",
-  "calendar",
-  "messages",
-])
-
-/**
- * Alpha navigation is deliberately smaller than the set of usable routes.
- * This explicit allowlist keeps cross-module Finance links working without
- * making every review-state module reachable by a guessed URL.
- */
+/** Messages is also reachable through existing Finance handoffs. */
 export function isFirstOrgRouteAdmitted(
   surfaceId: string,
   isAdmin: boolean,
 ): boolean {
-  const surface = surfacesById.get(surfaceId)
-  if (!surface) return false
-  if (isFirstOrgNavigationAdmitted(surfaceId, isAdmin)) return true
-  return FIRST_ORG_FINANCE_SUPPORT_ROUTE_IDS.has(surface.id)
+  return surfaceId === "messages" || isFirstOrgNavigationAdmitted(surfaceId, isAdmin)
 }
 
 export const TENANT_PRIVACY_SETTINGS_PATH = "/settings/tenant-privacy"
@@ -494,6 +504,7 @@ export function isFirstOrgPathAdmitted(
   canManageTenantPrivacy: boolean,
 ): boolean {
   if (pathname === TENANT_PRIVACY_SETTINGS_PATH) return canManageTenantPrivacy
+  if (pathname.startsWith(`${TENANT_PRIVACY_SETTINGS_PATH}/`)) return false
   const surface = getProductSurfaceForPathname(pathname)
   return surface !== null && isFirstOrgRouteAdmitted(surface.id, isAdmin)
 }
