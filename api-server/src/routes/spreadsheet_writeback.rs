@@ -85,7 +85,9 @@ fn invalid_result() -> ApiError {
 
 pub(crate) async fn prepare(input: &WritebackInput) -> Result<WritebackResult, ApiError> {
     if input.updates.is_empty() || input.updates.len() > 1_000 {
-        return Err(ApiError::BadRequest("Invalid spreadsheet update count".into()));
+        return Err(ApiError::BadRequest(
+            "Invalid spreadsheet update count".into(),
+        ));
     }
     let source = STANDARD
         .decode(&input.source.content_base64)
@@ -93,7 +95,9 @@ pub(crate) async fn prepare(input: &WritebackInput) -> Result<WritebackResult, A
         .filter(|bytes| !bytes.is_empty() && bytes.len() <= MAX_WORKBOOK_BYTES)
         .ok_or_else(|| ApiError::BadRequest("Invalid spreadsheet source bytes".into()))?;
     if hex::encode(Sha256::digest(&source)) != input.source.sha256 {
-        return Err(ApiError::Conflict("The selected spreadsheet version changed".into()));
+        return Err(ApiError::Conflict(
+            "The selected spreadsheet version changed".into(),
+        ));
     }
     let bytes = serde_json::to_vec(input).map_err(ApiError::internal)?;
     let output = match writeback_workbook(&bytes).await {
@@ -140,12 +144,21 @@ struct Scope {
 
 async fn preview(
     State(state): State<Arc<AppState>>,
-    OrgSession { session, organization_id }: OrgSession,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
     Query(scope): Query<Scope>,
     Json(input): Json<WritebackInput>,
 ) -> Result<([(HeaderName, &'static str); 1], Json<WritebackResult>), ApiError> {
-    if input.updates.iter().any(|edit| edit.expected_previous.is_some()) {
-        return Err(ApiError::BadRequest("Prior output values must come from a saved publication".into()));
+    if input
+        .updates
+        .iter()
+        .any(|edit| edit.expected_previous.is_some())
+    {
+        return Err(ApiError::BadRequest(
+            "Prior output values must come from a saved publication".into(),
+        ));
     }
     let context = TrustedOperationContext::for_resource_read(&state, &session)?;
     if !has_resource_read_permission(Some(context.field_access()), "sale-orders") {

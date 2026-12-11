@@ -50,7 +50,8 @@ pub(super) fn candidate_order(
     headers: &[String],
     input: &[String],
 ) -> Result<SaleOrder, String> {
-    let id = |key| parse_import_id(col(headers, input, key)).map_err(|error| format!("{key} {error}"));
+    let id =
+        |key| parse_import_id(col(headers, input, key)).map_err(|error| format!("{key} {error}"));
     let partner_id = id("partner_id")?.ok_or("partner_id is required")?;
     let date_order = parse_import_timestamp(col(headers, input, "date_order"))?;
     if headers.iter().any(|key| key == "date_order") && date_order.is_none() {
@@ -69,13 +70,14 @@ pub(super) fn candidate_order(
     );
     order.currency_id = match id("currency_id")? {
         Some(currency_id) => currency_id,
-        None => ctx
-            .db
-            .company()
-            .id()
-            .find(&company_id)
-            .ok_or("workbook company is unavailable")?
-            .currency_id,
+        None => {
+            ctx.db
+                .company()
+                .id()
+                .find(&company_id)
+                .ok_or("workbook company is unavailable")?
+                .currency_id
+        }
     };
     order.pricelist_id = id("pricelist_id")?.unwrap_or_default();
     order.warehouse_id = id("warehouse_id")?.unwrap_or_default();
@@ -86,36 +88,56 @@ pub(super) fn candidate_order(
 pub(super) fn validate_new_order(ctx: &ReducerContext, order: &SaleOrder) -> Result<(), String> {
     let organization_id = order.organization_id;
     let company_id = order.company_id;
-    if !ctx.db.contact().id().find(&order.partner_id).is_some_and(|row| {
-        row.organization_id == organization_id
-            && row.company_id.is_none_or(|id| id == company_id)
-            && row.is_customer
-            && row.deleted_at.is_none()
-    }) {
+    if !ctx
+        .db
+        .contact()
+        .id()
+        .find(&order.partner_id)
+        .is_some_and(|row| {
+            row.organization_id == organization_id
+                && row.company_id.is_none_or(|id| id == company_id)
+                && row.is_customer
+                && row.deleted_at.is_none()
+        })
+    {
         return Err("partner_id must identify an available customer in this company".into());
     }
     require_active_currency_for_organization(ctx, organization_id, order.currency_id)?;
     if order.pricelist_id != 0
-        && !ctx.db.product_pricelist().id().find(&order.pricelist_id).is_some_and(|row| {
-            row.organization_id == organization_id
-                && row.company_id.is_none_or(|id| id == company_id)
-                && row.is_active
-                && (row.currency_id == 0 || row.currency_id == order.currency_id)
-        })
+        && !ctx
+            .db
+            .product_pricelist()
+            .id()
+            .find(&order.pricelist_id)
+            .is_some_and(|row| {
+                row.organization_id == organization_id
+                    && row.company_id.is_none_or(|id| id == company_id)
+                    && row.is_active
+                    && (row.currency_id == 0 || row.currency_id == order.currency_id)
+            })
     {
-        return Err("pricelist_id must identify an active price list for this company and currency".into());
+        return Err(
+            "pricelist_id must identify an active price list for this company and currency".into(),
+        );
     }
     if order.warehouse_id != 0
-        && !ctx.db.warehouse().id().find(&order.warehouse_id).is_some_and(|row| {
-            row.organization_id == organization_id && row.company_id == company_id && row.active
-        })
+        && !ctx
+            .db
+            .warehouse()
+            .id()
+            .find(&order.warehouse_id)
+            .is_some_and(|row| {
+                row.organization_id == organization_id && row.company_id == company_id && row.active
+            })
     {
         return Err("warehouse_id must identify an active warehouse in this company".into());
     }
     if order.payment_term_id.is_some_and(|id| {
-        !ctx.db.account_payment_term().id().find(&id).is_some_and(|row| {
-            row.organization_id == organization_id && row.is_active
-        })
+        !ctx.db
+            .account_payment_term()
+            .id()
+            .find(&id)
+            .is_some_and(|row| row.organization_id == organization_id && row.is_active)
     }) {
         return Err("payment_term_id must identify an active organization payment term".into());
     }
@@ -130,7 +152,9 @@ pub(super) fn canonical_field(order: &SaleOrder, field: &str) -> Value {
         "note" => Value::from(order.note.clone()),
         "date_order" => Value::from(order.date_order.to_micros_since_unix_epoch().to_string()),
         "validity_date" => Value::from(
-            order.validity_date.map(|date| date.to_micros_since_unix_epoch().to_string()),
+            order
+                .validity_date
+                .map(|date| date.to_micros_since_unix_epoch().to_string()),
         ),
         "partner_id" => Value::from(order.partner_id.to_string()),
         "currency_id" => Value::from(order.currency_id.to_string()),

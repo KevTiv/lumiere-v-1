@@ -2,8 +2,8 @@
 
 use super::{
     effective_validation, form, form_config, form_config_field, form_role_config,
-    insert_new_record_fields, validate_custom_field_value, validate_type, CreationOption, FieldType,
-    FieldValidation, RecordCustomFieldEntry, MAX_CUSTOM_FIELD_ENTRIES,
+    insert_new_record_fields, validate_custom_field_value, validate_type, CreationOption,
+    FieldType, FieldValidation, RecordCustomFieldEntry, MAX_CUSTOM_FIELD_ENTRIES,
 };
 use serde_json::Value;
 use spacetimedb::ReducerContext;
@@ -22,7 +22,10 @@ impl SalesImportField {
         &self.key
     }
 
-    pub(crate) fn parse_row(&self, row: &[String]) -> Result<Option<RecordCustomFieldEntry>, String> {
+    pub(crate) fn parse_row(
+        &self,
+        row: &[String],
+    ) -> Result<Option<RecordCustomFieldEntry>, String> {
         let raw = row.get(self.column).map(String::as_str).unwrap_or("");
         let value = self.parse_value(raw)?;
         let value_json = value.to_string();
@@ -44,11 +47,13 @@ impl SalesImportField {
                 .parse::<serde_json::Number>()
                 .map(Value::Number)
                 .map_err(|_| format!("{} requires a number", self.key)),
-            FieldType::Checkbox | FieldType::Switch => match trimmed.to_ascii_lowercase().as_str() {
-                "true" | "1" => Ok(Value::Bool(true)),
-                "false" | "0" => Ok(Value::Bool(false)),
-                _ => Err(format!("{} requires true or false", self.key)),
-            },
+            FieldType::Checkbox | FieldType::Switch => {
+                match trimmed.to_ascii_lowercase().as_str() {
+                    "true" | "1" => Ok(Value::Bool(true)),
+                    "false" | "0" => Ok(Value::Bool(false)),
+                    _ => Err(format!("{} requires true or false", self.key)),
+                }
+            }
             FieldType::Date | FieldType::Time | FieldType::DateTime => {
                 Ok(Value::String(trimmed.into()))
             }
@@ -80,7 +85,9 @@ pub(crate) fn sales_import_fields(
     let keys: HashSet<_> = columns.iter().map(|(_, key)| key.as_str()).collect();
     if keys.len() != columns.len()
         || keys.len() > MAX_CUSTOM_FIELD_ENTRIES
-        || keys.iter().any(|key| !key.starts_with("custom:") || key.trim() != *key)
+        || keys
+            .iter()
+            .any(|key| !key.starts_with("custom:") || key.trim() != *key)
     {
         return Err("invalid or duplicate Sales custom-field columns".into());
     }
@@ -208,7 +215,14 @@ pub(crate) fn persist_sales_import_fields(
     record_id: u64,
     entries: &[RecordCustomFieldEntry],
 ) {
-    insert_new_record_fields(ctx, organization_id, company_id, "sale_order", record_id, entries);
+    insert_new_record_fields(
+        ctx,
+        organization_id,
+        company_id,
+        "sale_order",
+        record_id,
+        entries,
+    );
 }
 
 #[cfg(test)]
@@ -221,7 +235,10 @@ mod tests {
             key: "custom:field".into(),
             field_type,
             validation: FieldValidation::default(),
-            options: vec![CreationOption { value: "Market".into(), disabled: false }],
+            options: vec![CreationOption {
+                value: "Market".into(),
+                disabled: false,
+            }],
         }
         .parse_row(&[raw.into()])
         .map(|entry| entry.map(|entry| entry.value_json))
@@ -236,7 +253,10 @@ mod tests {
         assert!(parse(FieldType::Number, "N/A").is_err());
         assert!(parse(FieldType::Date, "2026-02-31").is_err());
         assert!(parse(FieldType::Select, "Other").is_err());
-        assert_eq!(parse(FieldType::Select, "Market")?, Some("\"Market\"".into()));
+        assert_eq!(
+            parse(FieldType::Select, "Market")?,
+            Some("\"Market\"".into())
+        );
         Ok(())
     }
 }

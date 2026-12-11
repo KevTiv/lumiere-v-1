@@ -1313,7 +1313,10 @@ pub fn import_csv_tracked(
     if params.entity != "product" && currency_id.is_some() {
         return Err("currency_id is not used by this import".to_string());
     }
-    if params.csv_data.starts_with(super::sales_workbook::PAYLOAD_PREFIX) {
+    if params
+        .csv_data
+        .starts_with(super::sales_workbook::PAYLOAD_PREFIX)
+    {
         if params.entity != "sale_order" {
             return Err("connected workbooks require the Sales order import owner".into());
         }
@@ -1356,7 +1359,10 @@ pub fn import_csv_tracked(
     } else {
         let entity = params.entity.clone();
         let file_name = params.file_name.clone();
-        if let Some(payload) = params.csv_data.strip_prefix(super::sales_workbook::PAYLOAD_PREFIX) {
+        if let Some(payload) = params
+            .csv_data
+            .strip_prefix(super::sales_workbook::PAYLOAD_PREFIX)
+        {
             revision_changes = super::sales_workbook::apply(
                 ctx,
                 organization_id,

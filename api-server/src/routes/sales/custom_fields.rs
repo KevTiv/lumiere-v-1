@@ -119,16 +119,10 @@ fn row_id(row: &Value, camel: &str, snake: &str) -> Result<u64, ApiError> {
 }
 
 fn string<'a>(row: &'a Value, key: &str) -> Result<&'a str, ApiError> {
-    row.get(key)
-        .and_then(Value::as_str)
-        .ok_or_else(unavailable)
+    row.get(key).and_then(Value::as_str).ok_or_else(unavailable)
 }
 
-async fn bounded_query(
-    client: &StdbClient,
-    sql: &str,
-    max: usize,
-) -> Result<Vec<Value>, ApiError> {
+async fn bounded_query(client: &StdbClient, sql: &str, max: usize) -> Result<Vec<Value>, ApiError> {
     let rows = client
         .query_sql(&format!("{sql} LIMIT {}", max + 1))
         .await
@@ -203,8 +197,7 @@ fn field_values(
         if !seen.insert((record_id, key.to_owned())) {
             return Err(unavailable());
         }
-        let value = serde_json::from_str(string(&row, "valueJson")?)
-            .map_err(|_| unavailable())?;
+        let value = serde_json::from_str(string(&row, "valueJson")?).map_err(|_| unavailable())?;
         if !field.kind.allows(&value) {
             return Err(unavailable());
         }
@@ -266,7 +259,13 @@ pub(super) async fn read(
     headers: HeaderMap,
     cookies: Cookies,
     Json(input): Json<ReadRequest>,
-) -> Result<([(axum::http::HeaderName, &'static str); 1], Json<ReadResult>), ApiError> {
+) -> Result<
+    (
+        [(axum::http::HeaderName, &'static str); 1],
+        Json<ReadResult>,
+    ),
+    ApiError,
+> {
     let session = resolve_session(&state, &headers, &cookies)
         .await?
         .ok_or(ApiError::Unauthorized)?;
@@ -280,20 +279,32 @@ pub(super) async fn read(
         ]
         .iter()
         .any(|resource| resource_read_denied(access, resource))
-        || ["field_id", "label", "field_type", "options_json", "show_in_list"]
-            .iter()
-            .any(|field| {
-                !has_resource_field_projection_permission(Some(access), "form-config-fields", field)
-            })
-        || ["model", "record_id", "field_key", "value_json", "company_id"]
-            .iter()
-            .any(|field| {
-                !has_resource_field_projection_permission(
-                    Some(access),
-                    "record-custom-field-values",
-                    field,
-                )
-            })
+        || [
+            "field_id",
+            "label",
+            "field_type",
+            "options_json",
+            "show_in_list",
+        ]
+        .iter()
+        .any(|field| {
+            !has_resource_field_projection_permission(Some(access), "form-config-fields", field)
+        })
+        || [
+            "model",
+            "record_id",
+            "field_key",
+            "value_json",
+            "company_id",
+        ]
+        .iter()
+        .any(|field| {
+            !has_resource_field_projection_permission(
+                Some(access),
+                "record-custom-field-values",
+                field,
+            )
+        })
     {
         return Err(ApiError::Forbidden("Sales custom field read denied".into()));
     }
@@ -372,9 +383,7 @@ mod tests {
             role_permissions: vec!["sale_order:read".into()],
             ..Default::default()
         };
-        let policies = [
-            ["custom:sales_channel".into(), "custom:conditional".into()].into(),
-        ];
+        let policies = [["custom:sales_channel".into(), "custom:conditional".into()].into()];
         let fields = available_fields(
             vec![
                 definition("custom:sales_channel", ""),
@@ -385,13 +394,16 @@ mod tests {
             &access,
         )
         .unwrap();
-        assert_eq!(json!(fields.into_values().collect::<Vec<_>>()), json!([{
-            "key": "custom:sales_channel",
-            "label": "Sales channel",
-            "type": "Select",
-            "options": [{"value": "wholesale", "label": "Wholesale"}],
-            "showInList": true
-        }]));
+        assert_eq!(
+            json!(fields.into_values().collect::<Vec<_>>()),
+            json!([{
+                "key": "custom:sales_channel",
+                "label": "Sales channel",
+                "type": "Select",
+                "options": [{"value": "wholesale", "label": "Wholesale"}],
+                "showInList": true
+            }])
+        );
     }
 
     #[test]
@@ -407,9 +419,7 @@ mod tests {
             },
         )]
         .into();
-        let row = |record, field| {
-            json!({"recordId": record, "fieldKey": field, "valueJson": "\"Wholesale\""})
-        };
+        let row = |record, field| json!({"recordId": record, "fieldKey": field, "valueJson": "\"Wholesale\""});
         let approved = row("9007199254740993", "custom:sales_channel");
         let orders = [9_007_199_254_740_993].into();
         let result = field_values(
@@ -422,11 +432,14 @@ mod tests {
             &fields,
         )
         .unwrap();
-        assert_eq!(json!(result), json!([{
-            "recordId": "9007199254740993",
-            "key": "custom:sales_channel",
-            "value": "Wholesale"
-        }]));
+        assert_eq!(
+            json!(result),
+            json!([{
+                "recordId": "9007199254740993",
+                "key": "custom:sales_channel",
+                "value": "Wholesale"
+            }])
+        );
         assert!(field_values(vec![approved.clone(), approved], &orders, &fields).is_err());
     }
 }

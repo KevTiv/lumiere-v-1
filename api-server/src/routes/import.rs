@@ -643,7 +643,9 @@ async fn submit_import(
     body: ImportBody,
 ) -> Result<Value, ApiError> {
     if body.csv.starts_with(CONNECTED_SALES_MARKER) {
-        return Err(ApiError::BadRequest("Approve the saved Sales workbook revision before importing".into()));
+        return Err(ApiError::BadRequest(
+            "Approve the saved Sales workbook revision before importing".into(),
+        ));
     }
     let org_id = session
         .organization_id
@@ -812,7 +814,9 @@ pub(super) async fn apply_connected_sales_workbook(
     authorize_reducer_company_scope(&trusted, vec![company_id]).await?;
     validate_request_id(proposal_id)?;
     if !payload.starts_with(CONNECTED_SALES_MARKER) || payload.len() > MAX_CSV_BYTES {
-        return Err(ApiError::BadRequest("The prepared workbook exceeds the supported size".into()));
+        return Err(ApiError::BadRequest(
+            "The prepared workbook exceeds the supported size".into(),
+        ));
     }
     let expected_hash = hex::encode(Sha256::digest(payload.as_bytes()));
     let args = json!([org_id, {"some": company_id}, {
@@ -821,9 +825,17 @@ pub(super) async fn apply_connected_sales_workbook(
     }]);
     let read = async |trusted: &TrustedOperationContext| {
         read_exact_outcome_for_actor(
-            trusted, trusted.client(), trusted.actor_identity(), spec, proposal_id,
-            company_id, ReceiptCurrency::Exact(None), Some(&expected_hash), true,
-        ).await
+            trusted,
+            trusted.client(),
+            trusted.actor_identity(),
+            spec,
+            proposal_id,
+            company_id,
+            ReceiptCurrency::Exact(None),
+            Some(&expected_hash),
+            true,
+        )
+        .await
     };
     match read(&trusted).await {
         Ok(receipt) => return Ok(receipt),
@@ -831,9 +843,16 @@ pub(super) async fn apply_connected_sales_workbook(
         Err(error) => return Err(error),
     }
     crate::import_admissions::verify_import_source(
-        &state.config.document_blob_store, org_id, company_id, trusted.actor_identity(),
-        admission_id, proposal_id, spec.job_table, &expected_hash,
-    ).await?;
+        &state.config.document_blob_store,
+        org_id,
+        company_id,
+        trusted.actor_identity(),
+        admission_id,
+        proposal_id,
+        spec.job_table,
+        &expected_hash,
+    )
+    .await?;
     let applied = dispatch_session_reducer(state, session, "import_csv_tracked", args).await?;
     read(&applied).await
 }
@@ -1291,9 +1310,7 @@ fn project_import_records(
             .filter(|row| (2..=total_rows.saturating_add(1)).contains(row))
             .ok_or_else(|| ApiError::Internal("Invalid import record row".into()))?;
         if !row_numbers.insert(row) || !record_ids.insert(record_id) {
-            return Err(ApiError::Conflict(
-                "Ambiguous import records".into(),
-            ));
+            return Err(ApiError::Conflict("Ambiguous import records".into()));
         }
         records.push((
             row,
@@ -1403,7 +1420,8 @@ async fn read_exact_outcome_for_actor(
     let mut outcome = json!({"ok":true,"entity":spec.job_table,"requestId":request_id,"jobId":job_id.to_string(),
         "status":status,"totalRows":total_rows,"rowsImported":imported_rows,"errorRows":error_rows,
         "errors":errors,"errorsRedacted":!detailed});
-    if include_connected && spec.job_table == "sale_order"
+    if include_connected
+        && spec.job_table == "sale_order"
         && super::import_reviews::full_administrator(access)
     {
         if let Some(workbook) = receipt
@@ -2013,8 +2031,7 @@ mod tests {
             ]
         );
         assert!(
-            project_import_records(vec![first.clone(), first], 7, 41, "account_move", 2)
-                .is_err()
+            project_import_records(vec![first.clone(), first], 7, 41, "account_move", 2).is_err()
         );
         assert!(project_import_records(vec![second], 7, 41, "account_move", 1).is_err());
     }
