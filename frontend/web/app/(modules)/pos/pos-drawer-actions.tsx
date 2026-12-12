@@ -273,8 +273,7 @@ export function VarianceLimitForm(props: Register & { dismiss: () => void; busy:
                 defaultValue: previous ?? undefined,
                 label: t('pos.drawer.maximum', { defaultValue: 'Maximum difference without approval' }),
                 description: t('pos.drawer.limitHint', {
-                  defaultValue:
-                    'Applies to shortages and overages. Zero requires approval for every difference.',
+                  defaultValue: 'Applies to shortages and overages. Zero requires approval for every difference.',
                 }),
               },
             ],
@@ -303,9 +302,7 @@ export function DrawerReview(props: Session) {
     return <p role="alert">{form.stale}</p>;
   if (decision === undefined) return null;
   const allowed =
-    form.canReview &&
-    canReviewDrawer(decision, form.identity) &&
-    cashVarianceLimit(config) === decision.limit;
+    form.canReview && canReviewDrawer(decision, form.identity) && cashVarianceLimit(config) === decision.limit;
   const approve = t('pos.drawer.approve', { defaultValue: 'Approve and close' });
   const reject = t('pos.drawer.reject', { defaultValue: 'Reject and reopen' });
   const headings = {
@@ -326,8 +323,7 @@ export function DrawerReview(props: Session) {
       )}
       {decision.reviewReason && (
         <p className="break-words text-sm">
-          <strong>{t('pos.drawer.reviewReason', { defaultValue: 'Review note' })}</strong>{' '}
-          {decision.reviewReason}
+          <strong>{t('pos.drawer.reviewReason', { defaultValue: 'Review note' })}</strong> {decision.reviewReason}
         </p>
       )}
       {allowed && (
@@ -335,11 +331,7 @@ export function DrawerReview(props: Session) {
           <Button size="sm" onClick={() => setReview({ pending: decision, approve: true })}>
             {approve}
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setReview({ pending: decision, approve: false })}
-          >
+          <Button size="sm" variant="outline" onClick={() => setReview({ pending: decision, approve: false })}>
             {reject}
           </Button>
         </div>

@@ -59,11 +59,7 @@ const review = {
 function snapshot(change: Partial<DrawerDecision> = {}) {
   const drawerClose = { ...pending, ...change };
   const state =
-    drawerClose.status === 'pending'
-      ? 'ClosingControl'
-      : drawerClose.status === 'rejected'
-        ? 'Opened'
-        : 'Closed';
+    drawerClose.status === 'pending' ? 'ClosingControl' : drawerClose.status === 'rejected' ? 'Opened' : 'Closed';
   return {
     ...open,
     state,
@@ -139,10 +135,7 @@ test('refuses a stale or unjustified count before sending it', () => {
 test('confirms only the intended drawer request and status after a lost response', () => {
   assert.equal(matches(request, snapshot(), 'after'), true);
   assert.equal(matches(request, open, 'after'), false);
-  assert.equal(
-    matches(request, snapshot({ requestId: '75604db9-bccd-4d3e-843c-83418a2e369e' }), 'after'),
-    false,
-  );
+  assert.equal(matches(request, snapshot({ requestId: '75604db9-bccd-4d3e-843c-83418a2e369e' }), 'after'), false);
   assert.equal(matches(request, snapshot({ counted: 28000, variance: -2000 }), 'after'), false);
   assert.equal(matches(request, snapshot({ reason: 'Something else' }), 'after'), false);
   assert.equal(matches(request, { ...snapshot(), orderCount: 3 }, 'after'), false);

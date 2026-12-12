@@ -31,20 +31,39 @@ export type DeliveryForm = {
   documentSha256?: unknown
 }
 export type DeliveryProjection = ScopedRow & {
-  [K in "status" | "payload" | "intentType" | "intent_type" | "projectId" | "project_id"
-    | "idempotencyKey" | "idempotency_key" | "attemptCount" | "attempt_count"
-    | "lastError" | "last_error" | "appliedAt" | "applied_at" | "resultRef" | "result_ref"]?: unknown
+  [K in
+    | "status"
+    | "payload"
+    | "intentType"
+    | "intent_type"
+    | "projectId"
+    | "project_id"
+    | "idempotencyKey"
+    | "idempotency_key"
+    | "attemptCount"
+    | "attempt_count"
+    | "lastError"
+    | "last_error"
+    | "appliedAt"
+    | "applied_at"
+    | "resultRef"
+    | "result_ref"]?: unknown
 }
 
-export function allowedDeliveryTypes(can: (resource: string, action: "create" | "write") => boolean): DeliveryType[] {
+export function allowedDeliveryTypes(
+  can: (resource: string, action: "create" | "write") => boolean,
+): DeliveryType[] {
   if (!can("project_integration_intent", "create")) return []
   return (Object.keys(writeResources) as DeliveryType[]).filter((type) => can(writeResources[type], "write"))
 }
 
 function inScope(row: ScopedRow, scope: DeliveryScope) {
-  return scope.organizationId > 0n && scope.companyId > 0n
-    && parseStrictU64(row.organizationId ?? row.organization_id) === scope.organizationId
-    && parseStrictU64(row.companyId ?? row.company_id) === scope.companyId
+  return (
+    scope.organizationId > 0n &&
+    scope.companyId > 0n &&
+    parseStrictU64(row.organizationId ?? row.organization_id) === scope.organizationId &&
+    parseStrictU64(row.companyId ?? row.company_id) === scope.companyId
+  )
 }
 
 export function deliveryProject(row: DeliveryProject, scope: DeliveryScope) {
@@ -60,8 +79,12 @@ function label(value: unknown, max: number, field: string) {
 }
 
 function utcSecond(value: unknown): string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)
-    || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value.slice(0, -1) + ".000Z") {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value) ||
+    !Number.isFinite(Date.parse(value)) ||
+    new Date(value).toISOString() !== value.slice(0, -1) + ".000Z"
+  ) {
     throw new Error("Enter a valid UTC time, for example 2030-01-15T10:00:00Z.")
   }
   return value
@@ -78,8 +101,12 @@ function deliveryPayload(type: DeliveryType, form: DeliveryForm) {
   }
   const documentId = form.documentId
   const digest = form.documentSha256
-  if (typeof documentId !== "string" || !/^[A-Za-z0-9._-]{1,128}$/.test(documentId)
-    || documentId === "." || documentId === "..") {
+  if (
+    typeof documentId !== "string" ||
+    !/^[A-Za-z0-9._-]{1,128}$/.test(documentId) ||
+    documentId === "." ||
+    documentId === ".."
+  ) {
     throw new Error("Use a staged document ID of 1 to 128 letters, digits, periods, underscores or hyphens.")
   }
   if (typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)) {
@@ -113,10 +140,10 @@ export function projectDeliveryInput(
 }
 
 function validAppliedTime(value: unknown) {
-  const micros = typeof value === "number" || typeof value === "bigint" ||
-    (typeof value === "string" && /^\d+$/.test(value))
-    ? stbTimestampMicros({ microsSinceUnixEpoch: value })
-    : stbTimestampMicros(value)
+  const micros =
+    typeof value === "number" || typeof value === "bigint" || (typeof value === "string" && /^\d+$/.test(value))
+      ? stbTimestampMicros({ microsSinceUnixEpoch: value })
+      : stbTimestampMicros(value)
   return micros != null && micros > 0n
 }
 
@@ -132,17 +159,37 @@ export function projectDeliveryState(row: DeliveryProjection, scope?: DeliverySc
   const applied = optionalProjection(row.appliedAt ?? row.applied_at)
   const error = optionalProjection(row.lastError ?? row.last_error)
   const ref = optionalProjection(row.resultRef ?? row.result_ref)
-  if (row.status === "unavailable" && (attempts == null || parseStrictU64(attempts) === 0n)
-    && applied == null && ref == null && (error == null || error === "provider_unavailable")) return "unsent"
+  if (
+    row.status === "unavailable" &&
+    (attempts == null || parseStrictU64(attempts) === 0n) &&
+    applied == null &&
+    ref == null &&
+    (error == null || error === "provider_unavailable")
+  )
+    return "unsent"
 
-  if (!scope || !inScope(row, scope) || !parseStrictU64(row.id)
-    || !deliveryProjectId(row)
-    || typeof type !== "string" || !Object.hasOwn(writeResources, type) || error != null) return "review"
-  if (row.status === "delivery_queued" && parseStrictU64(attempts) === 0n && applied == null && ref == null) return "queued"
+  if (
+    !scope ||
+    !inScope(row, scope) ||
+    !parseStrictU64(row.id) ||
+    !deliveryProjectId(row) ||
+    typeof type !== "string" ||
+    !Object.hasOwn(writeResources, type) ||
+    error != null
+  )
+    return "review"
+  if (row.status === "delivery_queued" && parseStrictU64(attempts) === 0n && applied == null && ref == null)
+    return "queued"
   if (parseStrictU64(attempts) !== 1n) return "review"
   if (row.status === "delivery_claimed" && applied == null) return "claimed"
-  if (row.status === "verified" && validAppliedTime(applied)
-    && (ref == null || (typeof ref === "string" && !!ref.trim() && !/^(stub|mock|fake|simulated|synthetic|placeholder)(?:[:_ /-]|$)/i.test(ref)))) {
+  if (
+    row.status === "verified" &&
+    validAppliedTime(applied) &&
+    (ref == null ||
+      (typeof ref === "string" &&
+        !!ref.trim() &&
+        !/^(stub|mock|fake|simulated|synthetic|placeholder)(?:[:_ /-]|$)/i.test(ref)))
+  ) {
     return "verified"
   }
   return "review"
@@ -153,10 +200,16 @@ export function projectDeliveryEffect(
   scope: DeliveryScope,
   expected: ReturnType<typeof projectDeliveryInput>,
 ): CanonicalRecordRef | null {
-  const row = resolveUniqueRow(rows, (item) => inScope(item, scope)
-    && (item.idempotencyKey ?? item.idempotency_key) === expected.idempotencyKey)
-  if (!row || deliveryProjectId(row) !== expected.projectId
-    || (row.intentType ?? row.intent_type) !== expected.intentType
-    || !["queued", "claimed", "verified"].includes(projectDeliveryState(row, scope))) return null
+  const row = resolveUniqueRow(
+    rows,
+    (item) => inScope(item, scope) && (item.idempotencyKey ?? item.idempotency_key) === expected.idempotencyKey,
+  )
+  if (
+    !row ||
+    deliveryProjectId(row) !== expected.projectId ||
+    (row.intentType ?? row.intent_type) !== expected.intentType ||
+    !["queued", "claimed", "verified"].includes(projectDeliveryState(row, scope))
+  )
+    return null
   return { resource: "project-integration-intents", id: parseStrictU64(row.id)!.toString() }
 }

@@ -156,8 +156,7 @@ export function configInUse(sessions: readonly Row[], configId: bigint) {
   return (
     !wanted ||
     sessions.some(
-      (row) =>
-        parseStrictU64(getRowField(row, 'configId')) === wanted && normalizedTag(row.state) !== 'closed',
+      (row) => parseStrictU64(getRowField(row, 'configId')) === wanted && normalizedTag(row.state) !== 'closed',
     )
   );
 }
