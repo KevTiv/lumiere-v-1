@@ -6,7 +6,7 @@ import { locationOptionsFromQuantsAndTransfers, productRowsToSelectOptions, ware
 import { chooseSelectOptionByTriggerValue, selectModuleTab, fetchDefaultCompanyId, fetchFirstWarehouseId, gotoModule, scalarQueryId, signIn, smokeName, submitForm } from "./helpers"
 import { matchesOperationResponse } from "./operation-response"
 import { product as createProductFixture } from "./cov-scheduler-manufacturing-fixtures"
-import { createStockQuantFixture } from "./inventory-quant-fixtures"
+import { createInternalLocation, createStockQuantFixture, fetchWarehouseStockLocationId } from "./inventory-quant-fixtures"
 
 type Row = Record<string, unknown>
 const password = process.env.E2E_FIRST_ORG_PERSONA_PASSWORD ?? "Password123$"
@@ -91,19 +91,20 @@ async function quantSnapshot(page: Page, companyId: number, productId: number, l
 test.describe("COV-07i one operator-created manufacturing lifecycle", { tag: ["@p0", "@cov07", "@unauthenticated"] }, () => {
   test("warehouse operator creates BOM/components and MO, consumes, passes quality and closes exactly once", async ({ browser, page }) => {
     test.setTimeout(300_000)
-    // Setup only reads seeded reference data; every positive domain mutation below is a visible operator action.
+    // Set up reference data and stock only. The operator drives every manufacturing step.
     await signIn(page)
     const companyId = await fetchDefaultCompanyId(page)
     const warehouseId = await fetchFirstWarehouseId(page)
     const [transfers, warehouses, centers] = await Promise.all([
       rows(page, "stock-pickings"), rows(page, "warehouses"), rows(page, "mrp-workcenters"),
     ])
-    const picking = transfers.find((row) => scalarQueryId(field(row, "pickingTypeId", "picking_type_id")) != null &&
-      scalarQueryId(field(row, "locationId", "location_id")) != null && scalarQueryId(field(row, "locationDestId", "location_dest_id")) != null)
-    if (!picking) throw new Error("Seed requires picking type and source/destination locations")
-    const srcId = id(field(picking, "locationId", "location_id"))
-    const destId = id(field(picking, "locationDestId", "location_dest_id"))
+    const picking = transfers.find((row) => scalarQueryId(field(row, "pickingTypeId", "picking_type_id")) != null)
+    if (!picking) throw new Error("Seed requires a picking type")
     const pickingTypeId = id(field(picking, "pickingTypeId", "picking_type_id"))
+    // A transfer can start at a supplier or a blocked location. Reserve from
+    // dedicated internal stock and receive the output in this company's warehouse.
+    const srcId = await createInternalLocation(page, smokeName("cov07i-source"), companyId)
+    const destId = await fetchWarehouseStockLocationId(page, companyId)
     const component = await createProductFixture(page)
     const product = await createProductFixture(page)
     await createStockQuantFixture(page, companyId, id(component.id), srcId, `cov07i-source-${id(component.id)}`, 10)

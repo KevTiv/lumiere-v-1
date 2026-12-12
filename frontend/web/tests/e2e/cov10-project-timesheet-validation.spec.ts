@@ -80,12 +80,16 @@ async function worklistSnapshot(page: Page, timesheetId: number) {
   }
 }
 
-async function runTimesheetAction(page: Page, timesheetId: number, decision: "validate" | "reject"): Promise<Response> {
-  await gotoModule(page, "/projects", "projects")
+async function selectTimesheet(page: Page, timesheetId: number) {
+  await gotoModule(page, "/projects?tab=timesheets", "projects")
   await selectModuleTab(page, "projects", "timesheets")
   const timesheetRow = page.getByTestId(`entity-row-${timesheetId}`)
   await expect(timesheetRow).toBeVisible({ timeout: 30_000 })
   await timesheetRow.click()
+}
+
+async function runTimesheetAction(page: Page, timesheetId: number, decision: "validate" | "reject"): Promise<Response> {
+  await selectTimesheet(page, timesheetId)
   const action = page.getByTestId(`entity-action-${decision}-timesheets`)
   await expect(action).toBeEnabled()
   const formId = "projects-reject-timesheets"
@@ -104,11 +108,7 @@ async function runTimesheetAction(page: Page, timesheetId: number, decision: "va
 }
 
 async function billTimesheetThroughUi(page: Page, timesheetId: number): Promise<Response> {
-  await gotoModule(page, "/projects", "projects")
-  await selectModuleTab(page, "projects", "timesheets")
-  const timesheetRow = page.getByTestId(`entity-row-${timesheetId}`)
-  await expect(timesheetRow).toBeVisible({ timeout: 30_000 })
-  await timesheetRow.click()
+  await selectTimesheet(page, timesheetId)
   const action = page.getByTestId("entity-action-bill-timesheets")
   await expect(action).toBeEnabled()
   await action.click()
@@ -191,14 +191,14 @@ test.describe("COV-10 exact timesheet validation / rejection", { tag: ["@p0", "@
     // ── Operator creation path; the admin is the logger ────────────────────
     const tag = smokeName("cov10")
     const projectName = `${tag}-project`
-    await openEntityCreate(page, "/projects", "projects", "projects", "new-project")
+    await openEntityCreate(page, "/projects?tab=projects", "projects", "projects", "new-project")
     await fillField(page, "name", projectName)
     await chooseFirstOption(page, "pricelistId")
     await submitForm(page, "new-project")
     const projectId = await exactId(page, "projects", (row) => row.name === projectName, "COV-10 project")
 
     const taskName = `${tag}-task`
-    await openEntityCreate(page, "/projects", "projects", "tasks", "new-task")
+    await openEntityCreate(page, "/projects?tab=tasks", "projects", "tasks", "new-task")
     await fillField(page, "name", taskName)
     await chooseSelectOptionByLabel(page, "projectId", projectName)
     await fillField(page, "plannedHours", "8")
@@ -206,7 +206,7 @@ test.describe("COV-10 exact timesheet validation / rejection", { tag: ["@p0", "@
     const taskId = await exactId(page, "tasks", (row) => row.name === taskName, "COV-10 task")
 
     const logHours = async (name: string) => {
-      await openEntityCreate(page, "/projects", "projects", "timesheets", "log-timesheet")
+      await openEntityCreate(page, "/projects?tab=timesheets", "projects", "timesheets", "log-timesheet")
       await chooseSelectOptionByLabel(page, "projectId", projectName)
       await chooseSelectOptionByLabel(page, "taskId", taskName)
       await chooseSelectOptionByValue(page, "employeeId", employeeId)
