@@ -1,5 +1,5 @@
 //! Wave E — change-order dual baselines + project rev-rec isolation from subscriptions.
-use spacetimedb::{rand::Rng, ReducerContext, Table};
+use spacetimedb::{ReducerContext, Table};
 
 use crate::accounting::chart_of_accounts::{
     account_journal, create_account_journal, CreateAccountJournalParams,
@@ -421,69 +421,153 @@ pub fn test_project_revrec_isolation(ctx: &ReducerContext) -> Result<(), String>
     Ok(())
 }
 
-/// Human callers may apply one intent interactively, but the batch worker is
-/// restricted to the registered project integration service identity. The
-/// native harness has one caller identity, so it proves the negative worker
-/// boundary and the preserved interactive path; a distinct-service positive
-/// proof requires the disposable STDB worker identity.
+/// No provider is connected. Exercise both caller roles, including recovery of
+/// legacy queue entries with and without evidence of an earlier send.
 pub fn test_project_integration_worker_requires_service_identity(
     ctx: &ReducerContext,
 ) -> Result<(), String> {
+    use crate::core::cold_tier_identity::{
+        cold_tier_service_identity, ColdTierServiceIdentity, PROJECT_INTEGRATION_WORKER_SERVICE,
+    };
+    use crate::projects::psa_advanced::{
+        fail_project_integration_intent, FailProjectIntegrationIntentParams,
+    };
+
     ensure_test_superuser(ctx)?;
     let fixture = OrgFixture::seed_minimal(ctx)?;
-    let key = format!(
-        "project-worker-auth-{}-{}",
-        fixture.organization_id,
-        ctx.rng().gen::<u64>()
-    );
-    create_project_integration_intent(
-        ctx,
-        fixture.organization_id,
-        CreateProjectIntegrationIntentParams {
+    let org = fixture.organization_id;
+    let read = |id: u64| {
+        ctx.db
+            .project_integration_intent()
+            .id()
+            .find(&id)
+            .ok_or_else(|| "Project integration intent disappeared".to_string())
+    };
+    let mut ids = Vec::new();
+    for intent_type in ["calendar_sync", "payroll_export", "e_invoice"] {
+        let params = CreateProjectIntegrationIntentParams {
             company_id: Some(fixture.company_id),
             project_id: None,
-            intent_type: "calendar_sync".to_string(),
-            idempotency_key: key.clone(),
-            payload: "{}".to_string(),
-            metadata: None,
-        },
-    )?;
-    let intent = ctx
-        .db
-        .project_integration_intent()
-        .proj_intent_by_key()
-        .filter(&key)
-        .find(|row| row.organization_id == fixture.organization_id)
-        .ok_or("project integration intent missing")?;
+            intent_type: intent_type.into(),
+            idempotency_key: format!("project-worker-{org}-{intent_type}"),
+            payload: "{}".into(),
+            metadata: Some(r#"{"result_ref":"receipt-123"}"#.into()),
+        };
+        create_project_integration_intent(ctx, org, params.clone())?;
+        create_project_integration_intent(ctx, org, params.clone())?;
+        let mut rows = ctx
+            .db
+            .project_integration_intent()
+            .proj_intent_by_key()
+            .filter(&params.idempotency_key)
+            .filter(|row| row.organization_id == org && row.company_id == fixture.company_id)
+            .collect::<Vec<_>>();
+        let mut intent = rows.pop().ok_or("Project integration intent missing")?;
+        if !rows.is_empty()
+            || intent.status != "unavailable"
+            || intent.last_error.as_deref() != Some("provider_unavailable")
+            || intent.attempt_count != 0
+            || intent.result_ref.is_some()
+            || intent.applied_at.is_some()
+            || apply_project_integration_intent(ctx, org, intent.id).is_ok()
+        {
+            return Err("Missing provider must leave one unsent request per key".into());
+        }
+        let mut conflict = params.clone();
+        conflict.payload = r#"{"changed":true}"#.into();
+        if create_project_integration_intent(ctx, org, conflict).is_ok() {
+            return Err("A different payload reused a project integration key".into());
+        }
 
-    let batch = apply_pending_project_integration_intents(ctx, fixture.organization_id, 1);
+        // Recreate earlier database states without ever dispatching a request.
+        intent.status = "pending".into();
+        intent.last_error = None;
+        if intent_type == "calendar_sync" {
+            intent.status = "applied".into();
+            intent.result_ref = Some("stub:calendar_sync:1:legacy".into());
+            intent.applied_at = Some(ctx.timestamp);
+            intent.attempt_count = 1;
+        } else if intent_type == "payroll_export" {
+            intent.attempt_count = 1;
+            intent.last_error = Some("timeout".into());
+        }
+        let id = intent.id;
+        ids.push(id);
+        ctx.db.project_integration_intent().id().update(intent);
+        create_project_integration_intent(ctx, org, params)?;
+        if apply_project_integration_intent(ctx, org, id).is_ok() {
+            return Err("Operator claimed an unverified project export".into());
+        }
+        if intent_type != "e_invoice"
+            && fail_project_integration_intent(
+                ctx,
+                org,
+                id,
+                FailProjectIntegrationIntentParams {
+                    last_error: "replace prior outcome".into(),
+                    metadata: None,
+                },
+            )
+            .is_ok()
+        {
+            return Err("Operator overwrote an uncertain provider outcome".into());
+        }
+    }
+
+    let batch = apply_pending_project_integration_intents(ctx, org, 1);
     if !matches!(
         &batch,
         Err(message) if message.contains("active project_integration_worker identity")
-    ) {
-        return Err(format!(
-            "expected human batch caller to be rejected, got: {batch:?}"
-        ));
-    }
-    let pending = ctx
-        .db
-        .project_integration_intent()
-        .id()
-        .find(&intent.id)
-        .ok_or("project integration intent disappeared after rejected batch")?;
-    if pending.status != "pending" {
-        return Err("rejected project worker batch mutated the intent".to_string());
+    ) || read(ids[1])?.status != "pending"
+        || read(ids[2])?.status != "pending"
+    {
+        return Err(format!("Expected worker-only access, got {batch:?}"));
     }
 
-    apply_project_integration_intent(ctx, fixture.organization_id, intent.id)?;
-    let applied = ctx
-        .db
-        .project_integration_intent()
-        .id()
-        .find(&intent.id)
-        .ok_or("project integration intent missing after interactive apply")?;
-    if applied.status != "applied" || applied.attempt_count != 1 {
-        return Err("interactive project integration apply did not persist".to_string());
+    // Bind the harness identity only after exercising the operator boundary.
+    let platform_id = format!("test-project-worker-{org}");
+    ctx.db
+        .cold_tier_service_identity()
+        .insert(ColdTierServiceIdentity {
+            platform_id: platform_id.clone(),
+            organization_id: org,
+            service_name: PROJECT_INTEGRATION_WORKER_SERVICE.into(),
+            identity: ctx.sender(),
+            is_active: true,
+            registered_by: ctx.sender(),
+            registered_at: ctx.timestamp,
+            retired_at: None,
+        });
+    apply_pending_project_integration_intents(ctx, org, 1)?;
+    if (read(ids[1])?.status == "pending") == (read(ids[2])?.status == "pending") {
+        return Err("Project worker did not respect its batch limit".into());
+    }
+    apply_pending_project_integration_intents(ctx, org, 0)?;
+    apply_pending_project_integration_intents(ctx, org, 0)?;
+    ctx.db
+        .cold_tier_service_identity()
+        .platform_id()
+        .delete(&platform_id);
+
+    let legacy = read(ids[0])?;
+    let timeout = read(ids[1])?;
+    let unsent = read(ids[2])?;
+    if legacy.status != "applied"
+        || legacy.result_ref.as_deref() != Some("stub:calendar_sync:1:legacy")
+        || legacy.applied_at != Some(ctx.timestamp)
+        || legacy.attempt_count != 1
+        || timeout.status != "review_required"
+        || timeout.last_error.as_deref() != Some("timeout")
+        || timeout.attempt_count != 1
+        || timeout.applied_at.is_some()
+        || timeout.result_ref.is_some()
+        || unsent.status != "unavailable"
+        || unsent.last_error.as_deref() != Some("provider_unavailable")
+        || unsent.attempt_count != 0
+        || unsent.applied_at.is_some()
+        || unsent.result_ref.is_some()
+    {
+        return Err("Worker replayed a request or lost legacy evidence".into());
     }
     Ok(())
 }

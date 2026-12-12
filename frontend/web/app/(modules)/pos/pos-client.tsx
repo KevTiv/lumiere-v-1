@@ -65,9 +65,9 @@ export function PosClient(props: PosClientProps) {
 }
 
 function PosCompanyWorkspace(props: PosClientLoadedProps) {
-  const { activeCompanyReady } = useErpSession()
+  const { activeCompanyReady, identity } = useErpSession()
   const companyId = useDefaultOperatingCompanyBigInt(props.organizationId) ?? 0n
-  return <PosClientLoaded key={`${props.organizationId}:${companyId}`} {...props} companyId={activeCompanyReady ? companyId : 0n} />
+  return <PosClientLoaded key={`${props.organizationId}:${companyId}:${identity}`} {...props} companyId={activeCompanyReady ? companyId : 0n} />
 }
 
 function PosClientLoaded({

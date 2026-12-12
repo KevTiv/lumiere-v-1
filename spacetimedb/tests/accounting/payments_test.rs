@@ -2725,12 +2725,11 @@ fn test_bank_reversal_prior_last_cent_and_generation(
     Ok(())
 }
 
-fn create_and_settle_bank_test_line(
+pub(super) fn create_bank_test_line(
     ctx: &ReducerContext,
     fixture: &OrgFixture,
     journal_id: u64,
     amount: f64,
-    selected: Vec<u64>,
     reference: &str,
 ) -> Result<u64, String> {
     create_account_bank_statement(
@@ -2786,6 +2785,18 @@ fn create_and_settle_bank_test_line(
         .next()
         .ok_or("bank reversal fixture line missing")?
         .id;
+    Ok(id)
+}
+
+fn create_and_settle_bank_test_line(
+    ctx: &ReducerContext,
+    fixture: &OrgFixture,
+    journal_id: u64,
+    amount: f64,
+    selected: Vec<u64>,
+    reference: &str,
+) -> Result<u64, String> {
+    let id = create_bank_test_line(ctx, fixture, journal_id, amount, reference)?;
     reconcile_account_bank_statement_line(
         ctx,
         fixture.organization_id,

@@ -5,6 +5,7 @@
 //! `spacetimedb/src/sales/pos_transactions.rs` for the protocol details.
 use spacetimedb::{ReducerContext, Table};
 
+use crate::accounting::fiscal_periods::{account_period, close_account_period};
 use crate::core::persistence::{
     organization_commit, organization_row_change, record_organization_commit,
     OrganizationCommitInput, RowChange, CHANGE_SCHEMA_VERSION, CONTRACT_VERSION,
@@ -12,15 +13,17 @@ use crate::core::persistence::{
 use crate::iot::actions::iot_action;
 use crate::iot::registry::{iot_device, IoTDevice};
 use crate::sales::pos_config::{
-    create_pos_config, pos_config, CreatePosConfigParams, ModuleConfigInput,
+    create_payment_method, create_pos_config, pos_config, pos_payment_method,
+    CreatePaymentMethodParams, CreatePosConfigParams, ModuleConfigInput,
 };
 use crate::sales::pos_transactions::{
-    create_pos_order, finalize_pos_order_archive, finalize_pos_order_archive_checked,
-    open_pos_session, pos_loyalty_card, pos_order, pos_session, CreatePosOrderLineParams,
-    CreatePosOrderParams, PosLoyaltyCard, PosOrder, POS_ORDER_HOT_RETENTION,
+    close_pos_session, compute_pos_session_totals, create_pos_order, finalize_pos_order_archive,
+    finalize_pos_order_archive_checked, open_pos_session, pos_loyalty_card, pos_order, pos_payment,
+    pos_session, CreatePosOrderLineParams, CreatePosOrderParams, CreatePosPaymentParams,
+    PosLoyaltyCard, PosOrder, PosPayment, POS_ORDER_HOT_RETENTION,
 };
 use crate::test_harness::OrgFixture;
-use crate::types::{CardState, PosOrderState};
+use crate::types::{CardState, PaymentMethodType, PaymentStatus, PosOrderState, SessionState};
 
 fn insert_test_order(ctx: &ReducerContext, fixture: &OrgFixture, uid: &str) -> PosOrder {
     ctx.db.pos_order().insert(PosOrder {
@@ -419,8 +422,62 @@ pub fn test_pos_order_finalize_rejects_unregistered_caller(
     Ok(())
 }
 
+fn create_tender_method(
+    ctx: &ReducerContext,
+    fixture: &OrgFixture,
+    method: PaymentMethodType,
+) -> Result<u64, String> {
+    let name = format!("C2 {method:?}");
+    create_payment_method(
+        ctx,
+        fixture.organization_id,
+        fixture.company_id,
+        CreatePaymentMethodParams {
+            name: name.clone(),
+            is_cash_count: method == PaymentMethodType::Cash,
+            is_card_payment: method == PaymentMethodType::Card,
+            use_payment_terminal: (method == PaymentMethodType::Card).then(|| "simulated".into()),
+            payment_method_type: method,
+            receivable_account_id: None,
+            outstanding_account_id: None,
+            journal_id: None,
+            cash_journal_id: None,
+            split_transactions: true,
+            open_cashbox: false,
+            image: None,
+            sequence: 1,
+        },
+    )?;
+    ctx.db
+        .pos_payment_method()
+        .payment_method_by_company()
+        .filter(&fixture.company_id)
+        .find(|method| method.name == name)
+        .map(|method| method.id)
+        .ok_or_else(|| "Missing POS tender method".into())
+}
+
+const CHECKOUT: &str = "pos:744fff44-1ba1-4412-b1e5-f7a6cff7654b";
+
+fn confirmed_tender(index: u8, payment_method_id: u64, amount: f64) -> CreatePosPaymentParams {
+    CreatePosPaymentParams {
+        payment_method_id,
+        amount,
+        transaction_id: Some(format!("{CHECKOUT}:{index}")),
+        card_type: None,
+        cardholder_name: None,
+        card_number: None,
+        is_change: false,
+        is_tip: false,
+    }
+}
+
 pub fn test_create_pos_order_records_ordered_commit(ctx: &ReducerContext) -> Result<(), String> {
     let fixture = OrgFixture::seed_minimal(ctx)?;
+    let cash_id = create_tender_method(ctx, &fixture, PaymentMethodType::Cash)?;
+    let wallet_id = create_tender_method(ctx, &fixture, PaymentMethodType::DigitalWallet)?;
+    let excluded_id = create_tender_method(ctx, &fixture, PaymentMethodType::Bank)?;
+    let terminal_id = create_tender_method(ctx, &fixture, PaymentMethodType::Card)?;
     let config_name = format!("C2 POS {}", fixture.organization_id);
     create_pos_config(
         ctx,
@@ -430,7 +487,7 @@ pub fn test_create_pos_order_records_ordered_commit(ctx: &ReducerContext) -> Res
             name: config_name.clone(),
             picking_type_id: 0,
             journal_id: 0,
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             pricelist_id: 0,
             warehouse_id: fixture.warehouse_id,
             stock_location_id: fixture.location_id,
@@ -444,7 +501,7 @@ pub fn test_create_pos_order_records_ordered_commit(ctx: &ReducerContext) -> Res
             route_id: None,
             partner_id: None,
             analytic_account_id: None,
-            payment_method_ids: vec![],
+            payment_method_ids: vec![cash_id, wallet_id, terminal_id],
             trusted_config_ids: vec![],
             receipt_header: None,
             receipt_footer: None,
@@ -484,7 +541,7 @@ pub fn test_create_pos_order_records_ordered_commit(ctx: &ReducerContext) -> Res
             config.organization_id == fixture.organization_id && config.name == config_name
         })
         .ok_or("C2 POS config was not persisted")?;
-    open_pos_session(ctx, fixture.organization_id, config.id, 0.0)?;
+    open_pos_session(ctx, fixture.organization_id, config.id, 20.0)?;
     let session = ctx
         .db
         .pos_session()
@@ -500,7 +557,7 @@ pub fn test_create_pos_order_records_ordered_commit(ctx: &ReducerContext) -> Res
         code: format!("C2-POS-LOYALTY-{}", fixture.organization_id),
         points: 10.0,
         points_display: "10 points".to_string(),
-        currency_id: 1,
+        currency_id: fixture.currency_id,
         balance: 0.1,
         expiration_date: None,
         state: CardState::Active,
@@ -533,35 +590,74 @@ pub fn test_create_pos_order_records_ordered_commit(ctx: &ReducerContext) -> Res
         write_date: ctx.timestamp,
         metadata: None,
     });
-    create_pos_order(
-        ctx,
-        fixture.organization_id,
-        CreatePosOrderParams {
-            session_id: session.id,
-            partner_id: Some(fixture.partner_id),
-            lines: vec![CreatePosOrderLineParams {
-                product_id: fixture.product_id,
-                qty: 1.0,
-                uom_id: 1,
-                price_unit: 10.0,
-                discount: 0.0,
-                tax_ids: vec![],
-                tax_amount: 0.0,
-                price_extra: 0.0,
-                name: Some("C2 POS line".to_string()),
-                full_product_name: Some("C2 POS line".to_string()),
-                customer_note: None,
-                attribute_value_ids: vec![],
-                is_reward_line: true,
-                reward_id: None,
-                coupon_id: None,
-                refunded_orderline_id: None,
-                loyalty_points: Some(5.0),
-            }],
-            payments: vec![],
-            to_invoice: false,
-        },
-    )?;
+    let params = CreatePosOrderParams {
+        session_id: session.id,
+        partner_id: Some(fixture.partner_id),
+        lines: vec![CreatePosOrderLineParams {
+            product_id: fixture.product_id,
+            qty: 1.0,
+            uom_id: 1,
+            price_unit: 10.0,
+            discount: 0.0,
+            tax_ids: vec![],
+            tax_amount: 0.0,
+            price_extra: 0.0,
+            name: Some("C2 POS line".to_string()),
+            full_product_name: Some("C2 POS line".to_string()),
+            customer_note: None,
+            attribute_value_ids: vec![],
+            is_reward_line: true,
+            reward_id: None,
+            coupon_id: None,
+            refunded_orderline_id: None,
+            loyalty_points: Some(5.0),
+        }],
+        payments: vec![
+            confirmed_tender(0, cash_id, 6.0),
+            confirmed_tender(1, wallet_id, 7.0),
+        ],
+        to_invoice: false,
+    };
+
+    for payments in [
+        vec![],
+        vec![confirmed_tender(0, excluded_id, 10.0)],
+        vec![confirmed_tender(0, terminal_id, 10.0)],
+        vec![confirmed_tender(0, cash_id, 9.99)],
+        vec![confirmed_tender(0, wallet_id, 10.01)],
+        vec![confirmed_tender(0, cash_id, 10.001)],
+        vec![CreatePosPaymentParams {
+            is_change: true,
+            ..confirmed_tender(0, cash_id, 10.0)
+        }],
+    ] {
+        if create_pos_order(
+            ctx,
+            fixture.organization_id,
+            CreatePosOrderParams {
+                payments,
+                ..params.clone()
+            },
+        )
+        .is_ok()
+        {
+            return Err("Invalid POS payment unexpectedly accepted".into());
+        }
+    }
+
+    create_pos_order(ctx, fixture.organization_id, params.clone())?;
+    // A reply lost after commit must not create another sale, payment,
+    // loyalty award, device action or projection commit.
+    create_pos_order(ctx, fixture.organization_id, params.clone())?;
+    let mut changed_line = params.clone();
+    changed_line.lines[0].name = Some("Different product".into());
+    let mut changed_payment = params.clone();
+    changed_payment.payments[0].amount = 7.0;
+    for changed in [changed_line, changed_payment] {
+        if create_pos_order(ctx, fixture.organization_id, changed).is_ok() {
+            return Err("POS checkout key accepted a different sale".into());
+        }
+    }
     let order = ctx
         .db
         .pos_order()
@@ -570,6 +666,43 @@ pub fn test_create_pos_order_records_ordered_commit(ctx: &ReducerContext) -> Res
             order.organization_id == fixture.organization_id && order.session_id == session.id
         })
         .ok_or("C2 POS order was not persisted")?;
+    if order.amount_total != 10.0
+        || order.amount_paid != 13.0
+        || order.amount_return != 3.0
+        || order.pos_reference.as_deref() != Some(CHECKOUT)
+        || order.statement_ids.len() != 2
+        || ctx
+            .db
+            .pos_order()
+            .pos_order_by_session()
+            .filter(&session.id)
+            .count()
+            != 1
+        || ctx
+            .db
+            .pos_payment()
+            .payment_by_session()
+            .filter(&session.id)
+            .count()
+            != 2
+    {
+        return Err("Expected one split-tender receipt, two payments and exact change".into());
+    }
+    let period_id = ctx
+        .db
+        .account_period()
+        .period_by_fiscal_year()
+        .filter(&fixture.fiscal_year_id)
+        .next()
+        .ok_or("Missing fixture period")?
+        .id;
+    let close_period =
+        || close_account_period(ctx, fixture.organization_id, fixture.company_id, period_id);
+    if !matches!(close_period(), Err(error) if error.contains("open POS sessions")) {
+        return Err(
+            "Accounting period must stay open while sales are in an open POS session".into(),
+        );
+    }
     let commits: Vec<_> = ctx
         .db
         .organization_commit()
@@ -580,7 +713,7 @@ pub fn test_create_pos_order_records_ordered_commit(ctx: &ReducerContext) -> Res
                 && commit.correlation_id == format!("pos-session:{}:order:{}", session.id, order.id)
         })
         .collect();
-    if commits.len() != 1 || commits[0].row_change_count != 5 {
+    if commits.len() != 1 || commits[0].row_change_count != 7 {
         return Err(format!(
             "POS order commit count mismatch: {} / {:?}",
             commits.len(),
@@ -607,6 +740,8 @@ pub fn test_create_pos_order_records_ordered_commit(ctx: &ReducerContext) -> Res
             "pos_session",
             "pos_order",
             "pos_order_line",
+            "pos_payment",
+            "pos_payment",
             "pos_loyalty_card",
             "iot_action",
         ]
@@ -619,7 +754,7 @@ pub fn test_create_pos_order_records_ordered_commit(ctx: &ReducerContext) -> Res
         .id()
         .find(&loyalty_card.id)
         .ok_or("C2 loyalty card was not persisted")?;
-    if updated_card.points != 15.0 || changes[3].row_json.is_none() {
+    if updated_card.points != 15.0 || changes[5].row_json.is_none() {
         return Err("POS order commit omitted the updated loyalty card full row".to_string());
     }
     let actions: Vec<_> = ctx
@@ -632,9 +767,78 @@ pub fn test_create_pos_order_records_ordered_commit(ctx: &ReducerContext) -> Res
                 && action.triggered_by == "create_pos_order"
         })
         .collect();
-    if actions.len() != 1 || changes[4].row_json.is_none() {
+    if actions.len() != 1 || changes[6].row_json.is_none() {
         return Err("POS order commit omitted the created IoT action full row".to_string());
     }
 
+    let wallet = ctx
+        .db
+        .pos_payment()
+        .id()
+        .find(&order.statement_ids[1])
+        .ok_or("Missing wallet payment")?;
+    if wallet.payment_status != PaymentStatus::Done
+        || wallet.transaction_id != params.payments[1].transaction_id
+    {
+        return Err("Wallet confirmation or reference missing".into());
+    }
+    ctx.db.pos_payment().id().update(PosPayment {
+        payment_status: PaymentStatus::Pending,
+        ..wallet.clone()
+    });
+    if close_pos_session(ctx, fixture.organization_id, session.id, 23.0).is_ok() {
+        return Err("Unconfirmed POS payment allowed session close".into());
+    }
+    ctx.db.pos_payment().id().update(wallet);
+    compute_pos_session_totals(ctx, fixture.organization_id, session.id)?;
+    close_pos_session(ctx, fixture.organization_id, session.id, 23.0)?;
+    create_pos_order(ctx, fixture.organization_id, params.clone())?;
+    let closed = ctx
+        .db
+        .pos_session()
+        .id()
+        .find(&session.id)
+        .ok_or("Missing closed session")?;
+    if closed.state != SessionState::Closed
+        || closed.order_count != 1
+        || closed.cash_register_total_entry_encoding != 3.0
+        || closed.cash_register_balance_start + closed.cash_register_total_entry_encoding != 23.0
+        || compute_pos_session_totals(ctx, fixture.organization_id, session.id).is_ok()
+    {
+        return Err("POS drawer should contain opening balance plus net cash exactly once".into());
+    }
+    // A new shift cannot claim the previous checkout key. Legacy callers
+    // without keys can still record valid sales, without replay guarantees.
+    open_pos_session(ctx, fixture.organization_id, config.id, 23.0)?;
+    let next = ctx
+        .db
+        .pos_session()
+        .session_by_config()
+        .filter(&config.id)
+        .find(|row| row.state == SessionState::Opened)
+        .ok_or("Missing new shift")?;
+    let mut next_order = CreatePosOrderParams {
+        session_id: next.id,
+        ..params
+    };
+    if create_pos_order(ctx, fixture.organization_id, next_order.clone()).is_ok() {
+        return Err("New shift unexpectedly accepted a prior checkout key".into());
+    }
+    next_order.payments = vec![CreatePosPaymentParams {
+        transaction_id: None,
+        ..confirmed_tender(0, wallet_id, 10.0)
+    }];
+    create_pos_order(ctx, fixture.organization_id, next_order)?;
+    close_pos_session(ctx, fixture.organization_id, next.id, 23.0)?;
+    let next = ctx
+        .db
+        .pos_session()
+        .id()
+        .find(&next.id)
+        .ok_or("Missing closed shift")?;
+    if next.order_count != 1 || next.cash_register_total_entry_encoding != 0.0 {
+        return Err("Wallet-only sale affected drawer cash".into());
+    }
+    close_period()?;
     Ok(())
 }

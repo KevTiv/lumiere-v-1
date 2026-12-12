@@ -21,6 +21,8 @@ use crate::inventory::tracking::{
 };
 use crate::inventory::warehouse::{stock_location, warehouse};
 use crate::inventory::warehouse_operations::warehouse_task;
+use crate::manufacturing::material_availability::remaining_reserved;
+use crate::manufacturing::material_reservation::reservation_floor;
 use crate::purchasing::purchase_orders::{purchase_order, purchase_order_line};
 use crate::sales::return_orders::return_order;
 use crate::sales::sales_core::{sale_order, sale_order_line};
@@ -1305,12 +1307,15 @@ pub(crate) fn quarantine_quantity(
     }
 
     // Release reservation covering the quarantined qty so it leaves ATP.
-    let release = qty.min(src.reserved_quantity);
-    let new_reserved = (src.reserved_quantity - release).max(0.0);
+    let floor = reservation_floor(ctx, &src, None)?;
+    let new_reserved = (src.reserved_quantity - qty).max(floor);
     let new_qty = src.quantity - qty;
+    if new_qty < floor {
+        return Err("Cannot quarantine components reserved for manufacturing".into());
+    }
     let new_available = (new_qty - new_reserved).max(0.0);
 
-    if new_qty <= 1e-9 {
+    if new_qty <= 1e-9 && new_reserved == 0.0 {
         ctx.db.stock_quant().id().delete(&src.id);
     } else {
         ctx.db.stock_quant().id().update(StockQuant {
@@ -1585,7 +1590,11 @@ pub(crate) fn unreserve_quantity_at_location(
         let _ = release_reserved_serials(ctx, organization_id, company_id, product_id, n);
     }
 
-    let new_reserved = (quant.reserved_quantity - qty).max(0.0);
+    let new_reserved = remaining_reserved(
+        quant.reserved_quantity,
+        qty,
+        reservation_floor(ctx, &quant, None)?,
+    )?;
     let available_quantity = quant.quantity - new_reserved;
     ctx.db.stock_quant().id().update(StockQuant {
         reserved_quantity: new_reserved,
@@ -1831,6 +1840,9 @@ pub(crate) fn apply_validated_move_to_quants(
             if take > 0.0 {
                 let new_qty = src.quantity - take;
                 let new_reserved = src.reserved_quantity.min(new_qty);
+                if new_reserved < reservation_floor(ctx, &src, None)? {
+                    return Err("Cannot move components reserved for manufacturing".into());
+                }
                 ctx.db.stock_quant().id().update(StockQuant {
                     quantity: new_qty,
                     reserved_quantity: new_reserved,
@@ -1886,13 +1898,16 @@ pub(crate) fn apply_validated_move_to_quants(
         ));
     }
 
-    let release_reserve = qty.min(quant.reserved_quantity);
+    let floor = reservation_floor(ctx, &quant, None)?;
     let new_qty = quant.quantity - qty;
-    let new_reserved = (quant.reserved_quantity - release_reserve).max(0.0);
+    if new_qty < floor {
+        return Err("Cannot deliver components reserved for manufacturing".into());
+    }
+    let new_reserved = (quant.reserved_quantity - qty).max(floor);
     let available_quantity = new_qty - new_reserved;
     let cost = quant.cost;
 
-    if new_qty <= 1e-9 {
+    if new_qty <= 1e-9 && new_reserved == 0.0 {
         ctx.db.stock_quant().id().delete(&quant.id);
     } else {
         ctx.db.stock_quant().id().update(StockQuant {
@@ -2184,6 +2199,16 @@ pub fn unreserve_stock_quant(
     quant_id: u64,
     params: StockQuantUnreserveParams,
 ) -> Result<(), String> {
+    unreserve_stock_quant_internal(ctx, organization_id, quant_id, params, None)
+}
+
+pub(crate) fn unreserve_stock_quant_internal(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    quant_id: u64,
+    params: StockQuantUnreserveParams,
+    releasing_mo: Option<u64>,
+) -> Result<(), String> {
     let company_id = company_id_from_scope(ctx, organization_id, params.company_id)?;
 
     let quant = ctx
@@ -2207,11 +2232,18 @@ pub fn unreserve_stock_quant(
         return Err("unreserve_qty must be non-negative".to_string());
     }
 
-    if product_tracking_mode(ctx, quant.product_id)? == "serial" {
+    let new_reserved = remaining_reserved(
+        quant.reserved_quantity,
+        unreserve_qty,
+        reservation_floor(ctx, &quant, releasing_mo)?,
+    )?;
+    // Manufacturing never reserves serials. A tracking change after reservation
+    // must not release somebody else's serial assignments on cancellation.
+    if releasing_mo.is_none() && product_tracking_mode(ctx, quant.product_id)? == "serial" {
         let n = whole_unit_qty(unreserve_qty, quant.product_id)?;
         let _ = release_reserved_serials(ctx, organization_id, company_id, quant.product_id, n);
     }
-    let new_reserved = (quant.reserved_quantity - unreserve_qty).max(0.0);
+
     let available_quantity = quant.quantity - new_reserved;
 
     ctx.db.stock_quant().id().update(StockQuant {
@@ -2332,7 +2364,7 @@ pub fn move_stock_quant(
         ));
     }
 
-    let is_emptying_src = (src.quantity - qty).abs() <= eps;
+    let is_emptying_src = src.reserved_quantity == 0.0 && (src.quantity - qty).abs() <= eps;
     let mut destination_quant_id = dest_id;
 
     match dest_id {

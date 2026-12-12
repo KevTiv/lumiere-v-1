@@ -287,16 +287,6 @@
     },
     {
       "source": "spacetimedb/src/sales/pos_transactions.rs",
-      "function": "create_pos_order",
-      "operation": "create_pos_order",
-      "operation_id": "erp.create_pos_order",
-      "change_constructors": ["upsert_stdb_row"],
-      "change_helpers": [
-        "pos_order_projection_changes"
-      ]
-    },
-    {
-      "source": "spacetimedb/src/sales/pos_transactions.rs",
       "function": "record_pos_order_projection_commit",
       "operation": "create_pos_order",
       "operation_id": "erp.create_pos_order",
@@ -614,6 +604,22 @@
           "argument": "\"erp.confirm_manufacturing_order\"",
           "operations": {
             "confirm_manufacturing_order": "erp.confirm_manufacturing_order"
+          }
+        },
+        {
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "function": "check_mo_availability",
+          "argument": "\"erp.check_mo_availability\"",
+          "operations": {
+            "check_mo_availability": "erp.check_mo_availability"
+          }
+        },
+        {
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "function": "cancel_manufacturing_order",
+          "argument": "\"erp.cancel_manufacturing_order\"",
+          "operations": {
+            "cancel_manufacturing_order": "erp.cancel_manufacturing_order"
           }
         },
         {

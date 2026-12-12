@@ -48,6 +48,8 @@ jobs:
           node-version-file: .nvmrc
       - name: Verify Finance Alpha import coverage
         run: node --test scripts/tests/alpha-import-coverage.test.mjs
+      - name: Verify midmarket acceptance scenarios
+        run: node --test scripts/tests/midmarket-acceptance.test.mjs
       - name: Test external readiness probe
         run: node scripts/tests/test-compose-readiness.mjs
       - name: Test operational Node scripts
@@ -439,6 +441,15 @@ jobs:
           spacetime call lumiere-ci-contracts run_documents_wave_c_tests --server local -y --no-config
           spacetime call lumiere-ci-contracts run_core_operational_messaging_test --server local -y --no-config
           spacetime call lumiere-ci-contracts run_knowledge_guide_tests --server local -y --no-config
+
+      - name: Register, production, project and period close regressions
+        run: |
+          spacetime call lumiere-ci-contracts run_pos_order_finalize_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_manufacturing_actual_cost_valuation_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_manufacturing_tracked_output_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_projects_wave_c_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_projects_wave_e_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_accounting_period_lock_test --server local -y --no-config
 
       - name: Native history and complete outcome regression suites
         run: |

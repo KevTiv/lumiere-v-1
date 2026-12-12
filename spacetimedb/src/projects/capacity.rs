@@ -3,8 +3,9 @@
 //! # Capacity projection choice
 //! SpacetimeDB live SQL cannot join calendar − leave − allocations − timesheets into a
 //! single computed view. Remaining capacity is therefore materialised in
-//! [`ResourceCapacitySnapshot`] and refreshed in-reducer (same txn) when allocations or
-//! leave change. The subscription key `resource-capacity-by-employee` reads that table.
+//! [`ResourceCapacitySnapshot`] and refreshed in-reducer (same txn) when bookings,
+//! leave, timesheets or the working calendar change. The subscription key
+//! `resource-capacity-by-employee` reads that table.
 //!
 //! # Tables
 //! | Table | Description |
@@ -20,10 +21,19 @@ use crate::core::organization::company_id_from_scope;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::hr::employees::{hr_employee, hr_resource};
 use crate::hr::leaves::hr_leave;
+use crate::projects::project_accounting::{
+    refresh_employee_utilisation, resource_utilisation_snapshot,
+};
 use crate::projects::projects::project_project;
+use crate::projects::psa_advanced::{
+    capacity_forecast_snapshot, refresh_capacity_forecast_for_employee,
+};
 use crate::projects::tasks::project_task;
 use crate::projects::timesheets::project_timesheet;
 use crate::types::HrLeaveState;
+
+mod calculation;
+use calculation::{Actual, Booking, Calendar, Period, Projection};
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
@@ -149,6 +159,7 @@ pub struct ResourceCapacitySnapshot {
     pub period_end: Timestamp,
     pub available_hours: f64,
     pub leave_hours: f64,
+    /// Outstanding confirmed and pipeline hours after matching actuals.
     pub allocated_hours: f64,
     pub actual_hours: f64,
     /// available − leave − allocations − actual timesheet hours
@@ -259,102 +270,99 @@ pub struct SeedPackHolidaysParams {
 const MICROS_PER_DAY: i64 = 86_400_000_000;
 const DEFAULT_PERIOD_DAYS: i64 = 28;
 
-fn ts_day_index(ts: Timestamp) -> i64 {
-    ts.to_micros_since_unix_epoch() / MICROS_PER_DAY
+fn dates(from: Timestamp, to: Timestamp) -> Period {
+    Period {
+        start: from.to_micros_since_unix_epoch().div_euclid(MICROS_PER_DAY),
+        end: to.to_micros_since_unix_epoch().div_euclid(MICROS_PER_DAY),
+    }
 }
 
-fn ranges_overlap(a_from: Timestamp, a_to: Timestamp, b_from: Timestamp, b_to: Timestamp) -> bool {
-    a_from.to_micros_since_unix_epoch() <= b_to.to_micros_since_unix_epoch()
-        && b_from.to_micros_since_unix_epoch() <= a_to.to_micros_since_unix_epoch()
+/// Default periods include the whole first and last UTC date.
+pub(super) fn capacity_period(from: Timestamp, days: i64) -> (Timestamp, Timestamp) {
+    let first = from.to_micros_since_unix_epoch().div_euclid(MICROS_PER_DAY);
+    let start = first.saturating_mul(MICROS_PER_DAY);
+    let end = (first + days)
+        .saturating_mul(MICROS_PER_DAY)
+        .saturating_sub(1);
+    (
+        Timestamp::from_micros_since_unix_epoch(start),
+        Timestamp::from_micros_since_unix_epoch(end),
+    )
 }
 
-fn default_period(now: Timestamp) -> (Timestamp, Timestamp) {
-    let start = now;
-    let end = Timestamp::from_micros_since_unix_epoch(
-        now.to_micros_since_unix_epoch() + DEFAULT_PERIOD_DAYS * MICROS_PER_DAY,
-    );
-    (start, end)
-}
-
-fn company_calendar(
+fn working_dates(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
-) -> Option<WorkingCalendar> {
-    ctx.db
+    resource_id: Option<u64>,
+) -> (Calendar, Option<u64>) {
+    let calendar = ctx
+        .db
         .working_calendar()
         .calendar_by_company()
         .filter(&company_id)
-        .find(|c| c.organization_id == organization_id && c.active)
-}
-
-fn count_working_days(
-    calendar: &WorkingCalendar,
-    from: Timestamp,
-    to: Timestamp,
-    holiday_days: &[i64],
-) -> u32 {
-    let start = ts_day_index(from);
-    let end = ts_day_index(to);
-    if end < start {
-        return 0;
-    }
-    let mut count = 0u32;
-    for day in start..=end {
-        if holiday_days.binary_search(&day).is_ok() {
-            continue;
-        }
-        // Unix epoch day 0 was Thursday; weekday = (day + 3) % 7, Mon=0 … Sun=6
-        let weekday = ((day + 3).rem_euclid(7)) as u8;
-        let works = match weekday {
-            0 => calendar.work_monday,
-            1 => calendar.work_tuesday,
-            2 => calendar.work_wednesday,
-            3 => calendar.work_thursday,
-            4 => calendar.work_friday,
-            5 => calendar.work_saturday,
-            _ => calendar.work_sunday,
-        };
-        if works {
-            count += 1;
-        }
-    }
-    count
-}
-
-fn holiday_day_indexes(
-    ctx: &ReducerContext,
-    organization_id: u64,
-    company_id: u64,
-    pack_key: &str,
-    calendar_id: Option<u64>,
-) -> Vec<i64> {
-    let mut days: Vec<i64> = ctx
+        .filter(|c| c.organization_id == organization_id && c.active)
+        .min_by_key(|c| c.id);
+    let calendar_id = calendar.as_ref().map(|c| c.id);
+    let efficiency = resource_id
+        .and_then(|rid| ctx.db.hr_resource().id().find(&rid))
+        .filter(|r| r.organization_id == organization_id && r.time_efficiency.is_finite())
+        .map(|r| (r.time_efficiency / 100.0).clamp(0.0, 2.0))
+        .unwrap_or(1.0);
+    let mut holidays: Vec<_> = ctx
         .db
         .public_holiday()
         .holiday_by_org()
         .filter(&organization_id)
         .filter(|h| {
             h.company_id == company_id
-                && (h.pack_key == pack_key
-                    || calendar_id.is_some_and(|cid| h.calendar_id == Some(cid)))
+                && match h.calendar_id {
+                    Some(id) => Some(id) == calendar_id,
+                    None => calendar
+                        .as_ref()
+                        .is_some_and(|c| c.pack_key.eq_ignore_ascii_case(&h.pack_key)),
+                }
         })
-        .map(|h| ts_day_index(h.holiday_date))
+        .map(|h| {
+            h.holiday_date
+                .to_micros_since_unix_epoch()
+                .div_euclid(MICROS_PER_DAY)
+        })
         .collect();
-    days.sort_unstable();
-    days.dedup();
-    days
+    holidays.sort_unstable();
+    holidays.dedup();
+    let weekdays = calendar
+        .as_ref()
+        .map(|c| {
+            [
+                c.work_monday,
+                c.work_tuesday,
+                c.work_wednesday,
+                c.work_thursday,
+                c.work_friday,
+                c.work_saturday,
+                c.work_sunday,
+            ]
+        })
+        .unwrap_or([true, true, true, true, true, false, false]);
+    let hours_per_day = calendar.map_or(8.0, |c| c.hours_per_day) * efficiency;
+    (
+        Calendar {
+            weekdays,
+            hours_per_day,
+            holidays,
+        },
+        calendar_id,
+    )
 }
 
 fn resolve_employee_resource(
     ctx: &ReducerContext,
     organization_id: u64,
+    company_id: u64,
     employee_id: Option<u64>,
     resource_id: Option<u64>,
 ) -> Result<(Option<u64>, Option<u64>), String> {
-    if employee_id.is_none() && resource_id.is_none() {
-        return Err("allocation requires employee_id or resource_id".to_string());
-    }
     if let Some(eid) = employee_id {
         let emp = ctx
             .db
@@ -362,68 +370,74 @@ fn resolve_employee_resource(
             .id()
             .find(&eid)
             .ok_or("Employee not found")?;
-        if emp.organization_id != organization_id {
-            return Err("Employee does not belong to this organization".to_string());
+        if emp.organization_id != organization_id || emp.company_id != company_id {
+            return Err("Employee does not belong to this company".to_string());
         }
-        let rid = resource_id.or(emp.resource_id);
-        return Ok((Some(eid), rid));
-    }
-    if let Some(rid) = resource_id {
-        let res = ctx
-            .db
-            .hr_resource()
-            .id()
-            .find(&rid)
-            .ok_or("HR resource not found")?;
-        if res.organization_id != organization_id {
-            return Err("HR resource does not belong to this organization".to_string());
+        if resource_id.is_some() && resource_id != emp.resource_id {
+            return Err("Resource does not belong to this employee".to_string());
         }
-        return Ok((None, Some(rid)));
+        return Ok((Some(eid), emp.resource_id));
     }
-    Ok((employee_id, resource_id))
+    let rid = resource_id.ok_or("allocation requires employee_id or resource_id")?;
+    let res = ctx
+        .db
+        .hr_resource()
+        .id()
+        .find(&rid)
+        .ok_or("HR resource not found")?;
+    if res.organization_id != organization_id {
+        return Err("HR resource does not belong to this organization".to_string());
+    }
+    // A user resource shares the employee's capacity, leave and timesheets.
+    let employee = ctx
+        .db
+        .hr_employee()
+        .employee_by_org()
+        .filter(&organization_id)
+        .find(|e| e.resource_id == Some(rid));
+    if employee
+        .as_ref()
+        .is_some_and(|e| e.company_id != company_id)
+    {
+        return Err("Resource does not belong to this company".to_string());
+    }
+    Ok((employee.map(|e| e.id), Some(rid)))
 }
 
-fn allocation_hours_in_range(alloc: &ResourceAllocation, available_in_range: f64) -> f64 {
-    if alloc.allocated_hours > 0.0 {
-        alloc.allocated_hours
-    } else if alloc.allocation_percent > 0.0 {
-        available_in_range * (alloc.allocation_percent / 100.0)
-    } else {
-        0.0
+pub(super) struct WorkingTime {
+    calendar: Calendar,
+    calendar_id: Option<u64>,
+    window: Period,
+    leave: f64,
+    actuals: Vec<Actual>,
+    pub billable: f64,
+    pub non_billable: f64,
+}
+
+impl WorkingTime {
+    pub fn available(&self) -> f64 {
+        (self.calendar.hours(self.window) - self.leave).max(0.0)
     }
 }
 
-/// Recompute materialised capacity for one employee (or resource) in the default window.
-pub fn recompute_resource_capacity(
+/// All consumers count approved leave and recorded work on the same UTC dates.
+pub(super) fn working_time(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
     employee_id: Option<u64>,
     resource_id: Option<u64>,
-) {
-    let (period_start, period_end) = default_period(ctx.timestamp);
-    let calendar = company_calendar(ctx, organization_id, company_id);
-    let pack_key = calendar
-        .as_ref()
-        .map(|c| c.pack_key.clone())
-        .unwrap_or_default();
-    let calendar_id = calendar.as_ref().map(|c| c.id);
-    let hours_per_day = calendar.as_ref().map(|c| c.hours_per_day).unwrap_or(8.0);
-    let efficiency = resource_id
-        .and_then(|rid| ctx.db.hr_resource().id().find(&rid))
-        .map(|r| (r.time_efficiency / 100.0).clamp(0.0, 2.0))
-        .unwrap_or(1.0);
-
-    let holiday_days =
-        holiday_day_indexes(ctx, organization_id, company_id, &pack_key, calendar_id);
-    let working_days = calendar
-        .as_ref()
-        .map(|c| count_working_days(c, period_start, period_end, &holiday_days))
-        .unwrap_or(20);
-    let available_hours = (working_days as f64) * hours_per_day * efficiency;
-
-    let leave_hours = if let Some(eid) = employee_id {
-        ctx.db
+    period: (Timestamp, Timestamp),
+) -> WorkingTime {
+    let mut billable = 0.0;
+    let mut non_billable = 0.0;
+    let window = dates(period.0, period.1);
+    let (calendar, calendar_id) = working_dates(ctx, organization_id, company_id, resource_id);
+    let mut leave = 0.0;
+    let mut actuals = Vec::new();
+    if let Some(eid) = employee_id {
+        leave = ctx
+            .db
             .hr_leave()
             .leave_by_employee()
             .filter(&eid)
@@ -432,15 +446,82 @@ pub fn recompute_resource_capacity(
                     && l.company_id == company_id
                     && l.state == HrLeaveState::Validated
                     && l.deleted_at.is_none()
-                    && ranges_overlap(l.date_from, l.date_to, period_start, period_end)
             })
-            .map(|l| l.number_of_days * hours_per_day)
-            .sum()
-    } else {
-        0.0
-    };
+            .map(|l| calendar.leave_hours(window, dates(l.date_from, l.date_to), l.number_of_days))
+            .sum();
+        actuals = ctx
+            .db
+            .project_timesheet()
+            .timesheet_by_employee()
+            .filter(&eid)
+            .filter(|t| {
+                t.organization_id == organization_id
+                    && t.company_id == company_id
+                    && !t.is_timer_running
+                    && t.validation_status != "rejected"
+                    && t.unit_amount.is_finite()
+                    && t.unit_amount > 0.0
+            })
+            .filter_map(|t| {
+                let day = t
+                    .date
+                    .to_micros_since_unix_epoch()
+                    .div_euclid(MICROS_PER_DAY);
+                if !window.contains(day) {
+                    return None;
+                }
+                if t.timesheet_invoice_type == "billable" {
+                    billable += t.unit_amount;
+                } else {
+                    non_billable += t.unit_amount;
+                }
+                Some(Actual {
+                    day,
+                    project: t.project_id,
+                    task: t.task_id,
+                    hours: t.unit_amount,
+                })
+            })
+            .collect();
+    }
+    WorkingTime {
+        calendar,
+        calendar_id,
+        window,
+        leave,
+        actuals,
+        billable,
+        non_billable,
+    }
+}
 
-    let allocated_hours: f64 = ctx
+/// Read-only projection shared by booking checks, the rolling snapshot and forecasts.
+/// On update, substitute the proposed row instead of temporarily deactivating it.
+pub(super) fn project_capacity(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    employee_id: Option<u64>,
+    resource_id: Option<u64>,
+    period: (Timestamp, Timestamp),
+    proposed: Option<&ResourceAllocation>,
+) -> (Projection, Option<u64>) {
+    let WorkingTime {
+        calendar,
+        calendar_id,
+        window,
+        leave,
+        actuals,
+        ..
+    } = working_time(
+        ctx,
+        organization_id,
+        company_id,
+        employee_id,
+        resource_id,
+        period,
+    );
+    let bookings = ctx
         .db
         .resource_allocation()
         .allocation_by_company()
@@ -450,94 +531,181 @@ pub fn recompute_resource_capacity(
                 && a.active
                 && (employee_id.is_some_and(|eid| a.employee_id == Some(eid))
                     || resource_id.is_some_and(|rid| a.resource_id == Some(rid)))
-                && ranges_overlap(a.date_from, a.date_to, period_start, period_end)
+                && !proposed.is_some_and(|row| row.id == a.id)
         })
-        .map(|a| allocation_hours_in_range(&a, available_hours))
-        .sum();
-
-    let actual_hours: f64 = if let Some(eid) = employee_id {
-        ctx.db
-            .project_timesheet()
-            .iter()
-            .filter(|t| {
-                t.organization_id == organization_id
-                    && t.company_id == company_id
-                    && t.employee_id == eid
-                    && ranges_overlap(t.date, t.date, period_start, period_end)
+        .chain(proposed.cloned())
+        .filter_map(|a| {
+            let period = dates(a.date_from, a.date_to);
+            let hours =
+                calendar.booked_hours(window, period, a.allocated_hours, a.allocation_percent);
+            if hours <= 0.0 || !hours.is_finite() {
+                return None;
+            }
+            let pipeline = a
+                .metadata
+                .as_deref()
+                .and_then(|m| serde_json::from_str::<serde_json::Value>(m).ok())
+                .is_some_and(|m| m.get("pipeline").and_then(|v| v.as_bool()) == Some(true));
+            Some(Booking {
+                period,
+                project: a.project_id,
+                task: a.task_id,
+                hours,
+                pipeline,
             })
-            .map(|t| t.unit_amount)
-            .sum()
-    } else {
-        0.0
-    };
+        })
+        .collect();
 
-    let remaining_hours = available_hours - leave_hours - allocated_hours - actual_hours;
+    (
+        calculation::project(calendar.hours(window), leave, bookings, actuals),
+        calendar_id,
+    )
+}
 
-    // Upsert: delete existing snapshots for this employee/resource in org, insert fresh.
-    let existing: Vec<u64> = ctx
-        .db
-        .resource_capacity_snapshot()
+/// Recompute the rolling window and preserve any separately requested forecast dates.
+pub fn recompute_resource_capacity(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    employee_id: Option<u64>,
+    resource_id: Option<u64>,
+) {
+    let period = capacity_period(ctx.timestamp, DEFAULT_PERIOD_DAYS);
+    let (hours, calendar_id) = project_capacity(
+        ctx,
+        organization_id,
+        company_id,
+        employee_id,
+        resource_id,
+        period,
+        None,
+    );
+    let snapshots = ctx.db.resource_capacity_snapshot();
+    let existing = snapshots
         .capacity_by_company()
         .filter(&company_id)
-        .filter(|s| {
+        .find(|s| {
             s.organization_id == organization_id
                 && s.employee_id == employee_id
                 && s.resource_id == resource_id
-        })
-        .map(|s| s.id)
-        .collect();
-    for id in existing {
-        ctx.db.resource_capacity_snapshot().id().delete(&id);
+        });
+    let snapshot = ResourceCapacitySnapshot {
+        id: existing.as_ref().map_or(0, |s| s.id),
+        organization_id,
+        company_id,
+        employee_id,
+        resource_id,
+        period_start: period.0,
+        period_end: period.1,
+        available_hours: hours.gross,
+        leave_hours: hours.leave,
+        allocated_hours: hours.committed + hours.pipeline,
+        actual_hours: hours.actual,
+        remaining_hours: hours.remaining(),
+        calendar_id,
+        write_uid: ctx.sender(),
+        write_date: ctx.timestamp,
+        metadata: Some(
+            serde_json::json!({
+                "formula": "available - leave - outstanding allocations - actual",
+                "projection": "resource_capacity_snapshot",
+                "pipeline_hours": hours.pipeline,
+            })
+            .to_string(),
+        ),
+    };
+    if existing.is_some() {
+        snapshots.id().update(snapshot);
+    } else {
+        snapshots.insert(snapshot);
     }
 
-    ctx.db
-        .resource_capacity_snapshot()
-        .insert(ResourceCapacitySnapshot {
-            id: 0,
-            organization_id,
-            company_id,
-            employee_id,
-            resource_id,
-            period_start,
-            period_end,
-            available_hours,
-            leave_hours,
-            allocated_hours,
-            actual_hours,
-            remaining_hours,
-            calendar_id,
-            write_uid: ctx.sender(),
-            write_date: ctx.timestamp,
-            metadata: Some(
-                serde_json::json!({
-                    "formula": "available - leave - allocations - actual",
-                    "projection": "resource_capacity_snapshot",
-                })
-                .to_string(),
-            ),
-        });
+    if let Some(eid) = employee_id {
+        if let Some(forecast) = ctx
+            .db
+            .capacity_forecast_snapshot()
+            .forecast_by_company()
+            .filter(&company_id)
+            .find(|f| f.organization_id == organization_id && f.employee_id == Some(eid))
+        {
+            let selected = (forecast.period_start, forecast.period_end);
+            let period = if selected == capacity_period(forecast.write_date, 90) {
+                capacity_period(ctx.timestamp, 90)
+            } else {
+                selected
+            };
+            refresh_capacity_forecast_for_employee(
+                ctx,
+                organization_id,
+                company_id,
+                eid,
+                period.0,
+                period.1,
+            );
+        }
+    }
 }
 
-/// Hook for leave approve — same txn as `approve_leave`.
-pub fn on_leave_approved(
+pub(crate) fn refresh_employee_capacity(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
     employee_id: u64,
 ) {
-    let resource_id = ctx
+    if let Some(employee) = ctx
         .db
         .hr_employee()
         .id()
         .find(&employee_id)
-        .and_then(|e| e.resource_id);
-    recompute_resource_capacity(
-        ctx,
-        organization_id,
-        company_id,
-        Some(employee_id),
-        resource_id,
+        .filter(|e| e.organization_id == organization_id && e.company_id == company_id)
+    {
+        recompute_resource_capacity(
+            ctx,
+            organization_id,
+            company_id,
+            Some(employee_id),
+            employee.resource_id,
+        );
+        refresh_employee_utilisation(ctx, organization_id, company_id, employee_id);
+    }
+}
+
+fn refresh_calendar_dependents(ctx: &ReducerContext, organization_id: u64, company_id: u64) {
+    let targets: std::collections::BTreeSet<_> = ctx
+        .db
+        .resource_capacity_snapshot()
+        .capacity_by_company()
+        .filter(&company_id)
+        .filter(|s| s.organization_id == organization_id)
+        .map(|s| (s.employee_id, s.resource_id))
+        .collect();
+    // A requested forecast or utilisation window may predate the first booking.
+    let mut employees: std::collections::BTreeSet<_> = ctx
+        .db
+        .capacity_forecast_snapshot()
+        .forecast_by_company()
+        .filter(&company_id)
+        .filter(|f| f.organization_id == organization_id)
+        .filter_map(|f| f.employee_id)
+        .collect();
+    employees.extend(
+        ctx.db
+            .resource_utilisation_snapshot()
+            .utilisation_by_company()
+            .filter(&company_id)
+            .filter(|s| s.organization_id == organization_id)
+            .map(|s| s.employee_id),
     );
+    for (employee, resource) in targets {
+        if let Some(eid) = employee {
+            employees.insert(eid);
+        } else {
+            recompute_resource_capacity(ctx, organization_id, company_id, None, resource);
+        }
+    }
+    for eid in employees {
+        refresh_employee_capacity(ctx, organization_id, company_id, eid);
+    }
 }
 
 fn validate_allocation_targets(
@@ -573,36 +741,40 @@ fn validate_allocation_targets(
     Ok(())
 }
 
-fn assert_capacity_allows(
+fn validate_allocation(
     ctx: &ReducerContext,
-    organization_id: u64,
-    company_id: u64,
-    employee_id: Option<u64>,
-    resource_id: Option<u64>,
-    additional_hours: f64,
-    exclude_allocation_id: Option<u64>,
+    allocation: &ResourceAllocation,
 ) -> Result<(), String> {
-    recompute_resource_capacity(ctx, organization_id, company_id, employee_id, resource_id);
-    let snap = ctx
-        .db
-        .resource_capacity_snapshot()
-        .capacity_by_company()
-        .filter(&company_id)
-        .find(|s| {
-            s.organization_id == organization_id
-                && s.employee_id == employee_id
-                && s.resource_id == resource_id
-        });
-    let Some(snap) = snap else {
-        return Ok(());
-    };
-    // Snapshot already includes all active allocations; when updating, add delta only.
-    let _ = exclude_allocation_id;
-    if snap.remaining_hours - additional_hours < -0.001 {
-        return Err(format!(
-            "over-allocation rejected: remaining {:.2}h, requested {:.2}h",
-            snap.remaining_hours, additional_hours
-        ));
+    if allocation.date_to < allocation.date_from {
+        return Err("date_to must be on or after date_from".to_string());
+    }
+    if !allocation.allocated_hours.is_finite()
+        || allocation.allocated_hours < 0.0
+        || !(0.0..=100.0).contains(&allocation.allocation_percent)
+    {
+        return Err(
+            "Hours must be finite and nonnegative, percent must be between 0 and 100".into(),
+        );
+    }
+    if allocation.allocated_hours == 0.0 && allocation.allocation_percent == 0.0 {
+        return Err("provide allocated_hours or allocation_percent".to_string());
+    }
+    if allocation.enforce_capacity && allocation.active {
+        let (hours, _) = project_capacity(
+            ctx,
+            allocation.organization_id,
+            allocation.company_id,
+            allocation.employee_id,
+            allocation.resource_id,
+            (allocation.date_from, allocation.date_to),
+            Some(allocation),
+        );
+        if hours.remaining() < -0.001 {
+            return Err(format!(
+                "over-allocation rejected: {:.2}h over capacity for booking dates",
+                -hours.remaining()
+            ));
+        }
     }
     Ok(())
 }
@@ -657,7 +829,7 @@ pub fn create_working_calendar(
     if params.name.trim().is_empty() {
         return Err("Calendar name cannot be empty".to_string());
     }
-    if params.hours_per_day <= 0.0 {
+    if !params.hours_per_day.is_finite() || params.hours_per_day <= 0.0 {
         return Err("hours_per_day must be positive".to_string());
     }
 
@@ -708,6 +880,7 @@ pub fn create_working_calendar(
             metadata: None,
         },
     );
+    refresh_calendar_dependents(ctx, organization_id, company_id);
     Ok(())
 }
 
@@ -754,6 +927,9 @@ pub fn update_working_calendar(
         write_date: ctx.timestamp,
         ..existing
     };
+    if !updated.hours_per_day.is_finite() || updated.hours_per_day <= 0.0 {
+        return Err("hours_per_day must be positive".to_string());
+    }
     ctx.db.working_calendar().id().update(updated.clone());
 
     write_audit_log_v2(
@@ -770,6 +946,7 @@ pub fn update_working_calendar(
             metadata: None,
         },
     );
+    refresh_calendar_dependents(ctx, organization_id, company_id);
     Ok(())
 }
 
@@ -836,6 +1013,7 @@ pub fn create_public_holiday(
             metadata: None,
         },
     );
+    refresh_calendar_dependents(ctx, organization_id, company_id);
     Ok(())
 }
 
@@ -895,6 +1073,7 @@ pub fn update_public_holiday(
             metadata: None,
         },
     );
+    refresh_calendar_dependents(ctx, organization_id, company_id);
     Ok(())
 }
 
@@ -970,6 +1149,7 @@ pub fn seed_pack_holidays(
             metadata: None,
         },
     );
+    refresh_calendar_dependents(ctx, organization_id, company_id);
     Ok(())
 }
 
@@ -983,18 +1163,13 @@ pub fn create_resource_allocation(
     check_permission(ctx, organization_id, "resource_allocation", "create")?;
     let _ = company_id_from_scope(ctx, organization_id, Some(company_id))?;
 
-    if params.date_to.to_micros_since_unix_epoch() < params.date_from.to_micros_since_unix_epoch() {
-        return Err("date_to must be on or after date_from".to_string());
-    }
-    if params.allocated_hours < 0.0 || params.allocation_percent < 0.0 {
-        return Err("allocated hours/percent cannot be negative".to_string());
-    }
-    if params.allocated_hours <= 0.0 && params.allocation_percent <= 0.0 {
-        return Err("provide allocated_hours or allocation_percent".to_string());
-    }
-
-    let (employee_id, resource_id) =
-        resolve_employee_resource(ctx, organization_id, params.employee_id, params.resource_id)?;
+    let (employee_id, resource_id) = resolve_employee_resource(
+        ctx,
+        organization_id,
+        company_id,
+        params.employee_id,
+        params.resource_id,
+    )?;
     validate_allocation_targets(
         ctx,
         organization_id,
@@ -1003,37 +1178,7 @@ pub fn create_resource_allocation(
         params.task_id,
     )?;
 
-    let requested = if params.allocated_hours > 0.0 {
-        params.allocated_hours
-    } else {
-        // Percent resolved against current available after recompute
-        recompute_resource_capacity(ctx, organization_id, company_id, employee_id, resource_id);
-        let avail = ctx
-            .db
-            .resource_capacity_snapshot()
-            .capacity_by_company()
-            .filter(&company_id)
-            .find(|s| s.employee_id == employee_id && s.resource_id == resource_id)
-            .map(|s| s.available_hours)
-            .unwrap_or(160.0);
-        avail * (params.allocation_percent / 100.0)
-    };
-
-    if params.enforce_capacity {
-        // Pre-insert check: remaining must cover requested (snapshot without this row).
-        recompute_resource_capacity(ctx, organization_id, company_id, employee_id, resource_id);
-        assert_capacity_allows(
-            ctx,
-            organization_id,
-            company_id,
-            employee_id,
-            resource_id,
-            requested,
-            None,
-        )?;
-    }
-
-    let row = ctx.db.resource_allocation().insert(ResourceAllocation {
+    let row = ResourceAllocation {
         id: 0,
         organization_id,
         company_id,
@@ -1054,8 +1199,9 @@ pub fn create_resource_allocation(
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
         metadata: params.metadata,
-    });
-
+    };
+    validate_allocation(ctx, &row)?;
+    let row = ctx.db.resource_allocation().insert(row);
     recompute_resource_capacity(ctx, organization_id, company_id, employee_id, resource_id);
 
     write_audit_log_v2(
@@ -1122,15 +1268,26 @@ pub fn update_resource_allocation(
     let (employee_id, resource_id) = resolve_employee_resource(
         ctx,
         organization_id,
-        match params.employee_id {
-            Some(v) => v,
-            None => existing.employee_id,
-        },
+        company_id,
+        params.employee_id.unwrap_or(existing.employee_id),
         match params.resource_id {
             Some(v) => v,
+            None if params.employee_id.flatten().is_some() => None,
             None => existing.resource_id,
         },
     )?;
+
+    // Switching the booking unit must retire the old value when the caller
+    // patches only hours or only percent.
+    let (allocated_hours, allocation_percent) =
+        match (params.allocated_hours, params.allocation_percent) {
+            (Some(hours), None) if hours > 0.0 => (hours, 0.0),
+            (None, Some(percent)) if percent > 0.0 => (0.0, percent),
+            (hours, percent) => (
+                hours.unwrap_or(existing.allocated_hours),
+                percent.unwrap_or(existing.allocation_percent),
+            ),
+        };
 
     let updated = ResourceAllocation {
         employee_id,
@@ -1139,10 +1296,8 @@ pub fn update_resource_allocation(
         task_id,
         date_from: params.date_from.unwrap_or(existing.date_from),
         date_to: params.date_to.unwrap_or(existing.date_to),
-        allocated_hours: params.allocated_hours.unwrap_or(existing.allocated_hours),
-        allocation_percent: params
-            .allocation_percent
-            .unwrap_or(existing.allocation_percent),
+        allocated_hours,
+        allocation_percent,
         name: match params.name {
             Some(v) => v,
             None => existing.name.clone(),
@@ -1162,44 +1317,17 @@ pub fn update_resource_allocation(
         ..existing
     };
 
-    if updated.date_to.to_micros_since_unix_epoch() < updated.date_from.to_micros_since_unix_epoch()
-    {
-        return Err("date_to must be on or after date_from".to_string());
-    }
-
-    // Temporarily deactivate for capacity check, then apply.
-    ctx.db
-        .resource_allocation()
-        .id()
-        .update(ResourceAllocation {
-            active: false,
-            ..existing.clone()
-        });
-
-    if updated.enforce_capacity && updated.active {
-        let requested = if updated.allocated_hours > 0.0 {
-            updated.allocated_hours
-        } else {
-            0.0
-        };
-        if requested > 0.0 {
-            if let Err(e) = assert_capacity_allows(
-                ctx,
-                organization_id,
-                company_id,
-                employee_id,
-                resource_id,
-                requested,
-                Some(allocation_id),
-            ) {
-                // restore
-                ctx.db.resource_allocation().id().update(existing);
-                return Err(e);
-            }
-        }
-    }
-
+    validate_allocation(ctx, &updated)?;
     ctx.db.resource_allocation().id().update(updated.clone());
+    if (existing.employee_id, existing.resource_id) != (employee_id, resource_id) {
+        recompute_resource_capacity(
+            ctx,
+            organization_id,
+            company_id,
+            existing.employee_id,
+            existing.resource_id,
+        );
+    }
     recompute_resource_capacity(ctx, organization_id, company_id, employee_id, resource_id);
 
     write_audit_log_v2(
@@ -1288,12 +1416,6 @@ pub fn refresh_resource_capacity(
     if emp.organization_id != organization_id || emp.company_id != company_id {
         return Err("Employee does not belong to this company".to_string());
     }
-    recompute_resource_capacity(
-        ctx,
-        organization_id,
-        company_id,
-        Some(employee_id),
-        emp.resource_id,
-    );
+    refresh_employee_capacity(ctx, organization_id, company_id, employee_id);
     Ok(())
 }

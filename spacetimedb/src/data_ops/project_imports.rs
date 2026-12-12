@@ -261,6 +261,7 @@ pub fn import_timesheet_csv(
         None,
         rows.len() as u32,
     );
+    let mut employees = std::collections::BTreeSet::new();
     let mut imported = 0u32;
     let mut errors = 0u32;
 
@@ -376,10 +377,19 @@ pub fn import_timesheet_csv(
             write_date: ctx.timestamp,
             metadata: opt_str(col(&headers, row, "metadata")),
         });
+        employees.insert(saved.employee_id);
         record_import_receipt_row(ctx, &job, saved.id, row_num);
         imported += 1;
     }
 
+    for employee_id in employees {
+        crate::projects::capacity::refresh_employee_capacity(
+            ctx,
+            organization_id,
+            company_id,
+            employee_id,
+        );
+    }
     finish_import_job(ctx, job, imported, errors);
     log::info!(
         "Import project_timesheet: imported={}, errors={}",

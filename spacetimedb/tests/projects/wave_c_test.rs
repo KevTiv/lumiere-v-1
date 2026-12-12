@@ -192,13 +192,7 @@ pub(super) fn sample_task(
     }
 }
 
-/// Over-allocation with `enforce_capacity` must reject.
-pub fn test_over_allocation_rejected(ctx: &ReducerContext) -> Result<(), String> {
-    ensure_test_superuser(ctx)?;
-    let fixture = OrgFixture::seed_minimal(ctx)?;
-    let org = fixture.organization_id;
-    let company = fixture.company_id;
-
+fn create_weekday_calendar(ctx: &ReducerContext, org: u64, company: u64) -> Result<(), String> {
     create_working_calendar(
         ctx,
         org,
@@ -217,7 +211,355 @@ pub fn test_over_allocation_rejected(ctx: &ReducerContext) -> Result<(), String>
             active: true,
             metadata: None,
         },
+    )
+}
+
+/// Exercise all three saved windows without relying on today's weekday or local timezone.
+pub fn test_capacity_after_leave_and_time(ctx: &ReducerContext) -> Result<(), String> {
+    use crate::data_ops::project_imports::import_timesheet_csv;
+    use crate::hr::leaves::{
+        approve_leave, create_leave_request, create_leave_type, hr_leave, hr_leave_type,
+        reset_leave_to_draft, submit_leave, CreateLeaveRequestParams, CreateLeaveTypeParams,
+        HrLeave,
+    };
+    use crate::projects::capacity::{
+        create_public_holiday, delete_resource_allocation, refresh_resource_capacity,
+        update_resource_allocation, CreatePublicHolidayParams, UpdateResourceAllocationParams,
+    };
+    use crate::projects::project_accounting::{
+        refresh_resource_utilisation, resource_utilisation_snapshot,
+        RefreshResourceUtilisationParams,
+    };
+    use crate::projects::psa_advanced::{
+        capacity_forecast_snapshot, refresh_capacity_forecast, RefreshCapacityForecastParams,
+    };
+    use crate::projects::timesheets::{
+        log_timesheet, project_timesheet, reject_timesheets, reopen_timesheets, LogTimesheetParams,
+        RejectTimesheetsParams, ReopenTimesheetsParams,
+    };
+
+    ensure_test_superuser(ctx)?;
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    let employee_id = seed_employee(ctx, &fixture, "Forecast employee")?;
+    let project_id = seed_project(ctx, &fixture, "Forecast project")?;
+    let day = 86_400_000_000;
+    let today = ctx.timestamp.to_micros_since_unix_epoch().div_euclid(day);
+    // Include the preceding Friday and the entire following week in the rolling 28 days.
+    let monday = today + (4 - today).rem_euclid(7) + 7;
+    let date = |offset: i64| Timestamp::from_micros_since_unix_epoch((monday + offset) * day);
+    create_weekday_calendar(ctx, org, company)?;
+    refresh_capacity_forecast(
+        ctx,
+        org,
+        company,
+        RefreshCapacityForecastParams {
+            employee_id: Some(employee_id),
+            period_start: Some(date(0)),
+            period_end: Some(date(6)),
+            metadata: None,
+        },
     )?;
+    refresh_resource_utilisation(
+        ctx,
+        org,
+        company,
+        RefreshResourceUtilisationParams {
+            employee_id: Some(employee_id),
+            period_start: Some(date(0)),
+            period_end: Some(date(6)),
+        },
+    )?;
+    let check = |net: f64, booked: f64, actual: f64, free: f64| -> Result<(), String> {
+        let f = ctx
+            .db
+            .capacity_forecast_snapshot()
+            .forecast_by_company()
+            .filter(&company)
+            .find(|f| f.organization_id == org && f.employee_id == Some(employee_id))
+            .ok_or("missing forecast")?;
+        let u = ctx
+            .db
+            .resource_utilisation_snapshot()
+            .utilisation_by_employee()
+            .filter(&employee_id)
+            .find(|u| u.organization_id == org && u.company_id == company)
+            .ok_or("missing utilisation")?;
+        let hours = (
+            u.available_hours,
+            f.allocated_hours,
+            u.billable_hours + u.non_billable_hours,
+            f.forecast_remaining_hours,
+        );
+        if hours != (net, booked, actual, free)
+            || f.available_hours != net - actual
+            || f.period_start != date(0)
+            || f.period_end != date(6)
+        {
+            return Err(format!(
+                "expected ({net},{booked},{actual},{free}) in forecast week, got {hours:?}"
+            ));
+        }
+        Ok(())
+    };
+    check(40.0, 0.0, 0.0, 40.0)?;
+
+    create_leave_type(
+        ctx,
+        org,
+        company,
+        CreateLeaveTypeParams {
+            name: "Forecast leave".into(),
+            allocation_type: "no".into(),
+            max_leaves: 0.0,
+            code: None,
+            color: None,
+            validity_start: None,
+            validity_stop: None,
+            is_active: true,
+        },
+    )?;
+    let leave_type_id = ctx
+        .db
+        .hr_leave_type()
+        .leave_type_by_org()
+        .filter(&org)
+        .find(|t| t.company_id == company && t.name == "Forecast leave")
+        .ok_or("missing leave type")?
+        .id;
+    create_leave_request(
+        ctx,
+        org,
+        company,
+        CreateLeaveRequestParams {
+            employee_id,
+            leave_type_id,
+            date_from: date(-3),
+            date_to: date(0),
+            number_of_days: 2.0,
+            name: None,
+            notes: None,
+            manager_id: None,
+        },
+    )?;
+    let leave_id = ctx
+        .db
+        .hr_leave()
+        .leave_by_employee()
+        .filter(&employee_id)
+        .next()
+        .ok_or("missing leave")?
+        .id;
+    submit_leave(ctx, org, company, leave_id)?;
+    reset_leave_to_draft(ctx, org, company, leave_id)?;
+    check(40.0, 0.0, 0.0, 40.0)?;
+    submit_leave(ctx, org, company, leave_id)?;
+    approve_leave(ctx, org, company, leave_id)?;
+    check(32.0, 0.0, 0.0, 32.0)?;
+
+    let booking = CreateResourceAllocationParams {
+        employee_id: Some(employee_id),
+        resource_id: None,
+        project_id,
+        task_id: None,
+        date_from: date(0),
+        date_to: date(6),
+        allocated_hours: 24.0,
+        allocation_percent: 0.0,
+        name: None,
+        notes: None,
+        enforce_capacity: true,
+        active: true,
+        metadata: None,
+    };
+    create_resource_allocation(ctx, org, company, booking.clone())?;
+    check(32.0, 24.0, 0.0, 8.0)?;
+    // Two days' capacity would fit in the rolling 28 days but not the requested week.
+    let excess = create_resource_allocation(
+        ctx,
+        org,
+        company,
+        CreateResourceAllocationParams {
+            allocated_hours: 0.0,
+            allocation_percent: 40.0,
+            ..booking
+        },
+    );
+    if !excess.is_err_and(|e| e.contains("over-allocation")) {
+        return Err("percentage check ignored booked dates".into());
+    }
+    log_timesheet(
+        ctx,
+        org,
+        LogTimesheetParams {
+            company_id: Some(company),
+            project_id,
+            task_id: None,
+            employee_id,
+            name: "Weekly actual".into(),
+            date: date(1),
+            unit_amount: 6.0,
+            currency_id: fixture.currency_id,
+            employee_cost: Some(10.0),
+            sell_rate: Some(20.0),
+            timesheet_invoice_type: Some("billable".into()),
+            product_id: None,
+            product_uom_id: None,
+            account_id: None,
+            encoding_uom_id: 1,
+            so_line: None,
+            department_id: None,
+            manager_id: None,
+            metadata: None,
+        },
+    )?;
+    check(32.0, 18.0, 6.0, 8.0)?;
+    let rolling = ctx
+        .db
+        .resource_capacity_snapshot()
+        .capacity_by_company()
+        .filter(&company)
+        .find(|s| s.organization_id == org && s.employee_id == Some(employee_id))
+        .ok_or("missing rolling capacity")?;
+    if (
+        rolling.available_hours,
+        rolling.leave_hours,
+        rolling.allocated_hours,
+        rolling.actual_hours,
+        rolling.remaining_hours,
+    ) != (160.0, 16.0, 18.0, 6.0, 120.0)
+    {
+        return Err(
+            "rolling capacity must include both leave days and count actual hours once".into(),
+        );
+    }
+    let id = ctx
+        .db
+        .project_timesheet()
+        .timesheet_by_employee()
+        .filter(&employee_id)
+        .next()
+        .ok_or("missing timesheet")?
+        .id;
+    reject_timesheets(
+        ctx,
+        org,
+        RejectTimesheetsParams {
+            company_id: Some(company),
+            timesheet_ids: vec![id],
+            reason: "Correction".into(),
+        },
+    )?;
+    check(32.0, 24.0, 0.0, 8.0)?;
+    reopen_timesheets(
+        ctx,
+        org,
+        ReopenTimesheetsParams {
+            company_id: Some(company),
+            timesheet_ids: vec![id],
+            reason: None,
+        },
+    )?;
+    check(32.0, 18.0, 6.0, 8.0)?;
+    // The existing HR workflow prevents an approver from refusing validated leave.
+    // Model an externally reversed (soft-deleted) row without relaxing that guard.
+    let leave = ctx
+        .db
+        .hr_leave()
+        .id()
+        .find(&leave_id)
+        .ok_or("missing approved leave")?;
+    ctx.db.hr_leave().id().update(HrLeave {
+        deleted_at: Some(ctx.timestamp),
+        ..leave
+    });
+    refresh_resource_capacity(ctx, org, company, employee_id)?;
+    check(40.0, 18.0, 6.0, 16.0)?;
+
+    create_public_holiday(
+        ctx,
+        org,
+        company,
+        CreatePublicHolidayParams {
+            calendar_id: None,
+            pack_key: "au".into(),
+            name: "Midweek holiday".into(),
+            holiday_date: date(2),
+            is_recurring: false,
+            metadata: None,
+        },
+    )?;
+    check(32.0, 18.0, 6.0, 8.0)?;
+    let allocation = ctx
+        .db
+        .resource_allocation()
+        .allocation_by_company()
+        .filter(&company)
+        .find(|a| a.employee_id == Some(employee_id))
+        .ok_or("missing allocation")?;
+    let change = UpdateResourceAllocationParams {
+        employee_id: None,
+        resource_id: None,
+        project_id: None,
+        task_id: None,
+        date_from: None,
+        date_to: None,
+        allocated_hours: None,
+        allocation_percent: Some(50.0),
+        name: None,
+        notes: None,
+        enforce_capacity: None,
+        active: None,
+        metadata: None,
+    };
+    update_resource_allocation(ctx, org, company, allocation.id, change.clone())?;
+    check(32.0, 10.0, 6.0, 16.0)?;
+    let replacement = seed_employee(ctx, &fixture, "Replacement employee")?;
+    update_resource_allocation(
+        ctx,
+        org,
+        company,
+        allocation.id,
+        UpdateResourceAllocationParams {
+            employee_id: Some(Some(replacement)),
+            allocation_percent: None,
+            ..change
+        },
+    )?;
+    check(32.0, 0.0, 6.0, 26.0)?;
+    let replacement_hours = || {
+        ctx.db
+            .resource_capacity_snapshot()
+            .capacity_by_company()
+            .filter(&company)
+            .find(|s| s.employee_id == Some(replacement))
+            .map(|s| s.allocated_hours)
+    };
+    if replacement_hours() != Some(16.0) {
+        return Err("employee reassignment did not move the percentage booking".into());
+    }
+    delete_resource_allocation(ctx, org, company, allocation.id)?;
+    if replacement_hours() != Some(0.0) {
+        return Err("deleted allocation counted against capacity".into());
+    }
+    let csv = format!(
+        "project_id,employee_id,date,unit_amount,currency_id\n{project_id},{employee_id},{},2,{}\n",
+        date(3).to_micros_since_unix_epoch(),
+        fixture.currency_id,
+    );
+    import_timesheet_csv(ctx, org, company, csv)?;
+    check(32.0, 0.0, 8.0, 24.0)
+}
+
+/// Over-allocation with `enforce_capacity` must reject.
+pub fn test_over_allocation_rejected(ctx: &ReducerContext) -> Result<(), String> {
+    ensure_test_superuser(ctx)?;
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+
+    create_weekday_calendar(ctx, org, company)?;
     seed_pack_holidays(
         ctx,
         org,

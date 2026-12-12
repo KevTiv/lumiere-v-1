@@ -27,7 +27,8 @@ use crate::core::cold_tier_identity::{
 };
 use crate::core::organization::company_id_from_scope;
 use crate::helpers::{check_permission, next_doc_number, write_audit_log_v2, AuditLogParams};
-use crate::projects::capacity::{resource_allocation, resource_capacity_snapshot};
+use crate::hr::employees::hr_employee;
+use crate::projects::capacity::{capacity_period, project_capacity};
 use crate::projects::milestones::project_milestone;
 use crate::projects::project_accounting::{
     project_margin_snapshot, project_subcontractor_cost, refresh_project_margin_snapshot,
@@ -58,10 +59,11 @@ pub struct CapacityForecastSnapshot {
     pub employee_id: Option<u64>,
     pub period_start: Timestamp,
     pub period_end: Timestamp,
+    /// Calendar hours left after approved leave and work already recorded.
     pub available_hours: f64,
-    /// Confirmed future allocations (date_from >= now).
+    /// Confirmed commitments outstanding in this period.
     pub allocated_hours: f64,
-    /// Soft pipeline hours (allocations with metadata `"pipeline":true` or inactive projects).
+    /// Soft pipeline hours (allocations with metadata `"pipeline":true`).
     pub pipeline_hours: f64,
     /// available − allocated − pipeline
     pub forecast_remaining_hours: f64,
@@ -384,14 +386,6 @@ fn project_budget_planned(
         .unwrap_or(0.0)
 }
 
-fn allocation_is_pipeline(alloc: &crate::projects::capacity::ResourceAllocation) -> bool {
-    alloc
-        .metadata
-        .as_deref()
-        .map(|m| m.contains("\"pipeline\":true") || m.contains("\"pipeline\": true"))
-        .unwrap_or(false)
-}
-
 /// Sum active subcontractor costs for a project.
 pub fn subcontractor_cost_for_project(
     ctx: &ReducerContext,
@@ -615,82 +609,57 @@ pub fn refresh_capacity_forecast_for_employee(
     period_start: Timestamp,
     period_end: Timestamp,
 ) {
-    let available_hours = ctx
+    let Some(employee) = ctx
         .db
-        .resource_capacity_snapshot()
-        .capacity_by_company()
-        .filter(&company_id)
-        .filter(|s| s.organization_id == organization_id && s.employee_id == Some(employee_id))
-        .map(|s| s.available_hours)
-        .next()
-        .unwrap_or(0.0);
-
-    let mut allocated_hours = 0.0f64;
-    let mut pipeline_hours = 0.0f64;
-    for alloc in ctx
-        .db
-        .resource_allocation()
-        .allocation_by_company()
-        .filter(&company_id)
-    {
-        if alloc.organization_id != organization_id || alloc.employee_id != Some(employee_id) {
-            continue;
-        }
-        if !alloc.active {
-            continue;
-        }
-        // Forward window: overlaps [period_start, period_end]
-        if alloc.date_to < period_start || alloc.date_from > period_end {
-            continue;
-        }
-        let hours = if alloc.allocated_hours > 0.0 {
-            alloc.allocated_hours
-        } else {
-            0.0
-        };
-        if allocation_is_pipeline(&alloc) {
-            pipeline_hours += hours;
-        } else {
-            allocated_hours += hours;
-        }
-    }
-
-    let forecast_remaining_hours = available_hours - allocated_hours - pipeline_hours;
-
-    let existing: Vec<u64> = ctx
-        .db
-        .capacity_forecast_snapshot()
+        .hr_employee()
+        .id()
+        .find(&employee_id)
+        .filter(|e| e.organization_id == organization_id && e.company_id == company_id)
+    else {
+        return;
+    };
+    let (hours, _) = project_capacity(
+        ctx,
+        organization_id,
+        company_id,
+        Some(employee_id),
+        employee.resource_id,
+        (period_start, period_end),
+        None,
+    );
+    let forecasts = ctx.db.capacity_forecast_snapshot();
+    let existing = forecasts
         .forecast_by_company()
         .filter(&company_id)
-        .filter(|s| s.organization_id == organization_id && s.employee_id == Some(employee_id))
-        .map(|s| s.id)
-        .collect();
-    for id in existing {
-        ctx.db.capacity_forecast_snapshot().id().delete(&id);
+        .find(|f| f.organization_id == organization_id && f.employee_id == Some(employee_id));
+    let forecast = CapacityForecastSnapshot {
+        id: existing.as_ref().map_or(0, |f| f.id),
+        organization_id,
+        company_id,
+        employee_id: Some(employee_id),
+        period_start,
+        period_end,
+        available_hours: hours.gross - hours.leave - hours.actual,
+        allocated_hours: hours.committed,
+        pipeline_hours: hours.pipeline,
+        forecast_remaining_hours: hours.remaining(),
+        write_uid: ctx.sender(),
+        write_date: ctx.timestamp,
+        metadata: Some(
+            serde_json::json!({
+                "formula": "available - outstanding allocations - pipeline",
+                "gross_hours": hours.gross,
+                "leave_hours": hours.leave,
+                "actual_hours": hours.actual,
+            })
+            .to_string(),
+        ),
+    };
+    if existing.is_some() {
+        forecasts.id().update(forecast);
+    } else {
+        forecasts.insert(forecast);
     }
-
-    ctx.db
-        .capacity_forecast_snapshot()
-        .insert(CapacityForecastSnapshot {
-            id: 0,
-            organization_id,
-            company_id,
-            employee_id: Some(employee_id),
-            period_start,
-            period_end,
-            available_hours,
-            allocated_hours,
-            pipeline_hours,
-            forecast_remaining_hours,
-            write_uid: ctx.sender(),
-            write_date: ctx.timestamp,
-            metadata: Some(
-                serde_json::json!({
-                    "formula": "available - allocated - pipeline",
-                })
-                .to_string(),
-            ),
-        });
 }
 
 #[reducer]
@@ -703,44 +672,31 @@ pub fn refresh_capacity_forecast(
     check_permission(ctx, organization_id, "capacity_forecast_snapshot", "write")?;
     let _ = company_id_from_scope(ctx, organization_id, Some(company_id))?;
 
-    let period_start = params.period_start.unwrap_or_else(|| {
-        Timestamp::from_micros_since_unix_epoch(ctx.timestamp.to_micros_since_unix_epoch())
-    });
-    let period_end = params.period_end.unwrap_or_else(|| {
-        Timestamp::from_micros_since_unix_epoch(
-            ctx.timestamp
-                .to_micros_since_unix_epoch()
-                .saturating_add(90 * 86_400_000_000),
-        )
-    });
-
+    let defaults = capacity_period(params.period_start.unwrap_or(ctx.timestamp), 90);
+    let period_start = params.period_start.unwrap_or(defaults.0);
+    let period_end = params.period_end.unwrap_or(defaults.1);
+    if period_end < period_start {
+        return Err("Forecast end must be on or after the start".into());
+    }
     let employee_ids: Vec<u64> = if let Some(eid) = params.employee_id {
+        let employee = ctx
+            .db
+            .hr_employee()
+            .id()
+            .find(&eid)
+            .ok_or("Employee not found")?;
+        if employee.organization_id != organization_id || employee.company_id != company_id {
+            return Err("Employee does not belong to this company".into());
+        }
         vec![eid]
     } else {
-        let mut set = std::collections::BTreeSet::new();
-        for s in ctx
-            .db
-            .resource_capacity_snapshot()
-            .capacity_by_company()
+        ctx.db
+            .hr_employee()
+            .employee_by_company()
             .filter(&company_id)
-            .filter(|s| s.organization_id == organization_id)
-        {
-            if let Some(eid) = s.employee_id {
-                set.insert(eid);
-            }
-        }
-        for a in ctx
-            .db
-            .resource_allocation()
-            .allocation_by_company()
-            .filter(&company_id)
-            .filter(|a| a.organization_id == organization_id)
-        {
-            if let Some(eid) = a.employee_id {
-                set.insert(eid);
-            }
-        }
-        set.into_iter().collect()
+            .filter(|e| e.organization_id == organization_id && e.is_active)
+            .map(|e| e.id)
+            .collect()
     };
 
     for eid in &employee_ids {
@@ -1624,33 +1580,6 @@ pub fn create_project_integration_intent(
         return Err("idempotency_key is required".to_string());
     }
 
-    if let Some(existing) = ctx
-        .db
-        .project_integration_intent()
-        .proj_intent_by_key()
-        .filter(&params.idempotency_key)
-        .find(|i| i.organization_id == organization_id)
-    {
-        write_audit_log_v2(
-            ctx,
-            organization_id,
-            AuditLogParams {
-                company_id: Some(company_id),
-                table_name: "project_integration_intent",
-                record_id: existing.id,
-                action: "CREATE",
-                old_values: None,
-                new_values: Some(
-                    serde_json::json!({ "idempotent": true, "status": existing.status })
-                        .to_string(),
-                ),
-                changed_fields: vec![],
-                metadata: params.metadata,
-            },
-        );
-        return Ok(());
-    }
-
     if let Some(pid) = params.project_id {
         let project = ctx
             .db
@@ -1663,6 +1592,27 @@ pub fn create_project_integration_intent(
         }
     }
 
+    if let Some(existing) = ctx
+        .db
+        .project_integration_intent()
+        .proj_intent_by_key()
+        .filter(&params.idempotency_key)
+        .find(|i| i.organization_id == organization_id && i.company_id == company_id)
+    {
+        if existing.intent_type != intent_type
+            || existing.project_id != params.project_id
+            || existing.payload != params.payload
+        {
+            return Err(
+                "Idempotency key already belongs to a different project request".to_string(),
+            );
+        }
+        // An identical retry observes the original request, including any unresolved outcome.
+        return Ok(());
+    }
+
+    // No project provider can issue a verified receipt yet. Keep the request for
+    // the operator without enqueuing a send that could fire when an adapter lands.
     let row = ctx
         .db
         .project_integration_intent()
@@ -1672,11 +1622,11 @@ pub fn create_project_integration_intent(
             company_id,
             project_id: params.project_id,
             intent_type,
-            status: "pending".to_string(),
+            status: "unavailable".to_string(),
             idempotency_key: params.idempotency_key,
             payload: params.payload,
             result_ref: None,
-            last_error: None,
+            last_error: Some("provider_unavailable".to_string()),
             attempt_count: 0,
             applied_at: None,
             create_uid: ctx.sender(),
@@ -1716,18 +1666,29 @@ pub fn apply_project_integration_intent(
     organization_id: u64,
     intent_id: u64,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "project_integration_intent", "write")?;
-
-    apply_project_integration_intent_inner(ctx, organization_id, intent_id)
+    let intent = project_intent_for_update(ctx, organization_id, intent_id)?;
+    // Neither an operator nor an existing result_ref proves provider acceptance.
+    // In particular, historical "applied" rows were written by the old stub.
+    if intent.status == "unavailable" || is_unattempted_pending(&intent) {
+        return Err("Project integration provider unavailable".to_string());
+    }
+    Err("Review the original request with the provider before retrying".to_string())
 }
 
-/// Apply one project integration intent after the caller's authority has been
-/// established by either the interactive reducer or the registered worker.
-fn apply_project_integration_intent_inner(
+fn is_unattempted_pending(intent: &ProjectIntegrationIntent) -> bool {
+    intent.status == "pending"
+        && intent.attempt_count == 0
+        && intent.result_ref.is_none()
+        && intent.applied_at.is_none()
+        && intent.last_error.is_none()
+}
+
+fn project_intent_for_update(
     ctx: &ReducerContext,
     organization_id: u64,
     intent_id: u64,
-) -> Result<(), String> {
+) -> Result<ProjectIntegrationIntent, String> {
+    check_permission(ctx, organization_id, "project_integration_intent", "write")?;
     let intent = ctx
         .db
         .project_integration_intent()
@@ -1737,46 +1698,8 @@ fn apply_project_integration_intent_inner(
     if intent.organization_id != organization_id {
         return Err("Intent does not belong to this organization".to_string());
     }
-    if intent.status == "applied" {
-        return Ok(());
-    }
-
-    // Worker stub: durable mark applied with result_ref (HTTP belongs in api-server worker).
-    let result_ref = format!(
-        "stub:{}:{}:{}",
-        intent.intent_type, intent.id, intent.idempotency_key
-    );
-    ctx.db
-        .project_integration_intent()
-        .id()
-        .update(ProjectIntegrationIntent {
-            status: "applied".to_string(),
-            result_ref: Some(result_ref.clone()),
-            last_error: None,
-            attempt_count: intent.attempt_count.saturating_add(1),
-            applied_at: Some(ctx.timestamp),
-            write_uid: ctx.sender(),
-            write_date: ctx.timestamp,
-            ..intent.clone()
-        });
-
-    write_audit_log_v2(
-        ctx,
-        organization_id,
-        AuditLogParams {
-            company_id: Some(intent.company_id),
-            table_name: "project_integration_intent",
-            record_id: intent_id,
-            action: "UPDATE",
-            old_values: Some(serde_json::json!({ "status": intent.status }).to_string()),
-            new_values: Some(
-                serde_json::json!({ "status": "applied", "result_ref": result_ref }).to_string(),
-            ),
-            changed_fields: vec!["status".to_string(), "result_ref".to_string()],
-            metadata: None,
-        },
-    );
-    Ok(())
+    company_id_from_scope(ctx, organization_id, Some(intent.company_id))?;
+    Ok(intent)
 }
 
 #[reducer]
@@ -1786,25 +1709,21 @@ pub fn fail_project_integration_intent(
     intent_id: u64,
     params: FailProjectIntegrationIntentParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "project_integration_intent", "write")?;
-
-    let intent = ctx
-        .db
-        .project_integration_intent()
-        .id()
-        .find(&intent_id)
-        .ok_or("Intent not found")?;
-    if intent.organization_id != organization_id {
-        return Err("Intent does not belong to this organization".to_string());
+    let intent = project_intent_for_update(ctx, organization_id, intent_id)?;
+    if !is_unattempted_pending(&intent) {
+        return Err("Cannot overwrite a prior project integration outcome".to_string());
+    }
+    if params.last_error.trim().is_empty() {
+        return Err("A reason is required to mark a request failed".to_string());
     }
 
+    // An operator recording a failure is not a provider delivery attempt.
     ctx.db
         .project_integration_intent()
         .id()
         .update(ProjectIntegrationIntent {
             status: "failed".to_string(),
             last_error: Some(params.last_error.clone()),
-            attempt_count: intent.attempt_count.saturating_add(1),
             write_uid: ctx.sender(),
             write_date: ctx.timestamp,
             metadata: params.metadata.clone().or(intent.metadata.clone()),
@@ -1842,17 +1761,42 @@ pub fn apply_pending_project_integration_intents(
 ) -> Result<(), String> {
     require_active_service_identity(ctx, organization_id, PROJECT_INTEGRATION_WORKER_SERVICE)?;
     let cap = if limit == 0 { 20 } else { limit.min(100) };
-    let pending: Vec<u64> = ctx
+    let pending: Vec<_> = ctx
         .db
         .project_integration_intent()
         .proj_intent_by_org()
         .filter(&organization_id)
         .filter(|i| i.status == "pending")
         .take(cap as usize)
-        .map(|i| i.id)
         .collect();
-    for intent_id in pending {
-        let _ = apply_project_integration_intent_inner(ctx, organization_id, intent_id);
+    // Quarantine legacy queue entries once. Preserve all prior evidence and never
+    // replay a request whose provider outcome is uncertain.
+    for mut intent in pending {
+        let mut changed_fields = vec!["status".to_string()];
+        if is_unattempted_pending(&intent) {
+            intent.status = "unavailable".to_string();
+            intent.last_error = Some("provider_unavailable".to_string());
+            changed_fields.push("last_error".to_string());
+        } else {
+            intent.status = "review_required".to_string();
+        }
+        intent.write_uid = ctx.sender();
+        intent.write_date = ctx.timestamp;
+        write_audit_log_v2(
+            ctx,
+            organization_id,
+            AuditLogParams {
+                company_id: Some(intent.company_id),
+                table_name: "project_integration_intent",
+                record_id: intent.id,
+                action: "UPDATE",
+                old_values: Some(serde_json::json!({ "status": "pending" }).to_string()),
+                new_values: Some(serde_json::json!({ "status": intent.status }).to_string()),
+                changed_fields,
+                metadata: None,
+            },
+        );
+        ctx.db.project_integration_intent().id().update(intent);
     }
     Ok(())
 }

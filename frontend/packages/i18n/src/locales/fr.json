@@ -1848,7 +1848,9 @@
           "Closed": "Clôturé"
         },
         "actions": {
-          "closeSelected": "Clôturer la période"
+          "closeSelected": "Clôturer la période",
+          "reopen": "Rouvrir la période",
+          "confirmReopen": "La réouverture de la période {{period}} autorise de nouvelles écritures. Votre décision sera enregistrée."
         }
       }
     },
@@ -6307,7 +6309,10 @@
         "required": "Besoin",
         "available": "Disponible",
         "shortage": "Manquant",
-        "unknown": "Stock non vérifié"
+        "unknown": "Stock non vérifié",
+        "reserve": "Réserver les composants",
+        "reserved": "Composants réservés pour cet ordre. Son annulation libère le stock inutilisé.",
+        "recheck": "Réservation non vérifiée. Actualisez cet ordre avant de continuer."
       }
     }
   },
@@ -6326,7 +6331,15 @@
     "payment": {
       "method": "Moyen de paiement",
       "externalPayment": "Encaissez avec le moyen de paiement sélectionné avant d’enregistrer la vente.",
-      "record": "Enregistrer le paiement"
+      "record": "Enregistrer le paiement",
+      "additionalMethods": "Moyens de paiement supplémentaires",
+      "split": "Paiement fractionné",
+      "remaining": "Reste à payer",
+      "invalid": "Vérifiez les décimales de la devise. Seules les espèces permettent de rendre la monnaie.",
+      "confirmExternal": "J’ai déjà encaissé les paiements hors espèces.",
+      "pendingOrder": "Vérifiez la vente de {{amount}} avant tout nouvel encaissement.",
+      "checkReceipt": "Vérifier le reçu",
+      "retry": "Réessayer la même vente"
     },
     "register": {
       "allTerminals": "Afficher tous les terminaux",

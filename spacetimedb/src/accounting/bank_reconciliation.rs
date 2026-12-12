@@ -921,20 +921,17 @@ pub fn delete_account_bank_statement(
     if statement.state == BankStatementState::Posted {
         return Err("Cannot delete a posted statement".to_string());
     }
+    // Removing only the header would strand unresolved lines without the
+    // company scope needed for reconciliation and the period-close check.
     if ctx
         .db
         .account_bank_statement_line()
         .statement_line_by_statement()
         .filter(&statement_id)
-        .any(|line| {
-            !line.payment_ids.is_empty()
-                || line.is_reconciled
-                || super::bank_settlement_lifecycle::has_attempt_history(ctx, line.id)
-        })
+        .next()
+        .is_some()
     {
-        return Err(
-            "cannot delete a statement with settlement payments or reconciled lines".to_string(),
-        );
+        return Err("Cannot delete a bank statement while it still contains lines".into());
     }
 
     write_business_audit(

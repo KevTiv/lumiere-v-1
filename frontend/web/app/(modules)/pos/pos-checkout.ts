@@ -1,10 +1,11 @@
 import { variantTag } from '@lumiere/erp-workflows';
 import { timestampToIso } from '@lumiere/erp-shared/timestamp-values';
 import { parseStrictU64 } from '@lumiere/erp-shared/u64';
-import { apiFetch, fetchQueryList } from '@lumiere/query-hooks/http';
+import { apiFetch } from '@lumiere/query-hooks/http';
 import { buildPosOrdersPath, parsePosOrdersPage } from '@lumiere/query-hooks/hooks/pos-orders-pages';
 import type { CreatePosOrderParams, Product } from '@lumiere/stdb/types';
 import type { POSCartItem, POSOrder } from '@lumiere/ui/lib/finance-types';
+import type { PosTender } from '@lumiere/erp-shared/pos-tenders';
 import { posOrderDisplayRow } from './pos-order-rows';
 
 type PosReceiptRow = Parameters<typeof posOrderDisplayRow>[0];
@@ -13,7 +14,7 @@ type PosActor = { userId?: unknown; user_id?: unknown };
 export function posActorHex(value: unknown): string {
   if (typeof value === 'string') return value.replace(/^0x/i, '').toLowerCase();
   if (value && typeof value === 'object') {
-    const row = value as { __identity__?: unknown; hex?: unknown; Hex?: unknown; };
+    const row = value as { __identity__?: unknown; hex?: unknown; Hex?: unknown };
     return posActorHex(row.__identity__ ?? row.hex ?? row.Hex);
   }
   return '';
@@ -30,7 +31,8 @@ function grossAmount(item: POSCartItem, scale: number) {
 }
 
 export function posCheckoutTotals(cart: readonly POSCartItem[], scale: number) {
-  const subtotal = cart.reduce((total, item) => total + item.product.price * item.quantity, 0);
+  const subtotal =
+    cart.reduce((total, item) => total + Math.round(item.product.price * item.quantity * scale), 0) / scale;
   const gross = cart.reduce((total, item) => total + grossAmount(item, scale), 0);
   const total = Math.round(gross * scale) / scale;
   return { subtotal, tax: total - subtotal, total };
@@ -38,17 +40,17 @@ export function posCheckoutTotals(cart: readonly POSCartItem[], scale: number) {
 
 export function posCheckoutParams({
   sessionId,
-  methodId,
-  amount,
+  checkoutKey,
+  tenders,
   cart,
   products,
   scale,
 }: {
   sessionId: bigint;
-  methodId: bigint;
-  amount: number;
+  checkoutKey: string;
+  tenders: readonly PosTender[];
   cart: readonly POSCartItem[];
-  products: readonly Pick<Product, "id" | "uomId" | "taxesId">[];
+  products: readonly Pick<Product, 'id' | 'uomId' | 'taxesId'>[];
   scale: number;
 }): CreatePosOrderParams {
   return {
@@ -80,53 +82,64 @@ export function posCheckoutParams({
         loyaltyPoints: undefined,
       };
     }),
-    payments: [{
-      paymentMethodId: methodId,
-      amount,
-      transactionId: undefined,
-      cardType: undefined,
-      cardholderName: undefined,
-      cardNumber: undefined,
-      isChange: false,
-      isTip: false,
-    }],
+    payments: tenders.map(({ methodId, amount }, index) => {
+      const paymentMethodId = parseStrictU64(methodId);
+      if (!paymentMethodId) throw new Error('Invalid payment method');
+      return {
+        paymentMethodId,
+        amount,
+        transactionId: `${checkoutKey}:${index}`,
+        cardType: undefined,
+        cardholderName: undefined,
+        cardNumber: undefined,
+        isChange: false,
+        isTip: false,
+      };
+    }),
     toInvoice: false,
   };
 }
 
-export async function readPosSessionOrderIds(sessionId: bigint): Promise<Set<string> | null> {
-  const rows = await fetchQueryList('/api/query/pos-sessions', 'Failed to read POS sessions');
-  const session = rows.find((row) => parseStrictU64(row.id) === sessionId);
-  const ids = session?.orderIds;
-  return Array.isArray(ids) ? new Set(ids.map(String)) : null;
-}
-
-type ReceiptInput = {
+export type ReceiptInput = {
   sessionId: bigint;
   companyId: bigint;
   identity: string;
-  before: Set<string>;
+  checkoutKey: string;
   amount: number;
   total: number;
+  change: number;
   cart: readonly POSCartItem[];
-  cash: boolean;
+  paymentMethod: POSOrder['paymentMethod'];
+  tenders: NonNullable<POSOrder['tenders']>;
 };
 
-export function resolvePosReceipt(
-  rows: readonly PosReceiptRow[],
-  added: ReadonlySet<string>,
-  input: Omit<ReceiptInput, 'before'>,
-): POSOrder | null {
-  const order = rows.find((row) =>
-    added.has(String(row.id)) &&
-    parseStrictU64(row.sessionId ?? row.session_id) === input.sessionId &&
-    parseStrictU64(row.companyId ?? row.company_id) === input.companyId &&
-    posSessionOwner({ userId: row.userId ?? row.user_id }, input.identity) &&
-    variantTag(row.state).toLowerCase() === 'paid' &&
-    Math.abs(Number(row.amountPaid ?? row.amount_paid) - input.amount) < 0.0001 &&
-    Math.abs(Number(row.amountTotal ?? row.amount_total) - input.total) < 0.0001,
+export function resolvePosReceipt(rows: readonly PosReceiptRow[], input: ReceiptInput): POSOrder | null {
+  const matches = rows.filter(
+    (row) =>
+      (row.posReference ?? row.pos_reference) === input.checkoutKey &&
+      parseStrictU64(row.sessionId ?? row.session_id) === input.sessionId &&
+      parseStrictU64(row.companyId ?? row.company_id) === input.companyId &&
+      posSessionOwner({ userId: row.userId ?? row.user_id }, input.identity),
   );
-  if (!order || added.size !== 1) return null;
+  const [order] = matches;
+  if (
+    !order ||
+    matches.length !== 1 ||
+    !parseStrictU64(order.id) ||
+    variantTag(order.state).toLowerCase() !== 'paid' ||
+    Number(order.amountPaid ?? order.amount_paid) !== input.amount ||
+    Number(order.amountTotal ?? order.amount_total) !== input.total ||
+    Number(order.amountReturn ?? order.amount_return) !== input.change
+  )
+    return null;
+  const ids = order.statementIds ?? order.statement_ids;
+  if (
+    !Array.isArray(ids) ||
+    ids.length !== input.tenders.length ||
+    ids.some((id) => !parseStrictU64(id)) ||
+    new Set(ids.map(String)).size !== ids.length
+  )
+    return null;
   const display = posOrderDisplayRow(order);
   const createdAt = timestampToIso(order.dateOrder ?? order.date_order);
   if (!createdAt) return null;
@@ -141,25 +154,33 @@ export function resolvePosReceipt(
     total: Number(display.amountTotal),
     amountTendered: input.amount,
     change: Number(order.amountReturn ?? order.amount_return),
-    paymentMethod: input.cash ? 'cash' : 'card',
+    paymentMethod: input.paymentMethod,
+    tenders: input.tenders,
     status: 'paid',
     createdAt,
   };
 }
 
-export async function readPosReceipt(input: ReceiptInput): Promise<POSOrder | null> {
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    const ids = await readPosSessionOrderIds(input.sessionId);
-    if (!ids) return null;
-    const added = new Set([...ids].filter((id) => !input.before.has(id)));
-    if (added.size > 1) return null;
-    if (added.size === 1) {
-      const response = await apiFetch(buildPosOrdersPath({ companyId: input.companyId, limit: 50 }));
-      if (!response.ok) return null;
-      const receipt = resolvePosReceipt(parsePosOrdersPage(await response.json()).rows, added, input);
-      if (receipt) return receipt;
+/** A retry must identify its own receipt even if another register sold the same amount. */
+export async function readPosReceipt(input: ReceiptInput, recovering = false): Promise<POSOrder | null> {
+  const cursors = new Set<string>();
+  let cursor: string | null = null;
+  for (let attempt = 0; attempt < (recovering ? 20 : 6); attempt += 1) {
+    const response = await apiFetch(buildPosOrdersPath({ companyId: input.companyId, cursor, limit: 50 }));
+    if (!response.ok) throw new Error('Could not read the register orders.');
+    const { rows, nextCursor } = parsePosOrdersPage(await response.json());
+    const receipt = resolvePosReceipt(rows, input);
+    if (receipt) return receipt;
+    if (rows.some((row) => (row.posReference ?? row.pos_reference) === input.checkoutKey)) {
+      throw new Error('The saved order differs from this checkout. Review the session orders.');
     }
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    if (recovering) {
+      if (!nextCursor || cursors.has(nextCursor)) break;
+      cursors.add(nextCursor);
+      cursor = nextCursor;
+    } else {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
   }
   return null;
 }

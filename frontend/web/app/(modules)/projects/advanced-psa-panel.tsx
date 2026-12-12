@@ -1,18 +1,21 @@
 "use client"
 
+import { Button } from "@lumiere/ui/components/button"
 import { Table, TableBody } from "@lumiere/ui/components/table"
 
-import { Button } from "@lumiere/ui"
+import { projectIntegrationRow } from "./project-integration-intent"
 
 type Row = Record<string, unknown>
 
 function MetricTable({
   title,
+  description,
   testId,
   columns,
   rows,
 }: {
   title: string
+  description?: string
   testId: string
   columns: { key: string; label: string }[]
   rows: Row[]
@@ -20,6 +23,7 @@ function MetricTable({
   return (
     <div className="space-y-2" data-testid={testId}>
       <h3 className="text-sm font-medium">{title}</h3>
+      {description && <p className="text-sm text-muted-foreground">{description}</p>}
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">No rows yet.</p>
       ) : (
@@ -84,7 +88,7 @@ export function AdvancedPsaPanel({
           Link subcontractor cost
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={onNewIntent}>
-          New integration intent
+          Save integration request
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onRefreshForecast}>
           Refresh forecast
@@ -136,16 +140,17 @@ export function AdvancedPsaPanel({
       />
 
       <MetricTable
-        title="Integration intents"
+        title="Integration requests"
+        description="Provider connections are unavailable. Saving a request does not send data. Check earlier requests with the provider before resubmitting."
         testId="psa-intents-table"
         columns={[
           { key: "intentType", label: "Type" },
           { key: "status", label: "Status" },
           { key: "projectId", label: "Project" },
           { key: "idempotencyKey", label: "Key" },
-          { key: "resultRef", label: "Result" },
+          { key: "result", label: "Delivery" },
         ]}
-        rows={intents}
+        rows={intents.map(projectIntegrationRow)}
       />
     </div>
   )

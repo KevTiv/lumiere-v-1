@@ -1731,7 +1731,7 @@
         "drafts": "Confirmed draft journal entries",
         "bankLines": "Confirmed unreconciled bank lines",
         "title": "Review this period",
-        "advisory": "This checklist is a review aid. The server validates the close action; it does not post drafts or reconcile bank lines for you.",
+        "advisory": "The server blocks closing for draft entries, unreconciled bank lines, and open POS sessions with sales in this period. Review POS settlement, inventory valuation, and payroll separately where applicable.",
         "dataUnavailable": "Period review data is incomplete or unavailable. Counts and close readiness cannot be confirmed.",
         "open": "Review close consequences",
         "unverified": "Unverified records: {{count}}. Their scope, identity, or saved state cannot be verified. They are not counted as selected-period records.",
@@ -1740,7 +1740,7 @@
         "amount": "Saved amount",
         "statement": "Statement",
         "consequence": "Closing this period prevents new journal posting for dates in its range. It does not post drafts, reconcile bank lines, or generate reports.",
-        "outstanding": "This period has outstanding records listed in the checklist. Review them before you close.",
+        "outstanding": "Resolve the listed draft entries and unreconciled bank lines before closing this period.",
         "unknown": "Some record scope or source data cannot be verified. The checklist cannot confirm that this period is ready to close.",
         "cancel": "Return to checklist",
         "close": "Close selected period"
@@ -2975,7 +2975,9 @@
         "actions": {
           "openSelected": "Open period (draft → open)",
           "closeSelected": "Close period",
-          "deleteSelected": "Delete period"
+          "deleteSelected": "Delete period",
+          "reopen": "Reopen period",
+          "confirmReopen": "Reopening {{period}} allows new postings in this period. Your decision will be recorded."
         }
       }
     },
@@ -10323,7 +10325,10 @@
         "required": "Required",
         "available": "Available",
         "shortage": "Shortage",
-        "unknown": "Stock unverified"
+        "unknown": "Stock unverified",
+        "reserve": "Reserve components",
+        "reserved": "Components reserved for this order. Cancelling the order releases the unused stock.",
+        "recheck": "Reservation has not been verified yet. Refresh the order before continuing."
       }
     }
   },
@@ -14060,7 +14065,15 @@
       },
       "method": "Payment method",
       "externalPayment": "Collect payment with the selected method before recording the sale.",
-      "record": "Record payment"
+      "record": "Record payment",
+      "additionalMethods": "Additional payment methods",
+      "split": "Split payment",
+      "remaining": "Outstanding",
+      "invalid": "Check the currency precision and enter any overpayment as cash.",
+      "confirmExternal": "I have already collected the non-cash payments.",
+      "pendingOrder": "Confirm the saved sale of {{amount}} before collecting another payment.",
+      "checkReceipt": "Check receipt",
+      "retry": "Retry same sale"
     },
     "receipt": {
       "title": "Receipt",

@@ -38,10 +38,6 @@ function invalidateMrpBomsAndLines(qc: QueryClient, organizationId: bigint) {
   void qc.invalidateQueries({ queryKey: ['mrp-bom-lines', key] })
 }
 
-function invalidateMrpProductions(qc: QueryClient, organizationId: bigint) {
-  void qc.invalidateQueries({ queryKey: ['mrp-productions', rqBigIntKey(organizationId)] })
-}
-
 function invalidateMrpWorkorders(qc: QueryClient, organizationId: bigint) {
   void qc.invalidateQueries({ queryKey: ['mrp-workorders', rqBigIntKey(organizationId)] })
 }
@@ -228,10 +224,7 @@ export function useCancelManufacturingOrder(organizationId: bigint, companyId: b
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to cancel manufacturing order')
     },
-    onSuccess: () => {
-      invalidateMrpProductions(qc, organizationId)
-      invalidateMrpWorkorders(qc, organizationId)
-    },
+    onSuccess: () => refreshManufacturingEffects(qc, organizationId),
   })
 }
 
@@ -280,11 +273,7 @@ export function useCheckMoAvailability(organizationId: bigint, companyId: bigint
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error(await parseCallError(r))
     },
-    onSuccess: () => {
-      invalidateMrpProductions(qc, organizationId)
-      // Availability check may move stock reservations.
-      void qc.invalidateQueries({ queryKey: ['stock-quants', rqBigIntKey(organizationId)] })
-    },
+    onSuccess: () => refreshManufacturingEffects(qc, organizationId),
   })
 }
 

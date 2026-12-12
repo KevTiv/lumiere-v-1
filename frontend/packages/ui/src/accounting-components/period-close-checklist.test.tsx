@@ -274,6 +274,55 @@ describe("PeriodCloseChecklist", () => {
     await waitFor(() => expect(close).toHaveBeenCalledWith(10n))
   })
 
+  it("rechecks inclusive microsecond boundaries while a close review is open", () => {
+    const close = vi.fn()
+    const from = { microsSinceUnixEpoch: period.dateFrom.microsSinceUnixEpoch + 1n }
+    const after = { microsSinceUnixEpoch: period.dateTo.microsSinceUnixEpoch + 1n }
+    const review = (draftDate: typeof from, lineDate: typeof from) => (
+      <PeriodCloseChecklist
+        {...props({
+          onClosePeriod: close,
+          accountPeriods: [{ ...period, dateFrom: from }],
+          moves: [{ id: 21n, companyId: 1n, date: draftDate, state: { tag: "Draft" } }],
+          bankStatements: [{ id: 22n, companyId: 1n }],
+          bankStatementLines: [{ id: 23n, statementId: 22n, date: lineDate, isReconciled: false }],
+        })}
+      />
+    )
+    const { rerender } = render(review(period.dateFrom, after))
+    selectTargetPeriod()
+    fireEvent.click(screen.getByRole("button", { name: "Review close consequences" }))
+    const dialog = within(screen.getByRole("dialog"))
+    const confirm = () => dialog.getByRole("button", { name: "Close selected period" })
+    expect(confirm().hasAttribute("disabled")).toBe(false)
+
+    rerender(review(from, after))
+    expect(confirm().hasAttribute("disabled")).toBe(true)
+    expect(dialog.getByRole("alert").textContent).toContain("Resolve the listed draft entries")
+    fireEvent.click(confirm())
+    rerender(review(period.dateFrom, period.dateTo))
+    expect(confirm().hasAttribute("disabled")).toBe(true)
+    fireEvent.click(confirm())
+    expect(close).not.toHaveBeenCalled()
+    rerender(review(period.dateFrom, after))
+    expect(confirm().hasAttribute("disabled")).toBe(false)
+  })
+
+  it("surfaces a server blocker discovered after review and keeps the decision open", async () => {
+    const reason =
+      "Cannot close period with sales in open POS sessions. Close those sessions first."
+    const close = vi.fn().mockRejectedValue(new Error(reason))
+    render(<PeriodCloseChecklist {...props({ onClosePeriod: close })} />)
+    selectTargetPeriod()
+    expect(screen.getByText(/Review POS settlement, inventory valuation, and payroll/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Review close consequences" }))
+    fireEvent.click(screen.getByRole("button", { name: "Close selected period" }))
+    const dialog = within(screen.getByRole("dialog"))
+    expect((await dialog.findByRole("alert")).textContent).toBe(reason)
+    expect(close).toHaveBeenCalledWith(10n)
+    expect(stepStatus("close-period")).toBe("pending")
+  })
+
   it("keeps an unconfirmed close result open without claiming success", async () => {
     const close = vi.fn().mockRejectedValue(new Error("Close outcome is unknown"))
     render(<PeriodCloseChecklist {...props({ onClosePeriod: close })} />)

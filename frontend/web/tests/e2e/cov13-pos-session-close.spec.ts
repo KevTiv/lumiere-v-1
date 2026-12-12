@@ -136,6 +136,9 @@ test.describe(
       await chooseSelectOptionByValue(page, "journalId", journalId)
       await chooseSelectOptionByValue(page, "pricelistId", pricelistId)
       await chooseSelectOptionByValue(page, "paymentMethodId", paymentMethodId)
+      await page.getByTestId("form-field-additionalMethodIds").click()
+      await page.getByRole("option", { name: "Mobile Money", exact: true }).click()
+      if (await page.getByRole("listbox").isVisible()) await page.keyboard.press("Escape")
       await submitForm(page, "pos-create-config")
 
       let configId: number | null = null
@@ -200,11 +203,31 @@ test.describe(
       await page.getByRole("button", { name: new RegExp(productName) }).click()
       await page.getByRole("button", { name: /^Charge/ }).click()
       const paymentDialog = page.getByRole("dialog")
-      await paymentDialog.getByRole("button", { name: paymentMethod.name, exact: true }).click()
-      await paymentDialog.getByLabel("Amount tendered").fill(String(amount))
+      await paymentDialog.getByRole("button", { name: "Split payment", exact: true }).click()
+      await paymentDialog.getByLabel(paymentMethod.name, { exact: true }).fill("30")
+      await paymentDialog.getByLabel("Mobile Money", { exact: true }).fill("25")
+      await expect(paymentDialog.getByRole("button", { name: "Record payment", exact: true })).toBeDisabled()
+      await paymentDialog.getByRole("checkbox").check()
+      // Commit the sale, then drop the response before the browser sees it.
+      await page.route((url) => matchesOperationResponse({ url: () => url.href }, "create_pos_order"), async (route) => {
+        const result = await route.fetch()
+        expect(result.ok()).toBe(true)
+        await route.abort("failed")
+      }, { times: 1 })
       await paymentDialog.getByRole("button", { name: "Record payment", exact: true }).click()
+      await expect(page.getByRole("button", { name: "Check receipt" })).toBeVisible()
+      await page.reload()
+      const sessionPicker = page.getByRole("combobox", { name: "Session", exact: true })
+      await expect(sessionPicker).toBeVisible()
+      if (await sessionPicker.isEnabled()) {
+        await sessionPicker.click()
+        await page.getByTestId(`pos-register-session-${openedSessionId}`).click()
+      }
+      await page.getByRole("button", { name: "Check receipt" }).click()
       const receipt = page.getByRole("dialog", { name: "Receipt", exact: true })
       await expect(receipt).toContainText(/TICKET-/)
+      await expect(receipt).toContainText("Mobile Money")
+      await expect(receipt).toContainText(/5[.,]01/)
       await receipt.locator('[data-modal-region="footer"]').getByRole("button", { name: "Close", exact: true }).click()
       await expect(receipt).toBeHidden()
 
@@ -224,7 +247,7 @@ test.describe(
       await expect(page.getByTestId("form-modal-pos-close-session-page")).toBeVisible({
         timeout: 15_000,
       })
-      await fillField(page, "closingBalance", "149.99")
+      await fillField(page, "closingBalance", "124.99")
 
       const [closed] = await Promise.all([
         page.waitForResponse(
@@ -251,7 +274,7 @@ test.describe(
         })
         .toEqual({
           state: "Closed",
-          closingBalance: 149.99,
+          closingBalance: 124.99,
           orderCount: 1,
           companyId,
         })
