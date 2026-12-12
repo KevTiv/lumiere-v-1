@@ -5,6 +5,7 @@ use super::{
     cash_method, pos_order, pos_order_line, pos_payment, CreatePosOrderParams, PosConfig, PosOrder,
     RowChange,
 };
+use crate::inventory::stock::stock_picking;
 use serde_json::{json, Value};
 use spacetimedb::ReducerContext;
 
@@ -21,8 +22,78 @@ pub(super) fn integrated_register(config: &PosConfig) -> bool {
     config.module_account && has_effects(config.metadata.as_deref())
 }
 
-pub(super) fn is_refund(order: &PosOrder) -> bool {
-    marker(order.metadata.as_deref()).is_some_and(|details| details["kind"] == "refund")
+/// A stored ID is insufficient for drawer close or for accepting another
+/// return. Check the current owning records and their reverse links.
+pub(super) fn verify_links(
+    ctx: &ReducerContext,
+    config: &PosConfig,
+    order: &PosOrder,
+    money: &RegisterMoney,
+) -> Result<Option<u64>, String> {
+    let details = marker(order.metadata.as_deref()).ok_or("Missing POS posting details")?;
+    let refund = order.amount_total < 0.0;
+    let original = match (&details["originalOrderId"], refund) {
+        (Value::Null, false) => None,
+        (Value::String(value), true) => Some(
+            value
+                .parse::<u64>()
+                .ok()
+                .filter(|id| *id != 0 && *id != order.id)
+                .ok_or("Invalid POS refund source")?,
+        ),
+        _ => return Err("Missing or unexpected POS refund source".into()),
+    };
+    if order.to_invoice
+        || order.sale_journal != config.journal_id
+        || details["kind"] != if refund { "refund" } else { "sale" }
+        || details["currencyId"] != config.currency_id.to_string()
+        || details["decimals"] != money.0
+    {
+        return Err("POS receipt does not match the register posting".into());
+    }
+    let entry = crate::accounting::pos_posting::posted_header(
+        ctx,
+        order,
+        order.account_move.ok_or("Missing POS journal entry")?,
+    )?;
+    let source: Value = serde_json::from_str(entry.metadata.as_deref().unwrap_or_default())
+        .map_err(|_| "Missing POS journal source")?;
+    if entry.currency_id != config.currency_id
+        || source["pos_order_id"] != order.id.to_string()
+        || source["reverses_pos_order_id"] != json!(original.map(|id| id.to_string()))
+    {
+        return Err("POS journal entry does not match this receipt".into());
+    }
+    match (details["stock"].as_str(), order.picking_id) {
+        (Some("not_required"), None) => {}
+        (Some(status), Some(id)) if status == if refund { "restocked" } else { "delivered" } => {
+            let origin = format!("POS/{}", order.id);
+            ctx.db
+                .stock_picking()
+                .id()
+                .find(&id)
+                .filter(|p| {
+                    p.organization_id == config.organization_id
+                        && p.company_id == config.company_id
+                        && p.is_return == refund
+                        && p.state.eq_ignore_ascii_case("done")
+                        && p.origin.as_ref() == Some(&origin)
+                        && p.picking_type_id == config.picking_type_id
+                        && (if refund {
+                            p.location_dest_id
+                        } else {
+                            p.location_id
+                        }) == config.stock_location_id
+                        && p.metadata
+                            .as_deref()
+                            .and_then(|v| serde_json::from_str::<Value>(v).ok())
+                            .is_some_and(|v| v["pos_order_id"] == order.id.to_string())
+                })
+                .ok_or("Receipt lacks its completed stock transfer")?;
+        }
+        _ => return Err("Receipt has an unresolved stock transfer".into()),
+    }
+    Ok(original)
 }
 
 pub(super) fn require_supported_checkout(

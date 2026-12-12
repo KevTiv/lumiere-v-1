@@ -27,6 +27,17 @@ export function posSessionOwner(row: PosActor, identity: string | null | undefin
   return actor !== '' && actor === posActorHex(row.userId ?? row.user_id);
 }
 
+/** Hide unsupported products before the cashier takes an external payment.
+ * The database still rechecks the price, tax rules and inventory on submit. */
+export function canPostPosProduct(product: Pick<Product, 'type' | 'tracking' | 'taxesId' | 'listPrice'>) {
+  if (!(Number(product.listPrice) > 0) || !Array.isArray(product.taxesId) || product.taxesId.length > 1)
+    return false;
+  return (
+    product.type === 'service' ||
+    (['product', 'storable', 'consumable', 'consu'].includes(product.type) && product.tracking === 'none')
+  );
+}
+
 function grossAmount(item: POSCartItem, scale: number) {
   const net = item.product.price * item.quantity;
   return Math.round((net * (1 + item.product.taxRate / 100) + Number.EPSILON) * scale) / scale;

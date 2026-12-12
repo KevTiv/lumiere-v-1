@@ -17,8 +17,9 @@ use crate::sales::pos_config::{
     CreatePaymentMethodParams, CreatePosConfigParams, ModuleConfigInput,
 };
 use crate::sales::pos_transactions::{
-    create_pos_order, open_pos_session, pos_order, pos_returns::assert_refund_validation,
-    pos_session, CreatePosOrderLineParams, CreatePosOrderParams, CreatePosPaymentParams, PosOrder,
+    close_pos_session, create_pos_order, open_pos_session, pos_order,
+    pos_returns::assert_refund_validation, pos_session, CreatePosOrderLineParams,
+    CreatePosOrderParams, CreatePosPaymentParams, PosOrder,
 };
 use crate::test_harness::{chart_keys, ensure_test_superuser, OrgFixture};
 use crate::types::{
@@ -509,6 +510,12 @@ pub fn test_paid_pos_effects(ctx: &ReducerContext) -> Result<(), String> {
         Ok(())
     };
     let sale = checkout(1, 2.0, None);
+    let mut stale_client = sale.clone();
+    stale_client.payments[0].transaction_id =
+        Some("pos:744fff44-1ba1-4412-b1e5-f7a6cff76541:0".into());
+    if create_pos_order(ctx, org, stale_client).is_ok() {
+        return Err("Unconfirmed posting from a legacy client was accepted".into());
+    }
     create_pos_order(ctx, org, sale.clone())?;
     create_pos_order(ctx, org, sale)?;
     verify_balances(2.0, 1)?;
@@ -539,5 +546,51 @@ pub fn test_paid_pos_effects(ctx: &ReducerContext) -> Result<(), String> {
     if create_pos_order(ctx, org, checkout(3, -2.0, Some(original_line))).is_ok() {
         return Err("Excess return unexpectedly accepted".into());
     }
-    verify_balances(1.0, 2)
+    verify_balances(1.0, 2)?;
+
+    // A linked document can change after checkout. The server must read
+    // both records again, even if the drawer totals still reconcile.
+    let mut journal = ctx
+        .db
+        .account_move()
+        .id()
+        .find(&original.account_move.ok_or("Missing entry")?)
+        .ok_or("Missing sale journal")?;
+    journal.state = AccountMoveState::Draft;
+    journal = ctx.db.account_move().id().update(journal);
+    if close_pos_session(ctx, org, session.id, 40.0).is_ok() {
+        return Err("Register closed with a draft sales journal".into());
+    }
+    journal.state = AccountMoveState::Posted;
+    ctx.db.account_move().id().update(journal);
+    let mut transfer = ctx
+        .db
+        .stock_picking()
+        .id()
+        .find(&returned.picking_id.ok_or("Missing restock")?)
+        .ok_or("Missing return transfer")?;
+    transfer.state = "assigned".into();
+    transfer = ctx.db.stock_picking().id().update(transfer);
+    if close_pos_session(ctx, org, session.id, 40.0).is_ok() {
+        return Err("Register closed before the refund was restocked".into());
+    }
+    transfer.state = "done".into();
+    ctx.db.stock_picking().id().update(transfer);
+    close_pos_session(ctx, org, session.id, 40.0)?;
+    let closed = ctx
+        .db
+        .pos_session()
+        .id()
+        .find(&session.id)
+        .ok_or("Missing closed session")?;
+    let details: serde_json::Value =
+        serde_json::from_str(closed.metadata.as_deref().unwrap_or_default())
+            .map_err(|_| "Missing drawer settlement")?;
+    if details["expectedBalance"].as_f64() != Some(40.0)
+        || details["variance"].as_f64() != Some(0.0)
+        || details["methods"][0]["net"].as_f64() != Some(20.0)
+    {
+        return Err("Drawer receipt did not net the refund".into());
+    }
+    Ok(())
 }

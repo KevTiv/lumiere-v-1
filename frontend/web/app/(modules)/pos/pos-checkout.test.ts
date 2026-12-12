@@ -9,7 +9,7 @@ import {
   saveCheckpoint,
   recoverCart,
 } from './pos-recovery';
-import { posCheckoutParams, posCheckoutTotals, resolvePosReceipt } from './pos-checkout';
+import { canPostPosProduct, posCheckoutParams, posCheckoutTotals, resolvePosReceipt } from './pos-checkout';
 
 const actor = '0123456789abcdef'.repeat(4);
 const checkoutKey = 'pos:12c8d6a5-7825-447c-935c-db3d5059f522';
@@ -194,4 +194,37 @@ test('a lost response survives reload and only an identical payload can replay i
   assert.ok(readCheckpoint(storage, scope));
   finishCheckpoint(storage, scope, checkoutKey);
   assert.equal(readCheckpoint(storage, scope), null);
+});
+
+test('integrated registers offer only supported stock and service lines before payment', () => {
+  const product = { type: 'storable', tracking: 'none', listPrice: 10, taxesId: [2n] };
+  assert.ok(canPostPosProduct(product));
+  assert.ok(canPostPosProduct({ ...product, type: 'service' }));
+  assert.equal(canPostPosProduct({ ...product, tracking: 'lot' }), false);
+  assert.equal(canPostPosProduct({ ...product, type: 'unknown' }), false);
+  assert.equal(canPostPosProduct({ ...product, taxesId: [2n, 3n] }), false);
+  assert.equal(canPostPosProduct({ ...product, listPrice: 0 }), false);
+});
+
+test('a posting-aware key survives reload with its explicit mode intact', () => {
+  const key = checkoutKey.replace('pos:', 'pos:post:');
+  const storage = {
+    getItem: () =>
+      JSON.stringify({
+        key,
+        fingerprint: 'f'.repeat(64),
+        total: 7.53,
+        change: 2.47,
+        amount: 10,
+        currency: 'EUR',
+        items: [{ id: '1', quantity: 2 }],
+        tenders,
+      }),
+    setItem() {},
+    removeItem() {},
+    clear() {},
+    key: () => null,
+    length: 1,
+  };
+  assert.equal(readCheckpoint(storage, 'key')?.key, key);
 });

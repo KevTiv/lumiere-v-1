@@ -672,13 +672,12 @@ impl Posting<'_> {
     }
 }
 
-fn posted_entry(
+pub(crate) fn posted_header(
     ctx: &ReducerContext,
     order: &PosOrder,
     move_id: u64,
-) -> Result<(AccountMove, Vec<AccountMoveLine>), String> {
-    let entry = ctx
-        .db
+) -> Result<AccountMove, String> {
+    ctx.db
         .account_move()
         .id()
         .find(&move_id)
@@ -692,7 +691,15 @@ fn posted_entry(
                 && m.ref_ == Some(format!("POS/{}", order.id))
                 && m.currency_id == m.company_currency_id
         })
-        .ok_or("POS receipt has no matching posted journal entry")?;
+        .ok_or("POS receipt has no matching posted journal entry".into())
+}
+
+fn posted_entry(
+    ctx: &ReducerContext,
+    order: &PosOrder,
+    move_id: u64,
+) -> Result<(AccountMove, Vec<AccountMoveLine>), String> {
+    let entry = posted_header(ctx, order, move_id)?;
     let mut lines: Vec<_> = ctx
         .db
         .account_move_line()

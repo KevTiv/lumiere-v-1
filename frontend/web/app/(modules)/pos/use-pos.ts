@@ -30,7 +30,7 @@ import {
 } from '@lumiere/query-hooks/hooks/pos';
 import type { CreatePosConfigParams } from '@lumiere/stdb/types';
 
-import { posCheckoutTotals, posSessionOwner } from './pos-checkout';
+import { canPostPosProduct, posCheckoutTotals, posSessionOwner } from './pos-checkout';
 import { manualTenderKind, type RegisterMethod, type PosTender } from '@lumiere/erp-shared/pos-tenders';
 import { useRegisterCheckout } from './use-register-checkout';
 
@@ -224,9 +224,11 @@ export function usePOS(
     closePosSession.isPending ||
     computePosSessionTotals.isPending;
 
+  const postReceipts = registerConfig?.updateStockQuantities === 'real_time';
   const liveProducts = useMemo(() => {
     if (!registerConfig || registerConfig.usePricelist) return [];
     return productRows.flatMap((row) => {
+      if (postReceipts && !canPostPosProduct(row)) return [];
       if (!row.active || !row.availableInPos || !row.saleOk || !parseStrictU64(row.uomId)
           || String(row.currencyId) !== String(registerConfig.currencyId)
           || (registerConfig.restrictCateg && !registerConfig.ifaceAvailableCategIds?.some(
@@ -254,7 +256,7 @@ export function usePOS(
       if (!Number.isFinite(price) || price < 0) return [];
       return [toPosProduct(row, taxRate, price)];
     });
-  }, [productRows, registerConfig, taxes.data, amountScale]);
+  }, [productRows, registerConfig, taxes.data, amountScale, postReceipts]);
 
   const filteredProducts = useMemo(
     () =>
@@ -533,7 +535,6 @@ export function usePOS(
     [computePosSessionTotals, requireNumericId, runLifecycle],
   );
 
-  const postReceipts = registerConfig?.updateStockQuantities === "real_time";
   const { handlePaymentComplete, registerState } = useRegisterCheckout({
     postReceipts,
     organizationId, companyId, identity: identity ?? '', sessionId: parseStrictU64(registerSession?.id) ?? 0n,

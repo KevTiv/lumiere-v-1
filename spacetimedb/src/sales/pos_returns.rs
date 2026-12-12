@@ -10,10 +10,8 @@ use super::{
     PosConfig, PosOrder, PosOrderLine,
 };
 use crate::accounting::idempotency::{accounting_operation_receipt, receipt_id};
-use crate::accounting::journal_entries::account_move;
 use crate::helpers::check_permission;
-use crate::inventory::stock::stock_picking;
-use crate::types::{AccountMoveState, PaymentStatus, PosOrderState};
+use crate::types::{PaymentStatus, PosOrderState};
 
 fn in_refund_window(sold_at: i64, eligible_at: Option<i64>, now: i64) -> bool {
     sold_at <= now && eligible_at.is_some_and(|end| now < end)
@@ -76,7 +74,6 @@ fn require_posted(
     money: &RegisterMoney,
     original_id: Option<u64>,
 ) -> Result<(), String> {
-    let refund = original_id.is_some();
     if order.organization_id != config.organization_id
         || order.company_id != config.company_id
         || order.config_id != config.id
@@ -103,16 +100,8 @@ fn require_posted(
     {
         return Err("Refunds require a receipt within its original 30-day window".into());
     }
-    let metadata: serde_json::Value =
-        serde_json::from_str(order.metadata.as_deref().unwrap_or_default())
-            .map_err(|_| "Missing POS posting details")?;
-    if metadata["posEffects"] != 1
-        || metadata["kind"] != if refund { "refund" } else { "sale" }
-        || metadata["currencyId"] != config.currency_id.to_string()
-        || metadata["decimals"] != money.0
-        || metadata["originalOrderId"] != serde_json::json!(original_id.map(|id| id.to_string()))
-    {
-        return Err("POS receipt lacks a matching integrated posting".into());
+    if super::pos_effects::verify_links(ctx, config, order, money)? != original_id {
+        return Err("POS receipt does not reference the expected sale".into());
     }
     let session = ctx
         .db
@@ -123,35 +112,6 @@ fn require_posted(
         .ok_or("Missing original POS session")?;
     if !session.order_ids.contains(&order.id) {
         return Err("Original receipt is missing from its session".into());
-    }
-    order
-        .account_move
-        .and_then(|id| ctx.db.account_move().id().find(&id))
-        .filter(|entry| {
-            entry.organization_id == config.organization_id
-                && entry.company_id == config.company_id
-                && entry.currency_id == config.currency_id
-                && entry.state == AccountMoveState::Posted
-        })
-        .ok_or("Receipt requires a posted journal entry in the register currency")?;
-    match (metadata["stock"].as_str(), order.picking_id) {
-        (Some("not_required"), None) => {}
-        (Some(status), Some(id)) if status == if refund { "restocked" } else { "delivered" } => {
-            let origin = format!("POS/{}", order.id);
-            ctx.db
-                .stock_picking()
-                .id()
-                .find(&id)
-                .filter(|p| {
-                    p.organization_id == config.organization_id
-                        && p.company_id == config.company_id
-                        && p.is_return == refund
-                        && p.state.eq_ignore_ascii_case("done")
-                        && p.origin.as_ref() == Some(&origin)
-                })
-                .ok_or("Receipt lacks its completed stock transfer")?;
-        }
-        _ => return Err("Receipt has an unresolved stock transfer".into()),
     }
     Ok(())
 }

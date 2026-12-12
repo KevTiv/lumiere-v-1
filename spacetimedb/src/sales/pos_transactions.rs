@@ -456,6 +456,7 @@ fn drawer_entries(
         .collect();
     let mut entries = 0i64;
     let mut by_method = BTreeMap::<u64, i64>::new();
+    let integrated = integrated_register(config);
     for order in ctx.db.pos_order().pos_order_by_session().filter(session.id) {
         if !order_ids.remove(&order.id)
             || order.organization_id != session.organization_id
@@ -469,12 +470,12 @@ fn drawer_entries(
             return Err("Session contains an unsettled POS order".into());
         }
         let refund = order.amount_total < 0.0;
-        if refund
-            && (!integrated_register(config)
-                || order.account_move.is_none()
-                || order.amount_return != 0.0
-                || !pos_effects::is_refund(&order))
-        {
+        if integrated && !cancelled {
+            pos_effects::verify_links(ctx, config, &order, money).map_err(|reason| {
+                format!("Review POS receipt #{} before closing: {reason}", order.id)
+            })?;
+        }
+        if refund && (!integrated || cancelled || order.amount_return != 0.0) {
             return Err("A negative POS order requires a posted refund".into());
         }
         let sign = if refund { -1 } else { 1 };
