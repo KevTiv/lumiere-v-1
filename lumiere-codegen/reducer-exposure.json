@@ -1833,6 +1833,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "create_reviewed_stock_draft",
+      "exposure": "session",
+      "reason": "invoked by the Inventory reviewed purchase and transfer draft route"
+    },
+    {
       "name": "create_role",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -3917,6 +3922,11 @@
       "name": "check_ai_agent_activation",
       "exposure": "denied",
       "reason": "read-only native authorization probe for reviewed operator activation; never dispatched through the tenant BFF"
+    },
+    {
+      "name": "publish_dashboard",
+      "exposure": "session",
+      "reason": "invoked by Reports to publish a reviewed dashboard layout and audience"
     },
     {
       "name": "set_ai_capability_role_grant",

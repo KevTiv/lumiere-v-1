@@ -50,6 +50,7 @@ pub mod quality;
 pub use cycle_count::*;
 pub use product_category::*;
 pub mod replenishment;
+pub mod reviewed_stock;
 pub mod stock;
 pub(crate) mod stock_correction;
 mod stock_correction_balance;

@@ -4,6 +4,7 @@ pub mod inventory_adjustments_tests;
 pub mod product_category_tests;
 pub mod product_update_test;
 pub mod relational_integrity_test;
+mod reviewed_stock_tests;
 pub mod stock_correction_tests;
 pub mod stock_picking_quant_test;
 pub mod stock_test;
@@ -168,7 +169,8 @@ pub fn run_inventory_replenishment_demand_test(ctx: &ReducerContext) -> Result<(
     gap_fixes_test::test_replenishment_creates_draft_po(ctx)
         .map_err(|e| format!("replenishment_demand: {e}"))?;
     gap_fixes_test::test_replenishment_scheduled_run_reschedules(ctx)
-        .map_err(|e| format!("replenishment_scheduled_run: {e}"))
+        .map_err(|e| format!("replenishment_scheduled_run: {e}"))?;
+    reviewed_stock_tests::reviewed_drafts(ctx).map_err(|e| format!("reviewed_stock: {e}"))
 }
 
 #[spacetimedb::reducer]

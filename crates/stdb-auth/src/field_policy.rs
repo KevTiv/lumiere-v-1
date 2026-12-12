@@ -217,7 +217,11 @@ static GLOBAL_HTTP_SQL_EXCLUDED_COLUMNS: Lazy<HashSet<String>> = Lazy::new(|| {
 // Operational readbacks use these additional fields only when permitted by
 // the actor's existing field selection in resolve_http_sql_columns.
 const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
-    ("proposals", "Proposal", &["award_approved_at"]),
+    (
+        "dashboards",
+        "Dashboard",
+        &["metadata", "share_with", "share_with_groups"],
+    ),
     (
         "pos-configs",
         "PosConfig",
@@ -487,7 +491,10 @@ static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy:
     );
     m.insert(
         "dashboards".to_string(),
-        ["widget_ids"].into_iter().map(String::from).collect(),
+        ["widget_ids", "metadata", "share_with", "share_with_groups"]
+            .into_iter()
+            .map(String::from)
+            .collect(),
     );
     // Purchase-tax eligibility needs explicit repartition evidence, under the
     // same resource and field authorization as the other tax attributes.
@@ -1507,7 +1514,6 @@ mod tests {
     #[test]
     fn operational_projections_use_generated_columns_and_respect_masks() {
         let operator = field_access(&[
-            "module:proposals:read",
             "module:pos:read",
             "module:hr:read",
             "module:projects:read",
@@ -1517,8 +1523,8 @@ mod tests {
             "module:sales:read",
             "module:accounting:read",
             "module:proposals:read",
-            "module:projects:read",
-            "module:hr:read",
+            "module:reports:read",
+            "dashboard:read",
             "activity:read",
         ]);
         let mut seen = std::collections::HashSet::new();

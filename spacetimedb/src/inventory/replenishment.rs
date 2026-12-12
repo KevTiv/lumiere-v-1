@@ -324,22 +324,67 @@ fn create_transfer_demand(
         .find(&rule.product_id)
         .ok_or("Product not found for replenishment transfer")?;
 
-    let picking = create_stock_picking_system(
-        ctx,
-        organization_id,
+    let (picking, mut movement) = transfer_draft_params(TransferDraft {
+        company_id,
+        product: &product,
+        variant_id: None,
+        uom_id: rule.uom_id,
+        quantity: order_qty,
+        source_location_id,
+        destination_location_id: rule.location_id,
+        warehouse_id: rule.warehouse_id,
+        picking_type_id: None,
+        picking_name,
+        origin: format!("REPLENISH-{}", rule.id),
+        note: "Auto replenishment internal transfer".to_owned(),
+        scheduled_date: ctx.timestamp,
+        metadata: serde_json::json!({ "replenishment_rule_id": rule.id }),
+    });
+    let picking = create_stock_picking_system(ctx, organization_id, picking)?;
+    movement.picking_id = Some(picking.id);
+    create_stock_move_system(ctx, organization_id, movement)?;
+    Ok(("transfer".to_string(), picking.id))
+}
+
+/// Shared document defaults only. Scheduled and reviewed transfers keep separate
+/// authorization paths and use their own business keys.
+pub(super) struct TransferDraft<'a> {
+    pub company_id: u64,
+    pub product: &'a crate::inventory::product::Product,
+    pub variant_id: Option<u64>,
+    pub uom_id: u64,
+    pub quantity: f64,
+    pub source_location_id: u64,
+    pub destination_location_id: u64,
+    pub warehouse_id: Option<u64>,
+    pub picking_type_id: Option<u64>,
+    pub picking_name: String,
+    pub origin: String,
+    pub note: String,
+    pub scheduled_date: Timestamp,
+    pub metadata: serde_json::Value,
+}
+
+pub(super) fn transfer_draft_params(
+    draft: TransferDraft<'_>,
+) -> (CreateStockPickingParams, CreateStockMoveParams) {
+    let product = draft.product;
+    let mut picking_metadata = draft.metadata.clone();
+    picking_metadata["demand_type"] = serde_json::json!("transfer");
+    (
         CreateStockPickingParams {
-            company_id: Some(company_id),
-            name: picking_name.clone(),
-            picking_type_id: 0,
-            location_id: source_location_id,
-            location_dest_id: rule.location_id,
+            company_id: Some(draft.company_id),
+            name: draft.picking_name,
+            picking_type_id: draft.picking_type_id.unwrap_or(0),
+            location_id: draft.source_location_id,
+            location_dest_id: draft.destination_location_id,
             move_type: "direct".to_string(),
             priority: "1".to_string(),
             partner_id: None,
             contact_id: None,
-            scheduled_date: Some(ctx.timestamp),
-            origin: Some(format!("REPLENISH-{}", rule.id)),
-            note: Some("Auto replenishment internal transfer".to_string()),
+            scheduled_date: Some(draft.scheduled_date),
+            origin: Some(draft.origin.clone()),
+            note: Some(draft.note),
             user_id: None,
             sale_id: None,
             purchase_id: None,
@@ -363,7 +408,7 @@ fn create_transfer_demand(
             show_set_qty_button: false,
             show_clear_qty_button: false,
             show_lots_m2o: false,
-            product_id: Some(rule.product_id),
+            product_id: Some(product.id),
             lot_id: None,
             package_id: None,
             result_package_id: None,
@@ -384,41 +429,30 @@ fn create_transfer_demand(
             has_entire_package_dest: false,
             package_level_ids: vec![],
             batch_id: None,
-            metadata: Some(
-                serde_json::json!({
-                    "replenishment_rule_id": rule.id,
-                    "demand_type": "transfer",
-                })
-                .to_string(),
-            ),
+            metadata: Some(picking_metadata.to_string()),
         },
-    )?;
-
-    create_stock_move_system(
-        ctx,
-        organization_id,
         CreateStockMoveParams {
-            company_id: Some(company_id),
+            company_id: Some(draft.company_id),
             name: format!("Replenish {}", product.name),
-            product_id: rule.product_id,
-            product_tmpl_id: rule.product_id,
-            product_uom: rule.uom_id,
-            product_uom_qty: order_qty,
-            location_id: source_location_id,
-            location_dest_id: rule.location_id,
-            date_expected: ctx.timestamp,
+            product_id: product.id,
+            product_tmpl_id: product.id,
+            product_uom: draft.uom_id,
+            product_uom_qty: draft.quantity,
+            location_id: draft.source_location_id,
+            location_dest_id: draft.destination_location_id,
+            date_expected: draft.scheduled_date,
             move_type: "internal".to_string(),
             priority: "1".to_string(),
-            reference: Some(format!("REPLENISH-{}", rule.id)),
+            reference: Some(draft.origin.clone()),
             sequence: 10,
-            origin: Some(format!("REPLENISH-{}", rule.id)),
+            origin: Some(draft.origin),
             note: None,
             date: None,
             date_deadline: None,
-            picking_id: Some(picking.id),
-            picking_type_id: None,
+            picking_id: None,
+            picking_type_id: draft.picking_type_id,
             partner_id: None,
-            product_variant_id: None,
+            product_variant_id: draft.variant_id,
             group_id: None,
             rule_id: None,
             procure_method: "make_to_stock".to_string(),
@@ -429,7 +463,7 @@ fn create_transfer_demand(
             delay_alert: false,
             product_packaging_id: None,
             product_packaging_qty: 0.0,
-            warehouse_id: rule.warehouse_id,
+            warehouse_id: draft.warehouse_id,
             production_id: None,
             raw_material_production_id: None,
             unbuild_id: None,
@@ -450,11 +484,9 @@ fn create_transfer_demand(
             owner_id: None,
             package_level_id: None,
             product_type: Some(product.type_.clone()),
-            metadata: Some(serde_json::json!({ "replenishment_rule_id": rule.id }).to_string()),
+            metadata: Some(draft.metadata.to_string()),
         },
-    )?;
-
-    Ok(("transfer".to_string(), picking.id))
+    )
 }
 
 // ── Reducers ─────────────────────────────────────────────────────────────────
