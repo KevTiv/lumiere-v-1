@@ -61,6 +61,7 @@ import { productRowsToSelectOptions } from '@/lib/form-lookup';
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
 import { useManufacturingModuleSubscription } from '@/lib/module-subscription-hooks';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
+import { processingReturnHref } from '../../../farm-batches/farm-processing-navigation';
 import { ManufacturingRowDialog } from '../../manufacturing-row-dialog';
 import { ManufacturingActionResult } from '../../manufacturing-action-result';
 import { ManufacturingCostReadback } from '../../manufacturing-cost-readback';
@@ -120,6 +121,8 @@ function ManufacturingOrderPageLoaded({
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n;
 
   const productionsRead = moduleCollection(useMrpProductions(orgId, initialProductions));
+  const farmOrigin = processingReturnHref(searchParams, organizationId, operatingCompanyId);
+  const canReadFarm = usePermission('farm_batch', 'read').allowed;
   const canWriteOrder = usePermission('mrp_production', 'write').allowed;
   const canWriteWorkorders = usePermission('mrp_workorder', 'write').allowed;
   const companyProductions = useMemo(() =>
@@ -134,7 +137,7 @@ function ManufacturingOrderPageLoaded({
   const { data: workcenters = [] } = useMrpWorkcenters(orgId, initialWorkcenters);
   const iotDevicesQuery = useIotDevices(orgId);
   const { data: qualityChecks = [] } = useQualityChecks(orgId);
-  const { data: products = [] } = useProducts(orgId, initialProducts);
+  const { rows: products } = moduleCollection(useProducts(orgId, initialProducts));
   const mutations = useManufacturingMutations(orgId, operatingCompanyId);
   const confirmMo = useConfirmManufacturingOrder(orgId, operatingCompanyId);
   const startMo = useStartManufacturingOrder(orgId, operatingCompanyId);
@@ -188,7 +191,7 @@ function ManufacturingOrderPageLoaded({
     [pathname, router, searchParams],
   );
 
-  if (!order || !production) {
+  if (!order || !production || (searchParams.has('farmBatch') && !farmOrigin)) {
     if (productionsRead.state.status === 'denied' || productionsRead.state.status === 'error') {
       return <ModuleDataNotice state={productionsRead.state} />;
     }
@@ -340,6 +343,11 @@ function ManufacturingOrderPageLoaded({
   return (
     <>
       <ModuleDataNotice state={productionsRead.state} />
+      {canReadFarm && farmOrigin && (
+        <Link className="text-sm font-medium text-primary hover:underline" href={farmOrigin} data-testid="manufacturing-back-to-processing">
+          {t('farmBatches.backToProcessing', { id: searchParams.get('processingEvent') })}
+        </Link>
+      )}
       <ManufacturingActionResult links={resultLinks} onDismiss={() => setResultLinks([])} />
       {canWriteOrder && (
         <ManufacturingTrackingPanel

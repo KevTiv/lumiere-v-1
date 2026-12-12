@@ -1,8 +1,8 @@
 /**
  * PRO-007: proposal create → publish (submit) → approve → award → convert to sale order.
  *
- * Setup (customer partner + proposal + line item + bid decision + status walk + award
- * approval) goes through the reducer BFF. Conversion uses the proposals worklist and
+ * Setup (customer partner + proposal + line item + bid decision + award approval)
+ * goes through the reducer BFF. Submission and conversion use the proposals worklists and
  * the resulting order must match the proposal's persisted handoff.
  */
 import { expect, test, type Page } from "@playwright/test"
@@ -11,6 +11,7 @@ import {
   selectModuleTab,
   callReducerBff,
   callReducerOwner,
+  clickEntityActionAndWaitForReducer,
   chooseSelectOptionByValue,
   expectNoAppError,
   fetchContactIdByName,
@@ -23,6 +24,7 @@ import {
   fetchSessionOrganizationId,
   gotoModule,
   scalarQueryId,
+  selectEntityRowById,
   selectEntityRowByText,
   smokeName,
   submitForm,
@@ -178,12 +180,20 @@ test.describe("PRO-007 proposal → publish → convert lifecycle @proposals @p0
       }, { timeout: 45_000 })
       .toMatch(/Review/i)
 
-    await callReducerBff(page, "update_proposal_status", [
-      organizationId,
-      companyId,
-      proposalId,
-      "submitted",
-    ])
+    await gotoModule(page, "/proposals", "proposals")
+    const dashboard = page.getByTestId("module-panel-proposals-dashboard")
+    await dashboard.getByTestId("quick-action-review_pending").click()
+    await expect(page).toHaveURL(/[?&]tab=proposal-review(?:&|$)/)
+    const review = page.getByTestId("module-panel-proposals-proposal-review")
+    await expect(review).toBeVisible()
+    await page.goto(`/proposals?tab=proposal-review&filter=id%3A${proposalId}`)
+    await expect(review.getByTestId(`entity-row-${proposalId}`)).toContainText(proposalTitle)
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await expect(review.getByTestId(`entity-row-${proposalId}`)).toContainText(proposalTitle)
+
+    await selectEntityRowById(page, proposalId)
+    await clickEntityActionAndWaitForReducer(page, "entity-action-submit-proposal", "update_proposal_status")
+    await expect(review.getByTestId(`entity-row-${proposalId}`)).toHaveCount(0)
 
     await expect
       .poll(async () => {

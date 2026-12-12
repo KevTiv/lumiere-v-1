@@ -15,6 +15,9 @@
 use serde_json::json;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::core::business_changes::{
+    capture_business_audit, merge_business_audit_changes, write_business_audit,
+};
 use crate::core::organization::require_company_in_organization;
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
 use crate::crm::contacts::{contact, Contact};
@@ -674,9 +677,10 @@ pub fn create_proposal(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_proposal",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "proposal",
@@ -700,7 +704,7 @@ pub fn create_proposal(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -818,9 +822,10 @@ pub fn update_proposal(
     };
     ctx.db.proposal().id().update(updated.clone());
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_proposal",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "proposal",
@@ -839,7 +844,7 @@ pub fn update_proposal(
             changed_fields: changed,
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -880,9 +885,10 @@ pub fn update_proposal_status(
         ..proposal
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_proposal_status",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "proposal",
@@ -893,7 +899,7 @@ pub fn update_proposal_status(
             changed_fields: vec!["status".into()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -926,9 +932,10 @@ pub fn approve_proposal(
         ..proposal
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "approve_proposal",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "proposal",
@@ -939,7 +946,7 @@ pub fn approve_proposal(
             changed_fields: vec!["award_approved_at".into(), "award_approved_by".into()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -2092,20 +2099,21 @@ pub fn convert_proposal_to_sale_order(
         ..proposal
     });
 
-    write_audit_log_v2(
+    let evidence = capture_business_audit(
         ctx,
         organization_id,
+        "convert_proposal_to_sale_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "proposal",
             record_id: proposal_id,
             action: "UPDATE",
-            old_values: None,
+            old_values: Some(json!({ "sale_order_id": null }).to_string()),
             new_values: Some(json!({ "sale_order_id": so_id }).to_string()),
             changed_fields: vec!["sale_order_id".into()],
             metadata: Some(r#"{"action":"CONVERT_TO_SALE_ORDER"}"#.to_string()),
         },
-    );
+    )?;
 
     let proposal = ctx
         .db
@@ -2163,7 +2171,7 @@ pub fn convert_proposal_to_sale_order(
             organization_id,
             operation_id: "erp.convert_proposal_to_sale_order".to_string(),
             correlation_id: format!("proposal:{proposal_id}:sale-order:{so_id}"),
-            changes,
+            changes: merge_business_audit_changes(changes, evidence)?,
         },
     )?;
 

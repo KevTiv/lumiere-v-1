@@ -83,18 +83,82 @@ test("missing or foreign session policy produces no proposals and no hidden modu
     [],
   )
   const all = serverRagUiActionOffers(authority({ isSuperuser: true }))
-  assert.deepEqual(
-    all.map(({ capability_key }) => capability_key),
-    ALPHA_ASSISTANT_CAPABILITIES.filter(
-      ({ module }) => module !== "farm-batches",
-    ).map(({ key }) => key),
-  )
+  const keys = new Set(all.map(({ capability_key }) => capability_key))
+  for (const {
+    key,
+    module,
+    explicitRecordOnly,
+  } of ALPHA_ASSISTANT_CAPABILITIES) {
+    if (
+      module === "farm-batches" ||
+      explicitRecordOnly ||
+      key === "distributor.exception.list"
+    )
+      assert.equal(keys.has(key), false, key)
+    else if (!key.endsWith(".list") && !key.endsWith(".review"))
+      assert.ok(keys.has(key), key)
+  }
   assert.ok(all.length <= 128)
   assert.ok(
     !all.some((offer) =>
-      /manufacturing|payroll|rental|gps|execute/.test(offer.capability_key),
+      /helpdesk|messages|iot|payroll|rental|gps|execute/.test(
+        offer.capability_key,
+      ),
     ),
   )
+})
+
+test("the full offer budget keeps scoped queues, current lists and exact supported records", () => {
+  const owner = authority({ isSuperuser: true })
+  const page = { moduleId: "hr", widgets: [] }
+  const offers = serverRagUiActionOffers(owner, page, true, true)
+  const keys = offers.map(({ capability_key }) => capability_key)
+  assert.ok(keys.length <= 128)
+  assert.deepEqual(keys.slice(-2), ["hr.page.edit", "hr.widget.add"])
+  for (const key of [
+    "inventory.move.open",
+    "manufacturing.order.open",
+    "workflows.version.list",
+    "distributor.exception.list",
+    "pos.session.list",
+    "proposals.review.navigate",
+    "projects.timesheet_review.navigate",
+    "hr.leave_review.navigate",
+    "hr.leave.list",
+    "calendar.event.open",
+    "farm.batch.create",
+  ])
+    assert.ok(keys.includes(key), key)
+  assert.ok(!keys.includes("hr.leave.open"))
+  assert.ok(!keys.includes("distributor.exception.open"))
+})
+
+test("directory reads, pack state and review permissions do not imply one another", () => {
+  const access = authority({
+    rolePermissions: [
+      "module:hr:read",
+      "hr_leave:read",
+      "module:inventory:read",
+      "sale_order:read",
+    ],
+  })
+  const offered = (distributor: boolean) =>
+    serverRagUiActionOffers(access, undefined, false, distributor).map(
+      ({ capability_key }) => capability_key,
+    )
+  assert.ok(offered(false).includes("distributor.navigate"))
+  assert.ok(!offered(false).includes("distributor.exception.list"))
+  assert.ok(offered(true).includes("distributor.exception.list"))
+  assert.ok(!offered(true).includes("hr.leave_review.navigate"))
+  access.fieldAccess.rolePermissions = [
+    ...access.fieldAccess.rolePermissions,
+    "hr_leave:approve",
+  ]
+  assert.ok(offered(true).includes("hr.leave_review.navigate"))
+  access.fieldAccess.orgPermissions = [
+    { resource: "module:hr", action: "read", allow: false },
+  ]
+  assert.ok(!offered(true).some((key) => key.startsWith("hr.")))
 })
 
 test("farm offers require the company pack and independent native permissions", () => {
@@ -185,7 +249,7 @@ test("shared module page editing does not expose that module's unsupported busin
   )
   assert.deepEqual(
     offers.map((offer) => offer.capability_key),
-    ["projects.page.edit", "projects.widget.add"],
+    ["projects.navigate", "projects.page.edit", "projects.widget.add"],
   )
   assert.ok(!offers.some((offer) => offer.kind === "open_form"))
   const bounded = serverRagUiActionOffers(authority(), {

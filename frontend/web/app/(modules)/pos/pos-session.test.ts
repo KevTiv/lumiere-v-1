@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { cashDifference, isPosSessionOpen, posSessionHref, posSessionStatusBar } from './pos-session';
+import { cashDifference, isPosSessionOpen, posSessionHref, posSessionStatusBar, registerSetup } from './pos-session';
 
 const t = (_key: string, options?: Record<string, unknown>) => String(options?.defaultValue ?? _key);
+
+test('register guidance leads to configuration, activation or a free register', () => {
+  const active = { id: '9007199254740993', isActive: true };
+  const inactive = { id: '8', isActive: false };
+  assert.equal(registerSetup([], []).action, 'createConfig');
+  assert.equal(registerSetup([inactive], []).action, 'activateConfig');
+  const occupied = { configId: active.id, state: { tag: 'ClosingControl' } };
+  assert.equal(registerSetup([active], [occupied]).action, null);
+  const free = { id: '9007199254740992', isActive: true };
+  assert.deepEqual(registerSetup([active, inactive, free], [occupied]), { action: 'openSession', available: [free] });
+  assert.deepEqual(registerSetup([active], [{ ...occupied, state: 'Closed' }]).available, [active]);
+});
 
 test('a session links to its own page', () => {
   assert.equal(posSessionHref({ id: 3 }), '/pos/sessions/3');

@@ -66,12 +66,85 @@
       "proposedAt": "Ilipendekezwa",
       "reviewedAt": "Ilikaguliwa",
       "appliedAt": "Ilitekelezwa"
+    },
+    "native": {
+      "openWorkspace": "Fungua {{workspace}}",
+      "actions": {
+        "inventory": {
+          "move": {
+            "open": "Fungua uhamisho wa bidhaa #{{id}}",
+            "list": "Angalia uhamisho wa bidhaa"
+          }
+        },
+        "manufacturing": {
+          "order": {
+            "open": "Fungua agizo la uzalishaji #{{id}}",
+            "list": "Angalia maagizo ya uzalishaji"
+          }
+        },
+        "workflows": {
+          "version": {
+            "open": "Fungua toleo la mtiririko wa kazi #{{id}}",
+            "list": "Angalia matoleo ya mtiririko wa kazi"
+          }
+        },
+        "distributor": {
+          "exception": {
+            "open": "Angalia tatizo la uwasilishaji wa agizo #{{id}}",
+            "list": "Angalia matatizo ya uwasilishaji"
+          }
+        },
+        "pos": {
+          "session": {
+            "open": "Fungua kipindi cha kaunta #{{id}}",
+            "list": "Angalia vipindi vya kaunta"
+          }
+        },
+        "proposals": {
+          "proposal": {
+            "open": "Fungua pendekezo #{{id}}",
+            "list": "Angalia mapendekezo"
+          },
+          "review": {
+            "navigate": "Kagua mapendekezo yanayosubiri"
+          }
+        },
+        "projects": {
+          "project": {
+            "open": "Fungua mradi #{{id}}",
+            "list": "Angalia miradi"
+          },
+          "timesheet": {
+            "open": "Fungua jedwali la saa za kazi #{{id}}",
+            "list": "Angalia majedwali ya saa za kazi"
+          },
+          "timesheet_review": {
+            "navigate": "Kagua majedwali ya saa za kazi"
+          }
+        },
+        "hr": {
+          "leave": {
+            "open": "Fungua ombi la likizo #{{id}}",
+            "list": "Angalia maombi ya likizo"
+          },
+          "leave_review": {
+            "navigate": "Kagua maombi ya likizo yaliyowasilishwa"
+          }
+        }
+      }
     }
   },
   "businessHistory": {
     "allActivity": "Shughuli zote",
     "openChange": "Fungua badiliko",
-    "eventUnavailable": "Badiliko hili halipatikani kwa kampuni ya sasa au ruhusa zako."
+    "eventUnavailable": "Badiliko hili halipatikani kwa kampuni ya sasa au ruhusa zako.",
+    "coverageDistributor": "Kagua mabadiliko yaliyorekodiwa kwenye oda za mauzo. Matatizo ya uwasilishaji yanapatikana katika sehemu ya usambazaji.",
+    "coverageHr": "Kagua mabadiliko ya hali ya maombi ya likizo. Maelezo ya likizo na mishahara hayaonyeshwi hapa.",
+    "coverageManufacturing": "Kagua mabadiliko ya hali, bidhaa na kiasi kwenye oda za uzalishaji.",
+    "coveragePos": "Kagua ufunguzi na ufungaji wa vipindi vya mauzo. Malipo na salio la fedha taslimu hayaonyeshwi hapa.",
+    "coverageProjects": "Kagua majina ya miradi, uundaji na mabadiliko ya hali ya kazi pamoja na maamuzi kuhusu saa za kazi.",
+    "coverageProposals": "Kagua mabadiliko na idhini za mapendekezo pamoja na viungo vya oda za mauzo.",
+    "coverageWorkflows": "Kagua uchapishaji na uondoaji wa matoleo ya mtiririko wa kazi na mabadiliko yaliyorekodiwa wakati wa utekelezaji."
   },
   "moduleRecords": {
     "shopSales": "Mauzo ya dukani",
@@ -352,7 +425,8 @@
       "signal": "Ishara",
       "condition": "Sharti",
       "conditional": "Kwa masharti",
-      "conditionConfigured": "Limesanidiwa"
+      "conditionConfigured": "Limesanidiwa",
+      "outdatedTrace": "Jaribio hili lilitumia toleo la awali. Fanya jaribio jipya kuona njia ya sasa."
     }
   },
   "common": {
@@ -4771,7 +4845,15 @@
       "deleteTemplate": "Futa kiolezo",
       "status": "Hali",
       "importedRows": "Imeingizwa",
-      "errorRows": "Hitilafu"
+      "errorRows": "Hitilafu",
+      "workbook": {
+        "allRows": "Safu mlalo zote",
+        "filterRows": "Chuja safu mlalo za kitabu",
+        "nextConflict": "Mgongano unaofuata",
+        "previous": "Iliyoidhinishwa mwisho",
+        "salesNow": "Thamani ya sasa kwenye Mauzo",
+        "incoming": "Laha ya kazi"
+      }
     },
     "backToSettings": "Rudi kwenye mipangilio",
     "adminAccess": "Ruhusa ya msimamizi",
@@ -5397,6 +5479,12 @@
       "payments": "Malipo",
       "preview": "Hakiki",
       "status": "Hali"
+    },
+    "chartRecords": {
+      "title": "Rekodi chanzo",
+      "choose": "Chagua kundi",
+      "range": "{{first}}–{{last}} kati ya {{total}}",
+      "daily": "Mauzo ya kila siku dukani kwa kila bidhaa (RWF)"
     }
   },
   "auth": {
@@ -5504,6 +5592,17 @@
     "myWork": "Kazi yangu",
     "widgets": {
       "calendar": "Kalenda"
+    },
+    "queues": {
+      "proposalReview": "Kagua mapendekezo",
+      "timesheetReview": "Kagua saa za kazi",
+      "leaveReview": "Kagua maombi ya likizo",
+      "deliveryExceptions": "Hitilafu za usafirishaji",
+      "manufacturingOrders": "Maagizo ya uzalishaji",
+      "posSessions": "Vipindi vya mauzo ya POS",
+      "workflowVersions": "Matoleo ya mtiririko wa kazi",
+      "title": "Foleni za kazi",
+      "loaded": "Zilizopakiwa {{total}}"
     }
   },
   "financeReview": {
@@ -5777,7 +5876,8 @@
     "lotIdLabel": "Fungu nambari {{id}}",
     "unverifiedJournalLine": "Mstari wa jarida nambari {{id}} haukuweza kuthibitishwa.",
     "loadBatchListFailed": "Makundi ya mifugo hayakuweza kupakiwa.",
-    "loadRevisionsFailed": "Matoleo ya tukio hayakuweza kupakiwa."
+    "loadRevisionsFailed": "Matoleo ya tukio hayakuweza kupakiwa.",
+    "backToProcessing": "Rudi kwenye uchakataji #{{id}}"
   },
   "fleet": {
     "maintenanceTimeline": "Matengenezo ya hivi karibuni",
@@ -5817,5 +5917,92 @@
       "rejectReasonRequired": "Sababu ya kukataa (lazima)",
       "rejectReasonOptional": "Sababu ya kukataa (hiari)"
     }
+  },
+  "pos": {
+    "register": {
+      "getStarted": "Andaa kaunta yako kabla ya kupokea malipo.",
+      "configChanged": "Kaunta hii haipatikani tena. Kagua vipindi vyako kabla ya kuendelea.",
+      "readFailed": "Imeshindikana kupakia kaunta au vipindi. Kagua ruhusa zako kisha upakie upya.",
+      "askManager": "Mwombe msimamizi akusaidie kusanidi kaunta au kufungua kipindi.",
+      "reviewSetup": "Kagua vipindi vilivyopo katika Usimamizi kabla ya kufungua kingine."
+    }
+  },
+  "manufacturing": {
+    "page": {
+      "materialStock": {
+        "title": "Akiba ya malighafi kabla ya matumizi",
+        "hint": "Eneo la chanzo #{{id}}. Kiasi ni makadirio. Akiba hukaguliwa tena wakati wa matumizi.",
+        "unavailable": "Mahitaji hayakuweza kuthibitishwa. Kagua orodha ya malighafi, vipimo na ufuatiliaji wa mafungu.",
+        "required": "Inayohitajika",
+        "available": "Iliyopo",
+        "shortage": "Upungufu",
+        "unknown": "Akiba haijathibitishwa"
+      }
+    }
+  },
+  "proposals": {
+    "review": {
+      "loaded": "Kagua mapendekezo ({{total}})",
+      "description": "Kagua pendekezo kabla ya kuliwasilisha au kulikataa.",
+      "empty": "Hakuna mapendekezo yanayosubiri kukaguliwa."
+    }
+  },
+  "distributor": {
+    "title": "Usambazaji",
+    "description": "Kagua hitilafu kutoka agizo hadi malipo kwa kampuni iliyochaguliwa.",
+    "disableFailed": "Imeshindikana kuzima kifurushi",
+    "enableFailed": "Imeshindikana kuwasha kifurushi",
+    "loading": "Inapakia sehemu ya usambazaji",
+    "select": "Chagua kampuni",
+    "selectHint": "Chagua kampuni ili kufungua usambazaji.",
+    "workspace": "Sehemu ya usambazaji",
+    "enabled": "Imewashwa",
+    "disabled": "Haijawashwa",
+    "scope": "Fuatilia mauzo, uwasilishaji, ankara na mikopo ya kampuni.",
+    "disable": "Zima kifurushi",
+    "enable": "Washa kifurushi",
+    "packDisabled": "Kifurushi cha usambazaji kimezimwa",
+    "enableHint": "Washa kifurushi cha kampuni hii ili kufungua orodha ya usambazaji.",
+    "adminHint": "Msimamizi wa kampuni anaweza kuwasha orodha ya usambazaji.",
+    "deliver": "Ya kuwasilisha",
+    "invoice": "Ya kutolea ankara",
+    "collect": "Ya kukusanya",
+    "settled": "Yamelipwa",
+    "noDelivery": "Hakuna uwasilishaji",
+    "incomplete": "Uwasilishaji haujakamilika",
+    "unbilled": "Bado bila ankara",
+    "overdue": "Yamechelewa",
+    "hold": "Mkopo umezuiwa",
+    "unavailable": "Haipatikani",
+    "order": "Agizo",
+    "customer": "Mteja",
+    "stage": "Hatua",
+    "exceptions": "Hitilafu",
+    "balance": "Salio linalodaiwa",
+    "metrics": "Vipimo vya usambazaji",
+    "ordersWithIssues": "Maagizo yenye hitilafu",
+    "openOrders": "Maagizo ya mauzo yanayoendelea",
+    "openBalances": "Salio la wateja linalodaiwa",
+    "payments": "Malipo yaliyorekodiwa",
+    "lowStock": "Arifa za bidhaa chache",
+    "worklist": "Hitilafu kutoka agizo hadi malipo",
+    "worklistHint": "Kagua matatizo ya uwasilishaji, ankara, malipo au mkopo.",
+    "denied": "Kukagua hitilafu kunahitaji ruhusa ya kuona rekodi za mauzo, uwasilishaji na uhasibu.",
+    "loadingIssues": "Inapakia hitilafu",
+    "issue": "Hitilafu ya agizo",
+    "search": "Tafuta maagizo",
+    "searchHint": "Agizo au mteja",
+    "allStages": "Hatua zote",
+    "sort": "Panga kwa",
+    "ascending": "Namba ya agizo kuanzia ndogo",
+    "descending": "Namba ya agizo kuanzia kubwa",
+    "noMatches": "Hakuna hitilafu zinazolingana na vichujio hivi.",
+    "empty": "Hakuna hitilafu kutoka agizo hadi malipo.",
+    "openOrder": "Fungua agizo la mauzo",
+    "expired": "Hitilafu hii haipo tena kwenye orodha ya sasa.",
+    "dismiss": "Funga",
+    "partnerLabel": "Mshirika {{id}}",
+    "orderLabel": "Agizo #{{id}}",
+    "unknownCurrency": "{{amount}} (sarafu #{{id}})"
   }
 }

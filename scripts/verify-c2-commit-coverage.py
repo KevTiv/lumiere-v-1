@@ -49,7 +49,7 @@ def _strip_comments(source: str) -> str:
                 out.append(source[i])
                 i += 1
                 state = "string"
-            elif source[i] == "'":
+            elif source[i] == "'" and not source.startswith("'static", i):
                 out.append(source[i])
                 i += 1
                 state = "char"
@@ -111,7 +111,7 @@ def _matching_brace(source: str, opening: int) -> int:
                 continue
             if char == '"':
                 state = "string"
-            elif char == "'":
+            elif char == "'" and not source.startswith("'static", i):
                 state = "char"
             elif char == "{":
                 depth += 1
@@ -541,7 +541,7 @@ def _validate_dynamic_commit_helpers(
         ):
             raise CoverageError("dynamic helper must be the declared snapshot method")
         signature = _strip_comments(source)[start:].split("{", 1)[0]
-        if not re.search(rf"\b{re.escape(parameter)}\s*:\s*&str\b", signature):
+        if not re.search(rf"\b{re.escape(parameter)}\s*:\s*&(?:'static\s+)?str\b", signature):
             raise CoverageError("dynamic helper must declare its string operation-ID parameter")
         if body.count(COMMIT_CALL) != 1 or OPERATION_RE.findall(body):
             raise CoverageError("dynamic helper must contain one commit call and no literal operation override")

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
+import { materialStockPreview } from "./manufacturing-material-stock"
 import { readManufacturingStockMoves } from "./manufacturing-stock-moves"
 
 const order = {
@@ -43,5 +44,61 @@ describe("readManufacturingStockMoves", () => {
       readManufacturingStockMoves({ ...order, moveFinishedCount: 0 }, [material, output], 2n, 4097n),
       { status: "unavailable" },
     )
+  })
+})
+
+describe("materialStockPreview", () => {
+  const scope = { organizationId: "2", companyId: "4097" }
+  const plan = {
+    ...scope, id: "22", bomId: "100", productId: "12", productUomId: "7", productQty: 4,
+    locationSrcId: "77", moveRawIds: [], moveRawCount: 0,
+  }
+  const bom = { ...scope, id: "100", productId: "12", productUomId: "7", productQty: 2, bomLineIds: ["101", "102"] }
+  const line = { ...scope, id: "101", bomId: "100", productId: "13", productUomId: "5", productQty: 2 }
+  const product = { id: "13", organizationId: "2", name: "Feed", uomId: "5", tracking: "none", active: true }
+  const quant = {
+    ...scope, id: "9007199254740997", productId: "13", locationId: "77", quantity: 20,
+    availableQuantity: 4, isOutdated: false, lotId: null, ownerId: null, packageId: null,
+  }
+  const sources = {
+    boms: [bom], lines: [line, { ...line, id: "102", productQty: 1 }], products: [product], quants: [quant],
+  }
+  it("scales all owned lines, aggregates duplicate components and subtracts available stock at the exact source", () => {
+    const quants = [
+      { ...quant, companyId: "4098" }, { ...quant, locationId: "78" },
+      { ...quant, lotId: "9" }, { ...quant, ownerId: "4" }, { ...quant, packageId: "6" }, quant,
+    ]
+    assert.deepEqual(materialStockPreview(plan, { ...sources, quants }, 2n, 4097n), [{
+      productId: "13", product: "Feed", uomId: "5", required: 6,
+      stock: { id: "9007199254740997", available: 4, shortage: 2 },
+    }])
+    const inStock = materialStockPreview(plan, { ...sources, quants: [{ ...quant, availableQuantity: 20 }] }, 2n, 4097n)
+    assert.equal(inStock?.[0]?.stock?.shortage, 0)
+    const empty = materialStockPreview(plan, { ...sources, quants: [{ ...quant, availableQuantity: 0 }] }, 2n, 4097n)
+    assert.equal(empty?.[0]?.stock?.shortage, 6)
+  })
+  it("never turns missing, ambiguous, stale or masked stock into a numeric shortage", () => {
+    for (const quants of [
+      [], [quant, quant], [{ ...quant, organizationId: "3" }], [{ ...quant, companyId: "4098" }],
+      [{ ...quant, isOutdated: true }], [{ ...quant, isOutdated: undefined }], [{ ...quant, ownerId: undefined }],
+      [{ ...quant, availableQuantity: undefined }], [{ ...quant, availableQuantity: NaN }],
+      [{ ...quant, availableQuantity: 30 }], [{ ...quant, quantity: -1 }],
+    ]) {
+      assert.equal(materialStockPreview(plan, { ...sources, quants }, 2n, 4097n)?.[0]?.stock, null)
+    }
+  })
+  it("rejects incomplete BOM ownership, incompatible units, lot tracking and previous consumption", () => {
+    for (const change of [
+      { boms: [{ ...bom, productQty: 0 }] }, { boms: [{ ...bom, productUomId: "8" }] },
+      { boms: [{ ...bom, bomLineIds: undefined }] }, { boms: [{ ...bom, companyId: "4098" }] },
+      { lines: [line] }, { lines: [line, line] }, { lines: [...sources.lines, { ...line, id: "103" }] },
+      { products: [{ ...product, uomId: "6" }] }, { products: [{ ...product, tracking: "lot" }] },
+      { products: [{ ...product, active: false }] }, { products: [] },
+    ]) {
+      assert.equal(materialStockPreview(plan, { ...sources, ...change }, 2n, 4097n), null)
+    }
+    assert.equal(materialStockPreview({ ...plan, moveRawCount: 1 }, sources, 2n, 4097n), null)
+    assert.equal(materialStockPreview({ ...plan, moveRawIds: ["4"] }, sources, 2n, 4097n), null)
+    assert.equal(materialStockPreview(plan, sources, 3n, 4097n), null)
   })
 })

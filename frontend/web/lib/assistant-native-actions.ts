@@ -88,7 +88,7 @@ export function parseAssistantUiProposals(
     )
       return []
     const capability = getAssistantCapability(raw.capability_key)
-    if (!capability) return []
+    if (!capability || capability.explicitRecordOnly) return []
     const needsRecord =
       capability.kind === "open_record" ||
       capability.kind === "prepare_workflow"

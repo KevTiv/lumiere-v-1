@@ -2,7 +2,8 @@
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { canUseModuleData, moduleCollection } from "@lumiere/ui/lib/module-data-state"
+import { useCompanyReviewQueue } from "@/lib/use-company-review-queue"
+import { canUseModuleData, moduleCollection, type ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { useTranslation } from "@lumiere/i18n"
@@ -157,6 +158,8 @@ function ProposalsClientLoaded({
   const { activeCompanyReady } = useErpSession()
   const { permissionsReady, checkPermission } = useRBAC()
   const companyReady = activeCompanyReady === true && operatingCompanyId > 0n
+  const canReview = permissionsReady === true && checkPermission("module:proposals", "read").allowed &&
+    checkPermission("proposal", "read").allowed
   const canCreate = companyReady && permissionsReady !== false && checkPermission("proposal", "create").allowed
   const canWrite = companyReady && permissionsReady !== false && checkPermission("proposal", "write").allowed
   const canConvert = canWrite && checkPermission("sale_order", "create").allowed
@@ -176,6 +179,15 @@ function ProposalsClientLoaded({
         .map((row) => ({ ...row, status: normalizeProposalStatus(row.status) }))
       : [],
     [companyReady, operatingCompanyId, proposalsRead.rows],
+  )
+  const review = useCompanyReviewQueue("proposals", proposalsRead, orgId, operatingCompanyId)
+  const reviewState: ModuleDataState = !companyReady || !permissionsReady
+    ? { status: "loading" }
+    : canReview ? review.state : { status: "denied" }
+  const reviewCount = reviewState.status === "ready" ? review.rows.length : null
+  const reviewRows = useMemo(
+    () => reviewCount == null ? [] : review.rows.map((row) => ({ ...row, status: "Review" })),
+    [review.rows, reviewCount],
   )
   const { data: currencies = [] } = useCurrencies()
   const createProposal = useCreateProposal(orgId, operatingCompanyId)
@@ -420,38 +432,52 @@ function ProposalsClientLoaded({
           const handlers: Record<string, () => void> = {
             new_proposal: () => setQuickActionForm({ form: proposalCreateForm, action: "createProposal" }),
             use_template: () => setActiveTab("templates"),
-            review_pending: () => {
-              const pending = proposals.find((p) => normalizeProposalStatus(p.status) === "Review")
-              if (pending) router.push(`/proposals/${pending.id}`)
-            },
+            review_pending: () => setActiveTab("proposal-review"),
           }
           return {
             ...w,
             data: {
               ...w.data,
               actions: w.data.actions
-                .filter((action) => action.id !== "new_proposal" || canCreate)
-                .map((action) => ({ ...action, onClick: handlers[action.id] })),
+                .filter(({ id }) => (id !== "new_proposal" || canCreate) && (id !== "review_pending" || canReview))
+                .map((action) => ({
+                  ...action,
+                  label: action.id === "review_pending" && reviewCount != null
+                    ? t("proposals.review.loaded", { total: reviewCount })
+                    : action.label,
+                  onClick: handlers[action.id],
+                })),
             },
           }
         }
         return w
           })
-  }, [activeCount, submittedCount, awardedCount, pipelineValueLabel, canCreate, proposals, router, moduleConfig, proposalCreateForm, setActiveTab])
+  }, [activeCount, submittedCount, awardedCount, pipelineValueLabel, canCreate, canReview, reviewCount, moduleConfig, proposalCreateForm, setActiveTab, t])
 
   const config = useMemo(
     (): ModuleConfig => ({
       ...moduleConfig,
       tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
-        if (tab.id === "proposals" && tab.entityConfig) {
+        if (tab.id === "proposals" || tab.id === "proposal-review") {
+          const reviewing = tab.id === "proposal-review"
+          const entityConfig = proposalsTableConfig(t, {
+            formatProposalDisplayName: proposalPrimaryLabel,
+            actions: reviewing
+              ? proposalRowActions.filter(({ id }) => ["open-proposal", "edit-proposal", "submit-proposal", "reject-proposal"].includes(id))
+              : proposalRowActions,
+          })
+          if (reviewing && entityConfig.view.mode === "table") {
+            entityConfig.id = "proposal-review-table"
+            entityConfig.view.filters = []
+            entityConfig.view.emptyMessage = t("proposals.review.empty")
+          }
           return {
             ...tab,
-            createForm: proposalCreateForm,
-            createPermission: { resource: "proposal", action: "create" },
-            entityConfig: proposalsTableConfig(t, {
-              formatProposalDisplayName: proposalPrimaryLabel,
-              actions: proposalRowActions,
+            ...(!reviewing && {
+              createForm: proposalCreateForm,
+              createPermission: { resource: "proposal", action: "create" as const },
             }),
+            entityConfig,
             recordSheet: {
               titleKey: "title",
               statusKey: "status",
@@ -483,12 +509,13 @@ function ProposalsClientLoaded({
   const data = useMemo(
     () => ({
       proposals: proposals as unknown as Record<string, unknown>[],
+      "proposal-review": reviewRows,
       templates: BUILTIN_PROPOSAL_TEMPLATES,
     }),
-    [proposals],
+    [proposals, reviewRows],
   )
 
-  const dataState = { dashboard: proposalsRead.state, proposals: proposalsRead.state }
+  const dataState = { dashboard: proposalsRead.state, proposals: proposalsRead.state, "proposal-review": reviewState }
   const proposalsUsable = companyReady && canUseModuleData(proposalsRead.state)
   useEffect(() => {
     // Proposal dialogs close when the proposals read is denied or fails.

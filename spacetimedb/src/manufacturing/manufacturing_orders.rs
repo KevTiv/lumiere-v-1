@@ -7,6 +7,7 @@
 /// | **MrpWorkorder** | Work order operations |
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::core::business_changes::write_business_audit;
 use crate::core::organization::{company_id_from_scope, require_company_in_organization};
 use crate::core::reference::convert_uom_quantity;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
@@ -275,6 +276,18 @@ pub struct CreateWorkorderParams {
 // ============================================================================
 // INTERNAL HELPERS
 // ============================================================================
+
+fn order_state_name(state: &MoState) -> &'static str {
+    match state {
+        MoState::Draft => "draft",
+        MoState::Confirmed => "confirmed",
+        MoState::Planned => "planned",
+        MoState::Progress => "progress",
+        MoState::ToClose => "to_close",
+        MoState::Done => "done",
+        MoState::Cancelled => "cancelled",
+    }
+}
 
 fn get_production_location(mo: &MrpProduction) -> u64 {
     mo.location_src_id
@@ -865,25 +878,21 @@ pub fn create_manufacturing_order(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
-        ctx,
-        organization_id,
-        AuditLogParams {
-            company_id: Some(company_id),
-            table_name: "mrp_production",
-            record_id: mo.id,
-            action: "CREATE",
-            old_values: None,
-            new_values: Some(
-                serde_json::json!({ "product_id": mo.product_id, "product_qty": mo.product_qty })
-                    .to_string(),
-            ),
-            changed_fields: vec!["product_id".to_string(), "product_qty".to_string()],
-            metadata: None,
-        },
-    );
+    let audit = AuditLogParams {
+        company_id: Some(company_id),
+        table_name: "mrp_production",
+        record_id: mo.id,
+        action: "CREATE",
+        old_values: None,
+        new_values: Some(
+            serde_json::json!({ "product_id": mo.product_id, "product_qty": mo.product_qty })
+                .to_string(),
+        ),
+        changed_fields: vec!["product_id".to_string(), "product_qty".to_string()],
+        metadata: None,
+    };
 
-    record_created_order(ctx, &mo)?;
+    record_created_order(ctx, &mo, audit)?;
     log::info!("Manufacturing order created: id={}", mo.id);
     Ok(())
 }
@@ -957,9 +966,10 @@ pub fn update_manufacturing_order(
         ..mo
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_manufacturing_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "mrp_production",
@@ -977,7 +987,7 @@ pub fn update_manufacturing_order(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Manufacturing order updated: id={}", mo_id);
     Ok(())
@@ -1120,20 +1130,16 @@ pub fn confirm_manufacturing_order(
                 ..mo
             });
 
-            write_audit_log_v2(
-                ctx,
-                organization_id,
-                AuditLogParams {
-                    company_id: Some(company_id),
-                    table_name: "mrp_production",
-                    record_id: mo_id,
-                    action: "UPDATE",
-                    old_values: Some(serde_json::json!({ "state": "draft" }).to_string()),
-                    new_values: Some(serde_json::json!({ "state": "confirmed" }).to_string()),
-                    changed_fields: vec!["state".to_string()],
-                    metadata: None,
-                },
-            );
+            let effects = effects.with_order_audit(AuditLogParams {
+                company_id: Some(company_id),
+                table_name: "mrp_production",
+                record_id: mo_id,
+                action: "UPDATE",
+                old_values: Some(serde_json::json!({ "state": "draft" }).to_string()),
+                new_values: Some(serde_json::json!({ "state": "confirmed" }).to_string()),
+                changed_fields: vec!["state".to_string()],
+                metadata: None,
+            });
 
             effects.record(ctx, "erp.confirm_manufacturing_order")?;
             log::info!("Manufacturing order confirmed: id={}", mo_id);
@@ -1183,20 +1189,18 @@ pub fn start_manufacturing_order(
                 ..mo
             });
 
-            write_audit_log_v2(
-                ctx,
-                organization_id,
-                AuditLogParams {
-                    company_id: Some(company_id),
-                    table_name: "mrp_production",
-                    record_id: mo_id,
-                    action: "UPDATE",
-                    old_values: None,
-                    new_values: Some(serde_json::json!({ "state": "progress" }).to_string()),
-                    changed_fields: vec!["state".to_string(), "date_start".to_string()],
-                    metadata: None,
-                },
-            );
+            let effects = effects.with_order_audit(AuditLogParams {
+                company_id: Some(company_id),
+                table_name: "mrp_production",
+                record_id: mo_id,
+                action: "UPDATE",
+                old_values: Some(
+                    serde_json::json!({ "state": order_state_name(&mo.state) }).to_string(),
+                ),
+                new_values: Some(serde_json::json!({ "state": "progress" }).to_string()),
+                changed_fields: vec!["state".to_string(), "date_start".to_string()],
+                metadata: None,
+            });
 
             effects.record(ctx, "erp.start_manufacturing_order")?;
             log::info!("Manufacturing order started: id={}", mo_id);
@@ -1244,6 +1248,7 @@ pub fn produce_manufacturing_order(
     } else {
         MoState::Progress
     };
+    let updated_state = order_state_name(&new_state);
 
     ctx.db.mrp_production().id().update(MrpProduction {
         qty_producing,
@@ -1254,27 +1259,34 @@ pub fn produce_manufacturing_order(
         ..mo
     });
 
-    write_audit_log_v2(
-        ctx,
-        organization_id,
-        AuditLogParams {
-            company_id: Some(company_id),
-            table_name: "mrp_production",
-            record_id: mo_id,
-            action: "UPDATE",
-            old_values: None,
-            new_values: Some(
-                serde_json::json!({ "qty_producing": qty_producing, "qty_produced": new_qty_produced })
-                    .to_string(),
-            ),
-            changed_fields: vec![
-                "qty_producing".to_string(),
-                "qty_produced".to_string(),
-                "state".to_string(),
-            ],
-            metadata: None,
-        },
-    );
+    let effects = effects.with_order_audit(AuditLogParams {
+        company_id: Some(company_id),
+        table_name: "mrp_production",
+        record_id: mo_id,
+        action: "UPDATE",
+        old_values: Some(
+            serde_json::json!({
+                "qty_producing": mo.qty_producing,
+                "qty_produced": mo.qty_produced,
+                "state": order_state_name(&mo.state),
+            })
+            .to_string(),
+        ),
+        new_values: Some(
+            serde_json::json!({
+                "qty_producing": qty_producing,
+                "qty_produced": new_qty_produced,
+                "state": updated_state,
+            })
+            .to_string(),
+        ),
+        changed_fields: vec![
+            "qty_producing".to_string(),
+            "qty_produced".to_string(),
+            "state".to_string(),
+        ],
+        metadata: None,
+    });
 
     effects.record(ctx, "erp.produce_manufacturing_order")?;
     log::info!(
@@ -1546,28 +1558,25 @@ pub fn consume_mo_materials(
         }
     }
 
+    let move_raw_count = created_move_ids.len() as u32;
     ctx.db.mrp_production().id().update(MrpProduction {
-        move_raw_count: created_move_ids.len() as u32,
+        move_raw_count,
         move_raw_ids: created_move_ids,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
         ..mo
     });
 
-    write_audit_log_v2(
-        ctx,
-        organization_id,
-        AuditLogParams {
-            company_id: Some(company_id),
-            table_name: "mrp_production",
-            record_id: mo_id,
-            action: "UPDATE",
-            old_values: None,
-            new_values: None,
-            changed_fields: vec!["move_raw_ids".to_string()],
-            metadata: None,
-        },
-    );
+    let effects = effects.with_order_audit(AuditLogParams {
+        company_id: Some(company_id),
+        table_name: "mrp_production",
+        record_id: mo_id,
+        action: "UPDATE",
+        old_values: Some(serde_json::json!({ "move_raw_count": mo.move_raw_count }).to_string()),
+        new_values: Some(serde_json::json!({ "move_raw_count": move_raw_count }).to_string()),
+        changed_fields: vec!["move_raw_ids".to_string()],
+        metadata: None,
+    });
 
     effects.record(ctx, "erp.consume_mo_materials")?;
     Ok(())
@@ -1932,24 +1941,20 @@ fn finish_manufacturing_order_internal(
         ..mo
     });
 
-    write_audit_log_v2(
-        ctx,
-        organization_id,
-        AuditLogParams {
-            company_id: Some(company_id),
-            table_name: "mrp_production",
-            record_id: mo_id,
-            action: "UPDATE",
-            old_values: None,
-            new_values: Some(serde_json::json!({ "state": "done" }).to_string()),
-            changed_fields: vec![
-                "state".to_string(),
-                "date_finished".to_string(),
-                "move_finished_ids".to_string(),
-            ],
-            metadata: None,
-        },
-    );
+    let effects = effects.with_order_audit(AuditLogParams {
+        company_id: Some(company_id),
+        table_name: "mrp_production",
+        record_id: mo_id,
+        action: "UPDATE",
+        old_values: Some(serde_json::json!({ "state": "to_close" }).to_string()),
+        new_values: Some(serde_json::json!({ "state": "done" }).to_string()),
+        changed_fields: vec![
+            "state".to_string(),
+            "date_finished".to_string(),
+            "move_finished_ids".to_string(),
+        ],
+        metadata: None,
+    });
 
     effects.record(ctx, close_operation)?;
     log::info!("Manufacturing order finished: id={}", mo_id);
@@ -2645,20 +2650,23 @@ pub fn cancel_manufacturing_order(
                 ..mo
             });
 
-            write_audit_log_v2(
+            write_business_audit(
                 ctx,
                 organization_id,
+                "cancel_manufacturing_order",
                 AuditLogParams {
                     company_id: Some(company_id),
                     table_name: "mrp_production",
                     record_id: mo_id,
                     action: "UPDATE",
-                    old_values: None,
+                    old_values: Some(
+                        serde_json::json!({ "state": order_state_name(&mo.state) }).to_string(),
+                    ),
                     new_values: Some(serde_json::json!({ "state": "cancelled" }).to_string()),
                     changed_fields: vec!["state".to_string()],
                     metadata: None,
                 },
-            );
+            )?;
 
             log::info!("Manufacturing order cancelled: id={}", mo_id);
             Ok(())

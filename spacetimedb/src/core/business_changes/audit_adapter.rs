@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use lumiere_policy_core::business_history::{activity_field_allowed, activity_summary_allowed};
 use serde_json::{Map, Value};
 use spacetimedb::{ReducerContext, Table};
 
@@ -83,7 +84,7 @@ fn evidence(params: &AuditLogParams) -> AuditEvidence {
         .iter()
         .flat_map(|v| v.keys())
         .chain(new.iter().flat_map(|v| v.keys()))
-        .filter(|field| material_field(field))
+        .filter(|field| material_field(field) && activity_field_allowed(params.table_name, field))
         .collect();
     let mut before = Map::new();
     let mut after = Map::new();
@@ -385,7 +386,10 @@ fn capture_business_audit_inner(
         captured.coverage
     );
     let audit = write_audit_log_v2_returning(ctx, organization_id, params);
-    if captured.unchanged {
+    if captured.unchanged
+        || (captured.deltas.as_array().is_some_and(Vec::is_empty)
+            && !activity_summary_allowed(&audit.table_name, operation))
+    {
         return Ok(Vec::new());
     }
     let audit_change =
@@ -460,6 +464,28 @@ mod tests {
             new_values: after.map(|v| v.to_string()),
             changed_fields: vec![],
             metadata: None,
+        }
+    }
+
+    #[test]
+    fn decision_evidence_cannot_retain_cash_or_leave_details() {
+        for (table, private) in [
+            ("hr_leave", "number_of_days"),
+            ("pos_session", "cash_register_balance_start"),
+        ] {
+            let mut input = params(
+                "CREATE",
+                None,
+                Some(serde_json::json!({"state":"Opened", (private):"secret"})),
+            );
+            input.table_name = table;
+            let captured = evidence(&input);
+            assert_eq!(captured.after, serde_json::json!({"state":"Opened"}));
+            assert_eq!(captured.before, serde_json::json!({"state":null}));
+            assert_eq!(
+                captured.deltas,
+                serde_json::json!([{"field":"state","before":null,"after":"Opened"}])
+            );
         }
     }
 

@@ -23,7 +23,9 @@ use spacetimedb::{reducer, ReducerContext, Table};
 
 use crate::core::organization::require_company_in_organization;
 use crate::data_ops::helpers::*;
-use crate::data_ops::import_tracker::{begin_import_job, finish_import_job, record_import_error};
+use crate::data_ops::import_tracker::{
+    begin_import_job, finish_import_job, record_import_error, record_import_receipt_row,
+};
 use crate::helpers::check_permission;
 use crate::inventory::product::product;
 use crate::manufacturing::bill_of_materials::{mrp_bom, mrp_bom_line, MrpBom, MrpBomLine};
@@ -131,7 +133,7 @@ pub fn import_workcenter_csv(
         let oee_target = parse_f64(col(&headers, row, "oee_target"));
         let sequence = parse_u32(col(&headers, row, "sequence"));
 
-        ctx.db.mrp_workcenter().insert(MrpWorkcenter {
+        let saved = ctx.db.mrp_workcenter().insert(MrpWorkcenter {
             id: 0,
             organization_id,
             name,
@@ -169,6 +171,7 @@ pub fn import_workcenter_csv(
             write_date: ctx.timestamp,
             metadata: opt_str(col(&headers, row, "metadata")),
         });
+        record_import_receipt_row(ctx, &job, saved.id, row_num);
         imported += 1;
     }
 
@@ -386,7 +389,7 @@ pub fn import_bom_csv(
             }
         };
 
-        ctx.db.mrp_bom().insert(MrpBom {
+        let saved = ctx.db.mrp_bom().insert(MrpBom {
             id: 0,
             organization_id,
             type_: bom_type,
@@ -430,6 +433,7 @@ pub fn import_bom_csv(
             write_date: ctx.timestamp,
             metadata: opt_str(col(&headers, row, "metadata")),
         });
+        record_import_receipt_row(ctx, &job, saved.id, row_num);
         imported += 1;
     }
 
@@ -897,7 +901,7 @@ pub fn import_manufacturing_order_csv(
             None => None,
         };
 
-        ctx.db.mrp_production().insert(MrpProduction {
+        let saved = ctx.db.mrp_production().insert(MrpProduction {
             id: 0,
             organization_id,
             origin: opt_str(col(&headers, row, "origin")),
@@ -968,6 +972,7 @@ pub fn import_manufacturing_order_csv(
             write_date: ctx.timestamp,
             metadata: opt_str(col(&headers, row, "metadata")),
         });
+        record_import_receipt_row(ctx, &job, saved.id, row_num);
         imported += 1;
     }
 

@@ -3,6 +3,21 @@ import { variantTag } from '@lumiere/erp-workflows';
 type Row = Record<string, unknown>;
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
+/** Match the session reducer: another cashier's session does not block this cashier. */
+export function registerSetup(
+  configs: readonly { id: unknown; isActive: boolean }[],
+  ownSessions: readonly { configId: unknown; state: unknown }[],
+) {
+  const occupied = new Set(ownSessions
+    .filter((row) => variantTag(row.state).toLowerCase() !== 'closed')
+    .map((row) => String(row.configId)));
+  const available = configs.filter((config) => config.isActive === true && !occupied.has(String(config.id)));
+  if (available.length) return { action: 'openSession' as const, available };
+  if (!configs.length) return { action: 'createConfig' as const, available };
+  if (configs.every((config) => config.isActive === false)) return { action: 'activateConfig' as const, available };
+  return { action: null, available };
+}
+
 /** Where a POS session's page lives. */
 export function posSessionHref(session: Row): string | undefined {
   return session.id == null ? undefined : `/pos/sessions/${String(session.id)}`;

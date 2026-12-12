@@ -7,6 +7,7 @@
 /// | **ProjectTimesheetApproval** | Append-only approval decisions (validate/reject/reopen) |
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::core::business_changes::write_business_audit;
 use crate::core::organization::{company, company_id_from_scope};
 use crate::core::reference::{
     require_active_currency_by_id, require_currency_by_id, resolve_currency_rate_as_of,
@@ -850,9 +851,10 @@ pub fn validate_timesheets(
     }
 
     for tid in &timesheet_ids {
-        write_audit_log_v2(
+        write_business_audit(
             ctx,
             organization_id,
+            "validate_timesheets",
             AuditLogParams {
                 company_id: Some(company_id),
                 table_name: "project_timesheet",
@@ -865,7 +867,7 @@ pub fn validate_timesheets(
                 changed_fields: vec!["validated".to_string()],
                 metadata: None,
             },
-        );
+        )?;
     }
 
     // Optional WIP JE when project flag + accounts supplied
@@ -979,9 +981,10 @@ pub fn reject_timesheets(
             ..entry
         });
 
-        write_audit_log_v2(
+        write_business_audit(
             ctx,
             organization_id,
+            "reject_timesheets",
             AuditLogParams {
                 company_id: Some(company_id),
                 table_name: "project_timesheet",
@@ -1000,7 +1003,7 @@ pub fn reject_timesheets(
                 changed_fields: vec!["rejected".to_string()],
                 metadata: None,
             },
-        );
+        )?;
     }
 
     let mut project_ids = Vec::new();
@@ -1074,9 +1077,10 @@ pub fn reopen_timesheets(
             ..entry
         });
 
-        write_audit_log_v2(
+        write_business_audit(
             ctx,
             organization_id,
+            "reopen_timesheets",
             AuditLogParams {
                 company_id: Some(company_id),
                 table_name: "project_timesheet",
@@ -1089,7 +1093,7 @@ pub fn reopen_timesheets(
                 changed_fields: vec!["reopened".to_string()],
                 metadata: None,
             },
-        );
+        )?;
     }
 
     let mut project_ids = Vec::new();

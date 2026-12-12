@@ -28,6 +28,7 @@ import {
   useAddWidgetToDashboard,
   useCreateDashboardWidget,
 } from "@lumiere/query-hooks/hooks/reports"
+import { SHOP_SALES_MODEL } from "@lumiere/ui/lib/stored-dashboard-drill-target"
 import { useStoredDashboardDataSources } from "@/hooks/use-stored-dashboard-data-sources"
 import { Plus, Save, Trash2 } from "lucide-react"
 import { queryBuilderSourceState } from "./query-builder-source-state"
@@ -57,6 +58,7 @@ export type QueryBuilderProps = {
   initialModel?: string
   pageTitle?: string
   historyBounds?: HistoryBounds | null
+  timeZone?: string
   onCreated?: (widgetId: string) => void | Promise<void>
 }
 
@@ -93,6 +95,7 @@ export function QueryBuilder({
   initialModel,
   pageTitle,
   historyBounds,
+  timeZone,
   onCreated,
 }: QueryBuilderProps) {
   const { t } = useTranslation()
@@ -133,7 +136,7 @@ export function QueryBuilder({
 
   const models = useMemo(() => (model ? [model] : []), [model])
   const modelTriggerRef = useRef<HTMLButtonElement>(null)
-  const { dataSources, sourceStates, customDimensions, saleOrderCustomFields = [], isRefreshing, retry } =
+  const { dataSources, sourceStates, customDimensions, canReadShopSales, saleOrderCustomFields = [], isRefreshing, retry } =
     useStoredDashboardDataSources(organizationId, models, {
       companyId: companyId?.toString(),
       identity: identity ?? undefined,
@@ -202,6 +205,7 @@ export function QueryBuilder({
     return resolveStoredDashboard([syntheticRow], [0], dataSources, {
       sourceStates,
       customDimensions,
+      timeZone,
       startMs: historyBounds?.startMs ?? undefined,
       endMs: historyBounds?.endMs ?? undefined,
     })
@@ -222,6 +226,7 @@ export function QueryBuilder({
     sourceStates,
     customDimensions,
     historyBounds,
+    timeZone,
     t,
   ])
 
@@ -244,6 +249,20 @@ export function QueryBuilder({
     setFilters([])
     setTimeField("")
     setSortField("")
+    if (next === SHOP_SALES_MODEL) {
+      setName(t("reports.chartRecords.daily"))
+      setWidgetKind("chart")
+      setChartType("bar")
+      setAggregation("sum")
+      setAggField("amount_rwf")
+      setGroupBy("day_product")
+      setTimeField("sale_date")
+      setSortField("day_product")
+      setSortDir("desc")
+    } else if (model === SHOP_SALES_MODEL) {
+      setAggregation("count")
+      setName("")
+    }
     onStatusChange(null)
   }
 
@@ -342,6 +361,9 @@ export function QueryBuilder({
                   <SelectValue placeholder={t("reports.queryBuilder.modelPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
+                  {canReadShopSales && (
+                    <SelectItem value={SHOP_SALES_MODEL}>{t("reports.chartRecords.daily")}</SelectItem>
+                  )}
                   {modelOptions.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
                       {option.label}

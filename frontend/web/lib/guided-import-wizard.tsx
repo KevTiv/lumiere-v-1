@@ -39,6 +39,7 @@ import { useProductCategories } from "@lumiere/query-hooks/hooks/inventory/produ
 import { useUoms } from "@lumiere/query-hooks/hooks/inventory/uom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch } from "@/lib/api-fetch"
+import { SubmittedImportLinks } from "./submitted-import-links"
 import { REVIEW_TARGETS, reviewDatasetFromCsv, type ReviewedImportSource } from "./import-review-model"
 import { resetHistoryQueries } from "./history-data"
 import {
@@ -236,7 +237,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [importedJobId, setImportedJobId] = useState<string | null>(null)
-  const [salesReceipt, setSalesReceipt] = useState<CsvImportReceipt | null>(null)
+  const [latestReceipt, setLatestReceipt] = useState<CsvImportReceipt | null>(null)
   const [workbookChoice, setWorkbookChoice] = useState(initialWorkbookId ?? "")
   const [workbookName, setWorkbookName] = useState<string>()
   const [workbookKeyColumn, setWorkbookKeyColumn] = useState("")
@@ -467,7 +468,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     setSelectedTemplateId(null)
     setAppliedTemplateId(null)
     setImportedJobId(null)
-    setSalesReceipt(null)
+    setLatestReceipt(null)
     setImportRequest(null)
     reviewTask.current = undefined
     reviewBatch.current = undefined
@@ -914,7 +915,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       }
       const jobId = importJson.jobId
       setImportedJobId(jobId)
-      setSalesReceipt(importJson.entity === "sale_order" && importJson.records?.length ? importJson : null)
+      setLatestReceipt(importJson)
       setStep("import")
       setStatus(
         importJson.status === "success" || importJson.status === "partial"
@@ -1242,7 +1243,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
             </section>
           ) : null}
           {workbookProposal ? (
-            <GuidedWorkbookRevision key={workbookProposal.proposalId} preview={workbookProposal} consent={workbookConsent} setConsent={setWorkbookConsent}
+            <GuidedWorkbookRevision key={workbookProposal.proposalId} scope={sourceScopeKey} preview={workbookProposal} consent={workbookConsent} setConsent={setWorkbookConsent}
               apply={(digest) => void submitWorkbook(digest)} reset={discardWorkbookProposal} busy={operationBusy} />
           ) : null}
           {savedWorkbook?.fileName && workbookRowKey && !workbookProposal ? (
@@ -1573,11 +1574,12 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
                 onLoadMoreErrors={errorsState.status === "ready" && importErrorsQuery.hasNextPage ? () => void importErrorsQuery.fetchNextPage() : undefined}
                 isLoadingMoreErrors={importErrorsQuery.isFetchingNextPage}
               />
-              {activeJob && activeJob.status !== "rolled_back" && salesReceipt?.jobId === importedJobId ? (
+              {activeJob ? <SubmittedImportLinks key={activeJob.id} job={activeJob} organizationId={orgId} companyId={companyId} receipt={latestReceipt} /> : null}
+              {activeJob && activeJob.status !== "rolled_back" && latestReceipt?.entity === "sale_order" && latestReceipt.records?.length && latestReceipt.jobId === importedJobId ? (
                 <section className="space-y-2" data-testid="guided-import-saved-orders">
                   <h4 className="text-sm font-medium">{t("settings.import.savedOrders")}</h4>
                   <ul className="max-h-52 space-y-1 overflow-y-auto rounded border p-2 text-sm">
-                    {salesReceipt.records?.map(({ recordId, rowNumber }) => (
+                    {latestReceipt.records?.map(({ recordId, rowNumber }) => (
                       <li key={recordId}>
                         <Link className="text-primary underline-offset-4 hover:underline" href={`/sales/orders/${recordId}`}>
                           {t("settings.import.savedOrderLink", { row: rowNumber, id: recordId })}

@@ -495,6 +495,20 @@
     "lotIdLabel": "Lote nº {{id}}",
     "unverifiedJournalLine": "Não foi possível verificar a linha contábil nº {{id}}.",
     "loadBatchListFailed": "Não foi possível carregar os lotes de criação.",
-    "loadRevisionsFailed": "Não foi possível carregar as revisões do evento."
+    "loadRevisionsFailed": "Não foi possível carregar as revisões do evento.",
+    "backToProcessing": "Voltar ao processamento nº {{id}}"
+  },
+  "manufacturing": {
+    "page": {
+      "materialStock": {
+        "title": "Estoque de componentes antes do consumo",
+        "hint": "Local de origem nº {{id}}. As quantidades são estimadas. O estoque será verificado novamente no momento do consumo.",
+        "unavailable": "Não foi possível verificar as necessidades. Confira a lista de materiais, as unidades e o rastreamento de lotes.",
+        "required": "Necessário",
+        "available": "Disponível",
+        "shortage": "Em falta",
+        "unknown": "Estoque não verificado"
+      }
+    }
   }
 }

@@ -18,6 +18,7 @@ import {
   canRollbackImportJob,
 } from "@lumiere/query-hooks/hooks/import-jobs"
 
+import { SubmittedImportLinks } from "@/lib/submitted-import-links"
 import { hasValidOrganizationId } from "@/lib/org-scoped"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { moduleQueryState } from "@lumiere/ui/lib/module-data-state"
@@ -164,6 +165,7 @@ function ImportJobPageLoaded({
         isLoading={false}
         fileName={String(job?.fileName ?? job?.file_name ?? "") || undefined}
       />
+      {job ? <SubmittedImportLinks job={job} organizationId={organizationId} companyId={companyId} /> : null}
       </> : jobsState.status === "loading" ? <p role="status">{t("common.importAssistant.jobPending")}</p> : null}
       {dialog}
     </main>

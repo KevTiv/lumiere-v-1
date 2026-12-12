@@ -1,3 +1,4 @@
+import type { ChartRecordGroups } from "./stored-dashboard-drill-target"
 import type { ReactNode } from "react"
 import type { ChartDatum, ChartSeriesSpec, ChartValueFormat } from "./chart-format"
 import type { RankedBarItem } from "../charts/ranked-bar-list"
@@ -41,6 +42,7 @@ export interface BaseWidget {
   title: string
   width: GridWidth
   useCard?: boolean
+  sourceRecords?: ChartRecordGroups
 }
 
 export interface KPIWidget extends BaseWidget {
@@ -82,6 +84,7 @@ export interface AreaChartWidget extends BaseWidget {
     series: { name: string; color: string }[]
     values: Array<{ [key: string]: string | number }>
     xAxisKey: string
+    onCategoryClick?: (category: string) => void
     /** False for counts; omitted for continuous monetary measures. */
     allowDecimals?: boolean
   }
@@ -93,6 +96,7 @@ export interface LineChartWidget extends BaseWidget {
     series: { name: string; color: string }[]
     values: Array<{ [key: string]: string | number }>
     xAxisKey: string
+    onCategoryClick?: (category: string) => void
   }
 }
 

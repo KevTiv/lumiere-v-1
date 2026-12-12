@@ -90,6 +90,18 @@ class HistoryBoundaryTests(unittest.TestCase):
         self.assertEqual(set(owner["targets"]), {"product", "contact", "stock_location", "account_move",
                                                   "account_move_line", "sale_order"})
 
+    def test_static_operation_id_is_a_lifetime_inside_snapshot_impl(self):
+        source = """impl Snapshot {
+            fn record(operation_id: &'static str) {
+                let brace = '}';
+                // } ignored
+                record_organization_commit(ctx, operation_id);
+            }
+        }"""
+        clean = checker._strip_comments(source)
+        self.assertEqual(checker._matching_brace(clean, clean.index("{")), len(clean) - 1)
+        self.assertNotIn("ignored", clean)
+
     def test_conditional_import_scope_cannot_expand_to_all_csv_targets(self):
         self.data["conditional_outcomes"][0]["targets"].append("budget")
         with self.assertRaisesRegex(checker.CoverageError, "explicit source-owner review"):

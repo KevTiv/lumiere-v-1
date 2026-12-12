@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { readSimulation, saveSimulation, simulationScope } from "./workflow-simulation-bookmark"
 
 import {
   workflowSimulationPath,
@@ -72,5 +73,37 @@ test("highlights only the recorded transitions taken by each simulation", () => 
     ])
     assert.deepEqual([...path.nodes], ["review", taken])
     assert.deepEqual([...path.edges], [taken])
+  }
+})
+
+test("the simulation bookmark is isolated by actor, organization, company and version", () => {
+  const scope = simulationScope("owner", 1, 4097, "9")
+  assert.ok(scope)
+  assert.equal(simulationScope(null, 1, 4097, "9"), null)
+  assert.equal(simulationScope("owner", 1, null, "9"), null)
+  const rows = new Map<string, string>()
+  const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage")
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: {
+    getItem: (key: string) => rows.get(key),
+    setItem: (key: string, value: string) => rows.set(key, value),
+    removeItem: (key: string) => rows.delete(key),
+  } })
+  try {
+    const reference = { key: "sim-1234567890123", revision: "12" }
+    const result = { ...reference, sampleInputs: "not retained" }
+    saveSimulation(scope, result)
+    assert.equal(rows.get(scope), JSON.stringify(reference))
+    assert.deepEqual(readSimulation(scope), reference)
+    assert.equal(readSimulation(simulationScope("member", 1, 4097, "9")), null)
+    assert.equal(readSimulation(simulationScope("owner", 2, 4097, "9")), null)
+    assert.equal(readSimulation(simulationScope("owner", 1, 4098, "9")), null)
+    assert.equal(readSimulation(simulationScope("owner", 1, 4097, "10")), null)
+    rows.set(scope, '{"key":"other","revision":"12"}')
+    assert.equal(readSimulation(scope), null)
+    saveSimulation(scope, null)
+    assert.equal(rows.size, 0)
+  } finally {
+    if (original) Object.defineProperty(globalThis, "sessionStorage", original)
+    else Reflect.deleteProperty(globalThis, "sessionStorage")
   }
 })

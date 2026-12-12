@@ -413,3 +413,95 @@ describe("stored dashboard resolver", () => {
     expect(storedDashboardExportGate(result)).toMatchObject({ allowed: false })
   })
 })
+
+describe("saved chart sources", () => {
+  const chart = { ...baseWidget, widgetType: "Chart", groupBy: "state", chartType: "bar",
+    aggregation: "count", fields: [], configuration: strictBinding("date_order", null) }
+  const drillScope = { organizationId: "1", identity: "owner", companyId: "4097", canRead: () => true }
+  const record = { id: "9007199254740993", companyId: 4097, state: "Sale", dateOrder: 20, partnerId: 1 }
+
+  it("keeps the exact company, date and domain evidence instead of routing to a broader list", () => {
+    const data = [
+      record, { ...record, id: "2", dateOrder: 30 }, { ...record, id: "3", partnerId: 2 },
+      { ...record, id: "4", dateOrder: 19 }, { ...record, id: "5", state: "Draft" },
+    ]
+    const result = resolveStoredDashboard(
+      [{ ...chart, domain: JSON.stringify({ partner_id: 1 }) }], [1], { sale_order: data },
+      { drillScope, startMs: 20, endMs: 30, onDrillTarget: () => { throw new Error("unexpected navigation") } },
+    )
+    const widget = result.widgets[0]
+    if (widget?.type !== "bar-chart") throw new Error("missing chart")
+    expect(widget.data.onCategoryClick).toBeUndefined()
+    expect(widget.sourceRecords?.byCategory.get("Sale")).toEqual([{
+      id: record.id, label: "#" + record.id,
+      href: "/sales?tab=orders&filter=id%3A9007199254740993&companyId=4097",
+    }])
+    expect(widget.sourceRecords?.byCategory.get("Draft")?.map((row) => row.id)).toEqual(["5"])
+  })
+
+  it("does not navigate on partial, duplicate, denied, foreign or unrecognized data", () => {
+    for (const [rows, canRead, status] of [
+      [[record], false, "ready"], [[record], true, "partial"], [[record, record], true, "ready"],
+      [[{ ...record, companyId: 4098 }], true, "ready"], [[{ ...record, organizationId: 3 }], true, "ready"],
+      [[{ ...record, id: Number(record.id) }], true, "ready"],
+    ] as const) {
+      const result = resolveStoredDashboard([chart], [1], { sale_order: [...rows] }, {
+        drillScope: { ...drillScope, canRead: () => canRead }, onDrillTarget: () => {},
+        sourceStates: { sale_order: { status, rowCount: rows.length } },
+      })
+      expect(result.widgets[0]?.sourceRecords).toBeUndefined()
+      if (result.widgets[0]?.type === "bar-chart") expect(result.widgets[0].data.onCategoryClick).toBeUndefined()
+    }
+    const targets: string[] = []
+    const result = resolveStoredDashboard([chart], [1], { sale_order: [record] }, {
+      drillScope, onDrillTarget: (target) => targets.push(target.href),
+    })
+    const widget = result.widgets[0]
+    if (widget?.type !== "bar-chart") throw new Error("missing chart")
+    widget.data.onCategoryClick?.("Draft")
+    widget.data.onCategoryClick?.("Sale")
+    expect(targets).toEqual(["/sales?tab=orders&filter=state%3ASale&companyId=4097"])
+  })
+
+  it.each(["line", "area"])("routes %s labels through the same allowlist after model normalization", (chartType) => {
+    const targets: string[] = []
+    const result = resolveStoredDashboard(
+      [{ ...chart, model: "sale.order", chartType }], [1], { "sale.order": [record] },
+      { drillScope, onDrillTarget: (target) => targets.push(target.href) },
+    )
+    const widget = result.widgets[0]
+    if (widget?.type !== "line-chart" && widget?.type !== "area-chart") throw new Error("missing chart")
+    widget.data.onCategoryClick?.("Sale")
+    expect(targets).toEqual(["/sales?tab=orders&filter=state%3ASale&companyId=4097"])
+  })
+
+  it("computes daily RWF amounts from the same Shop Sales rows as the record links", () => {
+    const dayProduct = "2026-03-08 · Chicken"
+    const sale = { id: "50", companyId: "4097", saleDate: "2026-03-08", dayProduct, product: "Chicken", shop: "A", amountRwf: 4500 }
+    const result = resolveStoredDashboard([{
+      ...chart, model: "shop_sales_rwf", groupBy: "day_product", aggregation: "sum", fields: ["amount_rwf"],
+      configuration: strictBinding("sale_date", "amount_rwf"), domain: JSON.stringify({ shop: "A" }),
+    }], [1], { shop_sales_rwf: [
+      sale, { ...sale, id: "40", amountRwf: 2000 }, { ...sale, id: "30", shop: "B" }, { ...sale, id: "20", saleDate: "2026-03-09" },
+    ] }, { drillScope, startMs: Date.parse(sale.saleDate), endMs: Date.parse("2026-03-09") })
+    expect(result.widgets[0]).toMatchObject({ data: { values: [{ category: dayProduct, Value: 6500 }] } })
+    expect(result.widgets[0]?.sourceRecords?.byCategory.get(dayProduct)?.map((item) => item.href)).toEqual([
+      "/sales?tab=shop-sales&backfillCompany=4097&backfillRecord=50",
+      "/sales?tab=shop-sales&backfillCompany=4097&backfillRecord=40",
+    ])
+  })
+
+  it("uses the page calendar on a daylight-saving boundary and never requires a synthetic currency id", () => {
+    const result = resolveStoredDashboard([{
+      ...baseWidget, model: "shop_sales_rwf", fields: ["amount_rwf"],
+      configuration: strictBinding("sale_date", "amount_rwf"),
+    }], [1], { shop_sales_rwf: [
+      { saleDate: "2026-03-08", amountRwf: 750 }, { saleDate: "2026-03-09", amountRwf: 430 },
+    ] }, {
+      timeZone: "America/New_York",
+      startMs: Date.parse("2026-03-08T05:00:00Z"),
+      endMs: Date.parse("2026-03-09T04:00:00Z"),
+    })
+    expect(result.widgets[0]).toMatchObject({ type: "kpi", data: { value: "RWF 750" } })
+  })
+})

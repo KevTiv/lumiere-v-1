@@ -1,5 +1,6 @@
 "use client"
-import { accountMoveHref, moduleTabHref, projectTimesheetsHref } from "@lumiere/erp-shared/record-links"
+import { useCompanyReviewQueue } from "@/lib/use-company-review-queue"
+import { accountMoveHref, moduleTabHref, projectTimesheetsHref, workspaceQueueRoutes } from "@lumiere/erp-shared/record-links"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 import { useProductivitySections } from "@/lib/use-productivity-sections"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
@@ -392,7 +393,9 @@ function ProjectsClientLoaded({
   const tasks = tasksRead.rows
   const timesheetsRead = moduleCollection(useTimesheets(orgId, initialTimesheets))
   const timesheets = timesheetsRead.rows
-  const timesheetsToValidateRead = moduleCollection(useTimesheetsToValidate(orgId))
+  const timesheetsToValidateRead = useCompanyReviewQueue(
+    "timesheets-to-validate", moduleCollection(useTimesheetsToValidate(orgId)), orgId, operatingCompanyId,
+  )
   const timesheetsToValidate = timesheetsToValidateRead.rows
   const timesheetsUnbilledRead = moduleCollection(useTimesheetsUnbilled(orgId))
   const timesheetsUnbilled = timesheetsUnbilledRead.rows
@@ -985,7 +988,8 @@ function ProjectsClientLoaded({
       (p) => p.active !== false && String(p.lastUpdateStatus) !== "Cancelled",
     ).length
     const totalHoursSpent = timesheets.reduce((s, ts) => s + Number(ts.unitAmount ?? 0), 0)
-    const toValidateCount = timesheetsToValidate.length
+    const toValidateCount = canValidateTimesheets && timesheetsToValidateRead.state.status === "ready"
+      ? timesheetsToValidate.length : null
     const unbilledHours = timesheetsUnbilled.reduce(
       (s, ts) => s + Number(ts.unitAmount ?? 0),
       0,
@@ -998,12 +1002,12 @@ function ProjectsClientLoaded({
             data: {
               stats: [
                 { label: t("projects.dashboard.activeProjects"), value: String(activeProjects), icon: "FolderKanban", onClick: () => router.push("/projects?tab=projects") },
-                ...(canValidateTimesheets ? [{
+                ...(toValidateCount != null ? [{
                   label: t("projects.timesheets.awaitingReview", { defaultValue: "To validate" }),
                   value: String(toValidateCount),
                   icon: "CheckSquare",
                   testId: "proj-queue-to-validate",
-                  onClick: () => router.push("/projects?tab=timesheet-review"),
+                  onClick: () => router.push(workspaceQueueRoutes.timesheetReview.href),
                 }] : []),
                 { label: "Unbilled hours", value: `${Math.round(unbilledHours * 10) / 10}h`, icon: "AlertCircle", testId: "proj-queue-unbilled" },
                 { label: t("projects.dashboard.hoursLogged"), value: `${Math.round(totalHoursSpent)}h`, icon: "Clock", onClick: () => router.push("/projects?tab=timesheets") },
@@ -1099,7 +1103,8 @@ function ProjectsClientLoaded({
     projects,
     tasks,
     timesheets,
-    timesheetsToValidate,
+    timesheetsToValidate.length,
+    timesheetsToValidateRead.state.status,
     timesheetsUnbilled,
     projectMargins,
     canValidateTimesheets,
@@ -1422,7 +1427,7 @@ function ProjectsClientLoaded({
   const dataState = {
     dashboard: mergeModuleStates([
       projectsRead.state, tasksRead.state, timesheetsRead.state,
-      timesheetsToValidateRead.state, timesheetsUnbilledRead.state, projectMarginsRead.state,
+      ...(canValidateTimesheets ? [timesheetsToValidateRead.state] : []), timesheetsUnbilledRead.state, projectMarginsRead.state,
     ]),
     projects: projectsRead.state,
     tasks: tasksRead.state,

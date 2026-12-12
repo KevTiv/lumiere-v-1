@@ -3494,7 +3494,7 @@ export const proposalsModuleConfig = (t: TFunction): ModuleConfig => ({
                 actions: [
                   { id: "new_proposal", label: "New Proposal", icon: "plus", color: "blue" },
                   { id: "use_template", label: "Use Template", icon: "file", color: "green" },
-                  { id: "review_pending", label: "Review Pending", icon: "eye", color: "purple" },
+                  { id: "review_pending", label: t("workspace.queues.proposalReview"), icon: "eye", color: "purple" },
                 ],
               },
             },
@@ -3531,6 +3531,12 @@ export const proposalsModuleConfig = (t: TFunction): ModuleConfig => ({
       createForm: newProposalForm(t),
       createLabel: "New Proposal",
       createAction: "createProposal",
+    },
+    {
+      id: "proposal-review",
+      label: t("workspace.queues.proposalReview"),
+      type: "entity",
+      description: t("proposals.review.description"),
     },
     {
       id: "templates",

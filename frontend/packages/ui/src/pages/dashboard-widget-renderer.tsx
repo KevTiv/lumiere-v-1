@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef } from "react"
+import { useRef, useState } from "react"
 import { Download, FileDown } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "../components/card"
 import { Button } from "../components/button"
@@ -9,6 +9,7 @@ import type { DashboardWidget, WidgetType } from "../lib/dashboard-types"
 import { exportChartToPng } from "../lib/export-dashboard-png"
 import { downloadCsv, widgetDataToCsv } from "../lib/export-csv"
 import type { ReportExportSourceProvenance } from "../lib/report-export-provenance"
+import { ChartSourceRecords } from "./widgets/chart-source-records"
 import { KPIWidget } from "./widgets/kpi-widget"
 import { AreaChartWidget } from "./widgets/area-chart-widget"
 import { LineChartWidget } from "./widgets/line-chart-widget"
@@ -108,6 +109,23 @@ export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading 
   const isChart = CHART_WIDGET_TYPES.has(widget.type)
   const canExportCsv = (isChart && widget.type !== "radial-gauge") || widget.type === "table" || widget.type === "tabbed-table"
 
+  const source = isLoading ? undefined : widget.sourceRecords
+  const [selection, setSelection] = useState<{ scope: string; category: string } | null>(null)
+  const selected = selection && selection.scope === source?.scopeKey ? selection.category : null
+  const selectCategory = source
+    ? (name: string | null) => setSelection(name && source.byCategory.has(name)
+        ? { scope: source.scopeKey, category: name }
+        : null)
+    : undefined
+  const records = source && selectCategory ? (
+    <ChartSourceRecords
+      key={source.scopeKey}
+      source={source}
+      selected={selected}
+      onSelect={selectCategory}
+    />
+  ) : null
+
   const renderContent = () => {
     if (isLoading && widget.type !== "quick-actions" && widget.type !== "custom") {
       return (
@@ -143,13 +161,13 @@ export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading 
       case "kpi":
         return <KPIWidget data={widget.data} />
       case "area-chart":
-        return <AreaChartWidget data={widget.data} />
+        return <AreaChartWidget data={{ ...widget.data, onCategoryClick: widget.data.onCategoryClick ?? selectCategory }} />
       case "line-chart":
-        return <LineChartWidget data={widget.data} />
+        return <LineChartWidget data={{ ...widget.data, onCategoryClick: widget.data.onCategoryClick ?? selectCategory }} />
       case "bar-chart":
-        return <BarChartWidget data={widget.data} />
+        return <BarChartWidget data={{ ...widget.data, onCategoryClick: widget.data.onCategoryClick ?? selectCategory }} />
       case "donut-chart":
-        return <DonutChartWidget data={widget.data} />
+        return <DonutChartWidget data={{ ...widget.data, onSegmentClick: widget.data.onSegmentClick ?? selectCategory }} />
       case "funnel-chart":
         return <FunnelChartWidget data={widget.data} />
       case "metrics":
@@ -252,6 +270,7 @@ export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading 
           </div>
         ) : null}
         <div ref={isChart ? chartRef : undefined}>{renderContent()}</div>
+        {records}
       </div>
     )
   }
@@ -267,6 +286,7 @@ export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading 
         </CardHeader>
         <CardContent>
           <div ref={isChart ? chartRef : undefined}>{renderContent()}</div>
+          {records}
         </CardContent>
       </Card>
     </div>

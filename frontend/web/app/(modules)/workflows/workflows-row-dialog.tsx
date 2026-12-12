@@ -43,6 +43,7 @@ import {
 import { WorkflowVersionDiagram } from "./workflow-version-diagram"
 import { workflowVersionSignals } from "./workflow-version-graph"
 import type { WorkflowSimulationReference } from "./workflow-simulation-trace"
+import { readSimulation, saveSimulation } from "./workflow-simulation-bookmark"
 
 function rowId(row: Record<string, unknown>): string {
   const v = row.id
@@ -152,6 +153,7 @@ export interface WorkflowsRowDialogProps {
   workflowEdges?: readonly WorkflowEdgeReadRow[]
   diagramState?: ModuleDataState
   operatingCompanyId?: number | null
+  traceScope?: string | null
 }
 
 export function WorkflowsRowDialog({
@@ -167,6 +169,7 @@ export function WorkflowsRowDialog({
   workflowEdges = [],
   diagramState = { status: "ready" },
   operatingCompanyId,
+  traceScope = null,
 }: WorkflowsRowDialogProps) {
   const [migratePlanId, setMigratePlanId] = useState("")
   const [migrateReason, setMigrateReason] = useState("Operator cutover")
@@ -176,8 +179,12 @@ export function WorkflowsRowDialog({
   const [sampleInputs, setSampleInputs] = useState("")
   const [testSignals, setTestSignals] = useState("")
   const [testCompleted, setTestCompleted] = useState(false)
-  const [diagramOpen, setDiagramOpen] = useState(false)
-  const [simulation, setSimulation] = useState<WorkflowSimulationReference | null>(null)
+  const [simulation, setReference] = useState(() => readSimulation(traceScope))
+  const [diagramOpen, setDiagramOpen] = useState(!!simulation)
+  const setSimulation = (reference: WorkflowSimulationReference | null) => {
+    setReference(reference)
+    saveSimulation(traceScope, reference)
+  }
   const [error, setError] = useState<string | null>(null)
   const { checkPermission, permissionsReady } = useRBAC()
   const can = (resource: string, action: "read" | "write" | "create") =>
@@ -241,7 +248,10 @@ export function WorkflowsRowDialog({
           },
         },
       })
-      if (draftRevision) setSimulation({ key: simulationKey, revision: draftRevision })
+      if (draftRevision) {
+        setSimulation({ key: simulationKey, revision: draftRevision })
+        setDiagramOpen(true)
+      }
       setTestCompleted(true)
     }, false)
   }
@@ -320,6 +330,7 @@ export function WorkflowsRowDialog({
                 </p>
               ) : null}
               <details
+                open={diagramOpen}
                 className="rounded border p-3"
                 onToggle={(event) => setDiagramOpen(event.currentTarget.open)}
               >
@@ -328,12 +339,18 @@ export function WorkflowsRowDialog({
                 </summary>
                 {diagramOpen ? (
                   <div className="mt-3">
+                    {simulation && simulation.revision !== draftRevision ? (
+                      <p role="status" className="mb-2 text-sm text-muted-foreground">
+                        {t("workflows.diagram.outdatedTrace")}
+                      </p>
+                    ) : null}
                     <WorkflowVersionDiagram
+                      traceScope={traceScope}
                       versionId={id}
                       workflowNodes={workflowNodes}
                       workflowEdges={workflowEdges}
                       state={diagramState}
-                      simulation={simulation?.revision === draftRevision ? simulation : null}
+                      simulation={canReadWorkflows && simulation?.revision === draftRevision ? simulation : null}
                       t={t}
                     />
                   </div>

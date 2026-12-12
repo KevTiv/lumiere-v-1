@@ -1,6 +1,7 @@
 "use client"
 
 import { ErpModalBody, ErpModalContent, ErpModalHeader, ModalStack } from "@lumiere/ui/components/erp-modal"
+import { useDashboardDrill } from "@/hooks/use-dashboard-drill"
 import { useCompanyHandoff } from "@/lib/use-company-handoff"
 import { serializeHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { HistoryPeriodSelect } from "@lumiere/ui/components/history-period-select"
@@ -260,10 +261,7 @@ function ReportsClientLoaded({
   const [queryBuilderStatus, setQueryBuilderStatus] = useState<QueryBuilderStatus | null>(null)
   const [insightDetails, setInsightDetails] = useState<{ id: string; scopeKey: string } | null>(null)
   const openErpAiChat = useOpenErpAiChat()
-  const handleStoredDashboardDrill = useCallback(
-    (target: { href: string }) => router.push(target.href),
-    [router],
-  )
+  const dashboardDrill = useDashboardDrill(identity, orgId.toString(), operatingCompanyId?.toString())
 
   const reportsQuery = useFinancialReports(orgId, initialReports)
   const { data: reportsRaw = [] } = reportsQuery
@@ -432,10 +430,10 @@ function ReportsClientLoaded({
         ...(viewDashboardTimeRange ?? {}),
         sourceStates: storedDashboardSourceStates,
         customDimensions: storedDashboardCustomDimensions,
-        onDrillTarget: handleStoredDashboardDrill,
+        ...dashboardDrill,
       },
     )
-  }, [viewDashboard, dashboardWidgets, storedDashboardDataSources, storedDashboardSourceStates, storedDashboardCustomDimensions, viewDashboardTimeRange, handleStoredDashboardDrill])
+  }, [viewDashboard, dashboardWidgets, storedDashboardDataSources, storedDashboardSourceStates, storedDashboardCustomDimensions, viewDashboardTimeRange, dashboardDrill])
 
   const storedDashboardExport = useMemo(
     () => storedDashboardResolution
@@ -1751,7 +1749,6 @@ function ReportsClientLoaded({
                     resolution={storedDashboardResolution ?? undefined}
                     timeRange={viewDashboardTimeRange}
                     organizationId={orgId}
-                    onDrillTarget={handleStoredDashboardDrill}
                   />
                 </ModalStack>
               )

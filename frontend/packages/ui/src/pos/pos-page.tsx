@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@/components/ui/button"
@@ -159,6 +159,7 @@ function ReceiptDialog({ order, fmt, onClose }: { order: POSOrder | null; fmt: F
 // ── Main POS Page ──────────────────────────────────────────────────────────────
 export interface POSPageProps {
   className?: string
+  setupPrompt?: ReactNode
   // State
   cart: POSCartItem[]
   search: string
@@ -200,6 +201,7 @@ export interface POSPageProps {
 
 export function POSPage({
   className,
+  setupPrompt,
   cart,
   search,
   category,
@@ -284,7 +286,11 @@ export function POSPage({
 
         {/* Products */}
         <ScrollArea className="flex-1 p-4">
-          {register.productsError ? (
+          {!register.sessions.length && setupPrompt ? (
+            <div className="mx-auto max-w-sm py-6 text-center">{setupPrompt}</div>
+          ) : !register.sessionId && register.sessions.length > 1 ? (
+            <p className="text-sm text-muted-foreground">{t("pos.register.chooseSession")}</p>
+          ) : register.productsError ? (
             <p role="alert" className="p-4 text-sm text-destructive">{register.productsError}</p>
           ) : register.productsLoading ? (
             <p role="status" className="p-4 text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
@@ -382,7 +388,7 @@ export function POSPage({
               </SelectContent>
             </Select>
           </label>
-          {!register.sessions.length ? (
+          {!register.sessions.length && !setupPrompt ? (
             <p className="text-xs text-muted-foreground">{t("pos.register.openSessionFirst", { defaultValue: "Open a session from Administration before charging." })}</p>
           ) : !register.canCharge && register.sessionId && !register.needsReconciliation ? (
             <p className="text-xs text-muted-foreground">{t("pos.register.checkoutUnavailable", { defaultValue: "Checkout unavailable. Confirm your permissions and the session’s currency and payment methods." })}</p>

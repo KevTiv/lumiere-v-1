@@ -1,4 +1,6 @@
 "use client"
+import { workspaceQueueRoutes } from "@lumiere/erp-shared/record-links"
+import { useCompanyReviewQueue } from "@/lib/use-company-review-queue"
 import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
@@ -433,8 +435,11 @@ function HrClientLoaded({
   const departments = departmentsRead.rows
   const leavesRead = moduleCollection(useLeaveRequests(orgId, initialLeaves))
   const leaves = leavesRead.rows
-  const leavesToApproveRead = moduleCollection(useLeavesToApprove(orgId))
+  const leavesToApproveRead = useCompanyReviewQueue(
+    "leaves-to-approve", moduleCollection(useLeavesToApprove(orgId)), orgId, operatingCompanyId,
+  )
   const leavesToApprove = leavesToApproveRead.rows
+  const pendingLeaves = canApproveLeave && leavesToApproveRead.state.status === "ready" ? leavesToApprove.length : null
   const contractsRead = moduleCollection(useContracts(orgId, initialContracts))
   const contracts = contractsRead.rows
   const payslipsRead = moduleCollection(usePayslips(orgId, initialPayslips))
@@ -956,7 +961,6 @@ function HrClientLoaded({
       previousRange != null && isTimestampInRange(recordTimestampMs(row), previousRange.startMs, previousRange.endMs)
 
     const activeEmployees = employees.filter((e) => e.isActive)
-    const pendingLeaves = leavesToApprove.length
     const payslipExportQueue = payslipsToExport.length
     const runningContracts = contracts.filter((c) => String(c.state) === "Open").length
     const openPositions = jobPositions.filter((j) => String(j.state) === "recruit").length
@@ -973,11 +977,11 @@ function HrClientLoaded({
                   stats: [
                     { label: t("hr.dashboard.totalHeadcount"), value: activeEmployees.length.toString(), icon: "Users" },
                     { label: t("hr.dashboard.openPositions"), value: openPositions.toString(), icon: "UserPlus" },
-                    ...(canApproveLeave ? [{
+                    ...(pendingLeaves != null ? [{
                       label: t("hr.dashboard.pendingLeaveRequests"),
                       value: pendingLeaves.toString(),
                       icon: "Calendar",
-                      onClick: () => router.push("/hr?tab=leave-review"),
+                      onClick: () => router.push(workspaceQueueRoutes.leaveReview.href),
                     }] : []),
                     {
                       label: t("hr.dashboard.payslipsToExport", { defaultValue: "Payslips to export" }),
@@ -1084,12 +1088,11 @@ function HrClientLoaded({
               })
   }, [
     employees,
-    canApproveLeave,
     router,
     leaveTypes,
     departments,
     leaves,
-    leavesToApprove,
+    pendingLeaves,
     payslipsToExport,
     contracts,
     jobPositions,
@@ -1529,7 +1532,7 @@ function HrClientLoaded({
             customContent: (
               <div className="space-y-4">
                 <HrOpsQueuePanel
-                  leavesToApprove={leavesToApprove.length}
+                  leavesToApprove={pendingLeaves}
                   payslipsToExport={payslipsToExport.length}
                   hrIntegrationIntentsPending={hrIntegrationIntentsPending.length}
                 />
@@ -1554,7 +1557,7 @@ function HrClientLoaded({
       performanceTab,
       benefitsTab,
       recruitmentTab,
-      leavesToApprove.length,
+      pendingLeaves,
       payslipsToExport.length,
       hrIntegrationIntentsPending.length,
       laborCostSnapshots.length,
@@ -1639,7 +1642,8 @@ function HrClientLoaded({
 
   const dataState = {
     dashboard: mergeModuleStates([
-      employeesRead.state, leaveTypesRead.state, departmentsRead.state, leavesRead.state, leavesToApproveRead.state,
+      employeesRead.state, leaveTypesRead.state, departmentsRead.state, leavesRead.state,
+      ...(canApproveLeave ? [leavesToApproveRead.state] : []),
       payslipsToExportRead.state, contractsRead.state, jobPositionsRead.state, applicantsRead.state,
     ]),
     employees: employeesRead.state,

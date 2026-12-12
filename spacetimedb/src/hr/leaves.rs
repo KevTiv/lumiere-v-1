@@ -4,6 +4,7 @@
 use chrono::{DateTime, Datelike, Utc};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::core::business_changes::write_business_audit;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::hr::employees::hr_employee;
 use crate::projects::capacity::on_leave_approved;
@@ -418,9 +419,10 @@ pub fn create_leave_request(
         created_at: ctx.timestamp,
         deleted_at: None,
     });
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_leave_request",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_leave",
@@ -437,7 +439,7 @@ pub fn create_leave_request(
             changed_fields: vec!["state".to_string(), "number_of_days".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -481,9 +483,10 @@ pub fn submit_leave(
         ..leave
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "submit_leave",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_leave",
@@ -494,7 +497,7 @@ pub fn submit_leave(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -607,9 +610,10 @@ pub fn approve_leave_impl(
         on_leave_approved(ctx, organization_id, company_id, employee_id);
     }
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "approve_leave",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_leave",
@@ -634,7 +638,7 @@ pub fn approve_leave_impl(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -681,9 +685,10 @@ pub fn refuse_leave(
         state: HrLeaveState::Refused,
         ..leave
     });
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "refuse_leave",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_leave",
@@ -694,7 +699,7 @@ pub fn refuse_leave(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -746,9 +751,10 @@ pub fn reset_leave_to_draft(
         second_approver_id: None,
         ..leave
     });
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "reset_leave_to_draft",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_leave",
@@ -763,6 +769,6 @@ pub fn reset_leave_to_draft(
             ],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }

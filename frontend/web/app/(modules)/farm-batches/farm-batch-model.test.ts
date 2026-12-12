@@ -3,6 +3,7 @@ import test from "node:test"
 import { pinnedSourceReview } from "@lumiere/query-hooks/hooks/source-review-navigation"
 import { getProductSurfaceForPathname, isFirstOrgRouteAdmitted } from "@lumiere/ui/lib/product-surface-catalog"
 import { i18n, resources } from "../../../../packages/i18n/src/config"
+import { processingRunLinks, processingPosition, processingReturnHref } from "./farm-processing-navigation"
 import { farmPageCursors, farmPageHref } from "./farm-pagination"
 import { farmEventPrefill } from "./farm-assistant-prefill"
 import { farmPerformanceSeries } from "./farm-performance"
@@ -185,4 +186,37 @@ test("Farm list, detail, forms, history, metrics, and import copy are translated
   for (const language of ["fr", "rw", "sw", "pt-BR"] as const) {
     assert.deepEqual(Object.keys(resources[language].translation.farmBatches), keys)
   }
+})
+
+test("processing links target the same event, order, scoped run and list position", () => {
+  const scope = JSON.stringify([2, "4097"])
+  const search = new URLSearchParams({
+    listScope: scope, asOf: "2026-11-02", processingBefore: "400", form: "new-event", returnTo: "https://example.com",
+  })
+  search.append("beforeId", "50")
+  search.append("beforeId", "45")
+  const links = processingRunLinks(search, scope, "42", "301", "9007199254740997")
+  assert.ok(links)
+  const event = new URL(links.event, "https://example.test")
+  assert.equal(event.pathname, "/farm-batches/42")
+  assert.equal(event.searchParams.get("view"), "history")
+  assert.equal(event.searchParams.get("eventId"), "301")
+  const order = new URL(links.order, "https://example.test")
+  assert.equal(order.pathname, "/manufacturing/orders/9007199254740997")
+  assert.equal(order.searchParams.get("tab"), "materials")
+  assert.equal(order.searchParams.has("form"), false)
+  assert.equal(order.searchParams.has("returnTo"), false)
+  const back = processingReturnHref(order.searchParams, 2, 4097n)
+  assert.equal(back, links.origin)
+  const params = new URL(links.origin, "https://example.test").searchParams
+  assert.deepEqual(params.getAll("beforeId"), ["50", "45"])
+  assert.equal(params.get("asOf"), "2026-11-02")
+  assert.equal(params.get("view"), "processing")
+  assert.deepEqual(processingPosition(params, scope), { before: "400", eventId: "301" })
+  assert.equal(processingReturnHref(order.searchParams, 2, 4098n), null)
+  assert.equal(processingReturnHref(order.searchParams, 3, 4097n), null)
+  assert.deepEqual(processingPosition(params, "foreign"), { before: null, eventId: null })
+  order.searchParams.set("farmBatch", "../orders")
+  assert.equal(processingReturnHref(order.searchParams, 2, 4097n), null)
+  assert.equal(processingRunLinks(search, scope, "42", "301", "18446744073709551616"), null)
 })

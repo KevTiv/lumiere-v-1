@@ -10,7 +10,7 @@ const push = vi.fn()
 const organizationId = 7
 const hookCalls = vi.hoisted(() => ({ names: [] as string[] }))
 const rbac = vi.hoisted(() => ({ denied: new Set<string>(), ready: true }))
-const navigation = vi.hoisted(() => ({ hidden: new Set<string>() }))
+const navigation = vi.hoisted(() => ({ hidden: new Set<string>(), company: 11, packReady: true }))
 const data = vi.hoisted(() => ({
   loading: false,
   failed: new Set<string>(),
@@ -30,7 +30,21 @@ vi.mock("@lumiere/i18n", () => {
   const value = { t }
   return { useTranslation: () => value }
 })
-vi.mock("@lumiere/erp-session", () => ({ useErpSession: () => ({ organizationId }) }))
+vi.mock("@lumiere/erp-session", () => ({
+  useErpSession: () => ({
+    organizationId,
+    identity: "operator",
+    activeCompanyId: navigation.company,
+    activeCompanyReady: true,
+    companyIds: [11, 22],
+  }),
+}))
+vi.mock("@lumiere/query-hooks/hooks/organization-company", () => ({
+  useCompanyVerticalPacks: () => ({
+    isSuccess: navigation.packReady,
+    data: [{ companyId: 11, packKey: "distributor_wholesaler", enabled: true }],
+  }),
+}))
 vi.mock("@/lib/rbac-context", () => ({
   useRBAC: () => ({
     isAdmin: () => false,
@@ -52,6 +66,10 @@ vi.mock("../lib/navigation-catalog", () => ({
         { surfaceId: "inventory", label: "Inventory", href: "/inventory", icon: () => null, resource: "module:inventory" },
         { surfaceId: "fleet", label: "Fleet", href: "/fleet", icon: () => null, resource: "module:fleet" },
         { surfaceId: "purchasing", label: "Purchasing", href: "/purchasing", icon: () => null, resource: "module:purchasing" },
+        ...["workflows", "manufacturing", "distributor", "pos", "projects", "hr", "proposals"].map((id) => ({
+          surfaceId: id, label: id, href: `/${id}`, icon: () => null,
+          resource: id === "distributor" ? "module:inventory" : `module:${id}`,
+        })),
         { surfaceId: "messages", label: "Messages", href: "/messages", icon: () => null, resource: "module:messages" },
       ],
     },
@@ -93,6 +111,8 @@ beforeEach(() => {
   rbac.ready = true
   window.localStorage.clear()
   navigation.hidden.clear()
+  navigation.company = 11
+  navigation.packReady = true
   data.loading = false
   data.failed.clear()
   data.rows = {
@@ -125,6 +145,49 @@ function type(text: string) {
 }
 
 describe("ErpCommandPalette records", () => {
+  it.each([
+    ["Review proposals", "/proposals?tab=proposal-review"],
+    ["Review leave", "/hr?tab=leave-review"],
+    ["Review timesheets", "/projects?tab=timesheet-review"],
+    ["Delivery exceptions", "/distributor?stage=to_deliver"],
+    ["Manufacturing orders", "/manufacturing?tab=orders"],
+    ["POS sessions", "/pos?tab=admin"],
+    ["Workflow versions", "/workflows?tab=versions"],
+  ])("opens the native %s queue", (label, href) => {
+    openPalette()
+    type(label)
+    fireEvent.click(screen.getByRole("option", { name: label }))
+    expect(push).toHaveBeenCalledWith(href)
+  })
+
+  it("removes review shortcuts and remembered queues after permission changes", () => {
+    window.localStorage.setItem(recentCommandsStorageKey(organizationId), JSON.stringify([
+      { label: "Review leave", href: "/hr?tab=leave-review" },
+    ]))
+    rbac.denied.add("hr_leave:approve")
+    rbac.denied.add("project_timesheet:validate")
+    navigation.hidden.add("proposals")
+    openPalette()
+    expect(screen.queryByRole("option", { name: "Review leave" })).toBeNull()
+    type("review")
+    for (const name of ["Review leave", "Review proposals", "Review timesheets"]) {
+      expect(screen.queryByRole("option", { name })).toBeNull()
+    }
+  })
+
+  it("drops distribution shortcuts when a company changes or the pack read fails", () => {
+    const view = render(<ErpCommandPalette open />)
+    type("delivery")
+    expect(screen.getByRole("option", { name: "Delivery exceptions" })).toBeTruthy()
+    navigation.company = 22
+    view.rerender(<ErpCommandPalette open />)
+    expect(screen.queryByRole("option", { name: "Delivery exceptions" })).toBeNull()
+    navigation.company = 11
+    navigation.packReady = false
+    view.rerender(<ErpCommandPalette open />)
+    expect(screen.queryByRole("option", { name: "Delivery exceptions" })).toBeNull()
+  })
+
   it("offers an invoice workspace when the company has no invoice records", () => {
     data.rows = {}
     openPalette()
@@ -164,7 +227,7 @@ describe("ErpCommandPalette records", () => {
   it("offers Inventory and searches readable records under the Finance Alpha provider", () => {
     render(<WorkspaceProfileProvider value="finance-alpha"><ErpCommandPalette recordHref={recordHref} /></WorkspaceProfileProvider>)
     act(() => { fireEvent.keyDown(window, { key: "k", ctrlKey: true }) })
-    expect(screen.getByRole("option", { name: "Inventory", exact: true })).toBeTruthy()
+    expect(screen.getByRole("option", { name: "Inventory" })).toBeTruthy()
     type("acme")
     expect(hookCalls.names).toContain("sale_order")
     expect(hookCalls.names).toContain("product")
