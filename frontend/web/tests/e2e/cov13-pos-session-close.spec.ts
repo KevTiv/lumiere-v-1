@@ -265,9 +265,16 @@ test.describe(
       await page.reload()
       await expect(page.getByTestId("pos-session-close")).toHaveCount(0)
       await page.getByRole("tab", { name: "Orders", exact: true }).click()
-      const ticket = page.getByTestId("pos-session-orders").getByRole("row").filter({ hasText: /TICKET-/ })
+      const orders = page.getByTestId("pos-session-orders").getByTestId("entity-table")
+      const ticket = orders.getByRole("row").filter({ hasText: /TICKET-/ })
       await expect(ticket).toBeVisible()
-      await expect(ticket.getByText(/49[.,]99/)).toBeVisible()
+      // The hourly summary and the tendered amount can both match the ticket total.
+      const totalColumn = await orders
+        .getByRole("columnheader", { name: "Total", exact: true })
+        .evaluate((header: HTMLTableCellElement) => header.cellIndex)
+      const total = ticket.locator("td").nth(totalColumn)
+      await expect(total).toBeVisible()
+      await expect(total).toHaveText(/49[.,]99/)
 
       const stale = await replay(page, closed.request())
       expect(stale.status()).toBe(422)
