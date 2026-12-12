@@ -116,6 +116,90 @@ class WorkbookExtractionTests(unittest.TestCase):
         sheet = f'<worksheet xmlns="{NS}"><sheetData><row><c r="A1"><f>HYPERLINK("https://example.invalid")</f><v>123</v></c></row></sheetData></worksheet>'
         self.assert_rejected(workbook(sheet), "workbook_formula_requires_values_only_copy")
 
+    def test_sales_selection_preserves_formula_evidence_and_sparse_physical_rows(self):
+        sheet = f'''<worksheet xmlns="{NS}"><sheetData>
+          <row r="3"><c r="A3" t="inlineStr"><is><t>Total</t></is></c></row>
+          <row r="8"><c r="A8"><f t="shared" si="2" ref="A8:A9">SUM(B8:C8)</f><v>771</v></c></row>
+          <row r="9"><c r="A9"><f t="shared" si="2"/><v>772</v></c></row>
+          <row r="11"><c r="A11"><f>2+2</f><v>999</v></c></row>
+          </sheetData></worksheet>'''
+        data = two_sheets(second=sheet)
+        status, choice = run_worker(data, args=("--sales-xlsx",))
+        self.assertEqual(status, 0, choice)
+        self.assertEqual(choice["worksheetNames"], ["Dépenses", "Totals"])
+        self.assertNotIn("csvText", choice)
+        status, result = run_worker(data, args=("--sales-xlsx:1",))
+        self.assertEqual(status, 0, result)
+        self.assertEqual(result["sheetName"], "Totals")
+        self.assertEqual(result["sourceRows"], [3, 8, 9, 11])
+        self.assertEqual(result["csvText"], '"Total"\n"771"\n"772"\n"999"\n')
+        self.assertEqual(result["sourceSha256"], hashlib.sha256(data).hexdigest())
+        self.assertEqual(result["workbookReview"], {"containsVba": False, "formulas": [
+            {"cell": "A8", "formula": "SUM(B8:C8)", "savedValue": "771"},
+            {"cell": "A9", "formula": "", "sharedFrom": "A8", "savedValue": "772"},
+            {"cell": "A11", "formula": "2+2", "savedValue": "999"},
+        ]})
+        status, result = run_worker(data, args=("--sales-xlsx:0",))
+        self.assertEqual(status, 0, result)
+        self.assertEqual(result["sheetName"], "Dépenses")
+        self.assertEqual(result["workbookReview"]["formulas"], [])
+        self.assertEqual(run_worker(data, args=("--sales-xlsx:2",))[0], 65)
+
+    def test_sales_rejects_missing_error_invalid_and_incomplete_formula_caches(self):
+        for xml, reason in (
+            ('<c r="A2"><f>1</f></c>', "workbook_formula_missing_cache"),
+            ('<c r="A2" t="e"><f>1/0</f><v>#DIV/0!</v></c>', "workbook_formula_error_cache"),
+            ('<c r="A2"><f>1</f><v>NaN</v></c>', "workbook_formula_invalid_cache"),
+            ('<c r="A2"><f>WEBSERVICE("https://example.invalid")</f><v>1</v></c>', "workbook_external_formula_reference"),
+            ('<c r="A2"><f>[Other.xlsx]Ledger!A1</f><v>1</v></c>', "workbook_external_formula_reference"),
+            ('<c r="A2"><f t="shared" si="1"/><v>5</v></c>', "workbook_formula_shared_group"),
+            ('<c r="A2"><f t="shared" si="1" ref="A2:A3">5</f><v>5</v></c>', "workbook_formula_shared_group"),
+        ):
+            with self.subTest(reason=reason):
+                sheet = f'<worksheet xmlns="{NS}"><sheetData><row r="2">{xml}</row></sheetData></worksheet>'
+                status, result = run_worker(workbook(sheet), args=("--sales-xlsx",))
+                expected = {"error": reason}
+                if reason != "workbook_formula_shared_group":
+                    expected["cell"] = "A2"
+                self.assertEqual((status, result), (65, expected))
+        linked = workbook(extra={"xl/worksheets/_rels/sheet1.xml.rels":
+                          '<Relationships><Relationship TargetMode="External" Target="https://example.invalid"/></Relationships>'})
+        self.assertEqual(run_worker(linked, args=("--sales-xlsx",))[0], 65)
+        self.assertEqual(run_worker(two_sheets(state="hidden"), args=("--sales-xlsx",))[0], 65)
+
+    def test_sales_retains_static_comments_chart_references_and_named_local_ranges(self):
+        chart_ns = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+        ref = "'Ledger'!$A$2:$A$4"
+        chart = f'<c:chartSpace xmlns:c="{chart_ns}"><c:chart><c:ser><c:numRef><c:f>{ref}</c:f></c:numRef></c:ser></c:chart></c:chartSpace>'
+        names = f'<workbook xmlns="{NS}" xmlns:r="{RID}"><sheets><sheet name="Ledger" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="Sales">{ref}</definedName></definedNames></workbook>'
+        parts = {"xl/charts/chart1.xml": chart, "xl/comments/comment1.xml": f'<comments xmlns="{NS}"/>'}
+        status, result = run_worker(workbook(extra=parts, workbook_xml=names), args=("--sales-xlsx",))
+        self.assertEqual(status, 0, result)
+        self.assertEqual(result["policyVersion"], "sales-workbook-cached-v1")
+        self.assertEqual(result["workbookReview"], {"formulas": [], "containsVba": False})
+        for external in ("'[Other.xlsx]Ledger'!$A$1", 'WEBSERVICE("https://example.invalid")'):
+            data = workbook(extra={**parts, "xl/charts/chart1.xml": chart.replace(ref, external)})
+            self.assertEqual(run_worker(data, args=("--sales-xlsx",))[0], 65)
+
+    def test_sales_macro_enabled_container_is_identified_and_vba_stays_opaque(self):
+        types = (f'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                 '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.ms-excel.sheet.macroEnabled.main+xml"/>'
+                 '<Default Extension="bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>')
+        parts = {"[Content_Types].xml": types}
+        status, result = run_worker(workbook(extra=parts), args=("--sales-xlsm",))
+        self.assertEqual(status, 0, result)
+        self.assertFalse(result["workbookReview"]["containsVba"])
+        parts.update({"xl/vbaProject.bin": b"opaque bytes",
+                      "xl/_rels/workbook.xml.rels": f'<Relationships xmlns="{PKG}"><Relationship Id="rId1" Type="{RID}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="vb" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/></Relationships>'})
+        data = workbook(extra=parts)
+        status, result = run_worker(data, args=("--sales-xlsm",))
+        self.assertEqual(status, 0, result)
+        self.assertTrue(result["workbookReview"]["containsVba"])
+        self.assertNotIn("opaque bytes", str(result))
+        self.assertEqual(run_worker(data, args=("--sales-xlsx",))[0], 65)
+        self.assertEqual(run_worker(workbook(), args=("--sales-xlsm",))[0], 65)
+        self.assertEqual(run_worker(workbook(extra={**parts, "xl/activeX/activeX1.bin": b"opaque"}), args=("--sales-xlsm",))[0], 65)
+
     def test_viewer_retains_sparse_sheets_and_inert_formula_caches(self):
         book = f'''<workbook xmlns="{NS}" xmlns:r="{RID}">
           <workbookPr date1904="1"/>

@@ -91,3 +91,30 @@ test("farm portfolio never turns insufficient headcount into a zero total", () =
   assert.deepEqual(assistantFarmPortfolio({ data }, 9, "en").sources, [])
   assert.deepEqual(assistantFarmPortfolio({ data }, 4097, "en", "2024-09-29").sources, [])
 })
+
+test("workbook activity reads an ordered company feed and cites the reviewed proposal", async (t) => {
+  const request = parseAssistantDomainRead("What changed in our workbooks?", farmEnabled)
+  assert.deepEqual(request, { kind: "workbook_activity" })
+  assert.equal(parseAssistantDomainRead("Update our workbooks", farmEnabled), undefined)
+  if (request?.kind !== "workbook_activity") return
+  const workbookId = "a".repeat(32)
+  const proposalId = "b".repeat(32)
+  const page = {
+    organizationId: "77", companyId: "10", hasMore: false,
+    events: [{ workbookId, proposalId, name: "Sales ledger", position: "2", kind: "review_prepared",
+      revision: 1, occurredAt: "2026-01-01T10:00:00.000000Z" }],
+  }
+  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
+    const route = new URL(String(url), "https://erp.example.test")
+    assert.equal(route.pathname, "/api/sales-workbook-activity")
+    assert.equal(route.searchParams.get("companyId"), "10")
+    return Response.json(page)
+  })
+  const options = { organizationId: 77, companyId: 10, locale: "en" }
+  const answer = await readAssistantDomainRead(request, options)
+  assert.match(answer.content, /Revision prepared for review/)
+  assert.match(answer.sources[0]?.href ?? "", new RegExp(proposalId))
+  assert.equal((await readAssistantDomainRead(request, { ...options, organizationId: 78 })).sources.length, 0)
+  page.events.push(page.events[0]!)
+  assert.equal((await readAssistantDomainRead(request, options)).sources.length, 0)
+})

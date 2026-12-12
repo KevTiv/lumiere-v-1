@@ -72,6 +72,8 @@ fn merge_assistant_metadata(existing: Option<&str>, assistant: &str) -> Result<S
             "correlation_version",
             ACCOUNT_MOVE_BUNDLE_JOB_METADATA_KEY,
             ABANDONED_DRAFT_CLEANUP_METADATA_KEY,
+            super::sales_imports::SALES_CUSTOM_IMPORT_MARKER,
+            super::sales_workbook::RECEIPT_KEY,
         ]
         .contains(&key.as_str())
         {
@@ -351,6 +353,8 @@ mod tests {
     fn assistant_metadata_cannot_create_domain_owned_markers() {
         let assistant = serde_json::json!({
             "sha256": "forged-hash",
+            "connected_workbook": {"revision": 99},
+            "sales_custom_fields_version": 1,
             ACCOUNT_MOVE_BUNDLE_JOB_METADATA_KEY: {
                 "version": 1,
                 "role": "complete",
@@ -365,6 +369,8 @@ mod tests {
         let merged: serde_json::Value = serde_json::from_str(&merged).expect("valid JSON");
 
         assert!(merged.get("sha256").is_none());
+        assert!(merged.get("connected_workbook").is_none());
+        assert!(merged.get("sales_custom_fields_version").is_none());
         assert!(merged.get(ACCOUNT_MOVE_BUNDLE_JOB_METADATA_KEY).is_none());
         assert_eq!(merged["assistant"], true);
     }

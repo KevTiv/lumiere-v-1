@@ -25,5 +25,6 @@ pub mod manufacturing_imports;
 pub mod project_imports;
 pub mod purchasing_imports;
 pub mod sales_imports;
+pub(crate) mod sales_workbook;
 pub mod subscription_imports;
 pub mod workflow_imports;

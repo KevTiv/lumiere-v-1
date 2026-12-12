@@ -18,6 +18,7 @@ mod retention;
 mod sales;
 mod selection_evidence;
 mod spreadsheet;
+mod workbook_remote;
 
 use self::accounting::account_move_pdf;
 use self::attachment::attachment_response;
@@ -27,6 +28,7 @@ use self::sales::sale_order_pdf;
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
+        .merge(workbook_remote::router())
         .route(
             "/documents/spreadsheet/selection-evidence",
             post(selection_evidence::read).layer(DefaultBodyLimit::max(8192)),

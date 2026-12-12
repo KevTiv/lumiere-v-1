@@ -14,10 +14,14 @@ use lumiere_file_inspection::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 use crate::{
     error::ApiError,
-    file_extraction::{inspect_xlsx, MAX_WORKBOOK_BYTES},
+    file_extraction::{
+        inspect_sales_workbook_source, inspect_xlsx, SalesWorkbookInspection, WorkbookReview,
+        MAX_WORKBOOK_BYTES,
+    },
     query_exec::resolve_membership_company_id,
     state::AppState,
     trusted_context::TrustedOperationContext,
@@ -64,6 +68,18 @@ async fn inspect_file(
     .await?;
     let file_name = file_name(&headers)?;
     let lower = file_name.to_ascii_lowercase();
+    let format = lower.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("");
+    let sales_workbook = match query.workbook_review.as_deref() {
+        Some("sale_order") if matches!(format, "xlsx" | "xlsm") => true,
+        None if query.reviewed_workbook_sha256.is_none() && query.worksheet_index.is_none() => {
+            false
+        }
+        _ => {
+            return Err(ApiError::BadRequest(
+                "invalid workbook review request".into(),
+            ))
+        }
+    };
     let (
         csv_text,
         format,
@@ -73,24 +89,46 @@ async fn inspect_file(
         inspected,
         delimiter,
         encoding,
-    ) = if lower.ends_with(".xlsx") {
+        workbook_review,
+    ) = if format == "xlsx" || (format == "xlsm" && sales_workbook) {
         if query.csv_delimiter.is_some() {
             return Err(ApiError::BadRequest(
                 "a CSV delimiter only applies to .csv files".into(),
             ));
         }
-        let extracted = inspect_xlsx(&bytes).await?;
+        let extracted = if sales_workbook {
+            match inspect_sales_workbook_source(&bytes, format, query.worksheet_index).await? {
+                SalesWorkbookInspection::Workbook(extracted) => extracted,
+                SalesWorkbookInspection::Selection(choice)
+                    if query.reviewed_workbook_sha256.is_none() =>
+                {
+                    return Ok(Json(json!({
+                        "worksheetNames": choice.worksheet_names, "sourceSha256": choice.source_sha256,
+                        "policyVersion": choice.policy_version, "format": format,
+                        "companyId": company_id.to_string(),
+                    })));
+                }
+                _ => {
+                    return Err(ApiError::Conflict(
+                        "select a worksheet to confirm its review".into(),
+                    ))
+                }
+            }
+        } else {
+            inspect_xlsx(&bytes).await?
+        };
         let inspected = inspect_csv(&extracted.csv_text)
             .map_err(|error| ApiError::BadRequest(error.to_string()))?;
         (
             extracted.csv_text,
-            "xlsx",
+            format,
             Some(extracted.sheet_name),
             extracted.source_sha256,
             extracted.policy_version,
             inspected,
             None,
             None,
+            extracted.workbook_review,
         )
     } else if lower.ends_with(".csv") {
         let prepared = prepare_csv_source(&bytes, query.csv_delimiter)
@@ -104,31 +142,104 @@ async fn inspect_file(
             prepared.inspected,
             Some(prepared.delimiter),
             Some(prepared.encoding),
+            None,
         )
     } else {
         return Err(ApiError::BadRequest("choose a .csv or .xlsx file".into()));
     };
-    let admission_id = crate::import_admissions::record_source_admission(
-        &state.config.document_blob_store,
-        organization_id,
-        company_id,
-        &session.identity_hex,
-        &bytes,
-        format,
-        &inspected.dataset_sha256,
-        &policy_version,
-    )
-    .await?;
+    let review_digest = workbook_review
+        .as_ref()
+        .map(|review| {
+            workbook_review_digest(
+                (query.worksheet_index, sheet_name.as_deref()),
+                format,
+                &source_sha256,
+                &policy_version,
+                &inspected.dataset_sha256,
+                review,
+            )
+        })
+        .transpose()?;
+    let admit = workbook_ready(
+        workbook_review.as_ref(),
+        review_digest.as_deref(),
+        query.reviewed_workbook_sha256.as_deref(),
+    )?;
+    let admission_id = if admit {
+        Some(
+            crate::import_admissions::record_source_admission(
+                &state.config.document_blob_store,
+                organization_id,
+                company_id,
+                &session.identity_hex,
+                &bytes,
+                format,
+                &inspected.dataset_sha256,
+                &policy_version,
+                query.worksheet_index,
+                sheet_name.as_deref(),
+                review_digest.as_deref(),
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
     // Each later apply independently inspects the final CSV body and rechecks
     // scope/permissions; this response cannot authorize different bytes or actions.
-    Ok(Json(
-        json!({"csvText":csv_text,"headers":inspected.headers,"rows":inspected.rows,
+    let mut response = json!({"csvText":csv_text,"headers":inspected.headers,"rows":inspected.rows,
         "format":format,"sheetName":sheet_name,"sourceDelimiter":delimiter,"sourceEncoding":encoding,
-        "sourceSha256":source_sha256,"sourceAdmissionId":admission_id,
+        "sourceSha256":source_sha256,
         "policyVersion":policy_version,"datasetSha256":inspected.dataset_sha256,
         "inspection":inspected.report,"organizationId":organization_id.to_string(),
-        "companyId":company_id.to_string()}),
-    ))
+        "companyId":company_id.to_string()});
+    if let Some(id) = admission_id {
+        response["sourceAdmissionId"] = json!(id);
+    }
+    if let Some(review) = workbook_review {
+        response["workbookReview"] = json!(review);
+        response["worksheetIndex"] = json!(query.worksheet_index);
+        response["workbookReviewSha256"] = json!(review_digest);
+    }
+    Ok(Json(response))
+}
+
+fn workbook_review_digest(
+    selection: (Option<usize>, Option<&str>),
+    format: &str,
+    source_sha256: &str,
+    policy_version: &str,
+    dataset_sha256: &str,
+    review: &WorkbookReview,
+) -> Result<String, ApiError> {
+    let identity = (
+        "sale_order",
+        selection,
+        format,
+        source_sha256,
+        policy_version,
+        dataset_sha256,
+        review,
+    );
+    let bytes = serde_json::to_vec(&identity).map_err(ApiError::internal)?;
+    Ok(hex::encode(Sha256::digest(bytes)))
+}
+
+/// No admission is issued for the initial review or a workbook containing VBA.
+/// Confirmation binds all formula evidence, original bytes and normalized rows.
+fn workbook_ready(
+    review: Option<&WorkbookReview>,
+    digest: Option<&str>,
+    confirmed: Option<&str>,
+) -> Result<bool, ApiError> {
+    match (review, confirmed) {
+        (None, None) => Ok(true),
+        (Some(_), None) => Ok(false),
+        (Some(review), Some(value)) if !review.contains_vba && digest == Some(value) => Ok(true),
+        _ => Err(ApiError::Conflict(
+            "workbook review does not match an eligible source".into(),
+        )),
+    }
 }
 
 pub fn router() -> Router<Arc<AppState>> {
@@ -142,6 +253,9 @@ pub fn router() -> Router<Arc<AppState>> {
 struct InspectionQuery {
     company_id: Option<String>,
     csv_delimiter: Option<CsvDelimiter>,
+    worksheet_index: Option<usize>,
+    workbook_review: Option<String>,
+    reviewed_workbook_sha256: Option<String>,
 }
 
 impl InspectionQuery {
@@ -187,6 +301,38 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[test]
+    fn workbook_confirmation_is_bound_to_source_dataset_and_complete_review() {
+        let mut review = WorkbookReview {
+            formulas: vec![],
+            contains_vba: false,
+        };
+        let digest = workbook_review_digest(
+            (None, Some("Sheet")),
+            "xlsm",
+            "source",
+            "policy",
+            "dataset",
+            &review,
+        )
+        .unwrap();
+        assert!(!workbook_ready(Some(&review), Some(&digest), None).unwrap());
+        assert!(workbook_ready(Some(&review), Some(&digest), Some(&digest)).unwrap());
+        let changed = workbook_review_digest(
+            (None, Some("Sheet")),
+            "xlsm",
+            "changed",
+            "policy",
+            "dataset",
+            &review,
+        )
+        .unwrap();
+        assert!(workbook_ready(Some(&review), Some(&changed), Some(&digest)).is_err());
+        assert!(workbook_ready(None, None, Some(&digest)).is_err());
+        review.contains_vba = true;
+        assert!(workbook_ready(Some(&review), Some(&digest), Some(&digest)).is_err());
     }
 
     #[test]

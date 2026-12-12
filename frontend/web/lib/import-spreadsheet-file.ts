@@ -18,11 +18,18 @@ const MAX_XLSX_MATRIX_CELLS = 1_000_000
 const CSV_SOURCE_DELIMITERS = ["comma", "semicolon", "tab", "pipe"] as const
 export type CsvSourceDelimiter = (typeof CSV_SOURCE_DELIMITERS)[number]
 
+export type WorkbookFormulaReview = {
+  formulas: { cell: string; formula: string; savedValue: string; sharedFrom?: string }[]
+  containsVba: boolean
+  sha256: string
+}
+
 export type ParsedImportFile = {
   csvText: string
   headers: string[]
   rows: string[][]
-  format: "csv" | "xlsx"
+  format: "csv" | "xlsx" | "xlsm"
+  workbookReview?: WorkbookFormulaReview
   sheetName?: string
   sourceSha256?: string
   sourceAdmissionId?: string
@@ -34,6 +41,10 @@ export type ParsedImportFile = {
 /** Wire fields remain untrusted until the complete response is validated. */
 type ImportInspectionPayload = {
   companyId?: unknown
+  worksheetNames?: unknown
+  worksheetIndex?: unknown
+  workbookReview?: unknown
+  workbookReviewSha256?: unknown
   sourceAdmissionId?: unknown
   csvText?: unknown
   headers?: unknown
@@ -619,21 +630,60 @@ export async function parseXlsxWorkbook(
   return { csvText, headers, rows, format: "xlsx", sheetName }
 }
 
-/** Send the original bytes to server admission; no browser boolean proves inspection. */
-export async function readImportFile(
+function parseWorkbookReview(result: ImportInspectionPayload, extension: string, sales: boolean, confirmed?: string, worksheetIndex?: number) {
+  if (result.workbookReview === undefined && result.workbookReviewSha256 === undefined) {
+    if (confirmed || extension === ".xlsm" || result.policyVersion === "sales-workbook-cached-v1")
+      throw new Error("Workbook review evidence is missing.")
+    return undefined
+  }
+  const review = result.workbookReview as Partial<WorkbookFormulaReview> | null
+  const sha256 = result.workbookReviewSha256
+  if (
+    !sales || !review || typeof sha256 !== "string" || !/^[a-f0-9]{64}$/.test(sha256)
+    || result.policyVersion !== "sales-workbook-cached-v1"
+    || typeof review.containsVba !== "boolean" || (review.containsVba && extension !== ".xlsm")
+    || !Array.isArray(review.formulas) || review.formulas.length > MAX_XLSX_CELLS
+    || (result.worksheetIndex ?? undefined) !== worksheetIndex
+    || review.formulas.some(entry => !entry || !/^[A-Z]{1,2}[1-9][0-9]{0,4}$/.test(entry.cell)
+      || typeof entry.formula !== "string" || entry.formula.length > 4_000
+      || (entry.sharedFrom === undefined ? !entry.formula.trim() : (typeof entry.sharedFrom !== "string"
+        || !/^[A-Z]{1,2}[1-9][0-9]{0,4}$/.test(entry.sharedFrom) || entry.formula !== ""))
+      || typeof entry.savedValue !== "string" || !entry.savedValue.trim() || entry.savedValue.length > 4_000)
+    || (confirmed ? (review.containsVba || confirmed !== sha256 || !result.sourceAdmissionId) : result.sourceAdmissionId !== undefined)
+  ) {
+    throw new Error("File inspection returned inconsistent workbook review evidence.")
+  }
+  return { formulas: review.formulas, containsVba: review.containsVba, sha256 }
+}
+
+export type SelectedWorksheet = { index: number; name: string; sourceSha256: string }
+
+type ImportFileScope = {
+  companyId: number | bigint | string
+  csvDelimiter?: CsvSourceDelimiter
+  reviewSalesWorkbook?: boolean
+  reviewedWorkbookSha256?: string
+  selectedWorksheet?: SelectedWorksheet
+}
+
+export type WorkbookWorksheetChoices = { worksheetNames: string[]; sourceSha256: string }
+
+/** Send the original bytes to the server for every inspection and confirmation. */
+export async function inspectImportFile(
   file: File,
-  scope?: { companyId: number | bigint | string; csvDelimiter?: CsvSourceDelimiter },
-): Promise<ParsedImportFile> {
+  scope?: ImportFileScope,
+): Promise<ParsedImportFile | WorkbookWorksheetChoices> {
   const extension = file.name.toLowerCase().match(/\.[^.]+$/)?.[0]
   if (extension === ".xls") {
     throw new Error(
       "Legacy .xls files are not supported. Save the workbook as .xlsx or CSV and retry.",
     )
   }
-  if (extension !== ".csv" && extension !== ".xlsx")
+  const salesWorkbook = Boolean(scope?.reviewSalesWorkbook && (extension === ".xlsx" || extension === ".xlsm"))
+  if (extension !== ".csv" && extension !== ".xlsx" && !(extension === ".xlsm" && salesWorkbook))
     throw new Error("Choose a .csv or .xlsx file.")
   const maximum =
-    extension === ".xlsx" ? MAX_XLSX_BYTES : CSV_IMPORT_LIMITS.bytes
+    extension === ".csv" ? CSV_IMPORT_LIMITS.bytes : MAX_XLSX_BYTES
   if (file.size === 0 || file.size > maximum)
     throw new Error("The import file is empty or exceeds the upload limit.")
   const companyId = scope ? String(scope.companyId) : undefined
@@ -652,6 +702,18 @@ export async function readImportFile(
   if (companyId) query.set("companyId", companyId)
   if (extension === ".csv" && scope?.csvDelimiter)
     query.set("csvDelimiter", scope.csvDelimiter)
+  if (salesWorkbook) query.set("workbookReview", "sale_order")
+  if (scope?.selectedWorksheet) {
+    if (!salesWorkbook || !Number.isInteger(scope.selectedWorksheet.index)
+      || scope.selectedWorksheet.index < 0 || scope.selectedWorksheet.index >= 24)
+      throw new Error("Invalid worksheet selection.")
+    query.set("worksheetIndex", String(scope.selectedWorksheet.index))
+  }
+  if (scope?.reviewedWorkbookSha256) {
+    if (!salesWorkbook || !/^[a-f0-9]{64}$/.test(scope.reviewedWorkbookSha256))
+      throw new Error("Invalid workbook review identity.")
+    query.set("reviewedWorkbookSha256", scope.reviewedWorkbookSha256)
+  }
   const path = "/api/import/inspect-file" + (query.size > 0 ? "?" + query : "")
   const response = await fetch(path, {
     method: "POST",
@@ -674,6 +736,17 @@ export async function readImportFile(
     throw new Error(message)
   }
   const result: ImportInspectionPayload | null = await response.json()
+  if (result && result.worksheetNames !== undefined) {
+    if (!salesWorkbook || scope?.selectedWorksheet || scope?.reviewedWorkbookSha256
+      || result.format !== extension.slice(1) || result.companyId !== companyId
+      || typeof result.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/.test(result.sourceSha256)
+      || result.policyVersion !== "sales-workbook-cached-v1" || result.sourceAdmissionId !== undefined
+      || !Array.isArray(result.worksheetNames) || result.worksheetNames.length < 2 || result.worksheetNames.length > 24
+      || result.worksheetNames.some(name => typeof name !== "string" || !name.trim() || name.length > 255)
+      || new Set(result.worksheetNames).size !== result.worksheetNames.length)
+      throw new Error("File inspection returned invalid worksheet choices.")
+    return { worksheetNames: result.worksheetNames, sourceSha256: result.sourceSha256 }
+  }
   if (
     typeof result !== "object" ||
     result === null ||
@@ -682,9 +755,9 @@ export async function readImportFile(
     (result.sourceAdmissionId !== undefined &&
       (typeof result.sourceAdmissionId !== "string" ||
         !/^[a-f0-9]{32}$/.test(result.sourceAdmissionId))) ||
-    (extension === ".xlsx" && result.sourceAdmissionId === undefined) ||
     typeof result.csvText !== "string" ||
     result.format !== extension.slice(1) ||
+    (scope?.selectedWorksheet !== undefined && (result.sourceSha256 !== scope.selectedWorksheet.sourceSha256 || result.sheetName !== scope.selectedWorksheet.name)) ||
     typeof result.sourceSha256 !== "string" ||
     !/^[a-f0-9]{64}$/.test(result.sourceSha256) ||
     typeof result.policyVersion !== "string" ||
@@ -704,6 +777,9 @@ export async function readImportFile(
   ) {
     throw new Error("File inspection returned an invalid result.")
   }
+  const workbookReview = parseWorkbookReview(result, extension, salesWorkbook, scope?.reviewedWorkbookSha256, scope?.selectedWorksheet?.index)
+  if (extension !== ".csv" && !workbookReview && result.sourceAdmissionId === undefined)
+    throw new Error("File inspection returned an invalid result.")
   const headers = result.headers as string[]
   const rows = result.rows as string[][]
   validateCsvMatrix(headers, rows)
@@ -718,7 +794,8 @@ export async function readImportFile(
     csvText: result.csvText,
     headers,
     rows,
-    format: result.format as "csv" | "xlsx",
+    format: result.format as ParsedImportFile["format"],
+    ...(workbookReview ? { workbookReview } : {}),
     ...(typeof result.sheetName === "string"
       ? { sheetName: result.sheetName }
       : {}),
@@ -734,4 +811,11 @@ export async function readImportFile(
       ? { sourceEncoding: result.sourceEncoding }
       : {}),
   }
+}
+
+
+export async function readImportFile(file: File, scope?: ImportFileScope): Promise<ParsedImportFile> {
+  const inspected = await inspectImportFile(file, scope)
+  if ("worksheetNames" in inspected) throw new Error("Select a worksheet to continue.")
+  return inspected
 }

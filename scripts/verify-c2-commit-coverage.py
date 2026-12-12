@@ -459,7 +459,7 @@ def _validate_conditional_outcomes(repo_root: Path, metadata: dict[str, Any], lo
         if locked.get(entry["operation"]) != entry["operation_id"]:
             raise CoverageError("conditional outcome operation must use its locked identity")
         if entry["target_selector"] != "job.table_name" or set(entry["targets"]) != {
-            "product", "contact", "stock_location", "account_move", "account_move_line"
+            "product", "contact", "stock_location", "account_move", "account_move_line", "sale_order"
         }:
             raise CoverageError("conditional tracked import target scope requires explicit source-owner review")
         source = _relative_source(repo_root, entry["source"]).read_text(encoding="utf-8")
@@ -472,6 +472,14 @@ def _validate_conditional_outcomes(repo_root: Path, metadata: dict[str, Any], lo
         guard = re.search(r'if\s+!matches!\(\s*job\.table_name\.as_str\(\),\s*([^)]*)\)\s*\{\s*return Ok\(\(\)\);', body)
         if guard is None or set(re.findall(r'"([^"\n]+)"', guard.group(1))) != set(entry["targets"]):
             raise CoverageError("conditional import owner must fail out before unadmitted target effects")
+        sales_guard = (
+            'if job.table_name == "sale_order" '
+            '&& metadata[super::sales_imports::SALES_CUSTOM_IMPORT_MARKER].as_u64() != Some(1) '
+            '&& !metadata[super::sales_workbook::RECEIPT_KEY].is_object() { return Ok(()); }'
+        )
+        before_capture = body.partition("RowChange::")[0]
+        if sales_guard not in " ".join(before_capture.split()):
+            raise CoverageError("conditional Sales import requires a marked custom import or workbook receipt")
         if "merge_business_audit_changes(changes, evidence)?" not in body or "audit_matches(" not in body or "found != 1" not in body:
             raise CoverageError("conditional import owner requires exact staged evidence merged with its source outcome")
         for token in ('"correlation_version"', '"request_id"', '"sha256"', '"import_job"', '"import_job_record"', '"import_job_error"'):

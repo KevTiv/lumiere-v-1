@@ -847,7 +847,7 @@ function ErpAiChatPanel({
         : undefined
       if (domainRead) {
         const result = await readAssistantDomainRead(domainRead, {
-          companyId: operatingCompanyId, locale: i18n.resolvedLanguage ?? "en", signal,
+          organizationId: orgId, companyId: operatingCompanyId, locale: i18n.resolvedLanguage ?? "en", signal,
         })
         if (!isCurrent()) return { content: "", sources: [] as ChatMessageSourceRef[] }
         await saveReply({ userText, assistantText: result.content, sources: result.sources, uiContext })
