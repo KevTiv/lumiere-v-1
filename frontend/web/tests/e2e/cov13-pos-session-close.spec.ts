@@ -265,9 +265,9 @@ test.describe(
       await page.reload()
       await expect(page.getByTestId("pos-session-close")).toHaveCount(0)
       await page.getByRole("tab", { name: "Orders", exact: true }).click()
-      const savedOrders = page.getByTestId("pos-session-orders")
-      await expect(savedOrders.getByText(/TICKET-/)).toBeVisible()
-      await expect(savedOrders.getByText(/49[.,]99/).first()).toBeVisible()
+      const ticket = page.getByTestId("pos-session-orders").getByRole("row").filter({ hasText: /TICKET-/ })
+      await expect(ticket).toBeVisible()
+      await expect(ticket.getByText(/49[.,]99/)).toBeVisible()
 
       const stale = await replay(page, closed.request())
       expect(stale.status()).toBe(422)
