@@ -22,8 +22,9 @@ import {
 const some = <T>(value: T) => ({ some: value })
 const none = { none: [] as [] }
 
-async function openProjectsTab(page: Page, tabId: string) {
-  await selectModuleTab(page, "projects", tabId)
+async function openTimesheets(page: Page) {
+  await gotoModule(page, "/projects?tab=timesheets", "projects")
+  await selectModuleTab(page, "projects", "timesheets")
 }
 
 async function fetchFirstCompanyId(page: Page): Promise<number> {
@@ -80,8 +81,7 @@ async function fetchTimesheetIdByName(page: Page, name: string): Promise<number>
 
 test.describe("Projects wave A lifecycle e2e @projects", () => {
   test("timesheet toolbar exposes validate + bill actions @p0", async ({ page }) => {
-    await gotoModule(page, "/projects", "projects")
-    await openProjectsTab(page, "timesheets")
+    await openTimesheets(page)
     await expectRowActionsOffered(page, ["validate-timesheets", "bill-timesheets"])
     await expectNoAppError(page)
   })
@@ -276,16 +276,13 @@ test.describe("Projects wave A lifecycle e2e @projects", () => {
     const unbilled = await page.request.get("/api/query/timesheets-unbilled")
     expect(unbilled.ok()).toBeTruthy()
 
-    await page.reload()
-    await gotoModule(page, "/projects", "projects")
-    await openProjectsTab(page, "timesheets")
+    await openTimesheets(page)
     await expect(page.getByText(tsName).first()).toBeVisible({ timeout: 45_000 })
     await expectNoAppError(page)
   })
 
   test("bill form opens for timesheet selection @p0", async ({ page }) => {
-    await gotoModule(page, "/projects", "projects")
-    await openProjectsTab(page, "timesheets")
+    await openTimesheets(page)
 
     // Select first row when present so Bill modal can open.
     const row = page.locator("tbody tr").first()
