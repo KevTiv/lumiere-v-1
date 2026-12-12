@@ -3,7 +3,6 @@ import { readFile } from "node:fs/promises"
 import { expect, test, type Download, type Page, type Request } from "@playwright/test"
 
 import {
-  callReducerBff,
   chooseFirstEnabledOption,
   chooseSelectOptionByLabel,
   fetchSessionOrganizationId,
@@ -30,10 +29,27 @@ async function rows(page: Page, resource: string): Promise<Row[]> {
   return ((await response.json()) as { data?: Row[] }).data ?? []
 }
 
-async function openDashboardView(page: Page, dashboardId: number) {
-  await gotoModule(page, "/reports", "reports")
+async function selectDashboard(page: Page, dashboardId: number) {
+  await gotoModule(page, "/reports?tab=dashboards", "reports")
   await selectModuleTab(page, "reports", "dashboards")
   await selectEntityRowById(page, dashboardId)
+}
+
+async function shareDashboardWithRole(page: Page, dashboardId: number, roleId: number | null) {
+  await selectDashboard(page, dashboardId)
+  await page.getByTestId("entity-action-share-dashboard").click()
+  await fillField(page, "teamId", roleId === null ? "" : String(roleId))
+  const [shared] = await Promise.all([
+    page.waitForResponse((response) => matchesOperationResponse(response, "share_dashboard"), {
+      timeout: 45_000,
+    }),
+    submitForm(page, "share-dashboard"),
+  ])
+  expect(shared.ok(), await shared.text()).toBe(true)
+}
+
+async function openDashboardView(page: Page, dashboardId: number) {
+  await selectDashboard(page, dashboardId)
   const view = page.getByTestId("entity-action-view-dashboard")
   await expect(view).toBeEnabled()
   await view.click()
@@ -296,17 +312,11 @@ test.describe(
         "dashboard_widget:read",
         "sale_order:read",
       ], companyId)
-      const shareWithRoles = (roles: number[]) =>
-        callReducerBff(page, "share_dashboard", [
-          organizationId,
-          dashboardId,
-          { share_with: [], share_with_groups: roles },
-        ])
       await withActor(page.context().browser()!, reportViewer, async (viewer) => {
         const readDashboard = async () =>
           (await rows(viewer, "dashboards")).find((row) => scalarQueryId(row.id) === dashboardId)
         expect(await readDashboard(), "new dashboard is private").toBeUndefined()
-        await shareWithRoles([reportViewer.roleId])
+        await shareDashboardWithRole(page, dashboardId, reportViewer.roleId)
         await expect.poll(readDashboard, { timeout: 15_000 }).toBeDefined()
         const shared = await readDashboard()
         expect(shared?.shareWith ?? shared?.share_with).toBeUndefined()
@@ -330,7 +340,7 @@ test.describe(
         await expect(blockedExport).toBeDisabled()
         await expect(blockedExport).toHaveAttribute("title", await alert.innerText())
 
-        await shareWithRoles([])
+        await shareDashboardWithRole(page, dashboardId, null)
         await expect.poll(readDashboard, { timeout: 15_000 }).toBeUndefined()
       })
     })
