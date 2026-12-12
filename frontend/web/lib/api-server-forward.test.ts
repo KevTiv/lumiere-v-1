@@ -88,6 +88,18 @@ describe("authoritative draft readback gateway URL", () => {
     else process.env.NEXT_PUBLIC_API_GATEWAY_URL = directGateway
   })
 
+  it("forwards the reviewed draft and dashboard endpoints without redirecting other reports", () => {
+    const paths = [
+      "/api/inventory/reviewed-stock-drafts/9/65f9ec6e-1fe1-4fdb-a72a-fa4b0d1cb4fc?organizationId=12",
+      "/api/reports/dashboards/9/8/publish",
+    ]
+    delete process.env.NEXT_PUBLIC_API_GATEWAY_URL
+    for (const path of paths) assert.equal(apiUrl(path), path)
+    process.env.NEXT_PUBLIC_API_GATEWAY_URL = "https://api.example.test/"
+    for (const path of paths) assert.equal(apiUrl(path), "https://api.example.test/v1" + path.slice(4))
+    assert.equal(apiUrl("/api/reports/catalog"), "/api/reports/catalog")
+  })
+
   it("preserves the registered exact-resource path through direct Rust gateway mode", () => {
     process.env.NEXT_PUBLIC_API_GATEWAY_URL = "https://api.example.test/"
     assert.equal(
