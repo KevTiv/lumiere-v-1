@@ -1,3 +1,4 @@
+import { z } from "zod"
 import {
   manufacturingOrderRecordPageHref,
   moduleTabHref,
@@ -38,15 +39,20 @@ export function submittedImportTarget(job: ImportJobRow) {
   return { entity, ...destinations[entity] }
 }
 
+const trackedRequest = z.object({
+  correlation_version: z.literal(1),
+  company_id: z.number().safe().positive(),
+  request_id: z.string().regex(/^[a-f0-9]{32}$/),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+})
+
 /** A page reload may read a receipt only from the original tracked request in this company. */
 export function submittedImportLookup(job: ImportJobRow, companyId: number) {
   const target = submittedImportTarget(job)
   if (!target || !job.metadata) return null
   try {
-    const metadata: Record<string, unknown> | null = JSON.parse(job.metadata)
-    if (metadata?.correlation_version !== 1 || metadata.company_id !== companyId ||
-      typeof metadata.request_id !== "string" || !/^[a-f0-9]{32}$/.test(metadata.request_id) ||
-      typeof metadata.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(metadata.sha256)) return null
+    const metadata = trackedRequest.parse(JSON.parse(job.metadata))
+    if (metadata.company_id !== companyId) return null
     return {
       request: { entity: target.entity, requestId: metadata.request_id, companyId: String(companyId) },
       hash: metadata.sha256,

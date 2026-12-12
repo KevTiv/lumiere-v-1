@@ -13,7 +13,8 @@ test("range wiring preserves current headcount and approval/export queues", () =
   assert.match(source, /const headcountLabel = t\("hr\.dashboard\.headcount"\)/)
   assert.match(source, /t\("hr\.dashboard\.unspecifiedLeaveType"\)/)
   assert.match(source, /const activeEmployees = employees\.filter\(\(e\) => e\.isActive\)/)
-  assert.match(source, /const pendingLeaves = leavesToApprove\.length/)
+  assert.match(source, /const leavesToApproveRead = useCompanyReviewQueue\(\s*"leaves-to-approve", moduleCollection\(useLeavesToApprove\(orgId\)\), orgId, operatingCompanyId/)
+  assert.match(source, /const pendingLeaves = canApproveLeave && leavesToApproveRead\.state\.status === "ready" \? leavesToApprove\.length : null/)
   assert.match(source, /const payslipExportQueue = payslipsToExport\.length/)
 })
 test("known hire and termination intervals reconstruct old headcount without invented hires", () => {
