@@ -217,6 +217,7 @@ static GLOBAL_HTTP_SQL_EXCLUDED_COLUMNS: Lazy<HashSet<String>> = Lazy::new(|| {
 // Operational readbacks use these additional fields only when permitted by
 // the actor's existing field selection in resolve_http_sql_columns.
 const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
+    ("proposals", "Proposal", &["award_approved_at"]),
     (
         "pos-configs",
         "PosConfig",
@@ -265,11 +266,7 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
         &["confirmation_date", "user_id"],
     ),
     ("account-moves", "AccountMove", &["invoice_user_id"]),
-    (
-        "proposals",
-        "Proposal",
-        &["deadline", "award_approved_at", "create_date"],
-    ),
+    ("proposals", "Proposal", &["deadline", "create_date"]),
     (
         "resource-capacity-by-employee",
         "ResourceCapacitySnapshot",
@@ -1082,11 +1079,12 @@ pub fn resolve_http_sql_columns(
             cols.push(field.into());
         }
     }
-    if let Some((_, _, operational_fields)) = OPERATIONAL_PROJECTIONS
-        .iter()
-        .find(|(resource, _, _)| *resource == resource_key)
-    {
-        for &field in *operational_fields {
+    // A resource can have separate action and workspace projections.
+    for &(resource, _, fields) in OPERATIONAL_PROJECTIONS {
+        if resource != resource_key {
+            continue;
+        }
+        for &field in fields {
             if !cols.iter().any(|column| column == field)
                 && field_access.is_none_or(|access| {
                     has_resource_field_projection_permission(Some(access), resource_key, field)
@@ -1481,13 +1479,13 @@ mod tests {
     #[test]
     fn operational_projections_use_generated_columns_and_respect_masks() {
         let operator = field_access(&[
+            "module:proposals:read",
             "module:pos:read",
             "module:manufacturing:read",
             "module:inventory:read",
             "module:purchasing:read",
             "module:sales:read",
             "module:accounting:read",
-            "module:proposals:read",
             "module:projects:read",
             "module:hr:read",
             "activity:read",
