@@ -16,7 +16,8 @@ const versionPage = scope.extend({ workbookId: id, versions: z.array(z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/), fileName: z.string(),
 })).max(50) })
 
-type DirectoryScope = { organizationId: number; companyId: number; identity: string }
+export type WorkbookSelection = { id: string; name: string; revision: number }
+export type DirectoryScope = { organizationId: number; companyId: number; identity: string }
 async function readPage<T extends { organizationId: string; companyId: string }>(
   url: string, reader: { parse(value: unknown): T }, context: DirectoryScope, signal: AbortSignal,
 ) {
@@ -57,7 +58,7 @@ function VersionHistory({ book, context }: { book: string; context: DirectorySco
   </div>
 }
 
-export function WorkbookDirectory({ context }: { context: DirectoryScope }) {
+export function WorkbookDirectory({ context, onPrepare }: { context: DirectoryScope; onPrepare?: (book: WorkbookSelection) => void }) {
   const { t } = useTranslation()
   const [input, setInput] = useState("")
   const [search, setSearch] = useState("")
@@ -75,7 +76,7 @@ export function WorkbookDirectory({ context }: { context: DirectoryScope }) {
       setSearch(input.trim()); setAfter(""); setExpanded("")
     }}>
       <input type="search" maxLength={128} value={input} onChange={(event) => setInput(event.target.value)}
-        aria-label={t("workbookActivity.search")} placeholder={t("workbookActivity.search")} className="rounded border bg-background px-3 py-1" />
+        aria-label={t("workbookActivity.search")} placeholder={t("workbookActivity.search")} className="min-w-0 flex-1 rounded border bg-background px-3 py-1" />
       <button type="submit" className="text-primary underline">{t("workbookActivity.find")}</button>
     </form>
     {query.isError ? <p role="alert">{t("workbookActivity.error")}</p>
@@ -83,11 +84,16 @@ export function WorkbookDirectory({ context }: { context: DirectoryScope }) {
       : books.length === 0 ? <p>{t("workbookActivity.noMatches")}</p>
       : <ul className="divide-y divide-border rounded-lg border">{books.map(book => <li key={book.id} className="space-y-2 p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <Link className="font-medium text-primary underline"
-            href={workbookImportHref(context.companyId, book.id)}>{book.name}</Link>
+          {onPrepare ? <div className="min-w-0">
+            <p className="break-all font-medium">{book.name}</p>
+            <code className="break-all text-xs text-muted-foreground">{book.id}</code>
+          </div> : <Link className="break-all font-medium text-primary underline"
+            href={workbookImportHref(context.companyId, book.id)}>{book.name}</Link>}
           <button type="button" className="text-sm text-primary underline" aria-expanded={expanded === book.id}
             onClick={() => setExpanded(expanded === book.id ? "" : book.id)}>{t("workbookActivity.versions", { count: book.revision, revision: book.revision })}</button>
         </div>
+        {onPrepare && <button type="button" disabled={query.isFetching} className="text-sm text-primary underline"
+          onClick={() => onPrepare(book)}>{t("workbookActivity.prepareReview")}</button>}
         {expanded === book.id && <VersionHistory key={book.id} book={book.id} context={context} />}
       </li>)}</ul>}
     {after && <button className="mr-3 text-primary underline" onClick={() => setAfter("")}>{t("workbookActivity.firstPage")}</button>}

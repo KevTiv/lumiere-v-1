@@ -327,8 +327,8 @@ function PosSessionPageLoaded({
                       key={`${orgId}:${operatingCompanyId}:${id}`}
                       scope={{ organizationId: orgId, companyId: operatingCompanyId, sessionId: id, configId: parseStrictU64(configId) ?? 0n }}
                       currencyId={currencyId}
-                      orderIds={session.orderIds ?? session.order_ids}
-                      orderCount={session.orderCount ?? session.order_count}
+                      orderIds={session.orderIds}
+                      orderCount={session.orderCount}
                     />
                   ) : (
                     <SessionOrders key={`${orgId}:${operatingCompanyId}:${id}`}
