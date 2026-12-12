@@ -39,7 +39,7 @@ function num(v: unknown, fallback = 0): number {
 }
 
 const DEFAULT_MODULE_CONFIG: ModuleConfigInput = {
-  moduleAccount: true,
+  moduleAccount: false,
   moduleInvoice: false,
   modulePosHr: false,
   modulePosRestaurant: false,
@@ -111,7 +111,11 @@ export function toCreatePosConfigParams(
       return v == null ? undefined : String(v)
     })(),
     availablePricelistIds: u64IdArrayFromForm(field(formData, "availablePricelistIds", "available_pricelist_ids")),
-    moduleConfig: DEFAULT_MODULE_CONFIG,
+    moduleConfig: {
+      ...DEFAULT_MODULE_CONFIG,
+      moduleAccount: field(formData, "postReceipts", "post_receipts") === true,
+      cashControl: field(formData, "cashControl", "cash_control") === true,
+    },
   }
 }
 
@@ -123,12 +127,18 @@ export function toCreatePosOrderLineParams(
   if (productId === null) return null
   const uomId = requiredBigIntU64(line.uomId ?? line.uom_id) ?? defaults?.uomId
   if (uomId === null || uomId === undefined) return null
-  const qty = num(line.qty ?? line.quantity, 0)
+  const refundedOrderlineId = requiredBigIntU64(field(line, "refundedOrderlineId", "refunded_orderline_id"))
+  const qty = num(line.qty ?? line.quantity ?? 1)
+  if (refundedOrderlineId === null) {
+    if (qty <= 0) return null
+  } else if (refundedOrderlineId === 0n || qty >= 0 || !Number.isSafeInteger(qty)) {
+    return null
+  }
   const priceUnit = num(line.priceUnit ?? line.unit_price ?? line.price, 0)
   const discount = num(line.discount ?? line.discount_pct, 0)
   return {
     productId,
-    qty: qty > 0 ? qty : 1,
+    qty,
     uomId,
     priceUnit,
     discount,
@@ -151,7 +161,7 @@ export function toCreatePosOrderLineParams(
     isRewardLine: line.isRewardLine === true || line.is_reward_line === true,
     rewardId: optionalBigIntU64(line.rewardId ?? line.reward_id),
     couponId: optionalBigIntU64(line.couponId ?? line.coupon_id),
-    refundedOrderlineId: optionalBigIntU64(line.refundedOrderlineId ?? line.refunded_orderline_id),
+    refundedOrderlineId: refundedOrderlineId ?? undefined,
     loyaltyPoints: (() => {
       const v = line.loyaltyPoints ?? line.loyalty_points
       return v == null || v === "" ? undefined : num(v)
@@ -198,10 +208,10 @@ export function toCreatePosOrderParams(
   const lines: CreatePosOrderLineParams[] = []
   if (Array.isArray(linesRaw)) {
     for (const line of linesRaw) {
-      if (line && typeof line === "object") {
-        const mapped = toCreatePosOrderLineParams(line as Record<string, unknown>, defaults)
-        if (mapped) lines.push(mapped)
-      }
+      if (!line || typeof line !== "object" || Array.isArray(line)) return null
+      const mapped = toCreatePosOrderLineParams(line as Record<string, unknown>, defaults)
+      if (!mapped) return null
+      lines.push(mapped)
     }
   }
   const paymentsRaw = field(formData, "payments", "payments")

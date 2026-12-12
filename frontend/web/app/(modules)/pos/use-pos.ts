@@ -28,7 +28,7 @@ import {
   usePosTerminals,
   useUpdatePosTerminal,
 } from '@lumiere/query-hooks/hooks/pos';
-import type { CreatePosConfigParams } from '@lumiere/stdb/types';
+import { toCreatePosConfigParams } from '@lumiere/erp-shared/pos-create-params';
 
 import { canPostPosProduct, posCheckoutTotals, posSessionOwner } from './pos-checkout';
 import { manualTenderKind, type RegisterMethod, type PosTender } from '@lumiere/erp-shared/pos-tenders';
@@ -431,55 +431,16 @@ export function usePOS(
         if (!method) throw new Error('Choose an active payment method from this company.');
         paymentMethodIds.add(method);
       }
-      const params: CreatePosConfigParams = {
-        name,
-        warehouseId,
-        journalId,
-        pricelistId,
-        currencyId,
-        stockLocationId,
-        pickingTypeId,
-        paymentMethodIds: [...paymentMethodIds],
-        invoiceJournalId: undefined,
-        tipProductId: undefined,
-        ifaceStartCategId: undefined,
-        ifaceAvailableCategIds: [],
-        fposId: undefined,
-        teamId: undefined,
-        crmTeamId: undefined,
-        routeId: undefined,
-        partnerId: undefined,
-        analyticAccountId: undefined,
-        trustedConfigIds: [],
-        receiptHeader: undefined,
-        receiptFooter: undefined,
-        proxyIp: undefined,
-        availablePricelistIds: [],
-        moduleConfig: {
-          moduleAccount: data.postReceipts === true,
-          moduleInvoice: false,
-          modulePosHr: false,
-          modulePosRestaurant: false,
-          modulePosDiscount: false,
-          modulePosLoyalty: false,
-          modulePosMercury: false,
-          modulePosReprint: false,
-          modulePosRestaurantAppointment: false,
-          modulePosRestaurantPreparationDisplay: false,
-          modulePosStripe: false,
-          modulePosSix: false,
-          modulePosAdyen: false,
-          modulePosPaytm: false,
-          modulePosVantiv: false,
-          modulePosIngenico: false,
-          isPosbox: false,
-          ifaceTaxIncluded: false,
-          taxRegimeSelection: false,
-          taxRegime: false,
+      const params = toCreatePosConfigParams(
+        {
+          name,
+          paymentMethodIds: [...paymentMethodIds],
+          postReceipts: data.postReceipts === true,
           cashControl: setupPaymentMethods.some(({ id, kind }) => kind === 'cash' && paymentMethodIds.has(BigInt(id))),
-          autoValidateTerminalPayment: false,
         },
-      };
+        { warehouseId, journalId, pricelistId, currencyId, stockLocationId, pickingTypeId },
+      );
+      if (!params) throw new Error('Choose a name for the register.');
       await createPosConfig.mutateAsync(params);
     });
 
