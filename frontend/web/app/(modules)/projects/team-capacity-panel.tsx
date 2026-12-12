@@ -9,7 +9,7 @@ import { moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { OperationalFollowups } from "../../../components/operational-followups"
 import type { CompanyScope } from "../../../components/operational-followups-model"
-import { teamCapacity } from "./team-capacity"
+import { reassignmentPreview, teamCapacity } from "./team-capacity"
 
 const dateLabel = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
@@ -83,6 +83,9 @@ export function TeamCapacityPanel(props: Props) {
             {hours.format(row.remaining)}
             {row.capacity != null && " / " + hours.format(row.capacity)} h
           </span>
+          {row.remaining < 0 && row.bookings.length > 0 && (
+            <CapacityPreview preview={reassignmentPreview(row, work)} hours={hours} />
+          )}
           {row.bookings.length > 0 && (
             <details className="w-full">
               <summary className="cursor-pointer text-sm">
@@ -91,7 +94,10 @@ export function TeamCapacityPanel(props: Props) {
               <ul className="divide-y">
                 {row.bookings.map((booking) => (
                   <li key={booking.id} className="flex flex-wrap justify-between gap-2 py-1">
-                    <Link className="wrap-anywhere underline" href={projectRecordPageHref(booking.projectId)}>
+                    <Link
+                      className="wrap-anywhere underline"
+                      href={projectRecordPageHref(booking.projectId) + "?companyId=" + props.scope.companyId}
+                    >
                       {booking.project}
                     </Link>
                     <span className="text-muted-foreground">
@@ -105,5 +111,30 @@ export function TeamCapacityPanel(props: Props) {
         </>
       )}
     />
+  )
+}
+
+function CapacityPreview({
+  preview,
+  hours,
+}: {
+  preview: ReturnType<typeof reassignmentPreview>
+  hours: Intl.NumberFormat
+}) {
+  const { t } = useTranslation()
+  return (
+    <details className="w-full">
+      <summary className="cursor-pointer text-sm">{t("operationalWorkspaces.reviewDraft.capacity")}</summary>
+      <p>
+        {preview
+          ? t("operationalWorkspaces.reviewDraft.capacityChange", {
+              employee: preview.employee,
+              hours: hours.format(preview.hours),
+              remaining: hours.format(preview.remaining),
+            })
+          : t("operationalWorkspaces.reviewDraft.capacityNone")}
+      </p>
+      <p className="text-xs text-muted-foreground">{t("operationalWorkspaces.reviewDraft.capacityHint")}</p>
+    </details>
   )
 }

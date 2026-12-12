@@ -1,11 +1,12 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import Link from "next/link"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { moduleTabHref } from "@lumiere/erp-shared/record-links"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { formattingLocale, useTranslation } from "@lumiere/i18n"
-import { usePermission } from "@lumiere/ui"
+import { usePermission, useRBAC } from "@lumiere/ui"
 import { Button } from "@lumiere/ui/components/button"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
 import { OrderLinks } from "./production-order-links"
@@ -18,9 +19,21 @@ import {
 } from "../inventory/use-availability-source"
 import { productionDemand } from "./manufacturing-material-stock"
 
+const StockAvailabilityPanel = dynamic(() =>
+  import("../inventory/stock-availability-panel").then((module) => module.StockAvailabilityPanel),
+)
+
 export function ProductionDemandPanel({ scope }: { scope: AvailabilityScope }) {
   const { t, i18n } = useTranslation()
   const canOpenStock = usePermission("module:inventory", "read").allowed
+  const { permissionsReady, checkPermission } = useRBAC()
+  const canCompare =
+    canOpenStock &&
+    permissionsReady &&
+    ["product", "uom", "stock_quant", "stock_move", "stock_picking", "stock_location", "warehouse"].every(
+      (resource) => checkPermission(resource, "read").allowed,
+    )
+  const [selectedStock, setSelectedStock] = useState<string>()
   const orders = useAvailabilitySource("mrp-productions", scope)
   const boms = useAvailabilitySource("mrp-boms", scope)
   const lines = useAvailabilitySource("mrp-bom-lines", scope)
@@ -47,6 +60,8 @@ export function ProductionDemandPanel({ scope }: { scope: AvailabilityScope }) {
         : null,
     [state.status, orders.data, boms.data, lines.data, quants.data, products.data, organizationId, companyId],
   )
+  const selected =
+    canCompare && demand?.rows.find(({ stock }) => stock && stock.id === selectedStock && stock.shortage > 0)
   const unitNames = useMemo(
     () =>
       new Map(
@@ -180,7 +195,22 @@ export function ProductionDemandPanel({ scope }: { scope: AvailabilityScope }) {
                   header: t("operationalWorkspaces.p2.manufacturing.orders", {
                     defaultValue: "Affected orders",
                   }),
-                  render: ({ orderIds }) => <OrderLinks tab="materials" ids={orderIds} />,
+                  render: ({ orderIds, stock }) => (
+                    <div className="space-y-1">
+                      <OrderLinks tab="materials" ids={orderIds} />
+                      {canCompare && stock && stock.shortage > 0 && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          type="button"
+                          aria-expanded={selectedStock === stock.id}
+                          onClick={() => setSelectedStock(selectedStock === stock.id ? undefined : stock.id)}
+                        >
+                          {t("operationalWorkspaces.reviewDraft.materials")}
+                        </Button>
+                      )}
+                    </div>
+                  ),
                 },
               ]}
             />
@@ -192,6 +222,18 @@ export function ProductionDemandPanel({ scope }: { scope: AvailabilityScope }) {
                 })}
               </p>
             )
+          )}
+          {selected && selected.stock && (
+            <div className="space-y-2">
+              <p>{t("operationalWorkspaces.reviewDraft.materialsHint")}</p>
+              <OrderLinks tab="materials" ids={selected.orderIds} />
+              <StockAvailabilityPanel
+                key={`${organizationId}/${companyId}/${selected.stock.id}/${selected.required}`}
+                scope={scope}
+                focus={{ kind: "stock", id: selected.stock.id }}
+                componentDemand={selected}
+              />
+            </div>
           )}
         </>
       )}

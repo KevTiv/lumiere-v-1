@@ -26,6 +26,7 @@ import {
   resolveStockFocus,
   type StockFocus,
 } from "./stock-availability-selection"
+import { StockDraftSession } from "./stock-draft-session"
 import { SupplyOptions } from "./supply-options"
 import { stockMinimum } from "./supply-options-model"
 import {
@@ -36,7 +37,13 @@ import {
 
 const grid = "grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3"
 
-export function StockAvailabilityPanel({ scope, focus }: { scope: AvailabilityScope; focus?: StockFocus }) {
+interface StockAvailabilityProps {
+  scope: AvailabilityScope
+  focus?: StockFocus
+  componentDemand?: { productId: string; locationId: string; uomId: string; required: number }
+}
+
+export function StockAvailabilityPanel({ scope, focus, componentDemand }: StockAvailabilityProps) {
   const { t } = useTranslation()
   const { checkPermission, permissionsReady } = useRBAC()
   const id = useId()
@@ -48,7 +55,7 @@ export function StockAvailabilityPanel({ scope, focus }: { scope: AvailabilitySc
   const [selectedProduct, setProduct] = useState("")
   const [selectedLocation, setLocation] = useState("")
   const [selectedVariant, setVariant] = useState("")
-  const [quantity, setQuantity] = useState<number | string>("")
+  const [quantity, setQuantity] = useState<number | string>(componentDemand?.required ?? "")
   const [dueDate, setDueDate] = useState(today)
   const products = useAvailabilitySource("products", scope)
   const units = useAvailabilitySource("uoms", scope)
@@ -98,7 +105,14 @@ export function StockAvailabilityPanel({ scope, focus }: { scope: AvailabilitySc
   const invalidQuantity =
     quantity !== "" && (typeof quantity !== "number" || quantity <= 0 || !Number.isFinite(quantity))
   const invalidDate = !dueDate || dueDate < today
-  const eligible = state.status === "ready" && product && location && variantReady
+  // A changed quant must never redirect a manufacturing requirement to a different component or unit.
+  const matchesComponent =
+    !componentDemand ||
+    (componentDemand.productId === productId &&
+      componentDemand.locationId === locationId &&
+      componentDemand.uomId === product?.uomId &&
+      variant === "base")
+  const eligible = state.status === "ready" && product && location && variantReady && matchesComponent
   const input: StockAvailabilityInput | null =
     eligible && !invalidQuantity && !invalidDate && quants.data && moves.data && pickings.data
       ? {
@@ -130,6 +144,7 @@ export function StockAvailabilityPanel({ scope, focus }: { scope: AvailabilitySc
       ? stockMinimum(input, rules.data.rows)
       : null
   const unavailable =
+    !matchesComponent ||
     !productOptions.length ||
     !locationOptions.length ||
     (focus && (!product || (focus.kind === "stock" && (!location || !variantReady))))
@@ -137,12 +152,7 @@ export function StockAvailabilityPanel({ scope, focus }: { scope: AvailabilitySc
   const refreshed = Math.min(...sources.map((source) => source.dataUpdatedAt))
   const inactive = state.status !== "ready"
   return (
-    <section
-      className="min-w-0 space-y-3 rounded-lg border p-3 text-sm [overflow-wrap:anywhere]"
-      aria-label={title}
-      aria-busy={state.status === "loading"}
-      data-testid="stock-availability"
-    >
+    <StockDraftSession scope={scope} title={title} loading={state.status === "loading"}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className={workspaceStyles.sectionTitle}>{title}</h3>
         {!inactive && (
@@ -306,7 +316,14 @@ export function StockAvailabilityPanel({ scope, focus }: { scope: AvailabilitySc
                   })}
                 </p>
               ) : input && result ? (
-                <StockResult input={input} result={result} unit={product.unit} minimum={minimum} />
+                <StockResult
+                  input={input}
+                  result={result}
+                  unit={product.unit}
+                  product={product.label}
+                  destination={location.label}
+                  minimum={minimum}
+                />
               ) : (
                 <p role="status">
                   {t("operationalWorkspaces.availability.incomplete", {
@@ -319,7 +336,7 @@ export function StockAvailabilityPanel({ scope, focus }: { scope: AvailabilitySc
           )}
         </>
       )}
-    </section>
+    </StockDraftSession>
   )
 }
 
@@ -327,12 +344,16 @@ function StockResult({
   input,
   result,
   unit,
+  product,
+  destination,
   minimum,
 }: {
   minimum: number | null
   input: StockAvailabilityInput
   result: StockAvailability
   unit: string
+  product: string
+  destination: string
 }) {
   const { t, i18n } = useTranslation()
   const format = new Intl.NumberFormat(formattingLocale(i18n.language), { maximumSignificantDigits: 15 })
@@ -483,7 +504,15 @@ function StockResult({
           <TablePager {...stocks} />
         </details>
       )}
-      {result.shortage > 0 && <SupplyOptions input={input} shortfall={result.shortage} />}
+      {result.shortage > 0 && (
+        <SupplyOptions
+          input={input}
+          shortfall={result.shortage}
+          product={product}
+          destination={destination}
+          unit={unit}
+        />
+      )}
     </>
   )
 }

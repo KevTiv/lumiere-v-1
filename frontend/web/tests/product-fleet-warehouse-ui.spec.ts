@@ -835,7 +835,7 @@ test("Fleet operators without setup rights can see the blocker without a setup a
   expect(fixture.dispatches).toHaveLength(0);
 });
 
-async function operationalWarehouseFixture(page: Page, mainMinimum?: number) {
+async function operationalWarehouseFixture(page: Page, mainMinimum?: number, donor = { available: 6 }) {
   await page.clock.setFixedTime(new Date("2026-12-12T10:00:00Z"));
   const scope = { organizationId: "7", companyId: "11" };
   const location = { ...scope, active: true, usage: "internal", scrapLocation: false };
@@ -885,7 +885,14 @@ async function operationalWarehouseFixture(page: Page, mainMinimum?: number) {
     uoms: [{ id: "13", organizationId: "7", name: "bag", isActive: true }],
     "stock-quants": [
       { ...item, id: "111", locationId: "119", quantity: 12, reservedQuantity: 4, availableQuantity: 8 },
-      { ...item, id: "112", locationId: "120", quantity: 6, reservedQuantity: 0, availableQuantity: 6 },
+      {
+        ...item,
+        id: "112",
+        locationId: "120",
+        get quantity() { return donor.available; },
+        reservedQuantity: 0,
+        get availableQuantity() { return donor.available; },
+      },
     ],
     "stock-locations": [
       { ...location, id: "119", name: "Main store" },
@@ -1084,5 +1091,140 @@ test("Products links dated sales to the source and checks availability without w
   await page.getByText("Main store").last().click();
   await stock.getByLabel("Additional demand", { exact: false }).fill("12");
   await expect(stock).toContainText("4 bag short");
+  expect(writes).toEqual([]);
+});
+
+async function openDraftSources(page: Page) {
+  await page.goto("/warehouse-company-scope");
+  await page.getByTestId("entity-row-111").getByRole("checkbox").check();
+  await page.getByTestId("insight-open-stock-availability").click();
+  const panel = page.getByTestId("stock-availability");
+  const needed = panel.getByLabel(/Needed by/);
+  await needed.fill("2026-12-15");
+  await needed.blur();
+  await panel.getByLabel(/Additional demand/).fill("12");
+  await panel.getByRole("button", { name: "Compare sources" }).click();
+  return panel;
+}
+
+test("A reviewed purchase survives a lost response and opens the exact saved order", async ({ page }) => {
+  test.setTimeout(150_000);
+  const writes = await operationalWarehouseFixture(page);
+  const requests: string[] = [];
+  let key = "";
+  await page.route("**/api/inventory/reviewed-stock-drafts/11/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    requests.push(req.method());
+    if (req.method() === "POST") {
+      key = url.pathname.split("/").at(-1)!;
+      expect(req.postDataJSON()).toEqual({
+        organizationId: "7",
+        review: {
+          productId: "41",
+          variantId: null,
+          uomId: "13",
+          locationId: "119",
+          today: "2026-12-12",
+          dueDate: "2026-12-15",
+          quantity: 12,
+          shortfall: 4,
+          draftQuantity: 4,
+          arrival: "2026-12-14",
+          source: {
+            kind: "purchase",
+            offerId: "1",
+            vendorId: "81",
+            currencyId: "2",
+            unitPrice: 28500,
+            minimum: 2,
+          },
+        },
+      });
+      return route.fulfill({ status: 504, json: { error: "timeout" } });
+    }
+    expect(url.searchParams.get("organizationId")).toBe("7");
+    expect(url.pathname.split("/").at(-1)).toBe(key);
+    return route.fulfill({
+      json: {
+        organizationId: "7",
+        companyId: "11",
+        idempotencyKey: key,
+        kind: "purchase",
+        id: "9007199254740993",
+      },
+    });
+  });
+  const panel = await openDraftSources(page);
+  await panel.getByText(/Hillside Mill ·/).click();
+  await expect(panel.getByRole("button", { name: "Review purchase draft" })).toHaveCount(0);
+  await panel.getByText(/Valley Feeds ·/).click();
+  const review = panel.getByRole("button", { name: "Review purchase draft" });
+  await review.click();
+  const preview = panel.getByTestId("stock-draft-review");
+  await expect(preview).toContainText("Freight has not been quoted");
+  await expect(preview).toContainText("114,000");
+  await preview.getByRole("button", { name: "Cancel" }).click();
+  await expect(review).toBeFocused();
+  expect([...writes, ...requests]).toEqual([]);
+  await review.click();
+  await preview.getByRole("button", { name: "Save draft" }).click();
+  await panel.getByRole("button", { name: "Check draft" }).click();
+  await expect(panel.getByRole("link", { name: /Open purchase order/ })).toHaveAttribute(
+    "href",
+    "/purchasing/orders/9007199254740993?companyId=11",
+  );
+  expect(requests).toEqual(["POST", "GET"]);
+  expect(writes).toEqual([]);
+});
+
+test("A changed donor balance requires a new transfer review and shows the remaining shortage", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const donor = { available: 6 };
+  const writes = await operationalWarehouseFixture(page, undefined, donor);
+  const keys: string[] = [];
+  await page.route("**/api/inventory/reviewed-stock-drafts/11/**", async (route) => {
+    const req = route.request();
+    expect(req.method()).toBe("POST");
+    const idempotencyKey = new URL(req.url()).pathname.split("/").at(-1)!;
+    keys.push(idempotencyKey);
+    const review = req.postDataJSON().review;
+    expect(review.source).toEqual({
+      kind: "transfer",
+      locationId: "120",
+      minimum: 2,
+      available: donor.available,
+      committed: 0,
+    });
+    expect(review.draftQuantity).toBe(donor.available - 2);
+    if (keys.length === 1) {
+      donor.available = 5;
+      return route.fulfill({ status: 409, json: { error: "stock_review_stale" } });
+    }
+    return route.fulfill({
+      json: { organizationId: "7", companyId: "11", idempotencyKey, kind: "transfer", id: "903" },
+    });
+  });
+  const panel = await openDraftSources(page);
+  const review = panel.getByRole("button", { name: "Review transfer draft" });
+  const save = panel.getByRole("button", { name: "Save draft" });
+  await panel.getByText("Remera · 4").click();
+  await review.click();
+  await save.click();
+  await expect(panel).toContainText("Review the refreshed stock");
+  await panel.getByRole("button", { name: "Compare sources" }).click();
+  await panel.getByText("Remera · 3").click();
+  await review.click();
+  await expect(panel.getByTestId("stock-draft-review")).toContainText("Still needed after transfer · 1 bag");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  await save.click();
+  await expect(panel.getByRole("link", { name: /Open transfer/ })).toHaveAttribute(
+    "href",
+    "/inventory/transfers/903?companyId=11",
+  );
+  expect(new Set(keys).size).toBe(2);
   expect(writes).toEqual([]);
 });

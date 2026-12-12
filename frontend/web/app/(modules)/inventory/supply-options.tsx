@@ -11,7 +11,8 @@ import { Skeleton } from "@lumiere/ui/components/skeleton"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { mergeModuleStates, moduleQueryState, type ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import { availabilitySourceState, useAvailabilitySource } from "./use-availability-source"
-import { supplierOptions, transferOptions, type SourcingRequest } from "./supply-options-model"
+import { supplierOptions, transferOptions } from "./supply-options-model"
+import { StockDraftReview, type SupplyScenario } from "./stock-draft-review"
 
 function SourceStatus({ state }: { state: ModuleDataState }) {
   return state.status === "loading" ? (
@@ -32,7 +33,7 @@ function Arrival({ day, due }: { day: string; due: string }) {
   )
 }
 
-function TransferSources(request: SourcingRequest) {
+function TransferSources(request: SupplyScenario) {
   const { input } = request
   const { t } = useTranslation()
   const { locale } = useCurrencyFormat()
@@ -98,6 +99,7 @@ function TransferSources(request: SourcingRequest) {
             >
               {t("operationalWorkspaces.supply.inspect", { defaultValue: "Review source stock" })}
             </NewTabLink>
+            <StockDraftReview scenario={request} option={option} />
           </div>
         </details>
       ))}
@@ -105,7 +107,7 @@ function TransferSources(request: SourcingRequest) {
   )
 }
 
-function VendorSources(request: SourcingRequest) {
+function VendorSources(request: SupplyScenario) {
   const { input } = request
   const { t } = useTranslation()
   const { money, locale } = useCurrencyFormat()
@@ -173,6 +175,7 @@ function VendorSources(request: SourcingRequest) {
             >
               {t("operationalWorkspaces.supply.reviewVendor", { defaultValue: "Review vendor" })}
             </NewTabLink>
+            <StockDraftReview scenario={request} option={option} />
           </div>
         </details>
       ))}
@@ -180,8 +183,8 @@ function VendorSources(request: SourcingRequest) {
   )
 }
 
-/** Planning stays local. The replenishment command chooses its own supplier and quantity. */
-export function SupplyOptions(request: SourcingRequest) {
+/** Comparing or changing dates never invokes replenishment. Only a reviewed option can be saved. */
+export function SupplyOptions(request: SupplyScenario) {
   const [expanded, setExpanded] = useState(false)
   const { t } = useTranslation()
   const { permissionsReady, checkPermission } = useRBAC()
@@ -202,11 +205,7 @@ export function SupplyOptions(request: SourcingRequest) {
       </Button>
       {expanded && (
         <>
-          <p className="text-muted-foreground">
-            {t("operationalWorkspaces.supply.estimate", {
-              defaultValue: "Preview only. Arrival estimates count weekdays without holiday adjustments.",
-            })}
-          </p>
+          <p className="text-muted-foreground">{t("operationalWorkspaces.reviewDraft.estimate")}</p>
           {transfer && <TransferSources {...request} />}
           {buy && <VendorSources {...request} />}
         </>

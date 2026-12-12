@@ -6,6 +6,7 @@ import {
   projectStockAvailability,
   type StockAvailabilityInput,
 } from "@lumiere/erp-shared/stock-availability"
+import type { ReviewedStockDraft } from "../../../lib/reviewed-stock-draft"
 
 type Rows = readonly RowValueMap[]
 type Scope = Pick<StockAvailabilityInput, "organizationId" | "companyId">
@@ -128,6 +129,7 @@ export function supplierOptions(
         !offerId ||
         !vendorId ||
         !vendor ||
+        !currencyId ||
         !currency ||
         !validQuantity(minimum) ||
         !validQuantity(price) ||
@@ -137,7 +139,22 @@ export function supplierOptions(
       const quantity = Math.max(shortfall, minimum)
       const total = quantity * price
       return Number.isFinite(total)
-        ? [{ offerId, vendorId, vendor, currency, minimum, quantity, price, total, arrival, from, until }]
+        ? [
+            {
+              offerId,
+              vendorId,
+              vendor,
+              currencyId,
+              currency,
+              minimum,
+              quantity,
+              price,
+              total,
+              arrival,
+              from,
+              until,
+            },
+          ]
         : []
     })
     .sort((a, b) => a.arrival.localeCompare(b.arrival) || a.vendor.localeCompare(b.vendor))
@@ -216,4 +233,43 @@ export function transferOptions(
       ]
     })
     .sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name))
+}
+
+type SupplyOption = ReturnType<typeof supplierOptions>[number] | ReturnType<typeof transferOptions>[number]
+
+/** Only send the reviewed terms. Never copy stock rows, masked fields or display labels into a command. */
+export function reviewStockOption(
+  { input, shortfall }: SourcingRequest,
+  option: SupplyOption,
+): ReviewedStockDraft | null {
+  if (option.arrival < input.today || option.arrival > input.dueDate) return null
+  return {
+    productId: input.productId,
+    variantId: input.variantId ?? null,
+    uomId: input.uomId,
+    locationId: input.locationId,
+    today: input.today,
+    dueDate: input.dueDate,
+    quantity: input.quantity,
+    shortfall,
+    draftQuantity: option.quantity,
+    arrival: option.arrival,
+    source:
+      "offerId" in option
+        ? {
+            kind: "purchase",
+            offerId: option.offerId,
+            vendorId: option.vendorId,
+            currencyId: option.currencyId,
+            unitPrice: option.price,
+            minimum: option.minimum,
+          }
+        : {
+            kind: "transfer",
+            locationId: option.locationId,
+            minimum: option.minimum,
+            available: option.available,
+            committed: option.committed,
+          },
+  }
 }

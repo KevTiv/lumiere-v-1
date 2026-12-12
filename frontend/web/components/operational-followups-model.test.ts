@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { contactFollowups } from "../app/(modules)/crm/contact-followups"
 import { absenceCalendar } from "../app/(modules)/hr/absence-calendar"
-import { teamCapacity } from "../app/(modules)/projects/team-capacity"
+import { reassignmentPreview, teamCapacity } from "../app/(modules)/projects/team-capacity"
 import { awardNeedsOrder, proposalFollowups } from "../app/(modules)/proposals/proposal-followups"
 import { billingCalendar, contractTotals } from "../app/(modules)/subscriptions/billing-calendar"
 import { operationalDay, scopedById } from "./operational-followups-model"
@@ -199,4 +199,56 @@ test("capacity uses the server balance and links each overlapping authorised boo
   assert.deepEqual(ids(result.overloaded[0]!.bookings), ["1"])
   assert.equal(result.overloaded[0]?.remaining, -4)
   assert.deepEqual(teamCapacity({ ...sources, projects: [] }, scope).overloaded[0]?.bookings, [])
+})
+
+test("capacity preview only reallocates outstanding work against a verified matching calendar", () => {
+  const source = {
+    ...scope,
+    id: 1n,
+    employeeId: 4n,
+    resourceId: 14n,
+    calendarId: 9n,
+    periodStart: "2026-12-01",
+    periodEnd: "2026-12-31",
+    availableHours: 40,
+    leaveHours: 8,
+    allocatedHours: 30,
+    actualHours: 6,
+    remainingHours: -4,
+  }
+  const target = {
+    ...source,
+    id: 2n,
+    employeeId: 8n,
+    resourceId: 18n,
+    allocatedHours: 16,
+    remainingHours: 10,
+  }
+  const preview = (change: Record<string, unknown> = {}, duplicate = false, original = source) => {
+    const work = teamCapacity(
+      {
+        employees: [...employees, { ...scope, id: 8n, name: "Alex" }],
+        projects: [{ ...scope, id: 7n, name: "Review" }],
+        allocations: [
+          { ...scope, id: 3n, employeeId: 4n, projectId: 7n, active: true, dateFrom: today, dateTo: today },
+        ],
+        snapshots: [original, { ...target, ...change }, ...(duplicate ? [{ ...target, id: 3n }] : [])],
+      },
+      scope,
+    )
+    return reassignmentPreview(work.overloaded[0]!, work)
+  }
+  assert.deepEqual(preview(), { employee: "Alex", hours: 4, remaining: 6 })
+  for (const change of [
+    { companyId: 12n },
+    { calendarId: 8n },
+    { periodEnd: "2026-12-30" },
+    { resourceId: 14n },
+    { leaveHours: null },
+    { allocatedHours: 17 },
+    { allocatedHours: 24, remainingHours: 2 },
+  ])
+    assert.equal(preview(change), null)
+  assert.equal(preview({}, true), null)
+  assert.equal(preview({}, false, { ...source, actualHours: 34, allocatedHours: 2 }), null)
 })

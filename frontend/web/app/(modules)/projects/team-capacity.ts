@@ -22,6 +22,10 @@ interface Booking {
   to: number
 }
 
+function nonnegative(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+}
+
 /** Use the authoritative balance. Leave, allocations and booked time already reduce it. */
 export function teamCapacity(sources: CapacitySources, scope: CompanyScope) {
   const people = scopedById(sources.employees, scope)
@@ -60,6 +64,19 @@ export function teamCapacity(sources: CapacitySources, scope: CompanyScope) {
       const available = getRowField(row, "availableHours")
       const capacity =
         typeof available === "number" && Number.isFinite(available) && available > 0 ? available : null
+      const allocated = getRowField(row, "allocatedHours")
+      const leave = getRowField(row, "leaveHours")
+      const actual = getRowField(row, "actualHours")
+      const calendar = parseStrictU64(getRowField(row, "calendarId"))
+      const verified =
+        capacity !== null &&
+        calendar &&
+        nonnegative(allocated) &&
+        nonnegative(leave) &&
+        nonnegative(actual) &&
+        Math.abs(capacity - leave - allocated - actual - remaining) < 1e-8
+          ? { calendar, allocated }
+          : null
       const bookings = new Map<string, Booking>()
       if (start && end && end >= start) {
         const linked = [
@@ -75,6 +92,9 @@ export function teamCapacity(sources: CapacitySources, scope: CompanyScope) {
       return [
         {
           id,
+          employeeId,
+          resourceId,
+          verified,
           employee: labelFor(employee, "name", String(employeeId)),
           start,
           end,
@@ -90,4 +110,41 @@ export function teamCapacity(sources: CapacitySources, scope: CompanyScope) {
     available: snapshots.filter((row) => row.remaining > 0),
     booked: snapshots.filter((row) => row.remaining === 0),
   }
+}
+
+type Work = ReturnType<typeof teamCapacity>
+type Snapshot = Work["overloaded"][number]
+
+/** A single hypothetical move within a verified period. Never pool overlapping snapshots or move logged time. */
+export function reassignmentPreview(source: Snapshot, work: Work) {
+  const hours = -source.remaining
+  if (
+    !source.verified ||
+    hours <= 0 ||
+    hours > source.verified.allocated ||
+    !source.bookings.length ||
+    !source.start ||
+    !source.end ||
+    source.end < source.start
+  )
+    return null
+  const period = [...work.available, ...work.overloaded, ...work.booked].filter(
+    (row) => row.start === source.start && row.end === source.end,
+  )
+  const employees = new Set<bigint>()
+  const duplicates = new Set<bigint>()
+  for (const row of period) {
+    if (employees.has(row.employeeId)) duplicates.add(row.employeeId)
+    employees.add(row.employeeId)
+  }
+  if (duplicates.has(source.employeeId)) return null
+  const candidate = period.find(
+    (row) =>
+      row.employeeId !== source.employeeId &&
+      (!source.resourceId || row.resourceId !== source.resourceId) &&
+      !duplicates.has(row.employeeId) &&
+      row.verified?.calendar === source.verified?.calendar &&
+      row.remaining >= hours,
+  )
+  return candidate ? { employee: candidate.employee, hours, remaining: candidate.remaining - hours } : null
 }
