@@ -641,6 +641,8 @@
     "overview": "Muhtasari",
     "remove": "Ondoa",
     "entityView": {
+      "recordLeftList": "Rekodi ya awali haipo tena kwenye orodha hii.",
+      "loadedRecordCount": "Rekodi {{shown}} kati ya {{total}} zilizopakiwa",
       "mixedCurrencies": "Kikundi hiki kina sarafu tofauti, kwa hiyo jumla moja haionyeshwi.",
       "inlineEdit": {
         "edit": "Hariri {{label}}",

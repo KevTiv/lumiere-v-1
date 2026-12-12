@@ -62,7 +62,7 @@ export function InsightLibraryDialog({
   const availableDashboards =
     canAttach && dashboardState.status === "ready"
       ? dashboards.filter(
-          (dashboard) => !dashboardUsesWidget(dashboard, widgetId) && dashboardAudience(dashboard as unknown as Record<string, unknown>),
+          (dashboard) => !dashboardUsesWidget(dashboard, widgetId) && dashboardAudience(dashboard),
         )
       : []
   const targetDashboard = availableDashboards.find(

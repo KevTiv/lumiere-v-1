@@ -3,6 +3,13 @@
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@lumiere/ui/components/select"
 import type { usePersonalDashboard } from "@/hooks/use-personal-dashboard"
 import { usePublishDashboard } from "@lumiere/query-hooks/hooks/reports"
 import {
@@ -170,15 +177,11 @@ export function DashboardLayoutEditor({
                     </span>
                   ) : (
                     <>
-                      <select
+                      <Select
                         disabled={pending || !!stale}
-                        className="h-8 rounded border bg-background px-2"
-                        value={width}
-                        aria-label={t("reports.placement.width", { name })}
-                        onChange={(event) => {
-                          const next = DASHBOARD_WIDTHS.find(
-                            (size) => size === Number(event.target.value),
-                          )
+                        value={String(width)}
+                        onValueChange={(value) => {
+                          const next = DASHBOARD_WIDTHS.find((size) => String(size) === value)
                           if (next)
                             setDraft({
                               ...draft,
@@ -188,12 +191,20 @@ export function DashboardLayoutEditor({
                             })
                         }}
                       >
-                        {DASHBOARD_WIDTHS.map((size) => (
-                          <option key={size} value={size}>
-                            {size}/12
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger
+                          className="h-8 w-24"
+                          aria-label={t("reports.placement.width", { name })}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {DASHBOARD_WIDTHS.map((size) => (
+                            <SelectItem key={size} value={String(size)}>
+                              {size}/12
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <Button
                         type="button"
                         size="sm"

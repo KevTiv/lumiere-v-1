@@ -1,6 +1,7 @@
 "use client"
 
 import { useLayoutEffect, useRef, useState, type RefObject } from "react"
+import type { EntityRow } from "../lib/entity-view-types"
 import { consumeListAnchor, returnRowIndex, type readListAnchor } from "../lib/record-list-context"
 import type { ListLocation } from "../lib/workspace-position"
 
@@ -15,7 +16,7 @@ export function useListReturn({
   anchor: ReturnType<typeof readListAnchor>
   location?: ListLocation
   ready: boolean
-  rows: Record<string, unknown>[]
+  rows: readonly EntityRow[]
   rowKey: string
   pageSize: number
   page: number

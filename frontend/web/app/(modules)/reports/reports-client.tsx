@@ -413,7 +413,7 @@ function ReportsClientLoaded({
     const result = await dashboardsQuery.refetch()
     if (result.error || !viewDashboardId) return null
     const row = result.data?.find((item) => dashboardRecordIdInCompany(item, insightScope) === viewDashboardId)
-    return row ? publishedDashboard(row as unknown as DashboardRecord, scopedWidgets) : null
+    return row ? publishedDashboard(row, scopedWidgets) : null
   }
 
   const viewDashboardModels = useMemo(() => {
@@ -1683,7 +1683,7 @@ function ReportsClientLoaded({
           if (!next) throw new Error(t("reports.placement.invalidAudience"))
           const result = await dashboardsQuery.refetch()
           const fresh = result.data?.find((row) => dashboardRecordIdInCompany(row, insightScope) === shareDashboardId)
-          if (result.error || !fresh || JSON.stringify(dashboardAudience(fresh as unknown as DashboardRecord)) !== JSON.stringify(currentAudience)) {
+          if (result.error || !fresh || JSON.stringify(dashboardAudience(fresh)) !== JSON.stringify(currentAudience)) {
             throw new Error(t("reports.placement.reviewLatest"))
           }
           await shareDashboard.mutateAsync({

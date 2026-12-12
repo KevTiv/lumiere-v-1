@@ -733,6 +733,8 @@
     "overview": "Incamake",
     "remove": "Kuraho",
     "entityView": {
+      "recordLeftList": "Inyandiko wabonaga ntikiri kuri uru rutonde.",
+      "loadedRecordCount": "Inyandiko {{shown}} kuri {{total}} zafunguwe",
       "mixedCurrencies": "Iri tsinda ririmo amafaranga atandukanye, ni yo mpamvu nta giteranyo kimwe kigaragazwa.",
       "inlineEdit": {
         "edit": "Hindura {{label}}",

@@ -1,7 +1,37 @@
 import { z } from "zod"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 
-type Row = Record<string, unknown>
+// Query rows can arrive in either the SDK or the SQL field spelling.
+type AudienceSource = {
+  shareWith?: unknown
+  share_with?: unknown
+  shareWithGroups?: unknown
+  share_with_groups?: unknown
+}
+
+type DashboardSource = AudienceSource & {
+  companyId?: unknown
+  company_id?: unknown
+  widgetIds?: unknown
+  widget_ids?: unknown
+  metadata?: unknown
+}
+
+type WidgetSource = {
+  id?: unknown
+  name?: unknown
+  model?: unknown
+  domain?: unknown
+  configuration?: unknown
+  width?: unknown
+  isActive?: unknown
+  is_active?: unknown
+  positionX?: unknown
+  position_x?: unknown
+  positionY?: unknown
+  position_y?: unknown
+}
+
 export const LAYOUT_PREFIX = "lumiere.dashboard-layout/v1:"
 export const DASHBOARD_WIDTHS = [4, 6, 8, 12] as const
 const placement = z.object({
@@ -40,7 +70,7 @@ function exactId(value: unknown) {
   return id && id.toString() === String(value) ? id.toString() : ""
 }
 
-export function dashboardAudience(row: Row) {
+export function dashboardAudience(row: AudienceSource) {
   const users = row.shareWith ?? row.share_with
   const groups = row.shareWithGroups ?? row.share_with_groups
   if (!Array.isArray(users) || !Array.isArray(groups)) return null
@@ -58,7 +88,7 @@ export function reconcilePlacements(current: DashboardPlacement[], saved: Dashbo
   return [...saved.filter((item) => remaining.delete(item.widgetId)), ...remaining.values()]
 }
 
-export function publishedDashboard(dashboard: Row, widgets: Row[]) {
+export function publishedDashboard(dashboard: DashboardSource, widgets: readonly WidgetSource[]) {
   const ids = dashboard.widgetIds ?? dashboard.widget_ids
   const widgetIds = Array.isArray(ids) ? ids.map(exactId) : []
   const byId = new Map(widgets.map((widget) => [exactId(widget.id), widget]))
@@ -102,7 +132,7 @@ export function publishedDashboard(dashboard: Row, widgets: Row[]) {
       widgetIds.length <= 100,
     fingerprint: JSON.stringify([revision, placements, audience]),
     widgets: placements.map(
-      ({ widgetId, width }, positionY): Row => ({
+      ({ widgetId, width }, positionY) => ({
         ...byId.get(widgetId),
         width,
         positionX: 0,
@@ -141,7 +171,7 @@ export function viewerDashboard(
     ...team,
     placements,
     widgets: placements.map(
-      ({ widgetId, width }, positionY): Row => ({
+      ({ widgetId, width }, positionY) => ({
         ...byId.get(widgetId),
         width,
         positionX: 0,
