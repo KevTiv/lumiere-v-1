@@ -151,11 +151,12 @@ fn require_manager(ctx: &ReducerContext, leave: &HrLeave) -> Result<(), String> 
 }
 
 fn is_replay(ctx: &ReducerContext, leave: &HrLeave, reason: &str) -> Result<bool, String> {
+    let resource = String::from("hr_leave");
     let mut receipts = ctx
         .db
         .business_change()
         .business_change_by_record()
-        .filter((&leave.organization_id, &"hr_leave".to_string(), &leave.id))
+        .filter((&leave.organization_id, &resource, &leave.id))
         .filter(|r| r.company_id == leave.company_id && r.operation == OPERATION);
     let Some(receipt) = receipts.next() else {
         if leave.state == HrLeaveState::Cancelled {

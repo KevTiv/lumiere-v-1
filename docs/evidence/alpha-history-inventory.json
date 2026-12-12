@@ -1122,7 +1122,7 @@
     },
     {
       "path": "spacetimedb/src/hr/leaves/cancellation.rs",
-      "sha256": "6e0044fd684135c756821df3891a9c32dfb036a9be29aa042c75c1a6538f4ad5"
+      "sha256": "99738969fc181bb521b73d6dcbf5c341db7760e74b3a6dcaff273e8da5e2443e"
     },
     {
       "path": "spacetimedb/src/hr/offboarding.rs",
