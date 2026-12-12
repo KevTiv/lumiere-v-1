@@ -24,7 +24,7 @@ export type CsvImportRequest = {
 
 export type CsvReceiptLookup = Pick<CsvImportRequest, "entity" | "requestId" | "companyId" | "currencyId">
 
-const SUBMITTED_ROW_ENTITIES = [
+export const SUBMITTED_ROW_ENTITIES = [
   "mrp_production", "mrp_bom", "mrp_workcenter",
   "project_project", "project_task", "project_timesheet",
   "hr_leave", "hr_contract", "hr_payslip",
@@ -34,6 +34,14 @@ export type SubmittedRowEntity = (typeof SUBMITTED_ROW_ENTITIES)[number]
 
 export function supportsSubmittedRows(entity: string): entity is SubmittedRowEntity {
   return SUBMITTED_ROW_ENTITIES.some(candidate => candidate === entity)
+}
+
+/** Canonical job tables whose reviewed rows can resume from a saved task. */
+export const SAVED_NATIVE_ENTITIES = ["product", "contact", "stock_location", ...SUBMITTED_ROW_ENTITIES] as const
+export type SavedNativeEntity = (typeof SAVED_NATIVE_ENTITIES)[number]
+
+export function supportsSavedNativeImport(entity: string): entity is SavedNativeEntity {
+  return SAVED_NATIVE_ENTITIES.some(candidate => candidate === entity)
 }
 
 export type CsvImportReceipt = {

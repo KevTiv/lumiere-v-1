@@ -1,3 +1,4 @@
+import { SAVED_NATIVE_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { z } from "zod"
 
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/)
@@ -72,9 +73,7 @@ export const importPreparationSectionSchema = z
     firstRecord: recordNumber,
     lastRecord: recordNumber,
     targetEntity: z.enum([
-      "product",
-      "contact",
-      "stock_location",
+      ...SAVED_NATIVE_ENTITIES,
       "source_observation",
       "farm_event",
     ]),

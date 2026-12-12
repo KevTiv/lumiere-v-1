@@ -1,5 +1,6 @@
 "use client"
 
+import { supportsSavedNativeImport } from "@lumiere/query-hooks/hooks/csv-import-request"
 import {
   useEffect,
   useLayoutEffect,
@@ -42,6 +43,7 @@ import {
 import { apiFetch } from "@/lib/api-fetch"
 import {
   reviewedImportSource,
+  unsubmittedReviewRows,
   type ReviewBatch,
   type ReviewDetail,
   type ReviewHistory,
@@ -107,6 +109,7 @@ export function ImportReviewWorkspace({
   onContinue,
   continuationBlock,
   allowImport = true,
+  nativeClaimedItemIds,
   allowedReviewIds,
   allowUpload = true,
   syncUrl = true,
@@ -120,6 +123,7 @@ export function ImportReviewWorkspace({
   onContinue: (source: ReviewedImportSource) => void
   continuationBlock?: "busy" | "unresolved" | null
   allowImport?: boolean
+  nativeClaimedItemIds?: readonly string[]
   allowedReviewIds?: readonly string[]
   allowUpload?: boolean
   syncUrl?: boolean
@@ -139,6 +143,7 @@ export function ImportReviewWorkspace({
       onContinue={onContinue}
       continuationBlock={continuationBlock}
       allowImport={allowImport}
+      nativeClaimedItemIds={nativeClaimedItemIds}
       allowedReviewIds={allowedReviewIds}
       allowUpload={allowUpload}
       syncUrl={syncUrl}
@@ -157,6 +162,7 @@ export function ImportReviewPanel(props: {
   onContinue: (source: ReviewedImportSource) => void
   continuationBlock?: "busy" | "unresolved" | null
   allowImport?: boolean
+  nativeClaimedItemIds?: readonly string[]
   allowedReviewIds?: readonly string[]
   allowUpload?: boolean
   syncUrl?: boolean
@@ -186,6 +192,7 @@ function ReviewWorkspace({
   onContinue,
   continuationBlock,
   allowImport = true,
+  nativeClaimedItemIds,
   allowedReviewIds,
   allowUpload = true,
   syncUrl = true,
@@ -201,6 +208,7 @@ function ReviewWorkspace({
   onContinue: (source: ReviewedImportSource) => void
   continuationBlock?: "busy" | "unresolved" | null
   allowImport?: boolean
+  nativeClaimedItemIds?: readonly string[]
   allowedReviewIds?: readonly string[]
   allowUpload?: boolean
   syncUrl?: boolean
@@ -648,10 +656,9 @@ function ReviewWorkspace({
       if (mounted.current) setBusy(false)
     }
   }
-  const confirmedRows =
-    detail.data?.items.filter((item) => item.state === "confirmed") ?? []
+  const confirmedRows = unsubmittedReviewRows(detail.data?.items ?? [], nativeClaimedItemIds)
   const confirmed = confirmedRows.length
-  const canPrepareImport = ["product", "stock_location", "contact"].includes(
+  const canPrepareImport = supportsSavedNativeImport(
     detail.data?.targetEntity ?? "",
   )
   const continueImport = async () => {
@@ -665,7 +672,7 @@ function ReviewWorkspace({
     try {
       const fresh = (await detail.refetch({ throwOnError: true })).data
       requireCurrentScope()
-      const rows = fresh?.items.filter((item) => item.state === "confirmed")
+      const rows = fresh && unsubmittedReviewRows(fresh.items, nativeClaimedItemIds)
       if (
         !fresh ||
         !rows ||
@@ -684,7 +691,7 @@ function ReviewWorkspace({
           )
       }
       requireCurrentScope()
-      onContinue(reviewedImportSource(fresh))
+      onContinue(reviewedImportSource({ ...fresh, items: rows }))
     } catch (failure) {
       if (mounted.current)
         setError(failure instanceof Error ? failure.message : String(failure))

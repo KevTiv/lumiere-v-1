@@ -1,3 +1,4 @@
+import { SAVED_NATIVE_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { escapeCsvField } from "@lumiere/erp-shared/csv-import-transform"
 
 export type ReviewField = {
@@ -100,10 +101,8 @@ export type ReviewedImportSource = {
 }
 
 export const REVIEW_TARGETS = new Set([
-  "product",
+  ...SAVED_NATIVE_ENTITIES,
   "account_move",
-  "stock_location",
-  "contact",
   "source_observation",
 ])
 
@@ -247,6 +246,13 @@ export async function reviewDatasetFromCsv(args: {
       }
     }),
   }
+}
+
+/** A later approval may add corrected rows. Other rows already have a durable
+ * request, even when its outcome is still being checked. */
+export function unsubmittedReviewRows(items: ReviewRow[], claimedIds: readonly string[] = []) {
+  const claimed = new Set(claimedIds)
+  return items.filter(item => item.state === "confirmed" && !claimed.has(item.id))
 }
 
 /** Export only explicit confirmed values. Missing values never fall back to source cells. */

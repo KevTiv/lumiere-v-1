@@ -1,4 +1,5 @@
 "use client"
+import { useSavedImportActions } from "@/lib/use-saved-import-actions"
 import { TeamCapacityPanel } from "./team-capacity-panel"
 import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
 import { useCompanyReviewQueue } from "@/lib/use-company-review-queue"
@@ -365,6 +366,7 @@ function ProjectsClientLoaded({
   const canAssignTask = permissionsReady !== false && !!currentUser && !!session.identity && session.organizationId === organizationId && session.activeCompanyReady !== false && checkPermission("project_task", "write").allowed
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
+  const savedImport = useSavedImportActions(organizationId, operatingCompanyId)
   const [modal, setModal] = useState<ModalState>({ type: null })
   const [lifecycleModal, setLifecycleModal] = useState<LifecycleModalState>({ type: null })
   const [lifecycleError, setLifecycleError] = useState<string | null>(null)
@@ -1219,6 +1221,7 @@ function ProjectsClientLoaded({
                       permission: { resource: CSV_IMPORT_CONTRACTS.project.resource, action: "create" },
                       onClick: () => setCsvKind("project"),
                     },
+                    ...savedImport("project_project"),
                   ],
                   columns: view.columns.map((column) =>
                     column.key === "name"
@@ -1287,6 +1290,7 @@ function ProjectsClientLoaded({
                   permission: { resource: "project_task", action: "create" },
                   onClick: () => setCsvKind("task"),
                 },
+                ...savedImport("project_task"),
                 {
                   id: "task-state",
                   permission: { resource: "project_task", action: "write" },
@@ -1348,6 +1352,7 @@ function ProjectsClientLoaded({
                 permission: { resource: CSV_IMPORT_CONTRACTS.timesheet.resource, action: "create" },
                 onClick: () => setCsvKind("timesheet"),
               },
+              ...savedImport("project_timesheet"),
               {
                 id: "stop-timer",
                 permission: { resource: "project_timesheet", action: "write" },
@@ -1445,6 +1450,7 @@ function ProjectsClientLoaded({
         ],
       }) as ModuleConfig,
     [
+      savedImport,
       moduleConfig,
       ganttTab,
       resourceTab,

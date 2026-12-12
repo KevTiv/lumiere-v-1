@@ -201,7 +201,12 @@ pub(super) async fn project(
              WHERE item.state<>'excluded' AND EXISTS(SELECT 1 FROM jsonb_array_elements(chunk.source_rows) AS source
                           WHERE source->>'itemId'=item.id::text AND source->>'revision'=item.revision::text)
          ) SELECT (SELECT count(*) FROM items) AS total,(SELECT count(*) FROM verified) AS verified,
-                  (SELECT count(*) FROM items WHERE state='excluded') AS excluded",
+                  (SELECT count(*) FROM items WHERE state='excluded') AS excluded,
+                  ARRAY(SELECT claim.item_id::text FROM lumiere_platform.import_run_source_claim claim
+                        JOIN items ON items.id=claim.item_id
+                        WHERE claim.organization_id=$1::text::numeric AND claim.company_id=$2::text::numeric
+                          AND claim.creator_identity=$3 AND claim.task_id=$4 AND claim.adapter='tracked_master_data'
+                        ORDER BY claim.item_id) AS native_claims",
         &[&org,&company,&scope.actor,&task],
     ).await.map_err(ApiError::internal)?;
     let total: i64 = row.get("total");
@@ -211,6 +216,9 @@ pub(super) async fn project(
         "runs": result,
         "more": more,
         "coverage": {
+            // Pending and failed attempts also own their source rows. A new
+            // approval must never replay them or count them as verified.
+            "nativeClaimedItemIds": row.get::<_, Vec<String>>("native_claims"),
             "reviewRowCount": total,
             "verifiedRowCount": verified,
             "excludedRowCount": excluded,

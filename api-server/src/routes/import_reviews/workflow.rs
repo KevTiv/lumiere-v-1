@@ -547,7 +547,8 @@ async fn resolve_native(
     let outcome = if context.actor_identity() == executor {
         read_workflow_import(context, request, &content).await
     } else {
-        read_workflow_import_for_actor(context, &state.stdb, executor, request, &content).await
+        read_workflow_import_for_actor(context, &state.stdb, executor, request, &content, false)
+            .await
     };
     match outcome {
         Ok(receipt) => Ok(receipt),

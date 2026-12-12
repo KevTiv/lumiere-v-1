@@ -1,5 +1,6 @@
 "use client"
 
+import { supportsSavedNativeImport } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useTranslation } from "@lumiere/i18n"
@@ -252,7 +253,7 @@ export function SavedImportWorkspace({
   }
   const continueImport = async (source: ReviewedImportSource) => {
     if (!allowImport) return
-    const trackedTask = ["product", "contact", "stock_location"].includes(source.targetEntity)
+    const trackedTask = supportsSavedNativeImport(source.targetEntity)
       ? taskId
       : undefined
     if (await wizard.current?.continueFromReview(source, trackedTask)) {
@@ -739,6 +740,7 @@ export function SavedImportWorkspace({
               organizationId={scope.organizationId}
               selectedId={selectedReviewId}
               allowedReviewIds={allowedReviewIds}
+              nativeClaimedItemIds={runProgress?.coverage.nativeClaimedItemIds}
               historySource={
                 task
                   ? { taskId: task.requestId, sessionKey: task.conversationKey }

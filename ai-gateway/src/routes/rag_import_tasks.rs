@@ -475,7 +475,24 @@ fn native_result_summary(result: &Value) -> Result<Value> {
     if !lower_hex(request, 32) {
         bail!("invalid native import request identity");
     }
-    let entity = choice(result, "entity", &["product", "contact", "stock_location"])?;
+    let entity = choice(
+        result,
+        "entity",
+        &[
+            "product",
+            "contact",
+            "stock_location",
+            "mrp_workcenter",
+            "mrp_bom",
+            "mrp_production",
+            "project_project",
+            "project_task",
+            "project_timesheet",
+            "hr_contract",
+            "hr_leave",
+            "hr_payslip",
+        ],
+    )?;
     let state = choice(result, "state", &["awaiting_receipt", "receipt_available"])?;
     let verification = choice(result, "verification", &["native_receipt_only"])?;
     let review_count = count(result, "reviewItemCount")?;
@@ -728,6 +745,30 @@ mod tests {
             saved.status_card()["nativeResults"][0]["receipt"],
             Value::Null
         );
+    }
+
+    #[test]
+    fn submitted_receipts_never_copy_payroll_or_source_cells_into_chat() {
+        for entity in [
+            "mrp_workcenter",
+            "mrp_bom",
+            "mrp_production",
+            "project_project",
+            "project_task",
+            "project_timesheet",
+            "hr_leave",
+            "hr_contract",
+            "hr_payslip",
+        ] {
+            let mut receipt = native_result();
+            receipt["entity"] = json!(entity);
+            receipt["receipt"]["records"] = json!([{"wage":"private","employee_id":"5"}]);
+            let summary = native_result_summary(&receipt).unwrap();
+            assert_eq!(summary["entity"], entity);
+            assert_eq!(summary["verification"], "native_receipt_only");
+            assert!(summary.get("fileName").is_none());
+            assert!(summary["receipt"].get("records").is_none());
+        }
     }
 
     #[test]

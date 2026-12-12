@@ -20,7 +20,7 @@ function tab(module: Destination["module"], tabId: string): Destination {
   return { module, href: id => moduleTabHref(module, tabId, { id }) }
 }
 
-const destinations: Record<SubmittedRowEntity, Destination> = {
+export const submittedImportDestinations: Record<SubmittedRowEntity, Destination> = {
   mrp_production: { module: "manufacturing", href: manufacturingOrderRecordPageHref },
   mrp_bom: tab("manufacturing", "boms"),
   mrp_workcenter: tab("manufacturing", "workcenters"),
@@ -36,7 +36,7 @@ export function submittedImportTarget(job: ImportJobRow) {
   const entity = job.tableName ?? job.table_name ?? ""
   if (!supportsSubmittedRows(entity) || !["success", "partial"].includes(job.status ?? "") ||
     !(job.importedRows ?? job.imported_rows)) return null
-  return { entity, ...destinations[entity] }
+  return { entity, ...submittedImportDestinations[entity] }
 }
 
 const trackedRequest = z.object({

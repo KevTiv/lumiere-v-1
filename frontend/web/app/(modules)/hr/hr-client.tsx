@@ -1,4 +1,5 @@
 "use client"
+import { useSavedImportActions } from "@/lib/use-saved-import-actions"
 import { AbsenceCalendarPanel } from "./absence-calendar-panel"
 import { HrCapacityPanel } from "../projects/team-capacity-panel"
 import { workspaceQueueRoutes } from "@lumiere/erp-shared/record-links"
@@ -428,6 +429,7 @@ function HrClientLoaded({
   const canApproveLeave = permissionsReady !== false && checkPermission("hr_leave", "approve").allowed
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
+  const savedImport = useSavedImportActions(organizationId, operatingCompanyId)
   const workspaceScopeKey = `${organizationId}:${operatingCompanyId}:${identity}`
   const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
   const [csvKind, setCsvKind] = useState<HrCsvImportKind | null>(null)
@@ -1197,6 +1199,7 @@ function HrClientLoaded({
                 label: t("hr.toolbar.importLeaveCsv"),
                 onClick: () => setCsvKind("leave"),
               },
+              ...savedImport("hr_leave"),
               {
                 id: "submit-leave",
                 permission: { resource: "hr_leave", action: "update" },
@@ -1343,6 +1346,7 @@ function HrClientLoaded({
                   label: t("hr.toolbar.importContractCsv"),
                   onClick: () => setCsvKind("contract"),
                 },
+                ...savedImport("hr_contract"),
                 {
                   id: "edit-contract",
                   label: "Edit",
@@ -1405,6 +1409,7 @@ function HrClientLoaded({
                   label: t("hr.toolbar.importPayslipCsv"),
                   onClick: () => setCsvKind("payslip"),
                 },
+                ...savedImport("hr_payslip"),
                 {
                   id: "approve-payslip",
                   permission: { resource: "hr_payroll", action: "confirm" },
@@ -1630,6 +1635,7 @@ function HrClientLoaded({
         ],
       }) as ModuleConfig,
     [
+      savedImport,
       moduleConfig,
       allocationRows,
       orgId,

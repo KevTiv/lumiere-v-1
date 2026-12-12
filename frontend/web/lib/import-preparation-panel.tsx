@@ -1,5 +1,6 @@
 "use client"
 
+import { SUBMITTED_ROW_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { useEffect, useId, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useErpSession } from "@lumiere/erp-session"
@@ -695,9 +696,11 @@ function SectionEditor({
   const change = (patch: Partial<ImportPreparationSection>) =>
     onChange({ ...section, ...patch })
   const fieldLabel = (field: PreparationField) =>
-    t(`settings.importPreparation.fields.${field}`, {
-      defaultValue: preparationFieldLabels[field],
-    })
+    field === "type_" && section.targetEntity === "mrp_bom"
+      ? t("manufacturing.billsOfMaterials.columns.type")
+      : t(`settings.importPreparation.fields.${field}`, {
+          defaultValue: preparationFieldLabels[field],
+        })
   return (
     <div className="space-y-3 rounded border p-3">
       <div className="grid gap-3 md:grid-cols-2">
@@ -776,6 +779,10 @@ function SectionEditor({
                 defaultValue: "Warehouse locations",
               }),
             },
+            ...SUBMITTED_ROW_ENTITIES.map((value) => ({
+              value,
+              label: t(`settings.importTask.nativeEntity.${value}`),
+            })),
           ]}
         />
         <TextField
@@ -927,9 +934,11 @@ function SectionReuseRules({
 }) {
   const { t } = useTranslation()
   const fieldLabel = (field: PreparationField) =>
-    t(`settings.importPreparation.fields.${field}`, {
-      defaultValue: preparationFieldLabels[field],
-    })
+    field === "type_" && section.targetEntity === "mrp_bom"
+      ? t("manufacturing.billsOfMaterials.columns.type")
+      : t(`settings.importPreparation.fields.${field}`, {
+          defaultValue: preparationFieldLabels[field],
+        })
   const textFields = editablePreparationTextFields(section)
   const identityFields = identityPreparationFields(section)
   const selectedIdentities = section.identityFields ?? []

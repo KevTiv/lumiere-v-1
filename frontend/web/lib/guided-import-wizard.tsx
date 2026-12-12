@@ -27,8 +27,9 @@ import { assertCsvSafeForAi, parseCsvText } from "@lumiere/erp-shared/csv-import
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useTrackedCsvImport } from "@lumiere/query-hooks/hooks/tracked-csv-import"
-import { csvImportInvalidatesQuery, fetchCsvImportReceipt, type CsvImportReceipt, type CsvImportRequest } from "@lumiere/query-hooks/hooks/csv-import-request"
+import { csvImportInvalidatesQuery, fetchCsvImportReceipt, supportsSavedNativeImport, supportsSubmittedRows, type CsvImportReceipt, type CsvImportRequest } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { reduceImportSourceAdmission, sourceAdmissionForScope } from "./import-source-admission"
+import { previewSubmittedReview } from "./submitted-import-preview"
 import { approvedMasterDataRows, startDurableImportRun } from "./durable-import-request"
 import { buildGuidedImportCsv, guidedCustomColumns, guidedImportRequest, standardImportMapping, trackedImportEntity } from "./guided-import-request"
 import { clearImportRecovery, importRecoveryKey, readImportRecovery, retainImportRequest, type ImportRecoveryScope } from "./guided-import-recovery"
@@ -489,8 +490,17 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
         : t("settings.importReview.resolveCurrent", { defaultValue: "Check the current import result before loading another source." }))
       const initialBlock = blocked()
       if (initialBlock) { explainBlock(initialBlock); return false }
+      const option = WIZARD_IMPORT_ENTITIES.find(item => trackedImportEntity(item.tableName) === source.targetEntity)
+      if (!option || !isWorkspaceImportTargetVisible(workspaceProfile, option.wizardKey)) {
+        setError(t("settings.importReview.unavailableDestination"))
+        return false
+      }
       let parsed: ReturnType<typeof parseCsvText>
-      try { parsed = parseCsvText(source.csv) } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); return false }
+      let reviewed: ReturnType<typeof previewSubmittedReview> | undefined
+      try {
+        parsed = parseCsvText(source.csv)
+        if (supportsSubmittedRows(source.targetEntity)) reviewed = previewSubmittedReview(source.targetEntity, parsed)
+      } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); return false }
       const revision = draftRevision.current
       if (currentWork.current.dirty && !await confirm({
         title: t("common.discardChanges.title"),
@@ -509,12 +519,18 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       if (!resetFlow()) return false
       reviewTask.current = savedTaskId
       reviewBatch.current = source.reviewId
-      setWizardKey(source.targetEntity)
+      setWizardKey(option.wizardKey)
+      if (reviewed) {
+        setMapping(reviewed.mapping)
+        setPreviewResult(reviewed.preview)
+        setPreparedPreview(true)
+        setStep("preview")
+      }
       setCsvText(source.csv); setHeaders(parsed.headers); setRows(parsed.rows)
       setSourceFileName(source.fileName); setSourceFormat("csv"); setSourceSheetName(undefined)
       return true
     },
-  }), [confirm, resetFlow, t])
+  }), [confirm, resetFlow, t, workspaceProfile])
 
   const onEntityChange = useCallback(
     (nextKey: string) => {
@@ -820,7 +836,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     submitting.current = true
     setBusy(true); setError(null)
     try {
-      const dataset = await reviewDatasetFromCsv({ title: sourceFileName || entityOption.label, targetEntity, fileName: sourceFileName || "source.csv", csv: csvText, headers, rows, mapping, requiredFields: analysis?.mappings.filter(item => item.required).map(item => item.target_field) ?? [], issues: previewResult.validation_errors })
+      const dataset = await reviewDatasetFromCsv({ title: sourceFileName || entityOption.label, targetEntity: trackedImportEntity(targetEntity), fileName: sourceFileName || "source.csv", csv: csvText, headers, rows, mapping, requiredFields: analysis?.mappings.filter(item => item.required).map(item => item.target_field) ?? [], issues: previewResult.validation_errors })
       if (!mounted.current) return
       const response = await apiFetch("/api/import-reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ companyId, dataset }) })
       const result = await response.json()
@@ -884,7 +900,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       const batchId = reviewBatch.current
       const entity = request.entity
       if (!lookupOnly && !importRequestRef.current && taskId && batchId
-        && (entity === "product" || entity === "contact" || entity === "stock_location")) {
+        && supportsSavedNativeImport(entity)) {
         if (scheduledExport.current !== request.csvData) {
           await startDurableImportRun(taskId, {
             companyId,
@@ -1528,7 +1544,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
           </Button>
         ) : null}
         {step === "preview" && !isWorkbookMode ? (
-          <Button type="button" variant="outline" disabled={operationBusy || !companyId || !REVIEW_TARGETS.has(targetEntity) || rows.length > 1000} onClick={() => void saveForReview()}>
+          <Button type="button" variant="outline" disabled={operationBusy || !companyId || !!reviewBatch.current || !REVIEW_TARGETS.has(trackedImportEntity(targetEntity)) || rows.length > 1000} onClick={() => void saveForReview()}>
             {t("settings.importReview.saveForReview", { defaultValue: "Save for review" })}
           </Button>
         ) : null}

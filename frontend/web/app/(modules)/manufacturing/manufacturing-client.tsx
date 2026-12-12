@@ -1,4 +1,5 @@
 "use client"
+import { useSavedImportActions } from "@/lib/use-saved-import-actions"
 import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
 import { WorkcenterBacklogPanel } from "./workcenter-backlog-panel"
 import { ProductionDemandPanel } from "./production-demand-panel"
@@ -126,6 +127,7 @@ function ManufacturingClientLoaded({
   const { t } = useTranslation()
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
+  const savedImport = useSavedImportActions(organizationId, operatingCompanyId)
   const hasActiveCompany = operatingCompanyId > 0n
   const { checkPermission, permissionsReady } = useRBAC()
   const { activeCompanyReady } = useErpSession()
@@ -508,6 +510,7 @@ function ManufacturingClientLoaded({
                       permission: { resource: CSV_IMPORT_CONTRACTS.manufacturingOrder.resource, action: "create" },
                       onClick: () => setCsvKind("mo"),
                     },
+                    ...savedImport("mrp_production"),
                   ],
                   columns: view.columns.map((column) =>
                     column.key === "name"
@@ -546,6 +549,7 @@ function ManufacturingClientLoaded({
                   permission: { resource: CSV_IMPORT_CONTRACTS.bom.resource, action: "create" },
                   onClick: () => setCsvKind("bom"),
                 },
+                ...savedImport("mrp_bom"),
                 {
                   id: "csv-bom-line",
                   label: t("manufacturing.toolbar.importBomLineCsv"),
@@ -585,6 +589,7 @@ function ManufacturingClientLoaded({
                   permission: { resource: CSV_IMPORT_CONTRACTS.workcenter.resource, action: "create" },
                   onClick: () => setCsvKind("workcenter"),
                 },
+                ...savedImport("mrp_workcenter"),
               ]),
             }
           }
@@ -592,6 +597,7 @@ function ManufacturingClientLoaded({
         }),
       }) as ModuleConfig,
     [
+      savedImport,
       moduleConfig, liveSections, moFormConfig, bomFormConfig, workcenterFormConfig, t, orgId, operatingCompanyId,
       canCheckDemand, canCheckBacklog, productions, workorders, workcenters,
       productionsRead.state, workordersRead.state, workcentersRead.state,
