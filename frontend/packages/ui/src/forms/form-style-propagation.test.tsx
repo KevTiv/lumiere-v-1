@@ -51,6 +51,7 @@ describe("renderer-owned form styling", () => {
     const fieldContainer = input.closest("[data-form-field=reference]")
     expect(fieldContainer).toBeTruthy()
     expectStyle(fieldContainer!, fieldWidthClasses["1/2"])
+    expectStyle(fieldContainer!.parentElement!, "gap-x-(--section-gap) gap-y-(--form-row-gap)")
     if (layout === "card") expectStyle(container.querySelector('[data-slot="card"]')!, workspaceStyles.surface)
   })
 
@@ -62,6 +63,9 @@ describe("renderer-owned form styling", () => {
     expect(dialog.hasAttribute("data-erp-modal")).toBe(true)
     expect(dialog.querySelectorAll("[data-form-body]")).toHaveLength(1)
     expect(dialog.querySelectorAll('[data-modal-region="footer"]')).toHaveLength(1)
+    const regions = dialog.querySelectorAll('[data-modal-region="header"], [data-form-body], [data-modal-region="footer"]')
+    expect(regions).toHaveLength(3)
+    for (const region of regions) expectStyle(region, "px-4 sm:px-(--modal-padding-inline)")
     expectStyle(screen.getByTestId("form-modal-title"), workspaceStyles.sectionTitle)
     expect(screen.getByTestId("form-modal-title").closest('[data-modal-region="header"]')).toBeTruthy()
     expect(screen.getByText("Customer reference")).toBeTruthy()

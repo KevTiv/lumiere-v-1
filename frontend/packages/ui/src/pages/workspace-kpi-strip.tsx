@@ -40,7 +40,7 @@ export function WorkspaceKpiStrip({
       aria-label={label}
       data-slot="workspace-kpi-strip"
       className={cn(
-        "grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] divide-y divide-border overflow-hidden rounded-lg border border-border bg-card sm:divide-x sm:divide-y-0",
+        "grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] divide-y divide-border overflow-hidden rounded-(--control-radius) border border-border bg-card sm:divide-x sm:divide-y-0",
         className,
       )}
     >
@@ -53,7 +53,7 @@ export function WorkspaceKpiStrip({
             <span
               className={cn(
                 workspaceStyles.metricValue,
-                "mt-0.5 block text-lg leading-tight",
+                "mt-0.5 block text-lg leading-tight [overflow-wrap:anywhere]",
                 toneClasses[item.tone ?? "default"],
               )}
             >
@@ -75,7 +75,7 @@ export function WorkspaceKpiStrip({
               aria-pressed={item.active}
               onClick={item.onSelect}
               className={cn(
-                "min-w-0 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+                "min-w-0 px-(--panel-padding) py-(--item-padding) text-left transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
                 item.active && "bg-muted/80",
               )}
             >
@@ -85,7 +85,7 @@ export function WorkspaceKpiStrip({
         }
 
         return (
-          <div key={item.id} className="min-w-0 px-3.5 py-2.5">
+          <div key={item.id} className="min-w-0 px-(--panel-padding) py-(--item-padding)">
             {inner}
           </div>
         )

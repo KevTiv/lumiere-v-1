@@ -70,6 +70,58 @@ for (const scenario of [
   })
 }
 
+test("loading, long badges and empty actions fit narrow panels at both densities", { tag: "@card-fit" }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await openFixture(page, 320)
+  await page.getByLabel("Panel width").selectOption("240")
+  const panel = page.getByTestId("page-states")
+  const badge = panel.locator('[data-slot="badge"]')
+  const workspace = panel.getByRole("status", { name: "Loading workspace" })
+  const record = panel.getByRole("status", { name: "Loading record" })
+  for (const [density, gap] of [["compact", "12px"], ["comfortable", "16px"]] as const) {
+    await page.evaluate((choice) => { document.documentElement.dataset.density = choice }, density)
+    for (const state of [workspace, record]) {
+      await expect(state).toHaveAttribute("aria-busy", "true")
+      const blocks = state.locator('[data-slot="skeleton"]')
+      await expect(blocks.first()).toHaveCSS("animation-name", "none")
+      await expect(state.locator(":scope > *").first()).toHaveCSS("margin-bottom", gap)
+      await expectContained(state, blocks)
+    }
+    await expectContained(panel, panel.locator("button, [data-slot=badge]"))
+    await expectContained(badge)
+    expect(await badge.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+    await expect(panel.getByTestId("new-order")).toHaveAttribute("data-variant", "default")
+    await expect(panel.getByTestId("import-orders")).toHaveAttribute("data-variant", "ghost")
+  }
+  await panel.getByTestId("import-orders").press("Enter")
+  await expect(page.getByTestId("last-action")).toHaveText("import-orders")
+})
+
+test("dashboard and board spacing follows density without clipping values or losing keyboard actions", { tag: "@card-fit" }, async ({ page }) => {
+  await openFixture(page, 1280)
+  await page.getByLabel("Panel width").selectOption("320")
+  const stat = page.getByTestId("stress-stat-0")
+  const metric = stat.getByText("RWF 123,456,789,012,345.67", { exact: true })
+  const card = page.getByTestId("kanban-card-stress")
+  const value = page.getByTestId("kpi-tile-stress-value")
+  for (const [density, panel, item, font] of [
+    ["comfortable", "16px", "12px", "24px"],
+    ["compact", "12px", "8px", "20px"],
+  ] as const) {
+    await page.evaluate((choice) => { document.documentElement.dataset.density = choice }, density)
+    await expect(stat).toHaveCSS("padding-top", panel)
+    await expect(metric).toHaveCSS("font-size", font)
+    await expect(card).toHaveCSS("padding-top", item)
+    await expectContained(stat, metric)
+    await expectContained(value)
+    await expectContained(card, card.locator("h4, [data-slot=badge]"))
+  }
+  await card.press("Enter")
+  await expect(page.getByTestId("last-action")).toHaveText("kanban-card")
+  await stat.press("Enter")
+  await expect(page.getByTestId("last-action")).toHaveText("stat-card")
+})
+
 for (const width of [320, 390, 768, 1280]) {
   test(`shared layouts contain long content at ${width}px`, async ({ page }) => {
     await openFixture(page, width)

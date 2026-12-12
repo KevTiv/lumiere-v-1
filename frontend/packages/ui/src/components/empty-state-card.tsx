@@ -54,7 +54,7 @@ export function EmptyStateCard({
   const hasButtons = primaryAction != null || secondaryAction != null
   return (
     <Empty
-      className={cn("border-0", compact ? "gap-3 py-6" : "py-12", className)}
+      className={cn("border-0", compact ? "gap-(--item-padding) py-(--group-gap)" : "py-[calc(2*var(--group-gap))]", className)}
       data-testid={testId}
       data-compact={compact || undefined}
     >
@@ -81,7 +81,7 @@ export function EmptyStateCard({
               {secondaryAction ? (
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant={primaryAction ? "ghost" : "outline"}
                   disabled={secondaryAction.disabled}
                   onClick={secondaryAction.onClick}
                   data-testid={secondaryAction.testId ?? "entity-empty-secondary-cta"}

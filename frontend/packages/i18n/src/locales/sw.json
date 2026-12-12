@@ -385,7 +385,7 @@
     "expanded": "Imepanuliwa",
     "compact": "Imebanwa",
     "comfortable": "Nafasi kubwa",
-    "density": "Msongamano wa jedwali",
+    "density": "Msongamano wa eneo la kazi",
     "light": "Mwanga",
     "dark": "Giza",
     "system": "Mfumo",
@@ -811,6 +811,10 @@
       "apply": "Tumia mapendekezo"
     },
     "listToolbar": {
+      "filters": "Vichujio",
+      "more": "Zaidi",
+      "clearSelection": "Ondoa uteuzi",
+      "selected": "Zilizochaguliwa · {{count}}",
       "viewSettings": "Mipangilio ya mwonekano"
     },
     "restore": "Rejesha",
@@ -5606,6 +5610,7 @@
     }
   },
   "financeReview": {
+    "workspaceDensity": "Tumia mpangilio wa eneo la kazi",
     "compare": "Linganisha",
     "currency": "Sarafu",
     "receipt": "Risiti",
@@ -5654,6 +5659,10 @@
     "addBelowNamed": "Ongeza wijeti chini ya {{title}}"
   },
   "inventory": {
+    "products": {
+      "searchPlaceholder": "Jina au SKU",
+      "unitLabel": "Kipimo"
+    },
     "warehouseSetup": {
       "title": "Usanidi wa maghala",
       "denied": "Huna ruhusa ya kuona maghala au maeneo ya kuhifadhi bidhaa yanayohitajika kwa usanidi.",

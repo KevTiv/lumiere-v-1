@@ -477,7 +477,7 @@
     "expanded": "Byagutse",
     "compact": "Bicucitse",
     "comfortable": "Bisanzuye",
-    "density": "Ubucucike bw’imbonerahamwe",
+    "density": "Ubucucike bw’ahakorerwa",
     "light": "Urumuri",
     "dark": "Umwijima",
     "system": "Sisitemu",
@@ -903,6 +903,10 @@
       "apply": "Koresha ibyifuzo"
     },
     "listToolbar": {
+      "filters": "Muyunguruzi",
+      "more": "Ibindi",
+      "clearSelection": "Kuraho ibyo wahisemo",
+      "selected": "Byatoranyijwe · {{count}}",
       "viewSettings": "Igenamiterere ry’uko bigaragara"
     },
     "restore": "Garura",
@@ -5852,6 +5856,7 @@
     }
   },
   "financeReview": {
+    "workspaceDensity": "Koresha imiterere y’ahakorerwa",
     "compare": "Gereranya",
     "currency": "Ifaranga",
     "receipt": "Inyemezabwishyu",
@@ -5948,6 +5953,10 @@
     "addBelowNamed": "Ongeraho widget munsi ya {{title}}"
   },
   "inventory": {
+    "products": {
+      "searchPlaceholder": "Izina cyangwa SKU",
+      "unitLabel": "Igipimo"
+    },
     "warehouseSetup": {
       "title": "Igenamiterere ry’ububiko",
       "denied": "Nta burenganzira ufite bwo kureba ububiko cyangwa ahantu ibicuruzwa bibikwa bikenewe mu igenamiterere.",

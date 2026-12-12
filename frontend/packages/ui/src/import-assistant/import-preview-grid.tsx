@@ -51,7 +51,7 @@ export function ImportPreviewGrid({ preview, viewportLabel }: ImportPreviewGridP
   )
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-(--section-gap)">
       {previewErrors.length > 0 ? (
         <div className="space-y-2">
           <p className="text-sm font-medium text-destructive">

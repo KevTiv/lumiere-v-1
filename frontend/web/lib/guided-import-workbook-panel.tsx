@@ -24,11 +24,11 @@ export function GuidedWorkbookConnection({
   const { t } = useTranslation()
   const connectionId = useId()
   return (
-    <section className="space-y-2 rounded-md border p-3" data-testid="guided-workbook-connection">
+    <section className="space-y-2 rounded-(--control-radius) border p-3" data-testid="guided-workbook-connection">
       <label htmlFor={connectionId} className="block text-sm font-medium">{t("settings.import.workbook.connection")}</label>
       <select
         id={connectionId}
-        className="h-9 w-full rounded-md border bg-background px-2 text-sm sm:w-auto"
+        className="h-(--control-height) w-full rounded-(--control-radius) border bg-background px-2 text-sm sm:w-auto"
         value={choice}
         disabled={disabled}
         onChange={(event) => setChoice(event.currentTarget.value)}
@@ -78,7 +78,7 @@ export function GuidedWorkbookKey({
         <select
           id={keyId}
           aria-describedby={issueId}
-          className="h-9 w-full rounded-md border bg-background px-2"
+          className="h-(--control-height) w-full rounded-(--control-radius) border bg-background px-2"
           value={rowKey}
           disabled={disabled}
           onChange={(event) => setRowKey(event.currentTarget.value)}
@@ -129,7 +129,7 @@ export function GuidedWorkbookRevision({
     if (focus) requestAnimationFrame(() => activeRow.current?.focus())
   }
   return (
-    <section aria-labelledby={titleId} className="space-y-3 rounded-md border p-3" data-testid="guided-workbook-preview">
+    <section aria-labelledby={titleId} className="space-y-3 rounded-(--control-radius) border p-3" data-testid="guided-workbook-preview">
       <h3 id={titleId} className="text-sm font-medium">{t("settings.import.workbook.previewTitle")}</h3>
       <div role="group" aria-label={t("settings.import.workbook.filterRows")} className="flex flex-wrap gap-1.5">
         {workbookFilters.map((state) => (

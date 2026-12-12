@@ -32,7 +32,7 @@ import {
   expensesTableConfig,
 } from '@lumiere/ui';
 import { Badge } from '@lumiere/ui/components/badge';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { useExpenseReportDecision, type ExpenseReportDecision } from '../../expense-report-decision';
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
@@ -134,11 +134,11 @@ function ExpenseReportPageLoaded({
   if (!sheet) {
     if (isLoading) {
       return (
-        <div className="space-y-4" data-testid="expense-report-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="expense-report-page-loading"
+        />
       );
     }
     return (

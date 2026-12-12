@@ -224,7 +224,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
   }
 
   return (
-    <div className={cn("space-y-6", className)}>
+    <div className={cn("space-y-(--group-gap)", className)}>
       <Card>
         <CardHeader>
           <div className="flex items-center gap-3">

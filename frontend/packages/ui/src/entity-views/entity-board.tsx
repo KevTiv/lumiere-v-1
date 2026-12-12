@@ -59,8 +59,8 @@ export function EntityBoardView({
         : columns
     if (other.length > 0) grouped.set(OTHER_COLUMN_ID, other)
     return (
-      <div className={cn("overflow-x-auto pb-4", className)} data-testid="entity-board-readonly">
-        <div className="flex gap-4 min-h-[420px]">
+      <div className={cn("overflow-x-auto pb-(--section-gap)", className)} data-testid="entity-board-readonly">
+        <div className="flex gap-(--section-gap) min-h-[420px]">
           {shownColumns.map((column) => {
             const rows = grouped.get(column.id) ?? []
             return (
@@ -91,7 +91,7 @@ export function EntityBoardView({
                           : undefined
                       }
                       className={cn(
-                        "bg-card border border-border rounded-lg p-3",
+                        "bg-card border border-border rounded-(--panel-radius) p-(--item-padding) pointer-coarse:min-h-11",
                         open && "cursor-pointer hover:border-primary/50 hover:shadow-md transition-[border-color,box-shadow] duration-150",
                       )}
                     >

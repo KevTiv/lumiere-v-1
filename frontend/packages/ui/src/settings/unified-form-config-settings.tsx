@@ -166,7 +166,7 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
   // ── Module Selection View ───────────────────────────────────────────────────
   if (!selectedModule) {
     return (
-      <div className={cn("space-y-6", className)}>
+      <div className={cn("space-y-(--group-gap)", className)}>
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-lg font-semibold">{t("settings.formConfig.title")}</h3>
@@ -224,7 +224,7 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
     const module = modules.find((m: FormModuleMetadata) => m.id === selectedModule)
 
     return (
-      <div className={cn("space-y-6", className)}>
+      <div className={cn("space-y-(--group-gap)", className)}>
         <div className="flex items-center gap-4">
           <Button variant="ghost" onClick={handleBackToModules} className={cn("gap-2", isViewingSettings ? "hidden" : "")}>
             <ChevronRight className="h-4 w-4 rotate-180" />
@@ -522,7 +522,7 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
   const fields = mergedConfig?.fields ?? []
 
   return (
-    <div className={cn("space-y-6", className)}>
+    <div className={cn("space-y-(--group-gap)", className)}>
       <div className="flex items-center gap-4">
         <Button variant="ghost" onClick={onBack} className="gap-2">
           <ChevronRight className="h-4 w-4 rotate-180" />

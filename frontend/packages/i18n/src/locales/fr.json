@@ -736,7 +736,7 @@
     "expanded": "Développé",
     "compact": "Compact",
     "comfortable": "Aéré",
-    "density": "Densité du tableau",
+    "density": "Densité de l’espace de travail",
     "light": "Clair",
     "dark": "Sombre",
     "system": "Système",
@@ -1168,6 +1168,10 @@
       "apply": "Appliquer les suggestions"
     },
     "listToolbar": {
+      "filters": "Filtres",
+      "more": "Plus",
+      "clearSelection": "Effacer la sélection",
+      "selected": "Sélection · {{count}}",
       "viewSettings": "Paramètres d’affichage"
     },
     "restore": "Restaurer",
@@ -6186,6 +6190,7 @@
     }
   },
   "financeReview": {
+    "workspaceDensity": "Suivre l’espace de travail",
     "compare": "Comparer",
     "currency": "Devise",
     "receipt": "Reçu",
@@ -6283,6 +6288,10 @@
     "moreInsights": "Autres analyses"
   },
   "inventory": {
+    "products": {
+      "searchPlaceholder": "Nom ou référence",
+      "unitLabel": "Unité"
+    },
     "warehouseSetup": {
       "title": "Configuration des entrepôts",
       "denied": "Vous ne pouvez pas consulter les entrepôts ou les emplacements nécessaires à la configuration.",

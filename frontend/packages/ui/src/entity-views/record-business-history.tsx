@@ -97,7 +97,7 @@ export function RecordBusinessHistory({ tableName, recordId, companyId, classNam
       isRefreshing={Boolean(query.isFetching && !query.isPending && !query.isFetchingNextPage)}
       onLoadMore={() => { void query.fetchNextPage(); }}
       onRefresh={allowed ? () => { void refreshBoth(); } : undefined} />
-    <section className="mt-6 min-w-0 space-y-3 border-t pt-4" aria-label={t("businessHistory.sources")}>
+    <section className="mt-(--group-gap) min-w-0 space-y-3 border-t pt-(--section-gap)" aria-label={t("businessHistory.sources")}>
       <h3 className="font-medium">{t("businessHistory.sources")}</h3>
       <RecordHistorySources state={sourceState} entries={sourceEntries}
         companyId={scope.companyId}
@@ -132,13 +132,13 @@ export function RecordHistorySources({ state, entries, coverage, companyId, hasM
   return <div className="min-w-0 space-y-3" aria-busy={pending} data-testid="record-history-sources">
     {coverage && <p className="max-w-prose text-sm text-muted-foreground">{coverage}</p>}
     {!entries.length ? <p role="status" className="text-sm text-muted-foreground">{hasMore ? t("businessHistory.sourcesEmptyPage") : t("businessHistory.sourcesEmpty")}</p> : <ol className="min-w-0 divide-y rounded-lg border">
-      {entries.map((entry) => <li key={entry.id} className="min-w-0 space-y-2 p-4">
+      {entries.map((entry) => <li key={entry.id} className="min-w-0 space-y-2 p-(--panel-padding)">
         <p className="break-words font-medium">{entry.fileName ?? t("businessHistory.fileUnavailable")}</p>
         <p className="text-sm">{t("businessHistory.importReference", { job: entry.jobId, row: entry.rowNumber })}</p>
         <p className="text-sm text-muted-foreground">{t("businessHistory.importStatus", { status: entry.status })}</p>
         <time className="block text-xs text-muted-foreground" dateTime={entry.importedAt}>{t("businessHistory.importedAt", { time: new Date(entry.importedAt).toLocaleString(locale, { timeZoneName: "short" }) })}</time>
-        {entry.contentSha256 && <details className="min-w-0 text-xs text-muted-foreground"><summary className="cursor-pointer">{t("businessHistory.contentHash")}</summary><code className="mt-2 block break-all">{entry.contentSha256}</code></details>}
-        {entry.sourceRelationship === "user_prepared_derivative" && entry.sourceSha256 && <div className="space-y-2 text-xs text-muted-foreground"><p>{t("businessHistory.sourceDerivative")}</p><details className="min-w-0"><summary className="cursor-pointer">{t("businessHistory.sourceHash")}</summary><code className="mt-2 block break-all">{entry.sourceSha256}</code></details></div>}
+        {entry.contentSha256 && <details className="min-w-0 text-xs text-muted-foreground"><summary className="cursor-pointer pointer-coarse:min-h-11">{t("businessHistory.contentHash")}</summary><code className="mt-2 block break-all">{entry.contentSha256}</code></details>}
+        {entry.sourceRelationship === "user_prepared_derivative" && entry.sourceSha256 && <div className="space-y-2 text-xs text-muted-foreground"><p>{t("businessHistory.sourceDerivative")}</p><details className="min-w-0"><summary className="cursor-pointer pointer-coarse:min-h-11">{t("businessHistory.sourceHash")}</summary><code className="mt-2 block break-all">{entry.sourceSha256}</code></details></div>}
         {entry.review && companyId && validHistoryId(companyId) && <div className="space-y-1 text-sm"><p className="text-muted-foreground">{t("businessHistory.reviewReference", { item: entry.review.itemId, revision: entry.review.revision })}</p><a className="font-medium underline underline-offset-4" href={sourceReviewHistoryHref(companyId, entry.review)}>{t("businessHistory.openSourceReview")}</a>
           {entry.review.source && <p className="break-words">{entry.review.source.file}{entry.review.source.sheet && ` · ${entry.review.source.sheet}`}:{entry.review.source.row}</p>}
           {entry.review.taskRequestId && <a className="block font-medium underline underline-offset-4" href={sourceImportTaskHref(companyId, entry.review.taskRequestId, entry.review.batchId)}>{t("businessHistory.openImportTask", { defaultValue: "Open saved import and ERP results" })}</a>}

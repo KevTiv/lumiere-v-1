@@ -67,9 +67,11 @@ export function DashboardHeader({
   historyCoverageDates,
 }: DashboardHeaderProps) {
   const trailing = useContext(HeaderTrailingContext)
+  const primaryLayout = primaryAction && !description && !breadcrumbs?.length && !actions?.length &&
+    !onTimeRangeChange && !onRefresh && !onExport && !trailing
 
   return (
-    <header className={workspaceStyles.pageHeader} data-ui="page-header">
+    <header className={workspaceStyles.pageHeader} data-ui="page-header" data-layout={primaryLayout ? "primary" : undefined}>
       {breadcrumbs && breadcrumbs.length > 0 ? (
         <Breadcrumb className="col-span-full">
           <BreadcrumbList>
@@ -122,12 +124,12 @@ export function DashboardHeader({
           />
         ) : null}
         {onRefresh ? (
-          <Button variant="outline" size="icon" onClick={onRefresh} aria-label="Refresh dashboard">
+          <Button variant="ghost" size="icon" onClick={onRefresh} aria-label="Refresh dashboard">
             <RefreshCw className="h-4 w-4" />
           </Button>
         ) : null}
         {onExport ? (
-          <Button variant="outline" size="icon" onClick={onExport} aria-label="Export dashboard">
+          <Button variant="ghost" size="icon" onClick={onExport} aria-label="Export dashboard">
             <Download className="h-4 w-4" />
           </Button>
         ) : null}

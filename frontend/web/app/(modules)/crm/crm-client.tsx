@@ -1965,7 +1965,7 @@ function CrmClientLoaded({
           label: t("crm.admin.tabLabel", "Pipeline admin"),
           type: "custom" as const,
           customContent: (
-            <div className="space-y-6">
+            <div className="space-y-(--group-gap)">
               <CrmPipelineAdminPanel organizationId={organizationId} />
               <SegmentRulesPanel organizationId={organizationId} />
               <CrmCountryPackPanel

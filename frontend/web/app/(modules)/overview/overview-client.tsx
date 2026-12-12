@@ -364,7 +364,7 @@ function OverviewClientLoaded({
   ]
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <DashboardHeader
         title={t(overviewDashboardDefinition.titleKey)}
         description={companyName ? t("overview.financial.companyContext", { defaultValue: "Overview for {{company}}", company: companyName }) : t(overviewDashboardDefinition.descriptionKey)}
@@ -376,7 +376,7 @@ function OverviewClientLoaded({
       />
       {invalidPeriod && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive"><p>{salesState}</p><Button type="button" variant="outline" onClick={() => setTimeRange("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
       {isHydrated ? (
-        <div ref={dashboardGridRef} data-testid="overview-dashboard" className="flex flex-col gap-6">
+        <div ref={dashboardGridRef} data-testid="overview-dashboard" className="flex flex-col gap-(--group-gap)">
           <section aria-label="Dashboard resource status" data-testid="overview-resource-status" className="space-y-1 text-sm">
             {Object.entries(resourceStates).flatMap(([resource, state]) => {
               const label = resourceStatusLabel(state)
@@ -393,7 +393,7 @@ function OverviewClientLoaded({
             historyBounds={historyBounds}
             savedWidgetScopeNote={t("pageComposition.overviewScope", { defaultValue: "Saved widgets follow the operating company and selected date range. Open work and other current-state totals use the period stated on each built-in section." })}
           >
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-(--group-gap)">
               {ownerContent}
               <DashboardGrid sections={keyMetrics} testId="overview-key-metrics" widgetTestIdPrefix="overview-widget" />
               <DashboardGrid sections={analysisSections} testId="overview-analysis" widgetTestIdPrefix="overview-widget" />

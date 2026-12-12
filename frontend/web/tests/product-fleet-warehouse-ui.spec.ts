@@ -3,12 +3,12 @@ import { writeFile } from "node:fs/promises";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 
-test("Products opens scoped data quality findings from its toolbar and shared link", async ({ page }) => {
-  test.setTimeout(120_000);
+async function mockCatalog(page: Page, extraRows = 0) {
   const product = { organizationId: "7", type: "product", categId: "12", uomId: "13", active: true };
   const resources: Record<string, unknown[]> = {
     companies: [{ id: "11", organizationId: "7" }],
     products: [
+      ...Array.from({ length: extraRows }, (_, i) => ({ ...product, id: String(100 + i), name: `Product ${i + 1}`, defaultCode: `SKU-${i}` })),
       { ...product, id: "41", name: "Steak fillet", defaultCode: "STEAK-F" },
       { ...product, id: "42", name: "Steak fllet", defaultCode: "HIST-42", active: false },
       { ...product, id: "43", name: "Whole chicken", defaultCode: "CHICKEN" },
@@ -20,7 +20,82 @@ test("Products opens scoped data quality findings from its toolbar and shared li
     const resource = new URL(route.request().url()).pathname.split("/").at(-1)!;
     await route.fulfill({ json: { data: resources[resource] ?? [] } });
   });
+}
 
+for (const [width, height, hasTouch] of [[1280, 720, false], [390, 844, true], [768, 1024, true]] as const) {
+  test.describe(`Products density at ${width}px`, () => {
+    test.use({ hasTouch, viewport: { width, height } });
+
+    test("keeps records, filters and catalog actions reachable", async ({ page }) => {
+      test.setTimeout(120_000);
+      await mockCatalog(page, 22);
+      await page.goto("/products");
+      const products = page.getByTestId("module-view-products");
+      await expect(products.getByTestId("entity-row-42")).toBeVisible({ timeout: 60_000 });
+      await expect(products.getByRole("heading", { name: "Products", exact: true })).toHaveCount(1);
+      await expect(page.locator("html")).toHaveAttribute("data-density", hasTouch ? "comfortable" : "compact");
+      await page.evaluate(() => document.fonts.ready);
+      const positions = await products.evaluate((root) => {
+        const rows = [...root.querySelectorAll("tbody tr")].map((r) => r.getBoundingClientRect());
+        const bottom = Math.min(innerHeight, root.querySelector('[data-slot="table-container"]')!.getBoundingClientRect().bottom);
+        return {
+          first: rows[0]!.top - root.getBoundingClientRect().top,
+          visible: rows.filter((row) => row.bottom <= bottom).length,
+          overflow: document.documentElement.scrollWidth - innerWidth,
+          toolbar: root.querySelector('[data-testid="entity-table-toolbar"]')!.getBoundingClientRect().height,
+        };
+      });
+      await page.screenshot({ path: test.info().outputPath(`products-${width}.png`) });
+      await writeFile(test.info().outputPath(`products-${width}.json`), JSON.stringify(positions));
+      expect(positions.first).toBeLessThanOrEqual(hasTouch ? 250 : 190);
+      expect(positions.visible).toBeGreaterThanOrEqual(width === 390 ? 8 : width === 768 ? 12 : 11);
+      expect(positions.overflow).toBeLessThanOrEqual(1);
+      expect(positions.toolbar).toBe(hasTouch ? 44 : 32);
+
+      const unit = products.getByRole("button", { name: "Unit of measure (sales / stock)", exact: true });
+      await expect(unit).toHaveText("Unit");
+      if (!hasTouch) {
+        await unit.focus();
+        const tooltip = page.getByRole("tooltip");
+        await expect(tooltip).toHaveText("Unit of measure (sales / stock)");
+        await page.keyboard.press("Escape");
+        await expect(tooltip).toBeHidden();
+      }
+      const filters = products.getByTestId("list-filters-toggle");
+      const more = products.getByTestId("list-actions-toggle");
+      if (hasTouch) {
+        await expect(filters).toBeVisible();
+        await expect(more).toBeVisible();
+        await filters.tap();
+      }
+      const facet = products.getByTestId("entity-facet-active");
+      await facet.click();
+      await page.getByRole("listbox").getByRole("checkbox").first().check();
+      await page.keyboard.press("Escape");
+      if (hasTouch) {
+        await expect(filters).toContainText("1");
+        await filters.tap();
+        await expect(facet).toBeHidden();
+        await more.tap();
+      }
+      await products.getByTestId("entity-clear-filters").click();
+      await products.getByTestId("entity-action-group-imports").click();
+      await expect(page.getByTestId("entity-action-csv-product")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await products.getByTestId("entity-select-row-42").check();
+      const selection = products.getByTestId("entity-selection-actions");
+      await expect(selection.getByTestId("entity-action-edit-product")).toBeVisible();
+      if (hasTouch) await selection.getByTestId("selection-actions-toggle").tap();
+      await expect(selection.getByTestId("entity-action-delete-product")).toBeVisible();
+      await selection.getByTestId("entity-selection-clear").click();
+      await expect(selection).toHaveCount(0);
+    });
+  });
+}
+
+test("Products opens scoped data quality findings from its toolbar and shared link", async ({ page }) => {
+  test.setTimeout(120_000);
+  await mockCatalog(page);
   await page.goto("/products");
   await page.getByTestId("entity-row-42").getByRole("checkbox").check();
   await page.getByRole("button", { name: "Review data quality" }).click();
@@ -171,7 +246,15 @@ async function captureWorkspace(page: Page, module: string, width: number) {
   );
 }
 
+async function openFilters(page: Page) {
+  const toggle = page.getByTestId("list-filters-toggle").filter({ visible: true });
+  if (await toggle.count() && await toggle.getAttribute("aria-expanded") !== "true") {
+    await toggle.click();
+  }
+}
+
 async function chooseFacet(page: Page, label: string, option: string) {
+  await openFilters(page);
   await page
     .getByTestId("entity-table-toolbar")
     .getByRole("button", { name: label, exact: true })
@@ -304,6 +387,7 @@ for (const width of [390, 1440]) {
       "inventory",
       "&tab=stock&filter=warehouseLocationId:22",
     );
+    await openFilters(page);
     const location = stockPanel
       .getByTestId("entity-table-toolbar")
       .getByRole("button", { name: "Location", exact: true });

@@ -456,7 +456,7 @@ export function SalesOpsPanel({
   }, [queueReady, activeQueue])
 
   return (
-    <div className="flex flex-col gap-4 p-4" data-testid="sales-ops-panel">
+    <div className="flex flex-col gap-(--section-gap) p-(--panel-padding)" data-testid="sales-ops-panel">
       {formDialog}
       <div><h2 className="text-lg font-semibold">{t('sales.workspace.needsAttention', { defaultValue: 'Needs attention' })}</h2><p className="mt-1 text-sm text-muted-foreground">{t('sales.workspace.attentionHelp', { defaultValue: 'Choose a queue, select a record, then review the available actions.' })}</p></div>
       <div className="flex flex-wrap gap-2" role="group" aria-label={t('sales.workspace.attentionQueues', { defaultValue: 'Sales attention queues' })}>
@@ -486,13 +486,13 @@ export function SalesOpsPanel({
         </p>
       )}
 
-      {!queueReady && <div role="status" className="space-y-3 rounded-lg border p-4 text-sm text-muted-foreground" data-testid="sales-ops-source-notice">
+      {!queueReady && <div role="status" className="space-y-3 rounded-lg border p-(--panel-padding) text-sm text-muted-foreground" data-testid="sales-ops-source-notice">
         <p>{queueState?.status === 'denied'
           ? t('sales.workspace.queueDenied', { defaultValue: 'Your role does not have access to this queue. Choose another queue.' })
           : t('sales.workspace.queueUnavailable', { defaultValue: 'This queue is unavailable. Wait for loading to finish or try again.' })}</p>
         {queueState && 'onRetry' in queueState && queueState.onRetry && <Button variant="outline" onClick={queueState.onRetry}>{t('common.retry')}</Button>}
       </div>}
-      {queueReady && <div className="grid gap-4 lg:grid-cols-2">
+      {queueReady && <div className="grid gap-(--section-gap) lg:grid-cols-2">
         <div className="min-h-[240px] space-y-2">
           <h3 className="text-sm font-medium">
             {queueLabel(activeQueue)} ({queueRows.length})
@@ -936,7 +936,7 @@ export function SalesOpsPanel({
       </div>
 
       }
-      <details className="rounded-lg border p-4" data-testid="sales-ops-tools"><summary className="cursor-pointer text-sm font-medium">{t('sales.workspace.specialistTools', { defaultValue: 'Specialist sales tools' })}</summary><div className="mt-4 space-y-4">
+      <details className="rounded-lg border p-(--panel-padding)" data-testid="sales-ops-tools"><summary className="cursor-pointer text-sm font-medium">{t('sales.workspace.specialistTools', { defaultValue: 'Specialist sales tools' })}</summary><div className="mt-4 space-y-(--section-gap)">
       <div
         className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"
         data-testid="sales-ops-promise-atp"

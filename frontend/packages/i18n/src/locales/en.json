@@ -699,7 +699,7 @@
     "expanded": "Expanded",
     "compact": "Compact",
     "comfortable": "Comfortable",
-    "density": "Table density",
+    "density": "Workspace density",
     "light": "Light",
     "dark": "Dark",
     "system": "System",
@@ -1103,6 +1103,10 @@
       "apply": "Apply suggestions"
     },
     "listToolbar": {
+      "filters": "Filters",
+      "more": "More",
+      "clearSelection": "Clear selection",
+      "selected": "{{count}} selected",
       "viewSettings": "View settings"
     },
     "restore": "Restore",
@@ -6597,7 +6601,8 @@
         "referencesRequired": "Select a valid category, unit of measure and price list.",
         "valuesRequired": "Enter a product name and a cost of zero or more."
       },
-      "searchPlaceholder": "Search by name or internal reference…",
+      "searchPlaceholder": "Name or SKU",
+      "unitLabel": "Unit",
       "emptyMessage": "No products found.",
       "emptyState": {
         "title": "No products yet",
@@ -20313,6 +20318,7 @@
     }
   },
   "financeReview": {
+    "workspaceDensity": "Use workspace",
     "view": "Review view",
     "compare": "Compare",
     "currency": "Currency",

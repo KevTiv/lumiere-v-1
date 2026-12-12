@@ -621,7 +621,7 @@ export function PeriodCloseChecklist({
   )
 
   return (
-    <div className="space-y-6 p-1" data-testid="period-close-checklist">
+    <div className="space-y-(--group-gap) p-1" data-testid="period-close-checklist">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">{t("accounting.periodClose.title")}</h2>
@@ -685,7 +685,7 @@ export function PeriodCloseChecklist({
               })}
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-(--section-gap)">
             {reviewSummary}
             {dataState.status !== "ready" ? (
               <p role="alert">
@@ -711,7 +711,7 @@ export function PeriodCloseChecklist({
         </Card>
       ) : null}
 
-      <div className="grid gap-4">
+      <div className="grid gap-(--section-gap)">
         {steps.map((step) => (
           <Card
             key={step.id}

@@ -76,6 +76,8 @@ export interface EntityColumnLayout {
 export interface EntityColumn extends EntityPermissioned {
   key: string
   label: string
+  /** Short table heading. Keep label for accessibility, settings and exports. */
+  shortLabel?: string
   type?: ColumnType
   align?: "left" | "center" | "right"
   /** Tailwind min-width class e.g. "min-w-32" */

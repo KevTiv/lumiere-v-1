@@ -2,8 +2,20 @@
    HSL channels remain the shared contract for every renderer and palette. */
 
 :root {
-  --table-cell-y: 0.625rem;
-  --table-head-height: 2.5rem;
+  --control-height: 2.25rem;
+  --control-height-sm: 2rem;
+  --control-radius: 0.625rem;
+  --control-padding-y: 0.375rem;
+  --control-gap: 0.5rem;
+  --panel-radius: 0.875rem;
+  --panel-padding: 1rem;
+  --item-padding: 0.75rem;
+  --section-gap: 1rem;
+  --group-gap: 1.5rem;
+  --modal-padding-inline: 1.5rem;
+  --form-row-gap: 1.25rem;
+  --metric-size: 1.5rem;
+
   --background: 40 20% 97%;
   --foreground: 215 25% 16%;
 
@@ -57,10 +69,44 @@
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Compact tables retain control sizes and keyboard targets while reducing row whitespace. */
-:root[data-density="compact"] {
-  --table-cell-y: 0.375rem;
-  --table-head-height: 2.25rem;
+/* Table spacing can be overridden on a list without resizing the rest of the workspace. */
+:root,
+[data-density="comfortable"] {
+  --table-cell-y: 0.625rem;
+  --table-head-height: 2.5rem;
+}
+
+@media screen {
+  :root:where([data-density="compact"]) {
+    --control-height: 2rem;
+    --control-height-sm: 1.75rem;
+    --control-radius: 0.375rem;
+    --control-padding-y: 0.25rem;
+    --panel-radius: 0.5rem;
+    --panel-padding: 0.75rem;
+    --item-padding: 0.5rem;
+    --section-gap: 0.75rem;
+    --group-gap: 1rem;
+    --modal-padding-inline: 1rem;
+    --form-row-gap: 0.75rem;
+    --metric-size: 1.25rem;
+  }
+
+  [data-density="compact"] {
+    --table-cell-y: 0.375rem;
+    --table-head-height: 2rem;
+  }
+}
+
+/* Keep controls and one-line rows at least 44px tall, including explicit list overrides. */
+@media screen and (pointer: coarse) {
+  :root,
+  [data-density] {
+    --control-height: 2.75rem;
+    --control-height-sm: 2.75rem;
+    --table-cell-y: 0.75rem;
+    --table-head-height: 2.75rem;
+  }
 }
 
 .dark {

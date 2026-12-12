@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { Button } from "../components/button";
 import { Badge } from "../components/badge";
-import { Skeleton } from "../components/skeleton";
+import { PageSkeleton } from "../components/skeleton";
 import * as empty from "../components/empty";
 import { MissingOrganization } from "../components/missing-organization";
 import { RecordPage } from "../entity-views/record-page";
@@ -214,7 +214,7 @@ const page = productionExports(
       RecordChatter: () => null,
     },
     "@lumiere/ui/components/badge": { Badge },
-    "@lumiere/ui/components/skeleton": { Skeleton },
+    "@lumiere/ui/components/skeleton": { PageSkeleton },
     "@lumiere/ui/lib/workflow-toast": { showWorkflowToast: vi.fn() },
     "@lumiere/ui/pages/module-data-notice": { ModuleDataNotice },
     "@lumiere/ui/lib/rbac-context": {
@@ -349,7 +349,7 @@ describe("Fleet vehicle record read and action boundaries", () => {
   it("distinguishes loading, failed reads and a genuinely missing vehicle", () => {
     query.vehicles = { ...ready(), isLoading: true };
     const { rerender } = render(view());
-    expect(screen.getByTestId("vehicle-page-loading")).toBeTruthy();
+    expect(screen.getByTestId("vehicle-page-loading").getAttribute("aria-busy")).toBe("true");
     expect(screen.queryByTestId("vehicle-page-not-found")).toBeNull();
     query.vehicles = { ...ready(), isError: true, error: new Error("offline") };
     rerender(view());

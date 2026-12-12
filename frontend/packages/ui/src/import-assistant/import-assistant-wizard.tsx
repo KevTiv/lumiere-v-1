@@ -585,7 +585,7 @@ export function ImportAssistantWizard({
           ) : null}
 
           {step === "upload" && sourceReady ? (
-            <div className="space-y-4">
+            <div className="space-y-(--section-gap)">
               <div className="space-y-2">
                 <Label htmlFor="import-assistant-file">{t("common.csvImport.fileLabel")}</Label>
                 <FileUploadField
@@ -636,7 +636,7 @@ export function ImportAssistantWizard({
           ) : null}
 
           {step === "map" && analysis && sourceReady ? (
-            <div className="space-y-4">
+            <div className="space-y-(--section-gap)">
               {bundleActive ? (
                 <p className="text-sm text-muted-foreground">
                   {t("common.importAssistant.bundleModeHint")}
@@ -677,7 +677,7 @@ export function ImportAssistantWizard({
           ) : null}
 
           {step === "preview" && previewResult && showDraft ? (
-            <div className="space-y-4">
+            <div className="space-y-(--section-gap)">
               <ImportPreviewGrid preview={previewResult} />
               {linePreviewResult ? (
                 <div className="space-y-2">
@@ -689,7 +689,7 @@ export function ImportAssistantWizard({
           ) : null}
 
           {step === "done" ? (
-            <div className="space-y-4">
+            <div className="space-y-(--section-gap)">
               <ImportJobStatusPanel
                 job={latestJob}
                 errors={(errorsQuery.data ?? []) as ImportJobErrorRow[]}

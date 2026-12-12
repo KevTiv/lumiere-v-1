@@ -66,10 +66,10 @@ function DashboardSidebarContent({
   const router = useRouter()
   const { t } = useTranslation()
   const isCollapsed = !isMobile && state === "collapsed"
-  const sectionInset = isCollapsed ? "px-1" : "px-3"
+  const sectionInset = isCollapsed ? "px-1 pointer-coarse:px-px" : "px-3"
   const itemLayout = cn(
-    "relative flex min-h-9 w-full items-center gap-2.5 rounded-lg text-sm pointer-coarse:min-h-11",
-    isCollapsed ? "justify-center" : "px-2.5 py-2",
+    "relative flex w-full items-center gap-2 rounded-(--control-radius) text-sm pointer-coarse:min-h-11",
+    isCollapsed ? "min-h-9 justify-center" : "min-h-(--control-height) px-2.5 py-1.5",
   )
   const itemInteraction = "transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-sidebar-ring"
   const inactiveItem = "text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
@@ -128,7 +128,7 @@ function DashboardSidebarContent({
       </div>
 
       <div className={cn(sectionInset, "pt-2 empty:hidden")}>
-        <CompanySwitcher collapsed={isCollapsed} className={isCollapsed ? "mx-auto size-9 justify-center p-0" : undefined} />
+        <CompanySwitcher collapsed={isCollapsed} className={isCollapsed ? "mx-auto size-9 justify-center p-0 pointer-coarse:size-11" : undefined} />
       </div>
 
       <nav aria-label={t("workspaceShell.navigation", { defaultValue: "Navigation" })}
@@ -143,7 +143,7 @@ function DashboardSidebarContent({
             {!isCollapsed && group.label && (
               <button type="button" aria-expanded={expanded} aria-controls={groupId}
                 onClick={() => toggleGroup(groupKey)}
-                className={cn("mb-1 flex min-h-8 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-xs font-medium pointer-coarse:min-h-11", itemInteraction, inactiveItem)}>
+                className={cn("mb-1 flex min-h-(--control-height-sm) w-full items-center justify-between gap-2 rounded-(--control-radius) px-2.5 text-xs font-medium pointer-coarse:min-h-11", itemInteraction, inactiveItem)}>
                 <span className="truncate">{group.label}</span>
                 <ChevronDown aria-hidden="true" className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")} />
               </button>

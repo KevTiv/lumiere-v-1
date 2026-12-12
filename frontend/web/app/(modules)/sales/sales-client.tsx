@@ -2342,7 +2342,7 @@ function SalesClientLoaded({
               ...tab,
               type: 'custom' as const,
               customContent: (
-                <div className="space-y-6">
+                <div className="space-y-(--group-gap)">
                   <div className="flex justify-end">
                     <Button
                       size="lg"

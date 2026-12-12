@@ -6,21 +6,22 @@
  */
 export const workspaceStyles = {
   /** Shared page header; grid layout & leading accent rule live on [data-ui="page-header"] in workspace.css. */
-  pageHeader: "ui-page-header border-b border-border pb-5",
+  pageHeader: "ui-page-header border-b border-border",
   /** Modal/card form header using vertical flex layout without container-grid overrides. */
-  formHeader: "ui-page-header flex flex-col justify-between gap-4 border-b border-border pb-5",
+  formHeader: "ui-page-header flex flex-col justify-between gap-(--section-gap) border-b border-border pb-(--form-row-gap)",
   pageTitle: "ui-page-title text-foreground",
-  pageDescription: "max-w-3xl text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]",
+  pageDescription: "max-w-3xl text-sm leading-5 text-muted-foreground [overflow-wrap:anywhere]",
   sectionTitle: "text-sm font-semibold leading-6 tracking-[-0.01em] text-foreground [overflow-wrap:anywhere]",
   sectionDescription: "text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]",
-  surface: "rounded-xl border border-border bg-card text-card-foreground shadow-xs",
-  formSection: "min-w-0 space-y-4",
-  formActions: "ui-form-actions mt-6 flex flex-wrap items-center gap-3 border-t border-border bg-muted/30 px-4 py-3",
+  surface: "rounded-(--panel-radius) border border-border bg-card text-card-foreground",
+  emptyNotice: "min-w-0 rounded-(--panel-radius) bg-muted/30 p-(--group-gap) text-sm text-muted-foreground [overflow-wrap:anywhere]",
+  formSection: "min-w-0 space-y-(--section-gap)",
+  formActions: "ui-form-actions mt-(--group-gap) flex flex-wrap items-center gap-2 border-t border-border bg-muted/30 px-(--panel-padding) py-3",
   actions: "ui-actions flex min-w-0 flex-wrap items-center gap-2 [&>button]:max-w-full [&>button]:whitespace-normal [&>a]:max-w-full [&>a]:whitespace-normal",
   document: "ui-document min-w-0 rounded-lg border border-border bg-card text-card-foreground shadow-sm",
   metricValue: "font-semibold tracking-tight tabular-nums text-foreground",
   workspaceNav: "flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5",
   workspaceLink: "ui-workspace-link inline-flex min-h-8 pointer-coarse:min-h-11 min-w-0 max-w-full items-center rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-normal [overflow-wrap:anywhere] text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
   workspaceLinkActive: "bg-muted font-semibold text-foreground",
-  tabTrigger: "-mb-px h-auto pointer-coarse:min-h-11 min-w-0 max-w-full flex-none rounded-none border-0 border-b-2 border-transparent px-3 py-2 whitespace-normal [overflow-wrap:anywhere] after:hidden data-active:border-primary data-active:text-primary",
+  tabTrigger: "-mb-px h-auto pointer-coarse:min-h-11 min-w-0 max-w-full flex-none rounded-none border-0 border-b-2 border-transparent px-3 py-(--control-padding-y) whitespace-normal [overflow-wrap:anywhere] after:hidden data-active:border-primary data-active:text-primary",
 } as const

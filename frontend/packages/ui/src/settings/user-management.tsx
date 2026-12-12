@@ -210,7 +210,7 @@ export function UserManagement() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       {memberError && !isDialogOpen && <p role="alert" className="text-sm text-destructive">{memberError}</p>}
       <div className="flex items-center justify-between gap-4">
         <div className="relative flex-1 max-w-sm">

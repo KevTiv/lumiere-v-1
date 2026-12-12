@@ -491,7 +491,7 @@ export function ModuleView({
           (activeTabConfig?.type === "dashboard" || activeTabConfig == null ? config.description : undefined)
         }
         primaryAction={showHeaderCreate ? (
-          <Button variant="outline" size="sm" onClick={() => openCreateForm(activeTab)} data-testid={`module-create-${config.id}-${activeTab}`}>
+          <Button onClick={() => openCreateForm(activeTab)} data-testid={`module-create-${config.id}-${activeTab}`}>
             <Plus className="h-4 w-4" />
             {activeTabConfig.createLabel ?? "New"}
           </Button>
@@ -510,7 +510,7 @@ export function ModuleView({
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-w-0 flex-col">
         {currentArea ? (
           <>
-            <div className="flex flex-wrap items-center gap-3" data-testid={`module-navigation-${config.id}`}>
+            <div className="flex flex-wrap items-center gap-2" data-testid={`module-navigation-${config.id}`}>
               <Label htmlFor={`module-area-${config.id}`}>
                 {t("common.moduleNavigation.area", { defaultValue: "Task area" })}
               </Label>
@@ -518,7 +518,7 @@ export function ModuleView({
                 const area = navigationAreas.find((candidate) => candidate.id === id)
                 if (area?.tabIds[0]) setActiveTab(area.tabIds[0])
               }}>
-                <SelectTrigger id={`module-area-${config.id}`} data-testid={`module-area-${config.id}`} data-tab-areas={JSON.stringify(tabAreas)} className="w-full sm:w-64">
+                <SelectTrigger id={`module-area-${config.id}`} data-testid={`module-area-${config.id}`} data-tab-areas={JSON.stringify(tabAreas)} className="min-w-[min(100%,10rem)] max-w-full flex-1 sm:max-w-64">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent><SelectGroup>
@@ -560,7 +560,7 @@ export function ModuleView({
             key={tab.id}
             value={tab.id}
             keepMounted={onOpenFormChange != null && openForm === tab.id}
-            className="mt-3 space-y-4"
+            className="mt-[var(--module-panel-inset,0.75rem)] space-y-(--section-gap)"
             aria-label={tab.label}
             aria-busy={dataState?.[tab.id]?.status === "loading"}
             data-testid={`module-panel-${config.id}-${tab.id}`}
@@ -594,7 +594,7 @@ export function ModuleView({
                 active={activeTab === tab.id}
                 historyBounds={historyFilter.status === "active" ? historyFilter.bounds : historyFilter.status === "invalid" ? null : undefined}
               >
-                <div className="min-w-0 space-y-4">
+                <div className="min-w-0 space-y-(--section-gap)">
                   {tab.type === "custom" && tab.customContent}
                   {activeTab === tab.id && insightActions}
 
@@ -687,6 +687,7 @@ export function ModuleView({
                       )}
                       <EntityView
                         useCard={false}
+                        moduleHeading={config}
                         config={
                           tab.createForm
                             ? {
