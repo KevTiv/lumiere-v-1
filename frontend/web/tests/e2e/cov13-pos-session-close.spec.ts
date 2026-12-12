@@ -215,15 +215,24 @@ test.describe(
         await route.abort("failed")
       }, { times: 1 })
       await paymentDialog.getByRole("button", { name: "Record payment", exact: true }).click()
-      await expect(page.getByRole("button", { name: "Check receipt" })).toBeVisible()
+      const checkReceipt = page.getByRole("button", { name: "Check receipt" })
+      await expect(checkReceipt).toBeVisible()
       await page.reload()
+      await expect(page.getByTestId("module-view-pos")).toHaveAttribute("data-hydrated", "true")
       const sessionPicker = page.getByRole("combobox", { name: "Session", exact: true })
-      await expect(sessionPicker).toBeVisible()
-      if (await sessionPicker.isEnabled()) {
-        await sessionPicker.click()
-        await page.getByTestId(`pos-register-session-${openedSessionId}`).click()
-      }
-      await page.getByRole("button", { name: "Check receipt" }).click()
+      const pendingOrders = page.locator(`a[href="/pos/sessions/${openedSessionId}?tab=orders"]`)
+      // One open session is restored automatically and locks the picker.
+      // Multiple sessions require an explicit choice before recovery is available.
+      await expect(async () => {
+        if (await sessionPicker.and(page.locator("[data-placeholder]:enabled")).isVisible()) {
+          const option = page.getByTestId(`pos-register-session-${openedSessionId}`)
+          if (!(await option.isVisible())) await sessionPicker.click({ timeout: 2_000 })
+          await option.click({ timeout: 2_000 })
+        }
+        await expect(pendingOrders).toBeVisible({ timeout: 2_000 })
+        await expect(checkReceipt).toBeEnabled({ timeout: 2_000 })
+      }).toPass({ timeout: 30_000 })
+      await checkReceipt.click()
       const receipt = page.getByRole("dialog", { name: "Receipt", exact: true })
       await expect(receipt).toContainText(/TICKET-/)
       await expect(receipt).toContainText("Mobile Money")
