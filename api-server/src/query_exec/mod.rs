@@ -12,6 +12,7 @@ mod accounting;
 mod ai;
 mod authoritative;
 mod authoritative_search;
+mod authoritative_workspace;
 pub(crate) use authoritative_search::{
     execute_authorized_resource_search, AuthoritativeSearchQuery,
 };

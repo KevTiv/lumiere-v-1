@@ -3,6 +3,7 @@ import { AbsenceCalendarPanel } from "./absence-calendar-panel"
 import { HrCapacityPanel } from "../projects/team-capacity-panel"
 import { workspaceQueueRoutes } from "@lumiere/erp-shared/record-links"
 import { useCompanyReviewQueue } from "@/lib/use-company-review-queue"
+import { AskAboutWorkspaceRecord } from "../../../components/ask-about-record-button"
 import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
@@ -52,6 +53,7 @@ import {
 } from "@lumiere/ui"
 import { useHistoryPeriod } from "@/lib/use-history-period"
 import { InvalidHistoryPeriod } from "../../../components/invalid-history-period"
+import { cancellableLeaveId, cancellationReason, hrLeaveStateTag } from "@lumiere/query-hooks/hooks/hr-leave-approval"
 import { headcountHistory, leaveInHistory } from "./hr-history"
 import { allocationOptionalColumns, mapAllocationRows } from "@lumiere/query-hooks/hooks/hr-allocations"
 import { HrOffboardingPanel } from "./hr-offboarding-panel"
@@ -104,6 +106,7 @@ import {
   useStartOffboarding,
   useCompleteOffboardingItem,
   useApproveLeave,
+  useCancelApprovedLeave,
   useRefuseLeave,
   useResetLeaveToDraft,
   useSubmitLeave,
@@ -175,6 +178,7 @@ type HrUpdateAction =
   | "updateLeaveType"
 
 type HrRowAction =
+  | { action: "cancelApprovedLeave"; leaveId: bigint; form: FormConfig }
   | { action: "archiveEmployee"; rows: Record<string, unknown>[]; form: FormConfig }
   | { action: "confirmPayslip"; rows: Record<string, unknown>[]; form: FormConfig }
   | { action: "postPayslip"; rows: Record<string, unknown>[]; form: FormConfig }
@@ -183,8 +187,17 @@ type HrRowAction =
 
 const PENDING_LEAVE_STATES = new Set(["Confirm", "ValidatedOne"])
 
-function isPendingLeaveState(state: unknown): boolean {
-  return PENDING_LEAVE_STATES.has(String(state))
+interface LeaveStateRow {
+  state?: unknown
+  State?: unknown
+}
+
+function leaveRowState(row: LeaveStateRow): string {
+  return hrLeaveStateTag(row.state ?? row.State)
+}
+
+function isPendingLeave(row: LeaveStateRow): boolean {
+  return PENDING_LEAVE_STATES.has(leaveRowState(row))
 }
 
 function payslipState(row: Record<string, unknown>): string {
@@ -502,6 +515,9 @@ function HrClientLoaded({
   const startOffboarding = useStartOffboarding(orgId, operatingCompanyId)
   const completeOffboardingItem = useCompleteOffboardingItem(orgId, operatingCompanyId)
   const approveLeave = useApproveLeave(orgId, operatingCompanyId)
+  const cancelApprovedLeave = useCancelApprovedLeave(orgId, operatingCompanyId, t("hr.leaveCancellation.unverified", {
+    defaultValue: "Cancellation could not be verified. Refresh the leave list before retrying.",
+  }))
   const refuseLeave = useRefuseLeave(orgId, operatingCompanyId)
   const resetLeave = useResetLeaveToDraft(orgId, operatingCompanyId)
   const submitLeave = useSubmitLeave(orgId, operatingCompanyId)
@@ -856,6 +872,9 @@ function HrClientLoaded({
       statusBadgeLabels: status.badgeLabels,
       detailConfig: leaveDetailConfig(t),
       auditTableName: "hr_leave",
+      actions: (row, close) => <AskAboutWorkspaceRecord actionKey="hr.leave.open"
+        companyId={row.companyId ?? row.company_id} recordId={row.id}
+        label={String(row.name ?? "")} closeRecord={close} />,
       discussion: {},
       customTabs: [
         {
@@ -1184,7 +1203,7 @@ function HrClientLoaded({
                 label: "Submit",
                 requiresSelection: true,
                 selection: "multiple",
-                isApplicable: (rows) => rows.every((row) => ["Draft"].includes(hrRowState(row))),
+                isApplicable: (rows) => rows.every((row) => leaveRowState(row) === "Draft"),
                 successMessage: t("common.actionCompleted", { action: "Submit" }),
                 onClick: (rows) => runSelectedRows(rows, "leave", (row) => submitLeave.mutateAsync(row.id as string | number)),
               },
@@ -1194,7 +1213,7 @@ function HrClientLoaded({
                 label: "Approve",
                 requiresSelection: true,
                 selection: "multiple",
-                isApplicable: (rows) => rows.every((row) => ["Confirm", "ValidatedOne"].includes(hrRowState(row))),
+                isApplicable: (rows) => rows.every(isPendingLeave),
                 successMessage: t("common.actionCompleted", { action: "Approve" }),
                 onClick: (rows) => runSelectedRows(rows, "leave", (row) => approveLeave.mutateAsync(row.id as string | number)),
               },
@@ -1204,9 +1223,48 @@ function HrClientLoaded({
                 label: "Refuse",
                 requiresSelection: true,
                 selection: "multiple",
-                isApplicable: (rows) => rows.every((row) => ["Confirm", "ValidatedOne"].includes(hrRowState(row))),
+                isApplicable: (rows) => rows.every(isPendingLeave),
                 successMessage: t("common.actionCompleted", { action: "Refuse" }),
                 onClick: (rows) => runSelectedRows(rows, "leave", (row) => refuseLeave.mutateAsync(row.id as string | number)),
+              },
+              {
+                id: "cancel-approved-leave",
+                permission: { resource: "hr_leave", action: "approve" },
+                label: t("hr.leaveCancellation.action", { defaultValue: "Cancel approved leave" }),
+                requiresSelection: true,
+                selection: "single",
+                isApplicable: (rows) => canApproveLeave && rows.length === 1
+                  && cancellableLeaveId(rows[0]!, orgId, operatingCompanyId) != null,
+                onClick: (rows) => {
+                  const leaveId = rows.length === 1 && cancellableLeaveId(rows[0]!, orgId, operatingCompanyId)
+                  if (!canApproveLeave || !leaveId) return
+                  setToolbarError(null)
+                  setRowActionError(null)
+                  setRowAction({
+                    action: "cancelApprovedLeave",
+                    leaveId,
+                    form: {
+                      id: "cancel-approved-leave",
+                      title: t("hr.leaveCancellation.action", { defaultValue: "Cancel approved leave" }),
+                      submitLabel: t("hr.leaveCancellation.submit", { defaultValue: "Confirm cancellation" }),
+                      sections: [{
+                        id: "cancellation",
+                        description: t("hr.leaveCancellation.description", {
+                          id: leaveId.toString(),
+                          defaultValue: "Cancel leave #{{id}}. This restores the reserved balance and updates capacity. Prior approvals stay in the audit history.",
+                        }),
+                        fields: [{
+                          id: "cancellation-reason",
+                          name: "reason",
+                          label: t("hr.leaveCancellation.reason", { defaultValue: "Reason for cancellation" }),
+                          type: "textarea",
+                          format: "plain",
+                          required: true,
+                        }],
+                      }],
+                    },
+                  })
+                },
               },
               {
                 id: "reset-leave",
@@ -1214,7 +1272,7 @@ function HrClientLoaded({
                 label: "Reset to draft",
                 requiresSelection: true,
                 selection: "multiple",
-                isApplicable: (rows) => rows.every((row) => ["Refused", "Confirm", "ValidatedOne"].includes(hrRowState(row))),
+                isApplicable: (rows) => rows.every((row) => leaveRowState(row) === "Refused" || isPendingLeave(row)),
                 successMessage: t("common.actionCompleted", { action: "Reset to draft" }),
                 onClick: (rows) => runSelectedRows(rows, "leave", (row) => resetLeave.mutateAsync(row.id as string | number)),
               },
@@ -1612,6 +1670,8 @@ function HrClientLoaded({
       t,
       approveLeave,
       canApproveLeave,
+      orgId,
+      operatingCompanyId,
       refuseLeave,
       resetLeave,
       submitLeave,
@@ -1655,16 +1715,16 @@ function HrClientLoaded({
       {
         key: "pending",
         label: t("hr.dashboard.pendingLeaveRequests"),
-        value: data.leaves.filter((row) => isPendingLeaveState(hrRowState(row))).length,
+        value: data.leaves.filter(isPendingLeave).length,
         tone: "warning",
-        matches: (row) => isPendingLeaveState(hrRowState(row)),
+        matches: isPendingLeave,
       },
       {
         key: "validated",
         label: t("hr.leaveRequests.filters.state.options.Validated"),
-        value: data.leaves.filter((row) => hrRowState(row) === "Validated").length,
+        value: data.leaves.filter((row) => leaveRowState(row) === "Validated").length,
         tone: "success",
-        matches: (row) => hrRowState(row) === "Validated",
+        matches: (row) => leaveRowState(row) === "Validated",
       },
     ]
     return leavesRead.state.status === "ready" ? { leaves: { tiles } } : undefined
@@ -1703,6 +1763,7 @@ function HrClientLoaded({
     createOnboardingTemplate: "onboarding-templates",
   }
   const rowActionTabs: Record<NonNullable<HrRowAction>["action"], HrTab> = {
+    cancelApprovedLeave: "leaves",
     archiveEmployee: "employees", updateEmployee: "employees", confirmPayslip: "payslips",
     postPayslip: "payslips", updateDepartment: "departments", updateJobPosition: "job-positions",
     updateContract: "contracts", updateLeaveType: "leave-types",
@@ -1807,6 +1868,7 @@ function HrClientLoaded({
     startOffboarding.isPending ||
     completeOffboardingItem.isPending ||
     approveLeave.isPending ||
+    cancelApprovedLeave.isPending ||
     refuseLeave.isPending ||
     resetLeave.isPending ||
     submitLeave.isPending ||
@@ -1873,7 +1935,21 @@ function HrClientLoaded({
             if (!rowActionUsable) throw new Error(t("common.recordsUnavailable", { defaultValue: "Records could not be loaded." }))
             setRowActionError(null)
             try {
-              if (rowAction.action === "archiveEmployee") {
+              if (rowAction.action === "cancelApprovedLeave") {
+                const { leaveId } = rowAction
+                if (!canApproveLeave || !leaves.some((row) => cancellableLeaveId(row, orgId, operatingCompanyId) === leaveId)) {
+                  throw new Error(t("hr.leaveCancellation.changed", {
+                    defaultValue: "This request is no longer eligible for cancellation. Refresh the leave list.",
+                  }))
+                }
+                const reason = cancellationReason(formData.reason)
+                if (!reason) {
+                  throw new Error(t("hr.leaveCancellation.reasonRequired", {
+                    defaultValue: "Enter a reason of 1 to 500 characters.",
+                  }))
+                }
+                await cancelApprovedLeave.mutateAsync({ leaveId, reason })
+              } else if (rowAction.action === "archiveEmployee") {
                 for (const row of rowAction.rows) {
                   const employeeId = Number(row.id)
                   const assetsReturned = formData.assetsReturned !== false

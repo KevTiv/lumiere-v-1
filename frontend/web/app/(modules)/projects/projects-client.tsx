@@ -11,6 +11,8 @@ import { withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
 
 import { useMemo, useState, useCallback, useEffect, useRef } from "react"
 import { useErpSession } from "@lumiere/erp-session"
+import { assistantRecordQuestion } from "@lumiere/query-hooks/assistant-actions"
+import { useOpenErpAiChat } from "@/lib/erp-ai-context"
 import type { QueryResourceState } from "@lumiere/api-client"
 import { useTranslation } from "@lumiere/i18n"
 import {
@@ -30,6 +32,7 @@ import {
   newProjectChangeOrderForm,
   linkSubcontractorCostForm,
   newProjectIntegrationIntentForm,
+  queueProjectDeliveryForm,
   MissingOrganization,
   mergeSelectOptionsForFields,
   projectsCsvImportForm,
@@ -97,6 +100,7 @@ import {
   useCreateProjectChangeOrder,
   useLinkSubcontractorCost,
   useCreateProjectIntegrationIntent,
+  useQueueProjectDelivery,
   useRefreshCapacityForecast,
   useRefreshProjectEarnedValue,
   type ProjectProject,
@@ -133,6 +137,7 @@ import {
   ResourceAllocationPanel,
   ResourceUtilisationPanel,
 } from "./projects-panels"
+import { allowedDeliveryTypes, deliveryProject } from "@lumiere/query-hooks/hooks/project-delivery"
 import { AdvancedPsaPanel } from "./advanced-psa-panel"
 import { TimesheetCapturePanel } from "./timesheet-capture-panel"
 import {
@@ -177,7 +182,7 @@ type LifecycleModalState =
   | { type: "projectMilestone"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "changeOrder"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "subcontractorCost"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { type: "integrationIntent"; rows: Record<string, unknown>[]; form: FormConfig }
+  | { type: "integrationIntent" | "queueDelivery"; rows: EntityRow[]; form: FormConfig }
 
 const taskStateForm: FormConfig = {
   id: "projects-update-task-state",
@@ -352,6 +357,7 @@ function ProjectsClientLoaded({
   useProjectsModuleSubscription()
   const { t } = useTranslation()
   const session = useErpSession()
+  const openAssistant = useOpenErpAiChat()
   const router = useRouter()
   const { currentUser, roles, policies, permissionsReady, checkPermission } = useRBAC()
   const taskAuthorizationKey = JSON.stringify({ currentUser, roles, policies })
@@ -418,7 +424,9 @@ function ProjectsClientLoaded({
   const changeOrders = changeOrdersRead.rows
   const earnedValueRead = moduleCollection(useProjectEarnedValueByProject(orgId))
   const earnedValue = earnedValueRead.rows
-  const projectIntentsRead = moduleCollection(useProjectIntegrationIntents(orgId))
+  const projectIntentsRead = useCompanyReviewQueue(
+    "project-integration-intents", moduleCollection(useProjectIntegrationIntents(orgId)), orgId, operatingCompanyId,
+  )
   const projectIntents = projectIntentsRead.rows
   const { data: hrResources = [] } = useHrResources(orgId)
   const { data: hrSkills = [] } = useHrSkills(orgId)
@@ -457,7 +465,34 @@ function ProjectsClientLoaded({
   const createChangeOrder = useCreateProjectChangeOrder(orgId, operatingCompanyId)
   const linkSubcontractor = useLinkSubcontractorCost(orgId, operatingCompanyId)
   const createProjectIntent = useCreateProjectIntegrationIntent(orgId)
+  const deliveryScope = useMemo(() => ({ organizationId: orgId, companyId: operatingCompanyId }), [orgId, operatingCompanyId])
+  const deliveryProjects = useMemo(
+    () => projects.filter((row) => deliveryProject(row, deliveryScope)),
+    [projects, deliveryScope],
+  )
+  const deliveryTypes = useMemo(
+    () => permissionsReady !== false && session.activeCompanyReady !== false && session.organizationId === organizationId
+      ? allowedDeliveryTypes((resource, action) => checkPermission(resource, action).allowed)
+      : [],
+    [permissionsReady, session.activeCompanyReady, session.organizationId, organizationId, checkPermission],
+  )
+  const canQueueDelivery = deliveryTypes.length > 0 && deliveryProjects.length > 0 && projectsRead.state.status === "ready"
+  const queueDelivery = useQueueProjectDelivery(deliveryScope, deliveryProjects, deliveryTypes)
   const refreshForecast = useRefreshCapacityForecast(orgId, operatingCompanyId)
+  const canRefreshCapacity = permissionsReady !== false && operatingCompanyId > 0n &&
+    session.activeCompanyReady !== false && checkPermission("capacity_forecast_snapshot", "write").allowed
+  const refreshCapacity = useCallback(() => {
+    refreshForecast.mutate(
+      { employeeId: null, periodStart: null, periodEnd: null, metadata: null },
+      {
+        onError: (error) => showWorkflowToast({
+          kind: "error",
+          title: "Capacity forecast refresh failed",
+          description: error.message,
+        }),
+      },
+    )
+  }, [refreshForecast])
   const refreshEvm = useRefreshProjectEarnedValue(orgId, operatingCompanyId)
   const updateProject = useUpdateProject(orgId, operatingCompanyId)
   const updateTask = useUpdateTask(orgId, operatingCompanyId)
@@ -630,6 +665,13 @@ function ProjectsClientLoaded({
     [projectFieldOptions, t],
   )
 
+  const deliveryForm = useMemo(
+    () => mergeSelectOptionsForFields(queueProjectDeliveryForm(t, deliveryTypes), {
+      projectId: projectRowsToSelectOptions(deliveryProjects),
+    }),
+    [deliveryProjects, deliveryTypes, t],
+  )
+
   const milestoneFieldOptions = useMemo(() => {
     const optional = { value: "", label: "—" }
     const fromApi = (milestones as Record<string, unknown>[]).map((m) => ({
@@ -653,6 +695,8 @@ function ProjectsClientLoaded({
           capacity={capacity as Record<string, unknown>[]}
           employeeSkills={hrEmployeeSkills as Record<string, unknown>[]}
           skills={hrSkills as Record<string, unknown>[]}
+          refreshing={refreshForecast.isPending}
+          onRefreshCapacity={canRefreshCapacity ? refreshCapacity : undefined}
           onBookAllocation={() =>
             setLifecycleModal({
               type: "resourceAllocation",
@@ -670,6 +714,9 @@ function ProjectsClientLoaded({
       capacity,
       hrEmployeeSkills,
       hrSkills,
+      refreshForecast.isPending,
+      canRefreshCapacity,
+      refreshCapacity,
       allocationFormConfig,
       t,
     ],
@@ -723,22 +770,13 @@ function ProjectsClientLoaded({
                 form: integrationIntentFormConfig,
               })
             }
-            onRefreshForecast={async () => {
-              try {
-                await refreshForecast.mutateAsync({
-                  employeeId: null,
-                  periodStart: null,
-                  periodEnd: null,
-                  metadata: null,
-                })
-              } catch (error) {
-                showWorkflowToast({
-                  kind: "error",
-                  title: "Capacity forecast refresh failed",
-                  description: error instanceof Error ? error.message : String(error),
-                })
-              }
-            }}
+            deliveryScope={deliveryScope}
+            onQueueDelivery={canQueueDelivery ? () => {
+              setLifecycleError(null)
+              setLifecycleModal({ type: "queueDelivery", rows: [], form: deliveryForm })
+            } : undefined}
+            onRefreshForecast={canRefreshCapacity ? refreshCapacity : undefined}
+            refreshing={refreshForecast.isPending}
             onRefreshEvm={async () => {
               try {
                 await refreshEvm.mutateAsync({
@@ -766,7 +804,12 @@ function ProjectsClientLoaded({
       changeOrderFormConfig,
       subcontractorFormConfig,
       integrationIntentFormConfig,
-      refreshForecast,
+      canQueueDelivery,
+      deliveryForm,
+      deliveryScope,
+      refreshForecast.isPending,
+      canRefreshCapacity,
+      refreshCapacity,
       refreshEvm,
       organizationId,
     ],
@@ -1281,7 +1324,24 @@ function ProjectsClientLoaded({
             }
           }
           if (tab.id === "timesheets" && tab.entityConfig) {
+            const question = (row?: EntityRow) => row && session.activeCompanyReady && permissionsReady
+              ? assistantRecordQuestion("projects.timesheet.open", {
+                id: row.id, companyId: row.companyId ?? row.company_id,
+              }, operatingCompanyId, (resource, action) => checkPermission(resource, action).allowed)
+              : undefined
             const entityConfig = withTimesheetLifecycleColumns(addCsvToolbar(tab.entityConfig, [
+              {
+                id: "ask-timesheet",
+                label: t("aiChat.workspace.askAboutRecord", { defaultValue: "Ask Lumière" }),
+                permission: { resource: "project_timesheet", action: "read" },
+                requiresSelection: true,
+                selection: "single",
+                isApplicable: ([row]) => Boolean(question(row)),
+                onClick: ([row]) => {
+                  const selection = question(row)
+                  if (selection) openAssistant({ selection })
+                },
+              },
               {
                 id: "csv-timesheet",
                 label: t("projects.toolbar.importTimesheetCsv"),
@@ -1368,7 +1428,7 @@ function ProjectsClientLoaded({
                 view: {
                   ...entityConfig.view,
                   actions: entityConfig.view.actions?.filter(({ id }) =>
-                    id === "validate-timesheets" || id === "reject-timesheets"
+                    id === "validate-timesheets" || id === "reject-timesheets" || id === "ask-timesheet"
                   ),
                   emptyMessage: t("projects.timesheets.reviewEmpty", { defaultValue: "No timesheets are awaiting validation." }),
                 },
@@ -1408,6 +1468,10 @@ function ProjectsClientLoaded({
       stopTimer,
       validateTimesheets,
       canValidateTimesheets,
+      session.activeCompanyReady,
+      permissionsReady,
+      checkPermission,
+      openAssistant,
       updateProject,
       operatingCompanyId,
     ],
@@ -1472,7 +1536,7 @@ function ProjectsClientLoaded({
     rejectTimesheets: "timesheets",
     expenseRebill: "projects", projectMilestone: "projects", rateCardLine: "rate-cards",
     resourceAllocation: "resource-allocation", changeOrder: "advanced-psa",
-    subcontractorCost: "advanced-psa", integrationIntent: "advanced-psa",
+    subcontractorCost: "advanced-psa", integrationIntent: "advanced-psa", queueDelivery: "advanced-psa",
   }
   const csvTabs: Record<ProjectsCsvImportKind, ProjectsTab> = { project: "projects", task: "tasks", timesheet: "timesheets" }
   const modalUsable = modal.type === null || tabUsable(actionTabs[modal.action])
@@ -1580,6 +1644,7 @@ function ProjectsClientLoaded({
     createChangeOrder.isPending ||
     linkSubcontractor.isPending ||
     createProjectIntent.isPending ||
+    queueDelivery.isPending ||
     updateProject.isPending ||
     updateTask.isPending ||
     updateTaskState.isPending ||
@@ -1646,10 +1711,14 @@ function ProjectsClientLoaded({
           }}
           // Billing references may finish after this modal opens; retain the
           // draft while resolving its options from the current query results.
-          config={lifecycleModal.type === "billTimesheets" ? billTimesheetsFormConfig : lifecycleModal.type === "assignUsers" ? assignUsersFormConfig : lifecycleModal.form}
-          draft={lifecycleModal.type !== "assignUsers"}
+          config={lifecycleModal.type === "billTimesheets" ? billTimesheetsFormConfig
+            : lifecycleModal.type === "assignUsers" ? assignUsersFormConfig
+            : lifecycleModal.type === "queueDelivery" ? deliveryForm
+            : lifecycleModal.form}
+          draft={lifecycleModal.type !== "assignUsers" && lifecycleModal.type !== "queueDelivery"}
           isPending={isFormMutationPending}
-          submissionDisabled={lifecycleModal.type === "assignUsers" && (!canAssignTask || !assignmentOnline || !taskAssignees.isSuccess || taskAssignees.isFetching || taskAssignees.isError)}
+          submissionDisabled={lifecycleModal.type === "queueDelivery" ? !canQueueDelivery || !assignmentOnline
+            : lifecycleModal.type === "assignUsers" && (!canAssignTask || !assignmentOnline || !taskAssignees.isSuccess || taskAssignees.isFetching || taskAssignees.isError)}
           closeOnSubmit={false}
           submitError={lifecycleError}
           onSubmit={async (formData) => {
@@ -1891,6 +1960,9 @@ function ProjectsClientLoaded({
                   active: true,
                   metadata: null,
                 })
+              } else if (lifecycleModal.type === "queueDelivery") {
+                if (!canQueueDelivery || !assignmentOnline) throw new Error("Delivery is unavailable. Check your connection and permissions.")
+                await queueDelivery.mutateAsync(formData)
               } else if (lifecycleModal.type === "integrationIntent") {
                 const projRaw = formData.projectId
                 await createProjectIntent.mutateAsync({

@@ -1111,7 +1111,8 @@
     },
     "restore": "Restore",
     "previous": "Previous",
-    "permissionDenied": "Permission denied"
+    "permissionDenied": "Permission denied",
+    "continue": "Continue"
   },
   "navigation": {
     "overview": "Overview",
@@ -1990,7 +1991,7 @@
         "drafts": "Confirmed draft journal entries",
         "bankLines": "Confirmed unreconciled bank lines",
         "title": "Review this period",
-        "advisory": "This checklist is a review aid. The server validates the close action; it does not post drafts or reconcile bank lines for you.",
+        "advisory": "The server blocks closing for draft entries, unreconciled bank lines, and open POS sessions with sales in this period. Review POS settlement, inventory valuation, and payroll separately where applicable.",
         "dataUnavailable": "Period review data is incomplete or unavailable. Counts and close readiness cannot be confirmed.",
         "open": "Review close consequences",
         "unverified": "Unverified records: {{count}}. Their scope, identity, or saved state cannot be verified. They are not counted as selected-period records.",
@@ -1999,7 +2000,7 @@
         "amount": "Saved amount",
         "statement": "Statement",
         "consequence": "Closing this period prevents new journal posting for dates in its range. It does not post drafts, reconcile bank lines, or generate reports.",
-        "outstanding": "This period has outstanding records listed in the checklist. Review them before you close.",
+        "outstanding": "Resolve the listed draft entries and unreconciled bank lines before closing this period.",
         "unknown": "Some record scope or source data cannot be verified. The checklist cannot confirm that this period is ready to close.",
         "cancel": "Return to checklist",
         "close": "Close selected period"
@@ -3234,7 +3235,9 @@
         "actions": {
           "openSelected": "Open period (draft → open)",
           "closeSelected": "Close period",
-          "deleteSelected": "Delete period"
+          "deleteSelected": "Delete period",
+          "reopen": "Reopen period",
+          "confirmReopen": "Reopening {{period}} allows new postings in this period. Your decision will be recorded."
         }
       }
     },
@@ -6494,6 +6497,18 @@
       "fallbackTitle": "Document",
       "metadata": "{{type}} · purpose: {{purpose}} · attachment: {{attachmentId}}",
       "remove": "Remove"
+    },
+    "leaveCancellation": {
+      "action": "Cancel approved leave",
+      "submit": "Confirm cancellation",
+      "reason": "Reason for cancellation",
+      "description": "Cancel leave #{{id}}. This restores the reserved balance and updates capacity. Prior approvals stay in the audit history.",
+      "reasonRequired": "Enter a reason of 1 to 500 characters.",
+      "changed": "This request is no longer eligible for cancellation. Refresh the leave list.",
+      "unverified": "Cancellation could not be verified. Refresh the leave list before retrying.",
+      "cancelled": "Cancelled",
+      "cancelledNote": "This leave was cancelled. Its original approvals are retained.",
+      "approvedNote": "A manager can cancel approved leave from the leave list while payroll is open. Leave requiring additional approval must follow the approval policy."
     }
   },
   "inventory": {
@@ -10593,7 +10608,10 @@
         "required": "Required",
         "available": "Available",
         "shortage": "Shortage",
-        "unknown": "Stock unverified"
+        "unknown": "Stock unverified",
+        "reserve": "Reserve components",
+        "reserved": "Components reserved for this order. Cancelling the order releases the unused stock.",
+        "recheck": "Reservation has not been verified yet. Refresh the order before continuing."
       }
     }
   },
@@ -10930,7 +10948,34 @@
     "resources": {
       "title": "Resources"
     },
-    "title": "Projects"
+    "title": "Projects",
+    "delivery": {
+      "action": "Queue delivery",
+      "submit": "Authorize and queue",
+      "description": "This authorizes one delivery to the configured provider. Unclaimed requests expire after 15 minutes. Keep credentials and personal information out of all fields.",
+      "overview": "Saving a request does not send data. Queue a new delivery to authorize sending. Check earlier requests with the provider before resubmitting.",
+      "document": "Staged document ID",
+      "digest": "Document SHA-256",
+      "summary": "Calendar summary",
+      "start": "Start (UTC)",
+      "end": "End (UTC)",
+      "key": "Idempotency key",
+      "project": "Project",
+      "type": "Type",
+      "queued": "Queued",
+      "claimed": "Processing",
+      "verified": "Verified",
+      "waiting": "Awaiting pickup",
+      "checking": "Checking provider acceptance",
+      "accepted": "Provider accepted",
+      "review": "Review required",
+      "unverified": "Delivery unverified",
+      "notSent": "Not sent",
+      "saved": "Saved without sending",
+      "keyHelp": "Use a new key for each delivery. Keep the same key if checking a retry.",
+      "documentHelp": "Use the ID of an immutable document already reviewed and staged at the gateway.",
+      "digestHelp": "Enter the 64 lowercase hexadecimal characters from the staged file digest."
+    }
   },
   "calendar": {
     "confirmDelete": "Are you sure you want to delete this event?",
@@ -14334,7 +14379,18 @@
       },
       "method": "Payment method",
       "externalPayment": "Collect payment with the selected method before recording the sale.",
-      "record": "Record payment"
+      "record": "Record payment",
+      "additionalMethods": "Additional payment methods",
+      "split": "Split payment",
+      "remaining": "Outstanding",
+      "invalid": "Check the currency precision and enter any overpayment as cash.",
+      "confirmExternal": "I have already collected the non-cash payments.",
+      "pendingOrder": "Confirm the saved sale of {{amount}} before collecting another payment.",
+      "checkReceipt": "Check receipt",
+      "retry": "Retry same sale",
+      "postReceipts": "Post sales and returns to accounting and inventory at checkout",
+      "integrated": "This register posts stock and journal entries when you record payment.",
+      "standalone": "This register records receipts only. Stock and accounting are handled separately."
     },
     "receipt": {
       "title": "Receipt",
@@ -14485,7 +14541,13 @@
       "orders": "Orders",
       "cashMovement": "Closing cash less opening cash",
       "recordedSales": "Recorded sales total",
-      "unavailable": "Session could not be loaded"
+      "unavailable": "Session could not be loaded",
+      "netCash": "Net cash payments",
+      "expectedCash": "Expected drawer cash",
+      "variance": "Cash variance",
+      "legacyDrawer": "This historical session has no verified cash breakdown.",
+      "unverifiedDrawer": "The cash breakdown could not be verified. Review the session audit.",
+      "methodTotals": "Net payments by method"
     },
     "orders": {
       "columns": {
@@ -14503,7 +14565,8 @@
       "loadMore": "Load more",
       "loadMoreHint": "No orders for this session in the pages loaded so far.",
       "searchPlaceholder": "Search orders",
-      "title": "Orders"
+      "title": "Orders",
+      "denied": "You do not have access to receipts."
     },
     "register": {
       "allTerminals": "Show all terminals",
@@ -14520,6 +14583,73 @@
       "readFailed": "Could not load registers or sessions. Check your access and reload.",
       "askManager": "Ask your manager to help set up a register or open a session.",
       "reviewSetup": "Review existing sessions in Administration before opening a new one."
+    },
+    "refund": {
+      "title": "Record a return",
+      "changed": "The return changed. Reopen the receipt to review it.",
+      "unverified": "No matching refund was verified. Check the register before retrying.",
+      "explain": "Receipt #{{id}}. Select whole units. Returned goods go back into available stock. No money is transferred here.",
+      "saved": "Refund recorded on receipt {{ticket}}.",
+      "storage": "Recovery storage is unavailable. Check the session before continuing.",
+      "unavailable": "There are no verified units available to return within 30 days of sale.",
+      "session": "Open one session on the original register to record this return.",
+      "remaining": "{{left}} available to return",
+      "total": "Refund total",
+      "confirm": "I checked the returned items and the amounts already refunded by each method.",
+      "pending": "Check the saved receipt first. Do not refund the customer again.",
+      "retry": "Retry the same return",
+      "record": "Record refund"
+    },
+    "effects": {
+      "unknown": "Unverified",
+      "mismatch": "Link mismatch",
+      "notRequired": "Not required",
+      "posted": "Posted",
+      "notPosted": "Not posted",
+      "noEntry": "Missing entry link",
+      "delivered": "Delivered",
+      "restocked": "Restocked",
+      "pending": "Transfer incomplete",
+      "noTransfer": "Missing transfer link",
+      "checkStock": "No link · check if stock was required",
+      "issued": "Invoiced",
+      "invoicePending": "Invoice unresolved",
+      "invoiceUnknown": "Invoice status unknown",
+      "sale": "Sale",
+      "legacy": "Historical",
+      "refund": "Refund",
+      "receipt": "Receipt",
+      "accounting": "Accounting",
+      "stock": "Inventory",
+      "noIssues": "No loaded receipts need review.",
+      "checking": "Checking receipt links…",
+      "summary": "{{review}} of {{loaded}} loaded receipts need review",
+      "reviewOnly": "Needs review only",
+      "failed": "Some linked records could not be loaded.",
+      "limited": "Some linked records are unavailable with your current access.",
+      "partial": "This report covers only the receipts loaded so far."
+    },
+    "drawer": {
+      "stale": "The drawer changed or is unavailable. Refresh before continuing.",
+      "unconfirmed": "Could not confirm the result. Refresh the session before trying again.",
+      "limit": "Cash variance limit",
+      "aboveLimit": "A different manager must approve this count. Sales will pause until review.",
+      "reason": "Reason for the difference",
+      "reasonHint": "Required whenever counted and expected cash differ.",
+      "submit": "Submit count",
+      "reasonRequired": "Explain the cash difference before submitting.",
+      "pending": "Awaiting manager review",
+      "maximum": "Maximum difference without approval",
+      "limitHint": "Applies to shortages and overages. Zero requires approval for every difference.",
+      "approve": "Approve and close",
+      "reject": "Reject and reopen",
+      "rejected": "Count rejected. Recount the drawer.",
+      "approved": "Manager approved the count",
+      "closed": "Count within the approval limit",
+      "reviewReason": "Review note",
+      "rejectReason": "Explain why the cashier needs to recount.",
+      "locked": "Close active sessions to edit",
+      "editLimit": "Edit limit"
     }
   },
   "aiChat": {
@@ -14944,7 +15074,7 @@
         },
         "distributor": {
           "exception": {
-            "open": "View delivery issue for order #{{id}}",
+            "open": "Review order #{{id}} in Distributor",
             "list": "View delivery issues"
           }
         },
@@ -18748,7 +18878,7 @@
     },
     "vat": {
       "title": "EU VAT return",
-      "description": "Generate VAT box summaries from posted invoices for a period.",
+      "description": "Summarize posted invoices, register sales, and refunds for the selected period.",
       "name": "Report name",
       "dateFrom": "Period start",
       "dateTo": "Period end",

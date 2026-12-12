@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { LeaveApprovalTimelinePanel } from "./hr-panels"
 import { readFileSync } from "node:fs"
 import { headcountHistory, hrDateMs, leaveInHistory } from "./hr-history"
 
@@ -61,4 +64,25 @@ test("future hires do not extend all history and future-only ranges have no snap
     assert.equal(values.at(-1)?.Headcount, 1)
     assert.ok(values.every(v => !v.month.includes("2030")))
   }
+})
+
+test("approval timeline distinguishes eligible requests and retained cancellation history", () => {
+  const timeline = (state: unknown) =>
+    renderToStaticMarkup(createElement(LeaveApprovalTimelinePanel, { record: { state } }))
+  for (const state of ["Validated", { tag: "Validated" }, { validated: [] }]) {
+    const html = timeline(state)
+    assert.match(html, /A manager can cancel approved leave/)
+    assert.doesNotMatch(html, /\[object Object\]/)
+  }
+  assert.match(timeline({ cancelled: [] }), /original approvals are retained/)
+  for (const state of ["Draft", "Confirm", { tag: "ValidatedOne" }, "Refused", "Cancelled"]) {
+    assert.doesNotMatch(timeline(state), /A manager can cancel approved leave/)
+  }
+})
+
+test("cancelled and deleted leave do not add to usage", () => {
+  const dateFrom = stamp("2012-01-03T23:59:59Z")
+  assert.equal(leaveInHistory({ dateFrom, state: "Validated" }, period), true)
+  assert.equal(leaveInHistory({ dateFrom, state: { tag: "Cancelled" } }, period), false)
+  assert.equal(leaveInHistory({ dateFrom, state: "Validated", deleted_at: 4n }, period), false)
 })

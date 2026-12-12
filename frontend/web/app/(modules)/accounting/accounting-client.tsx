@@ -2936,6 +2936,28 @@ function AccountingClientReady({
             },
           },
           {
+            id: "ap-reopen",
+            label: t("accounting.entities.accountPeriods.actions.reopen"),
+            permission: { resource: "account_period", action: "admin" },
+            requiresSelection: true,
+            selection: "single",
+            isApplicable: (rows) => rows.length === 1 && accountPeriodStateTag(rows[0]!) === "Closed" &&
+              checkPermission("account_period", "admin").allowed && checkPermission("account_period", "write").allowed,
+            confirm: {
+              title: t("accounting.entities.accountPeriods.actions.reopen"),
+              description: ([row]) => t("accounting.entities.accountPeriods.actions.confirmReopen", {
+                period: String(row?.name ?? row?.id),
+              }),
+              confirmLabel: t("accounting.entities.accountPeriods.actions.reopen"),
+              cancelLabel: t("common.cancel"),
+            },
+            onClick: async ([period]) => {
+              if (period && accountPeriodStateTag(period) === "Closed") {
+                await openAccountPeriod.mutateAsync(BigInt(String(period.id)))
+              }
+            },
+          },
+          {
             id: "ap-close",
             label: t("accounting.entities.accountPeriods.actions.closeSelected"),
             requiresSelection: true,
@@ -2969,7 +2991,7 @@ function AccountingClientReady({
         ],
       },
     }
-  }, [t, openAccountPeriod, closeAccountPeriod, deleteAccountPeriod])
+  }, [t, checkPermission, openAccountPeriod, closeAccountPeriod, deleteAccountPeriod])
 
   const fixedAssetsEntityConfig = useMemo((): EntityViewConfig => {
     const base = fixedAssetsTableConfig(t)

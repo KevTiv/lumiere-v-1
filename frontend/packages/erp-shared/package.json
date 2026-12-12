@@ -36,6 +36,7 @@
     "./manufacturing-create-params": "./src/manufacturing-create-params.ts",
     "./workflows-create-params": "./src/workflows-create-params.ts",
     "./pos-create-params": "./src/pos-create-params.ts",
+    "./pos-tenders": "./src/pos-tenders.ts",
     "./approvals-create-params": "./src/approvals-create-params.ts",
     "./settings-create-params": "./src/settings-create-params.ts",
     "./ai-create-params": "./src/ai-create-params.ts",

@@ -11,7 +11,9 @@ import { Skeleton } from "@lumiere/ui/components/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@lumiere/ui/components/table"
 import { moduleQueryState, mergeModuleStates } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
-import type { MrpProduction } from "@lumiere/query-hooks/hooks/manufacturing"
+import { useCheckMoAvailability, type MrpProduction } from "@lumiere/query-hooks/hooks/manufacturing"
+import { usePermission } from "@lumiere/ui/lib/rbac-context"
+import { trackingState } from "@/lib/manufacturing-tracking-intent"
 import type { Product, Uom } from "@lumiere/stdb/types"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { fetchStoredDashboardResource } from "@/hooks/stored-dashboard-resource"
@@ -53,7 +55,14 @@ export function ManufacturingStockPreview({
   canOpenStock: boolean
 }) {
   const { t, i18n } = useTranslation()
-  const scope = { organizationId, companyId, enabled: Boolean(parseStrictU64(order.bomId)) }
+  const reserve = useCheckMoAvailability(organizationId, companyId)
+  const canWriteOrder = usePermission("mrp_production", "write").allowed
+  const canReserveStock = usePermission("stock_quant", "write").allowed
+  const held = order.reservationState === "reserved"
+  const scope = { organizationId, companyId, enabled: !held && Boolean(parseStrictU64(order.bomId)) }
+  const eligible = scope.enabled && order.reservationState === "none" && canWriteOrder && canReserveStock &&
+    ["confirmed", "planned", "progress", "toclose"].includes(trackingState(order)) &&
+    parseStrictU64(order.companyId) === companyId && parseStrictU64(order.organizationId) === organizationId
   const boms = useStockSource("mrp-boms", scope)
   const lines = useStockSource("mrp-bom-lines", scope)
   const quants = useStockSource("stock-quants", scope)
@@ -78,6 +87,14 @@ export function ManufacturingStockPreview({
       .map((unit) => [String(unit.id), unit.symbol || unit.name]),
   )
   const title = t("manufacturing.page.materialStock.title")
+  if (held) {
+    return (
+      <section className="space-y-2 rounded-lg border p-4" data-testid="manufacturing-material-stock">
+        <h2 className="font-semibold">{title}</h2>
+        <p role="status" className="text-sm text-success">{t("manufacturing.page.materialStock.reserved")}</p>
+      </section>
+    )
+  }
   const refresh = () => {
     for (const query of queries) void query.refetch()
   }
@@ -85,12 +102,21 @@ export function ManufacturingStockPreview({
     <section className="min-w-0 space-y-3 rounded-lg border p-4" data-testid="manufacturing-material-stock">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">{title}</h2>
+        {eligible && (
+          <Button size="sm" disabled={reserve.isPending} onClick={() => reserve.mutate(order.id)}>
+            {t("manufacturing.page.materialStock.reserve")}
+          </Button>
+        )}
         {scope.enabled && state.status === "ready" && (
           <Button size="sm" variant="outline" disabled={refreshing} onClick={refresh}>
             {t("common.refresh")}
           </Button>
         )}
       </div>
+      {reserve.error && <p role="alert" className="text-sm text-destructive">{reserve.error.message}</p>}
+      {reserve.isSuccess && (
+        <p role="status" className="text-sm text-muted-foreground">{t("manufacturing.page.materialStock.recheck")}</p>
+      )}
       <ModuleDataNotice state={state} />
       {(state.status === "loading" || refreshing) && <Skeleton className="h-20 w-full" aria-label={title} />}
       {state.status === "ready" &&

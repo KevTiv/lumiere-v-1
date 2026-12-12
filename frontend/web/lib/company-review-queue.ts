@@ -16,7 +16,7 @@ const reviewResources = {
   timesheetReview: "timesheets-to-validate",
   leaveReview: "leaves-to-approve",
 } as const satisfies Partial<Record<WorkspaceQueue, string>>
-export type ReviewResource = (typeof reviewResources)[keyof typeof reviewResources]
+export type ReviewResource = (typeof reviewResources)[keyof typeof reviewResources] | "project-integration-intents"
 
 export function reviewResource(key: WorkspaceQueue): ReviewResource | undefined {
   return key in reviewResources ? reviewResources[key as keyof typeof reviewResources] : undefined
@@ -42,7 +42,7 @@ export function companyReviewRows<Row extends ReviewRow>(
     const id = parseStrictU64(row.id)
     if (!id || ids.has(id)) return undefined
     ids.add(id)
-    // The other two resources are already bounded by their native queue reads.
+    // Other resources include every row returned by the corresponding read.
     if (resource === "proposals") {
       const status = variantTag(row.status).toLowerCase()
       if (!status) return undefined

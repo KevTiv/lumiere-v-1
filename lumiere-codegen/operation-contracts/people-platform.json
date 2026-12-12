@@ -6310,6 +6310,16 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/core/platform_operator.rs: deployment-compiled caller/scope policy, exact existing bootstrap binding, atomic audited enrollment and no regrant after revocation"
+    },
+    "cancel_approved_leave": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/hr/leaves.rs: cancellation requires an approved leave in an open payroll period and preserves the original decision."
     }
   }
 }

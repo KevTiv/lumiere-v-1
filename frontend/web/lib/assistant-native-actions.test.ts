@@ -1,12 +1,16 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
+  assistantActionHref,
   decodeAssistantAction,
   resolveAssistantActionRequest,
   type AssistantAction,
   type AssistantActionScope,
 } from "@lumiere/query-hooks/assistant-actions"
-import type { ChatAction } from "@lumiere/ui/lib/ai-chat-types"
+import type {
+  ChatAction,
+  ChatMessageSourceRef,
+} from "@lumiere/ui/lib/ai-chat-types"
 import {
   assistantPresentationReply,
   assistantSavedWidgetHref,
@@ -187,8 +191,8 @@ test("model proposal envelopes accept only known keys with the right exact-recor
     },
     { capability_key: "accounting.invoice.create", href: "/projects" },
     { capability_key: "projects.task.create" },
-    { capability_key: "hr.leave.open", record_id: "42" },
-    { capability_key: "distributor.exception.open", record_id: "42" },
+    { capability_key: "hr.leave.approve", record_id: "42" },
+    { capability_key: "distributor.exception.open", record_id: "0" },
     null,
     [],
   ]
@@ -202,6 +206,68 @@ test("model proposal envelopes accept only known keys with the right exact-recor
     assert.deepEqual(parseAssistantUiProposals(payload), [])
 })
 
+test("model records must match a live authoritative source in the same answer", () => {
+  const id = "9007199254740993"
+  for (const [key, entity, href] of [
+    [
+      "workflows.version.open",
+      "workflow_version",
+      `/workflows?tab=versions&highlight=${id}`,
+    ],
+    ["pos.session.open", "pos_session", `/pos/sessions/${id}`],
+    ["projects.project.open", "project_project", `/projects/${id}`],
+    [
+      "projects.timesheet.open",
+      "project_timesheet",
+      `/projects?tab=timesheets&filter=id%3A${id}`,
+    ],
+    ["proposals.proposal.open", "proposal", `/proposals/${id}`],
+    ["hr.leave.open", "hr_leave", `/hr?tab=leaves&filter=id%3A${id}`],
+    [
+      "distributor.exception.open",
+      "sale_order",
+      `/distributor?exception=12%3A${id}`,
+    ],
+    ["sales.order.open", "sale_order", `/sales/orders/${id}`],
+  ] as const) {
+    const moduleId = key.split(".")[0]!
+    const proposals = [{ capability_key: key, record_id: id }]
+    const source = {
+      kind: "live",
+      trust: "authoritative",
+      entity_type: entity,
+      entity_id: id,
+    } as const
+    const actions = (
+      sources: readonly ChatMessageSourceRef[],
+      module = moduleId,
+    ) =>
+      modelNativeChatActions(
+        proposals,
+        scope,
+        "Where can I review it?",
+        undefined,
+        { moduleId: module, sources },
+      )
+    const card = actions([source])[0]!
+    assert.equal(card.nativeAction?.kind, "open_record", key)
+    assert.equal(assistantActionHref(card.nativeAction!), href)
+    assert.equal(
+      decodeAssistantAction(card.nativeAction, { ...scope, companyId: "13" }),
+      undefined,
+    )
+    assert.deepEqual(actions([]), [])
+    assert.deepEqual(actions([{ ...source, entity_id: "42" }]), [])
+    assert.deepEqual(actions([{ ...source, entity_type: "product" }]), [])
+    assert.deepEqual(actions([{ ...source, kind: "passage" }]), [])
+    assert.deepEqual(actions([{ ...source, trust: "persisted" }]), [])
+    if (moduleId === "distributor") {
+      assert.deepEqual(actions([source], "sales"), [])
+      assert.doesNotMatch(card.label, /exception|issue/i)
+    }
+  }
+})
+
 test("model proposals produce presentation cards bound to captured current scope and user text only", () => {
   const cards = modelNativeChatActions(
     [
@@ -211,6 +277,17 @@ test("model proposals produce presentation cards bound to captured current scope
     ],
     scope,
     "  Help me review invoice 42  ",
+    undefined,
+    {
+      sources: [
+        {
+          kind: "live",
+          trust: "authoritative",
+          entity_type: "account_move",
+          entity_id: "42",
+        },
+      ],
+    },
   )
   assert.equal(cards.length, 3)
   assert.equal(cards[0]!.nativeAction?.prompt, "Help me review invoice 42")
@@ -362,11 +439,23 @@ test("page proposals persist as scoped review cards without claiming a completed
 
 test("historical links target the exact saved widget in the original company", () => {
   const base = {
-    version: 1, kind: "add_widget", capabilityKey: "warehouse.widget.add",
-    scope, pageId: "dashboard",
+    version: 1,
+    kind: "add_widget",
+    capabilityKey: "warehouse.widget.add",
+    scope,
+    pageId: "dashboard",
   } as const
-  assert.equal(assistantSavedWidgetHref({ ...base, widgetKey: "saved:17" }, 12), "/warehouse?savedWidget=17&savedWidgetCompany=12")
-  assert.equal(assistantSavedWidgetHref({ ...base, widgetKey: "saved:17" }, 13), undefined)
-  assert.equal(assistantSavedWidgetHref({ ...base, widgetKey: "builtin:stock" }, 12), undefined)
+  assert.equal(
+    assistantSavedWidgetHref({ ...base, widgetKey: "saved:17" }, 12),
+    "/warehouse?savedWidget=17&savedWidgetCompany=12",
+  )
+  assert.equal(
+    assistantSavedWidgetHref({ ...base, widgetKey: "saved:17" }, 13),
+    undefined,
+  )
+  assert.equal(
+    assistantSavedWidgetHref({ ...base, widgetKey: "builtin:stock" }, 12),
+    undefined,
+  )
   assert.equal(assistantSavedWidgetHref(base, 12), undefined)
 })

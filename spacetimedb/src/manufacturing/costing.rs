@@ -14,7 +14,7 @@ use crate::core::organization::{company, require_company_in_organization};
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::inventory::product::product;
-use crate::inventory::stock::{stock_move, stock_quant};
+use crate::inventory::stock::{stock_move, StockQuant};
 use crate::manufacturing::manufacturing_orders::{MrpProduction, MrpWorkorder};
 use crate::manufacturing::work_centers::{mrp_workcenter, mrp_workcenter_productivity};
 use crate::types::{AccountInternalGroup, AccountMoveState, JournalType, MoveType};
@@ -548,11 +548,12 @@ pub(crate) fn production_cost_inputs(
 pub(crate) fn material_cost_snapshot(
     ctx: &ReducerContext,
     mo: &MrpProduction,
-    product_id: u64,
-    location_id: u64,
-    lot_id: Option<u64>,
+    source: &StockQuant,
     quantity: f64,
 ) -> Result<(f64, String), String> {
+    let product_id = source.product_id;
+    let lot_id = source.lot_id;
+    let location_id = source.location_id;
     let currency_id = company_currency(ctx, mo.organization_id, mo.company_id)?;
     let component = ctx
         .db
@@ -562,34 +563,6 @@ pub(crate) fn material_cost_snapshot(
         .ok_or("material product not found for cost snapshot")?;
     if component.organization_id != mo.organization_id || component.currency_id != currency_id {
         return Err("material product cost currency/scope must match company".to_string());
-    }
-    let quants: Vec<_> = ctx
-        .db
-        .stock_quant()
-        .quant_by_product()
-        .filter(&product_id)
-        .filter(|q| {
-            q.organization_id == mo.organization_id
-                && q.company_id == mo.company_id
-                && q.location_id == location_id
-                && q.lot_id == lot_id
-                && (lot_id.is_none() || q.product_variant_id.is_none())
-                && q.package_id.is_none()
-                && q.owner_id.is_none()
-        })
-        .collect();
-    if quants.len() != 1 {
-        return Err("material costing requires one exact source quant identity".to_string());
-    }
-    let source = &quants[0];
-    if source.quantity < quantity
-        || source.available_quantity < quantity
-        || !source.quantity.is_finite()
-        || !source.available_quantity.is_finite()
-        || !quantity.is_finite()
-        || quantity <= 0.0
-    {
-        return Err("material consumption exceeds finite source stock".to_string());
     }
     if source.currency_id.is_some_and(|id| id != currency_id) {
         return Err("material quant must use company currency".to_string());

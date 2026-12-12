@@ -92,6 +92,11 @@ pub(crate) struct AuthoritativeQuery {
     document_evidence_version: Option<String>,
 }
 
+fn authoritative_owner_read(resource: &str) -> bool {
+    crate::query_exec::crm_resource(resource)
+        || resource == lumiere_policy_core::assistant_records::WORKFLOW_VERSION.resource
+}
+
 fn owner_read_permission_resource(resource: &str) -> Option<&str> {
     if resource == "purchase-order-creations" {
         Some("purchase-orders")
@@ -504,7 +509,7 @@ pub(crate) async fn get_authoritative_resource(
         return Ok(Json(json!({ "data": row })));
     }
 
-    let owner_read = crate::query_exec::crm_resource(&resource);
+    let owner_read = authoritative_owner_read(&resource);
     if owner_read {
         require_owner_read_permission(&resource, &context)?;
     }
@@ -519,7 +524,7 @@ pub(crate) async fn get_authoritative_resource(
     )
     .await?;
 
-    let client = if crate::query_exec::crm_resource(&resource) {
+    let client = if owner_read {
         state.stdb.clone()
     } else {
         context.client().clone()
@@ -580,12 +585,33 @@ pub(crate) async fn get_authoritative_resource(
         scoped_context.require_current_placement(&state.organization_placements)?;
         return Ok(Json(json!({ "data": row, "relations": relations })));
     }
+    scoped_context.require_current_placement(&state.organization_placements)?;
     Ok(Json(json!({ "data": row })))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{owner_read_module, owner_read_permission_resource};
+    use super::{authoritative_owner_read, owner_read_module, owner_read_permission_resource};
+
+    #[test]
+    fn only_workflow_versions_add_private_authoritative_reads() {
+        assert!(authoritative_owner_read("workflow-versions"));
+        assert_eq!(
+            owner_read_permission_resource("workflow-versions"),
+            Some("workflow-versions")
+        );
+        for key in [
+            "workflow-nodes",
+            "workflow-instances",
+            "projects",
+            "timesheets",
+            "leave-requests",
+            "pos-sessions",
+            "proposals",
+        ] {
+            assert!(!authoritative_owner_read(key), "{key}");
+        }
+    }
 
     #[test]
     fn owner_reads_use_the_resource_permission() {

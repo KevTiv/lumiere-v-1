@@ -1178,6 +1178,7 @@ function ReportsClientLoaded({
           }
         }
         if (tab.id === "vat-report") {
+          const company = companies.find((row) => String(row.id) === String(operatingCompanyId))
           return {
             ...tab,
             type: "custom" as const,
@@ -1186,6 +1187,7 @@ function ReportsClientLoaded({
                 key={validPeriodContext ? `${validPeriodContext.organizationId}:${validPeriodContext.companyId}:${validPeriodContext.periodId}` : `vat:${orgId}:${operatingCompanyId}`}
                 organizationId={orgId}
                 companyId={operatingCompanyId}
+                companyCurrencyId={company?.currencyId?.toString()}
                 financialReports={reports as Record<string, unknown>[]}
                 periodContext={validPeriodContext ?? undefined}
                 sourceState={moduleQueryState(reportsQuery)}

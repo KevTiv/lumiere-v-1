@@ -35,6 +35,54 @@ export function reportTag(value: unknown): string {
   return (entityEnumTag(value) ?? "").replaceAll(/[_-]/g, "").toLowerCase()
 }
 
+export function vatReportDates(
+  from: string,
+  to: string,
+  period?: { dateFrom: string; dateTo: string },
+) {
+  return {
+    dateFrom: period?.dateFrom ?? `${from}T00:00:00.000000Z`,
+    dateTo: period?.dateTo ?? `${to}T23:59:59.999999Z`,
+  }
+}
+
+type VatBoxes = {
+  box_01_taxable_supplies?: unknown
+  box_02_vat_due_on_sales?: unknown
+  box_04_vat_deductible?: unknown
+  box_71_vat_payable?: unknown
+  box_72_vat_refundable?: unknown
+}
+
+export function vatReportColumns(raw: unknown) {
+  let boxes: VatBoxes = {}
+  const data = entityScalarText(raw)
+  if (data) {
+    try {
+      boxes = JSON.parse(data)?.boxes ?? {}
+    } catch {
+      // Unavailable report evidence must not appear as a zero liability.
+    }
+  }
+  const amount = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value) ? value : null
+  const salesTax = amount(boxes.box_02_vat_due_on_sales)
+  const deductible = amount(boxes.box_04_vat_deductible)
+  const payable = amount(boxes.box_71_vat_payable)
+  const refundable = amount(boxes.box_72_vat_refundable)
+  const netVat =
+    payable != null && refundable != null
+      ? payable - refundable
+      : salesTax != null && deductible != null
+        ? salesTax - deductible
+        : payable
+  return {
+    box01TaxableSupplies: amount(boxes.box_01_taxable_supplies),
+    box02VatDue: salesTax,
+    netVat,
+  }
+}
+
 export function scopedReports<Row extends ReportRow>(rows: readonly Row[], organizationId: bigint, companyId: bigint | undefined): Row[] {
   if (!companyId) return []
   return rows.filter((row) => parseStrictU64(row.organizationId ?? row.organization_id) === organizationId && parseStrictU64(row.companyId ?? row.company_id) === companyId)

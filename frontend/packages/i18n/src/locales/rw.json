@@ -175,7 +175,7 @@
         },
         "distributor": {
           "exception": {
-            "open": "Reba ikibazo cyo kugeza ibicuruzwa ku mukiriya ku itumiza #{{id}}",
+            "open": "Suzuma itumiza #{{id}} mu Ikwirakwiza",
             "list": "Reba ibibazo byo kugeza ibicuruzwa ku bakiriya"
           }
         },
@@ -522,6 +522,7 @@
     }
   },
   "common": {
+    "continue": "Komeza",
     "importMenu": "Injiza",
     "clearSearch": "Siba ibyo washakishije",
     "name": "Izina",
@@ -1847,7 +1848,9 @@
           "Closed": "Byafunzwe"
         },
         "actions": {
-          "closeSelected": "Funga igihe"
+          "closeSelected": "Funga igihe",
+          "reopen": "Ongera ufungure igihe",
+          "confirmReopen": "Niwongera gufungura igihe cya {{period}}, inyandiko nshya z’ibaruramari zizemerwa. Icyemezo cyawe kizabikwa."
         }
       }
     },
@@ -6228,6 +6231,35 @@
       "readFailed": "Ntibishobotse kubona aho kwishyurira cyangwa ibihe by’akazi. Reba uburenganzira bwawe wongere ufungure urupapuro.",
       "askManager": "Saba umuyobozi kugufasha gutegura aho kwishyurira cyangwa gutangira igihe cy’akazi.",
       "reviewSetup": "Banza urebe ibihe by’akazi biri mu buyobozi mbere yo gutangira ikindi."
+    },
+    "payment": {
+      "additionalMethods": "Ubundi buryo bwo kwishyura",
+      "split": "Kwishyura mu buryo butandukanye",
+      "remaining": "Asigaye kwishyurwa",
+      "invalid": "Genzura imibare ikurikira akitso. Amafaranga arenzeho atangwa gusa mu ntoki.",
+      "confirmExternal": "Namaze kwakira ubwishyu bwose butatanzwe mu ntoki.",
+      "pendingOrder": "Genzura igurisha rya {{amount}} mbere yo kwakira ubundi bwishyu.",
+      "checkReceipt": "Genzura inyemezabwishyu",
+      "retry": "Ongera ugerageze iri gurisha",
+      "postReceipts": "Andika ibyagurishijwe n’ibyasubijwe mu ibaruramari no mu bubiko",
+      "integrated": "Kwandika ubwishyu bihindura ibaruramari n’ibiri mu bubiko.",
+      "standalone": "Iyi kashi yandika inyemezabwishyu gusa. Ibaruramari n’ububiko bicungwa ukwabyo."
+    },
+    "refund": {
+      "title": "Andika ibyasubijwe",
+      "changed": "Ibyasubijwe byahindutse. Ongera ufungure inyemezabwishyu ubigenzure.",
+      "unverified": "Nta nyemezabwishyu ihuye n’isubizwa ry’amafaranga iraboneka. Banza ugenzure kashi.",
+      "explain": "Inyemezabwishyu #{{id}}. Hitamo ibicuruzwa byuzuye. Ibyasubijwe birasubira mu bubiko. Nta mafaranga yoherezwa hano.",
+      "saved": "Gusubiza amafaranga byanditswe ku nyemezabwishyu {{ticket}}.",
+      "storage": "Ntibishoboka kubika amakuru yo kugarura inyandiko. Banza ugenzure igihe cy’akazi.",
+      "unavailable": "Nta bicuruzwa byemejwe bishobora gusubizwa mu minsi 30 nyuma yo kugurishwa.",
+      "session": "Fungura igihe kimwe cy’akazi kuri kashi yagurishije.",
+      "remaining": "Hasigaye {{left}} bishobora gusubizwa",
+      "total": "Amafaranga yose yasubijwe",
+      "confirm": "Nagenzuye ibyasubijwe n’amafaranga yamaze gusubizwa kuri buri buryo bwo kwishyura.",
+      "pending": "Banza ugenzure inyemezabwishyu yabitswe. Ntusubize umukiriya amafaranga ubwa kabiri.",
+      "retry": "Ongera ugerageze kwandika ibyasubijwe",
+      "record": "Andika amafaranga yasubijwe"
     }
   },
   "manufacturing": {
@@ -6239,7 +6271,10 @@
         "required": "Ibikenewe",
         "available": "Ibihari",
         "shortage": "Ibibura",
-        "unknown": "Ibihari ntibiragenzurwa"
+        "unknown": "Ibihari ntibiragenzurwa",
+        "reserve": "Bika ibikoresho",
+        "reserved": "Ibikoresho byabikiwe iri tegeko. Iyo rihagaritswe, ibitarakoreshejwe byongera kuboneka.",
+        "recheck": "Kubika ibikoresho ntibiragenzurwa. Ongera ufungure iri tegeko mbere yo gukomeza."
       }
     }
   },

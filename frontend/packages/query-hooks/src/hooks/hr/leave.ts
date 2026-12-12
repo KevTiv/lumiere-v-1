@@ -1,6 +1,7 @@
 "use client"
 
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { invalidateCapacity } from "../capacity-refresh"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { apiFetch, fetchQueryList, type QueryRows, rqBigIntKey } from "../../http"
 import type {
@@ -16,8 +17,9 @@ import {
   finalizeCreateLeaveRequestParams,
   finalizeUpdateLeaveTypeParams,
 } from "../hr-params-merge"
-import type { CanonicalRecordRef } from "../operation-effect"
-import { resolveLeaveStateEffect, type HrLeaveStateTag } from "../hr-leave-approval"
+import { dispatchNamedOperation } from "../../operation-dispatch"
+import { executeOperationWithCanonicalReadback, type CanonicalRecordRef } from "../operation-effect"
+import { cancellationReason, resolveLeaveStateEffect, type HrLeaveStateTag } from "../hr-leave-approval"
 import { responseErrorMessage } from "@lumiere/api-client/response-error"
 
 async function readLeaveStateEffect(
@@ -123,6 +125,8 @@ function invalidateLeaveWorklists(queryClient: QueryClient, organizationId: bigi
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ['hr-leave-requests', key] }),
     queryClient.invalidateQueries({ queryKey: ['hr-leaves-to-approve', key] }),
+    queryClient.invalidateQueries({ queryKey: ['hr-leave-allocations', key] }),
+    invalidateCapacity(queryClient, organizationId, "schedule"),
   ])
 }
 
@@ -156,6 +160,40 @@ export function useApproveLeave(organizationId: bigint, companyId: bigint) {
   })
 }
 
+export function useCancelApprovedLeave(
+  organizationId: bigint,
+  companyId: bigint,
+  unverified: string,
+) {
+  const qc = useQueryClient()
+  return useMutation<CanonicalRecordRef, Error, { leaveId: bigint; reason: string }>({
+    retry: false,
+    networkMode: "always",
+    gcTime: 0,
+    mutationFn: async ({ leaveId, reason }) => {
+      const normalized = cancellationReason(reason)
+      if (!normalized || leaveId <= 0n || organizationId <= 0n || companyId <= 0n) {
+        throw new Error("A scoped leave request and a reason of 1 to 500 characters are required")
+      }
+      const outcome = await executeOperationWithCanonicalReadback({
+        resolveBeforeDispatch: false,
+        dispatch: () => dispatchNamedOperation("cancel_approved_leave", {
+          companyId, leaveId, reason: normalized,
+        }, "Leave cancellation was rejected."),
+        resolveEffect: async () => resolveLeaveStateEffect(
+          await fetchQueryList("/api/query/leave-requests", unverified),
+          organizationId, companyId, leaveId, ["Cancelled"],
+        ),
+      })
+      if (outcome.kind === "rejected") throw outcome.error
+      if (outcome.kind === "outcome-unknown") throw new Error(unverified)
+      return outcome.ref
+    },
+    // An interrupted response may have committed the reversal. Refresh even on error.
+    onSettled: () => invalidateLeaveWorklists(qc, organizationId),
+  })
+}
+
 export function useRefuseLeave(organizationId: bigint, companyId: bigint) {
   const qc = useQueryClient()
   return useMutation<CanonicalRecordRef, Error, ScalarId>({
@@ -175,10 +213,12 @@ export function useResetLeaveToDraft(organizationId: bigint, companyId: bigint) 
   const qc = useQueryClient()
   return useMutation<void, Error, ScalarId>({
     mutationFn: async (leaveId) => {
-      const { urlPath, init } = stdbBffCommandPost("reset_leave_to_draft", { companyId: companyId, leaveId: toScalarU64(leaveId) })
+      const id = toScalarU64(leaveId)
+      const { urlPath, init } = stdbBffCommandPost("reset_leave_to_draft", { companyId, leaveId: id })
 
       const r = await apiFetch(urlPath, init)
-      if (!r.ok) throw new Error('Failed to reset leave to draft')
+      if (!r.ok) throw new Error(await responseErrorMessage(r))
+      await readLeaveStateEffect(organizationId, companyId, id, ["Draft"], "Leave did not return to draft")
     },
     onSuccess: () => invalidateLeaveWorklists(qc, organizationId),
   })

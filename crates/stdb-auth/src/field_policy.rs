@@ -217,7 +217,6 @@ static GLOBAL_HTTP_SQL_EXCLUDED_COLUMNS: Lazy<HashSet<String>> = Lazy::new(|| {
 // Operational readbacks use these additional fields only when permitted by
 // the actor's existing field selection in resolve_http_sql_columns.
 const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
-    ("proposals", "Proposal", &["award_approved_at"]),
     (
         "pos-configs",
         "PosConfig",
@@ -227,14 +226,32 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
             "restrict_categ",
             "use_pricelist",
             "payment_method_ids",
+            "update_stock_quantities",
+            "module_account",
+            "metadata",
         ],
+    ),
+    ("projects", "ProjectProject", &["active"]),
+    (
+        "project-integration-intents",
+        "ProjectIntegrationIntent",
+        &["attempt_count", "applied_at"],
     ),
     (
         "pos-payment-methods",
         "PosPaymentMethod",
-        &["config_ids", "is_cash_count"],
+        &["config_ids", "is_cash_count", "use_payment_terminal"],
     ),
-    ("pos-sessions", "PosSession", &["user_id", "order_ids"]),
+    (
+        "pos-sessions",
+        "PosSession",
+        &[
+            "user_id",
+            "order_ids",
+            "cash_register_total_entry_encoding",
+            "metadata",
+        ],
+    ),
     (
         "products",
         "Product",
@@ -247,6 +264,7 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
     ),
     // Compare the entire owned BOM against current stock at the source location.
     ("mrp-boms", "MrpBom", &["product_qty", "bom_line_ids"]),
+    ("mrp-productions", "MrpProduction", &["reservation_state"]),
     // Source and destination planning must distinguish untracked stock from
     // a masked variant, expired lot, consignment, or unavailable location.
     (
@@ -258,7 +276,13 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
     (
         "stock-pickings",
         "StockPicking",
-        &["scheduled_date", "date_done", "user_id"],
+        &[
+            "scheduled_date",
+            "date_done",
+            "user_id",
+            "origin",
+            "metadata",
+        ],
     ),
     (
         "sale-orders",
@@ -284,7 +308,7 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
     (
         "leave-requests",
         "HrLeave",
-        &["date_from", "date_to", "deleted_at"],
+        &["number_of_days", "date_from", "date_to", "deleted_at"],
     ),
     ("activities", "Activity", &["date_done"]),
     (
@@ -1482,8 +1506,9 @@ mod tests {
     #[test]
     fn operational_projections_use_generated_columns_and_respect_masks() {
         let operator = field_access(&[
-            "module:proposals:read",
             "module:pos:read",
+            "module:hr:read",
+            "module:projects:read",
             "module:manufacturing:read",
             "module:inventory:read",
             "module:purchasing:read",
@@ -1494,7 +1519,9 @@ mod tests {
             "module:hr:read",
             "activity:read",
         ]);
+        let mut seen = std::collections::HashSet::new();
         for &(resource, row_type, fields) in OPERATIONAL_PROJECTIONS {
+            assert!(seen.insert(resource), "duplicate projection for {resource}");
             let columns = resolve_http_sql_columns(resource, Some(&operator)).unwrap();
             let generated = sql_column_list_for_generated_type(row_type).unwrap();
             let mut masked = operator.clone();
@@ -1594,6 +1621,7 @@ mod tests {
                     "bom_id",
                     "move_raw_ids",
                     "move_raw_count",
+                    "reservation_state",
                 ][..],
             ),
             (

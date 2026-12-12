@@ -136,6 +136,9 @@ test.describe(
       await chooseSelectOptionByValue(page, "journalId", journalId)
       await chooseSelectOptionByValue(page, "pricelistId", pricelistId)
       await chooseSelectOptionByValue(page, "paymentMethodId", paymentMethodId)
+      await page.getByTestId("form-field-additionalMethodIds").click()
+      await page.getByRole("option", { name: "Mobile Money", exact: true }).click()
+      if (await page.getByRole("listbox").isVisible()) await page.keyboard.press("Escape")
       await submitForm(page, "pos-create-config")
 
       let configId: number | null = null
@@ -200,11 +203,50 @@ test.describe(
       await page.getByRole("button", { name: new RegExp(productName) }).click()
       await page.getByRole("button", { name: /^Charge/ }).click()
       const paymentDialog = page.getByRole("dialog")
-      await paymentDialog.getByRole("button", { name: paymentMethod.name, exact: true }).click()
-      await paymentDialog.getByLabel("Amount tendered").fill(String(amount))
+      await paymentDialog.getByRole("button", { name: "Split payment", exact: true }).click()
+      await paymentDialog.getByLabel(paymentMethod.name, { exact: true }).fill("30")
+      await paymentDialog.getByLabel("Mobile Money", { exact: true }).fill("25")
+      await expect(paymentDialog.getByRole("button", { name: "Record payment", exact: true })).toBeDisabled()
+      await paymentDialog.getByRole("checkbox").check()
+      // Commit the sale, then drop the response before the browser sees it.
+      await page.route((url) => matchesOperationResponse({ url: () => url.href }, "create_pos_order"), async (route) => {
+        const result = await route.fetch()
+        expect(result.ok()).toBe(true)
+        await route.abort("failed")
+      }, { times: 1 })
       await paymentDialog.getByRole("button", { name: "Record payment", exact: true }).click()
+      const checkReceipt = page.getByRole("button", { name: "Check receipt" })
+      await expect(checkReceipt).toBeVisible()
+      // Force the pending checkout to restore before the payment method names.
+      const methods = Promise.withResolvers<void>()
+      await page.route("**/api/query/pos-payment-methods*", async (route) => {
+        await methods.promise
+        await route.continue()
+      })
+      try {
+        await page.reload({ waitUntil: "domcontentloaded" })
+        await expect(page.getByTestId("module-view-pos")).toHaveAttribute("data-hydrated", "true")
+        const sessionPicker = page.getByRole("combobox", { name: "Session", exact: true })
+        const pendingOrders = page.locator(`a[href="/pos/sessions/${openedSessionId}?tab=orders"]`)
+        // A single session restores automatically. Only choose when prompted.
+        await expect(async () => {
+          if (await sessionPicker.and(page.locator("[data-placeholder]:enabled")).isVisible()) {
+            const option = page.getByTestId(`pos-register-session-${openedSessionId}`)
+            if (!(await option.isVisible())) await sessionPicker.click({ timeout: 2_000 })
+            await option.click({ timeout: 2_000 })
+          }
+          await expect(pendingOrders).toBeVisible({ timeout: 2_000 })
+        }).toPass({ timeout: 30_000 })
+        await expect(checkReceipt).toBeDisabled()
+      } finally {
+        methods.resolve()
+      }
+      await expect(checkReceipt).toBeEnabled()
+      await checkReceipt.click()
       const receipt = page.getByRole("dialog", { name: "Receipt", exact: true })
       await expect(receipt).toContainText(/TICKET-/)
+      await expect(receipt).toContainText("Mobile Money")
+      await expect(receipt).toContainText(/5[.,]01/)
       await receipt.locator('[data-modal-region="footer"]').getByRole("button", { name: "Close", exact: true }).click()
       await expect(receipt).toBeHidden()
 
@@ -224,7 +266,7 @@ test.describe(
       await expect(page.getByTestId("form-modal-pos-close-session-page")).toBeVisible({
         timeout: 15_000,
       })
-      await fillField(page, "closingBalance", "149.99")
+      await fillField(page, "closingBalance", "124.99")
 
       const [closed] = await Promise.all([
         page.waitForResponse(
@@ -251,7 +293,7 @@ test.describe(
         })
         .toEqual({
           state: "Closed",
-          closingBalance: 149.99,
+          closingBalance: 124.99,
           orderCount: 1,
           companyId,
         })

@@ -267,7 +267,11 @@ fn anchor_refs(turns: &[Turn<'_>]) -> Vec<AnchorRef> {
                 && entity_id.len() <= 20
                 && entity_id.bytes().all(|byte| byte.is_ascii_digit())
                 && entity_id.bytes().any(|byte| byte != b'0');
-            if !valid_id || !ANCHOR_ENTITY_TYPES.contains(&entity_type.as_str()) {
+            if !valid_id
+                || entity_id.parse::<u64>().is_err()
+                || !(ANCHOR_ENTITY_TYPES.contains(&entity_type.as_str())
+                    || lumiere_policy_core::assistant_records::by_entity(&entity_type).is_some())
+            {
                 continue;
             }
             let anchor = AnchorRef {
@@ -770,6 +774,24 @@ mod tests {
 
     const TURN_A: &str = "fbf63d6e-0160-4658-8ba5-846b57ced04c";
     const TURN_B: &str = "c795112d-1ab2-4a23-9cd0-ccca1ff2996e";
+
+    #[test]
+    fn live_workspace_anchors_preserve_only_typed_ids_for_reauthorization() {
+        for record in lumiere_policy_core::assistant_records::LIVE_RECORDS {
+            let raw = json!([
+                {"kind":"live","trust":"authoritative","entity_type":record.entity,"entity_id":"9007199254740993","text_snippet":"private"},
+                {"kind":"live","trust":"authoritative","entity_type":record.entity,"entity_id":"18446744073709551616"},
+                {"kind":"passage","trust":"retrieved","entity_type":record.entity,"entity_id":"17"}
+            ]).to_string();
+            let anchors = anchors_of(&grounded_turn(1, TURN_A, &raw, "private"));
+            assert_eq!(anchors.len(), 1);
+            assert_eq!(anchors[0].entity_type, record.entity);
+            assert_eq!(anchors[0].entity_id, "9007199254740993");
+            assert!(!serde_json::to_string(&anchors)
+                .expect("anchors")
+                .contains("private"));
+        }
+    }
 
     #[test]
     fn anchors_are_identities_from_the_newest_grounded_answer_never_prose() {

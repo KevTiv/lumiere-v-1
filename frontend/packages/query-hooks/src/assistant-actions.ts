@@ -13,6 +13,7 @@ import {
   type WorkspaceQueue,
 } from "@lumiere/erp-shared/record-links"
 import { resolveAiSourceHref } from "@lumiere/erp-shared/ai-source-links"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import {
   PERSONAL_PAGE_MODULES,
   isPersonalPageModule,
@@ -176,8 +177,6 @@ interface EntityBinding {
   label: string
   aliases: readonly string[]
   queue?: WorkspaceQueue
-  /** A native record link can be requested directly without a gateway snapshot adapter. */
-  explicitRecordOnly?: true
   create?: true | "generate"
   review?: readonly string[]
   reviewLabels?: Readonly<Record<string, string>>
@@ -435,7 +434,6 @@ const ENTITIES: readonly EntityBinding[] = [
     entityType: "workflow_version",
     label: "workflow version",
     aliases: ["workflow version", "workflow versions"],
-    explicitRecordOnly: true,
   },
   {
     key: "distributor.exception",
@@ -443,9 +441,8 @@ const ENTITIES: readonly EntityBinding[] = [
     tab: "dashboard",
     queue: "deliveryExceptions",
     entityType: "sale_order",
-    label: "delivery exception for order",
-    aliases: ["delivery exception", "delivery exceptions", "delivery exception for order"],
-    explicitRecordOnly: true,
+    label: "Distributor order",
+    aliases: ["delivery exception", "delivery exceptions", "delivery exception for order", "distributor order"],
   },
   {
     key: "pos.session",
@@ -455,7 +452,6 @@ const ENTITIES: readonly EntityBinding[] = [
     entityType: "pos_session",
     label: "POS session",
     aliases: ["pos session", "pos sessions", "register session", "register sessions"],
-    explicitRecordOnly: true,
   },
   {
     key: "proposals.proposal",
@@ -464,7 +460,6 @@ const ENTITIES: readonly EntityBinding[] = [
     entityType: "proposal",
     label: "proposal",
     aliases: ["proposal", "proposals"],
-    explicitRecordOnly: true,
   },
   {
     key: "projects.project",
@@ -473,7 +468,6 @@ const ENTITIES: readonly EntityBinding[] = [
     entityType: "project_project",
     label: "project",
     aliases: ["project", "projects"],
-    explicitRecordOnly: true,
   },
   {
     key: "projects.timesheet",
@@ -482,7 +476,6 @@ const ENTITIES: readonly EntityBinding[] = [
     entityType: "project_timesheet",
     label: "timesheet",
     aliases: ["timesheet", "timesheets", "time entry", "time entries"],
-    explicitRecordOnly: true,
   },
   {
     key: "hr.leave",
@@ -491,7 +484,6 @@ const ENTITIES: readonly EntityBinding[] = [
     entityType: "hr_leave",
     label: "leave request",
     aliases: ["leave request", "leave requests"],
-    explicitRecordOnly: true,
   },
   {
     key: "farm.batch",
@@ -584,7 +576,23 @@ export interface AssistantCapability {
     action: "read" | "create" | "write" | "validate" | "approve"
   }
   queue?: WorkspaceQueue
-  explicitRecordOnly?: true
+}
+
+/** Only the Distributor workspace can inspect an order for a current delivery issue.
+ * A live sale_order alone says nothing about whether an issue exists. */
+export function isAssistantModelActionRelevant(
+  capability: AssistantCapability,
+  moduleId?: string,
+): boolean {
+  if (capability.key === "distributor.exception.open")
+    return moduleId === "distributor"
+  // Farm records have direct API reads, without a gateway snapshot adapter.
+  return (
+    capability.module !== "farm-batches" ||
+    (capability.kind !== "open_record" &&
+      capability.kind !== "prepare_workflow" &&
+      !capability.key.endsWith(".list"))
+  )
 }
 
 /** Reuse the same checks for model offers, local commands and replayed cards. */
@@ -610,6 +618,37 @@ export function canPresentAssistantCapability(
   if (!allows(surface, "read")) return false
   if (action === "read" && resource === surface) return true
   return allows(resource, action)
+}
+
+/** Recheck a row from a cached table before pinning it as explicit Assistant context. */
+export function assistantRecordQuestion(
+  actionKey: string,
+  record: { id: unknown; companyId: unknown },
+  activeCompany: number | bigint | null,
+  allows: Parameters<typeof canPresentAssistantCapability>[1],
+  distributorEnabled = false,
+) {
+  const capability = getAssistantCapability(actionKey)
+  const companyId = parseStrictU64(activeCompany)
+  const id = parseStrictU64(record.id)
+  if (
+    !companyId ||
+    !id ||
+    String(record.id) !== id.toString() ||
+    capability?.kind !== "open_record" ||
+    !capability.entityType ||
+    !canPresentAssistantCapability(capability, allows, distributorEnabled)
+  )
+    return undefined
+  const sharedVersion =
+    capability.entityType === "workflow_version" && record.companyId === null
+  if (!sharedVersion && parseStrictU64(record.companyId) !== companyId)
+    return undefined
+  return {
+    entityType: capability.entityType,
+    entityId: id.toString(),
+    activeTab: capability.tab,
+  }
 }
 
 const SURFACES: readonly AssistantSurface[] = [
@@ -738,8 +777,9 @@ for (const entity of ENTITIES) {
       ...base,
       key: `${entity.key}.open`,
       kind: "open_record",
-      explicitRecordOnly: entity.explicitRecordOnly,
-      label: `Open ${entity.label}`,
+      label: entity.key === "distributor.exception"
+        ? "Review order in Distributor"
+        : `Open ${entity.label}`,
       permission: { resource: entity.entityType, action: "read" },
     })
   if (entity.create)
@@ -1188,6 +1228,46 @@ function resolvePageActionRequest(
     : { kind: "clarify", reason: "unavailable", candidates: [] }
 }
 
+/** Let the authenticated reader resolve names and dates. The browser never
+ * converts a label into a record ID or assumes a date has a single match. */
+function requestsLiveLookup(
+  entity: EntityBinding,
+  alias: string,
+  rest: string,
+) {
+  if (
+    !rest ||
+    alias.endsWith("s") ||
+    /^(?:#|id\s|number\s|[-+]?\d+$)/.test(rest)
+  )
+    return false
+  const day =
+    /^(?:(?:on|dated|for)\s+)?(?:\d{4}-\d{2}-\d{2}|[a-z]+ \d{1,2},? \d{4}|\d{1,2} [a-z]+ \d{4})$/.test(
+      rest,
+    )
+  switch (entity.entityType) {
+    case "hr_leave":
+    case "project_timesheet":
+      return day
+    case "pos_session":
+      if (day) return true
+      break
+    case "proposal":
+    case "project_project":
+    case "workflow_version":
+    case "sale_order":
+    case "stock_move":
+    case "mrp_production":
+      break
+    default:
+      return false
+  }
+  return (
+    /^(?:(?:named|called|titled|reference|ref)\s+.+|".+"|'.+')$/.test(rest) ||
+    (!/\s/.test(rest) && /[0-9]/.test(rest) && /[-_/]/.test(rest))
+  )
+}
+
 /** Bounded explicit-command fallback, not a semantic planner. Unrecognized prose stays in RAG. */
 export function resolveAssistantActionRequest(
   text: string,
@@ -1288,6 +1368,12 @@ export function resolveAssistantActionRequest(
     return finish("settings.imports.navigate")
   }
   const entityTarget = mode === "open" ? target.replace(/^this\s+/, "") : target
+  if (
+    mode === "open" &&
+    context.module === "distributor" &&
+    /^order\s+/.test(entityTarget)
+  )
+    return { kind: "none" }
   const matches = ENTITIES.flatMap((entity) =>
     entity.aliases
       .filter(
@@ -1367,6 +1453,8 @@ export function resolveAssistantActionRequest(
     rest === "list" || rest === "page" || (alias.endsWith("s") && rest === "")
   if (mode === "open" && isList && !target.startsWith("this "))
     return finish(`${entity.key}.list`)
+  if (mode === "open" && requestsLiveLookup(entity, alias, rest))
+    return { kind: "none" }
   // An exact handoff cannot guess between multiple IDs or trailing qualifiers.
   if (mode === "open" && idMatch && rest !== idMatch[0].trim())
     return {

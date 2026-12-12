@@ -13,9 +13,11 @@ test.afterEach(({ page }) => {
   expect(browserErrors.get(page) ?? []).toEqual([])
 })
 
-async function ready(page: Page, href: string) {
+async function ready(page: Page, href: string, fixtureId = "productivity-disclosure") {
   await page.goto(href, { waitUntil: "domcontentloaded" })
-  await expect(page.getByTestId("productivity-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: test.info().timeout })
+  const fixture = page.getByTestId(fixtureId)
+  await expect(fixture).toHaveAttribute("data-hydrated", "true", { timeout: test.info().timeout })
+  return fixture
 }
 async function contained(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
@@ -55,8 +57,7 @@ test("conversation selection and reply survive a narrow container at desktop wid
 
 test("blanket line labels stay visible and hiding the draft preserves entered values", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto("/blanket-layout", { waitUntil: "domcontentloaded" })
-  await expect(page.getByTestId("blanket-layout-fixture")).toHaveAttribute("data-hydrated", "true")
+  await ready(page, "/blanket-layout", "blanket-layout-fixture")
   const toggle = page.getByTestId("purchasing-blanket-create")
   await toggle.click()
   const form = page.getByTestId("purchasing-blanket-create-form")
@@ -84,9 +85,7 @@ test("blanket line labels stay visible and hiding the draft preserves entered va
 
 test("blanket detail stacks in a narrow host without discarding release quantities", { tag: "@aside-fit" }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto("/blanket-layout", { waitUntil: "domcontentloaded" })
-  const fixture = page.getByTestId("blanket-layout-fixture")
-  await expect(fixture).toHaveAttribute("data-hydrated", "true")
+  const fixture = await ready(page, "/blanket-layout", "blanket-layout-fixture")
   await expect(fixture.getByRole("heading", { name: "Standard agreement", exact: true })).toBeVisible()
   const agreement = fixture.getByRole("button", { name: /Replacement agreement/ })
   await agreement.click()

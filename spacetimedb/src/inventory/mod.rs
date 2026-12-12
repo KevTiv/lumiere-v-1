@@ -41,6 +41,7 @@ pub mod integration;
 pub mod inventory_adjustments;
 pub mod inventory_close;
 pub mod packing;
+pub(crate) mod pos_fulfillment;
 pub mod product;
 pub mod product_category;
 pub mod putaway;

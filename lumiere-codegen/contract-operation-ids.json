@@ -1536,6 +1536,13 @@
     "set_ai_platform_default": "erp.set_ai_platform_default",
     "publish_ai_platform_skill": "erp.publish_ai_platform_skill",
     "ensure_ai_managed_allowance": "erp.ensure_ai_managed_allowance",
-    "enroll_persistent_platform_operator": "erp.enroll_persistent_platform_operator"
+    "enroll_persistent_platform_operator": "erp.enroll_persistent_platform_operator",
+    "cancel_approved_leave": "erp.cancel_approved_leave",
+    "set_pos_cash_variance_limit": "erp.set_pos_cash_variance_limit",
+    "request_pos_session_close": "erp.request_pos_session_close",
+    "review_pos_session_close": "erp.review_pos_session_close",
+    "queue_project_delivery": "erp.queue_project_delivery",
+    "claim_project_delivery": "erp.claim_project_delivery",
+    "record_project_delivery": "erp.record_project_delivery"
   }
 }

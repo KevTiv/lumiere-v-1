@@ -7,7 +7,7 @@ import {
   optionalTrimmedString,
   unwrapSome,
 } from "./form-coercion"
-import { toCreatePosConfigParams } from "./pos-create-params"
+import { toCreatePosConfigParams, toCreatePosOrderParams } from "./pos-create-params"
 
 test("unwrapSome only unwraps an Option::Some wire value", () => {
   assert.equal(unwrapSome({ some: "value" }), "value")
@@ -45,6 +45,15 @@ test("POS required IDs distinguish absent defaults from supplied invalid values"
   }
   const absent = toCreatePosConfigParams({ name: "Till" }, context)
   assert.equal(absent?.pickingTypeId, 11n)
+  assert.equal(absent?.moduleConfig.moduleAccount, false)
+  assert.equal(toCreatePosConfigParams({ name: "Till", postReceipts: "true" }, context)?.moduleConfig.moduleAccount, false)
+  const posted = toCreatePosConfigParams({
+    name: "Till", postReceipts: true, cashControl: true, paymentMethodIds: [17n, 18n],
+  }, context)
+  assert.equal(posted?.moduleConfig.moduleAccount, true)
+  assert.equal(posted?.moduleConfig.cashControl, true)
+  assert.deepEqual(posted?.paymentMethodIds, [17n, 18n])
+  assert.equal(absent?.moduleConfig.moduleAccount, false)
   assert.throws(
     () => toCreatePosConfigParams({ name: "Till", pickingTypeId: "not-an-id" }, context),
     RangeError,
@@ -69,4 +78,15 @@ test("POS required IDs distinguish absent defaults from supplied invalid values"
     toCreatePosConfigParams({ name: "Till", pickingTypeId: { none: [] } }, context)?.pickingTypeId,
     11n,
   )
+})
+
+test("POS form mapping preserves signed returns and rejects a partial cart with invalid quantities", () => {
+  const product = { productId: 2n, uomId: 3n, priceUnit: 10 }
+  const linked = { ...product, qty: -2, refunded_orderline_id: "9007199254740993" }
+  const params = toCreatePosOrderParams({ sessionId: 1n, lines: [linked] })
+  assert.equal(params?.lines[0]?.qty, -2)
+  assert.equal(params?.lines[0]?.refundedOrderlineId, 9007199254740993n)
+  for (const invalid of [{ ...product, qty: -1 }, { ...linked, qty: 1 }, { ...linked, qty: -0.5 }]) {
+    assert.equal(toCreatePosOrderParams({ sessionId: 1n, lines: [product, invalid] }), null)
+  }
 })

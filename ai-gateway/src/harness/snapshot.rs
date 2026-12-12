@@ -9,7 +9,7 @@ use stdb_client::StdbClient;
 use crate::{
     harness::entity_registry::{
         content_type_to_entity, entity_type_allowed, format_snapshot_label, lookup_entity_spec,
-        EntitySnapshotSpec, RelationSnapshotSpec, ScopeKind,
+        lookup_indexable_spec, EntitySnapshotSpec, RelationSnapshotSpec, ScopeKind,
     },
     qdrant_client::SearchResult,
     rig_agent::ContextHit,
@@ -145,7 +145,7 @@ pub fn resolve_snapshot_candidates_with_anchors(
 
     for hit in org_hits {
         let entity_type = &hit.record.semantic.resource_kind;
-        if lookup_entity_spec(entity_type).is_none() {
+        if lookup_indexable_spec(entity_type).is_none() {
             continue;
         }
         let Some(id) = hit
@@ -466,7 +466,7 @@ pub async fn fetch_live_snapshots(
     let mut out = Vec::new();
 
     for candidate in candidates {
-        let Some(spec) = lookup_entity_spec(&candidate.entity_type) else {
+        let Some(spec) = lookup_indexable_spec(&candidate.entity_type) else {
             continue;
         };
         match fetch_one_snapshot(
@@ -693,6 +693,9 @@ fn row_matches_scope(spec: &EntitySnapshotSpec, row: &Value, org_id: u64, compan
             let col = spec.company_column.unwrap_or("company_id");
             let camel = snake_to_camel(col);
             match row.get(col).or_else(|| row.get(&camel)) {
+                // Missing company data is not proof of an organization-wide workflow.
+                value if spec.entity_type == "workflow_version" => value
+                    .is_some_and(|cell| cell.is_null() || json_u64(Some(cell)) == Some(company_id)),
                 None => true,
                 Some(value) => is_null_option(value) || json_u64(Some(value)) == Some(company_id),
             }
@@ -899,6 +902,25 @@ mod tests {
     }
 
     #[test]
+    fn new_live_records_must_come_from_explicit_context_or_an_anchor() {
+        let hit = context_hit("hr_leave", "9", 0.99);
+        let company_hit = SearchResult {
+            score: 0.99,
+            record: context_hit("proposal", "8", 0.99).record.semantic,
+        };
+        assert!(resolve_snapshot_candidates(None, &[company_hit], &[hit], 3).is_empty());
+        let ui = SnapshotUiContext {
+            entity_type: Some("hr_leave".into()),
+            entity_id: Some("9".into()),
+            ..Default::default()
+        };
+        let refs = resolve_snapshot_candidates(Some(&ui), &[], &[], 3);
+        assert_eq!(refs.len(), 1);
+        assert_eq!(refs[0].entity_type, "hr_leave");
+        assert_eq!(refs[0].entity_id, 9);
+    }
+
+    #[test]
     fn anchors_rank_after_the_ui_record_and_before_ann_hits() {
         let ui = SnapshotUiContext {
             entity_type: Some("sale_order".into()),
@@ -944,6 +966,112 @@ mod tests {
         // Without anchors the legacy resolver is unchanged.
         let plain = resolve_snapshot_candidates(Some(&ui), &[], &org, 8);
         assert_eq!(plain[1].entity_id, 7);
+    }
+
+    #[test]
+    fn workspace_reads_require_scope_and_project_only_safe_fields() {
+        for record in lumiere_policy_core::assistant_records::LIVE_RECORDS {
+            let spec = lookup_entity_spec(record.entity).unwrap();
+            let mut row = serde_json::json!({
+                "id": 8, "organizationId": 7, "companyId": 9,
+                "description": "private", "employeeId": 20, "snapshotFields": ["hidden"],
+                "cashRegisterBalanceStart": 1000, "employeeCost": "500"
+            });
+            assert!(row_matches_scope(spec, &row, 7, 9));
+            assert!(!row_matches_scope(spec, &row, 7, 10));
+            assert!(!row_matches_scope(spec, &row, 8, 9));
+            assert_eq!(
+                filter_prompt_fields(&row, spec.prompt_fields),
+                serde_json::json!({
+                    "id": 8, "organizationId": 7, "companyId": 9
+                })
+            );
+            row["companyId"] = Value::Null;
+            assert_eq!(row_matches_scope(spec, &row, 7, 9), record.shared_company);
+            row.as_object_mut().unwrap().remove("companyId");
+            assert!(!row_matches_scope(spec, &row, 7, 9));
+        }
+    }
+
+    #[tokio::test]
+    async fn named_project_is_resolved_as_the_actor_and_rechecked_before_release() {
+        use crate::harness::record_lookup::{lookup_record_candidates, RecordLookup};
+        use axum::{
+            extract::Query,
+            http::{HeaderMap, StatusCode},
+            routing::get,
+            Json, Router,
+        };
+        use serde_json::json;
+        use std::{
+            collections::HashMap,
+            sync::{
+                atomic::{AtomicBool, Ordering},
+                Arc,
+            },
+        };
+
+        fn verify(headers: &HeaderMap, query: &HashMap<String, String>) {
+            assert_eq!(headers["authorization"], "Bearer token");
+            assert_eq!(headers["x-stdb-identity"], "abc123");
+            assert_eq!(query["companyId"], "9");
+        }
+        let revoked = Arc::new(AtomicBool::new(false));
+        let deny = revoked.clone();
+        let router = Router::new()
+            .route("/v1/authoritative-search/projects", get(
+                |headers: HeaderMap, Query(query): Query<HashMap<String, String>>| async move {
+                    verify(&headers, &query);
+                    Json(match query["label"].as_str() {
+                        "Kigali" => json!({"status":"match", "id":9007199254740993_u64}),
+                        "Duplicates" => json!({"status":"ambiguous"}),
+                        _ => json!({"status":"empty"}),
+                    })
+                }))
+            .route("/v1/authoritative/projects/9007199254740993", get(
+                move |headers: HeaderMap, Query(query): Query<HashMap<String, String>>| async move {
+                    verify(&headers, &query);
+                    if deny.load(Ordering::SeqCst) {
+                        return Err(StatusCode::FORBIDDEN);
+                    }
+                    Ok(Json(json!({"data":{
+                        "id":"9007199254740993","organizationId":7,"companyId":9,
+                        "name":"Kigali","description":"private"
+                    }})))
+                }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, router).await;
+        });
+        let mut config = crate::routes::harness_descriptor::test_support::config();
+        config.api_server_url = Some(format!("http://{address}"));
+        let state = crate::routes::harness_descriptor::test_support::state(config).await;
+        let actor = ActorCredentials::new("token", "abc123").unwrap();
+        let lookup =
+            |query| lookup_record_candidates(&state, &actor, 7, 9, query, Some("projects"));
+        assert!(matches!(
+            lookup("Show project named Duplicates").await.unwrap(),
+            RecordLookup::Ambiguous(_)
+        ));
+        assert!(matches!(
+            lookup("Show project named Absent").await.unwrap(),
+            RecordLookup::NotFound(_)
+        ));
+        let RecordLookup::Match(candidate) = lookup("Open project named Kigali").await.unwrap()
+        else {
+            panic!("expected a unique project");
+        };
+        let verified = fetch_authorized_live_snapshots(&state, &actor, 7, 9, &[candidate])
+            .await
+            .unwrap();
+        assert_eq!(verified.len(), 1);
+        assert_eq!(verified[0].entity_id, 9007199254740993);
+        assert_eq!(verified[0].row["name"], "Kigali");
+        assert!(verified[0].row.get("description").is_none());
+        assert!(recheck_live_snapshots(&state, &actor, 7, 9, &verified).await);
+        revoked.store(true, Ordering::SeqCst);
+        assert!(!recheck_live_snapshots(&state, &actor, 7, 9, &verified).await);
     }
 
     #[tokio::test]

@@ -27,7 +27,8 @@ use crate::core::cold_tier_identity::{
 };
 use crate::core::organization::company_id_from_scope;
 use crate::helpers::{check_permission, next_doc_number, write_audit_log_v2, AuditLogParams};
-use crate::projects::capacity::{resource_allocation, resource_capacity_snapshot};
+use crate::hr::employees::hr_employee;
+use crate::projects::capacity::{capacity_period, project_capacity, write_capacity_snapshot};
 use crate::projects::milestones::project_milestone;
 use crate::projects::project_accounting::{
     project_margin_snapshot, project_subcontractor_cost, refresh_project_margin_snapshot,
@@ -58,10 +59,11 @@ pub struct CapacityForecastSnapshot {
     pub employee_id: Option<u64>,
     pub period_start: Timestamp,
     pub period_end: Timestamp,
+    /// Calendar hours left after approved leave and work already recorded.
     pub available_hours: f64,
-    /// Confirmed future allocations (date_from >= now).
+    /// Confirmed commitments outstanding in this period.
     pub allocated_hours: f64,
-    /// Soft pipeline hours (allocations with metadata `"pipeline":true` or inactive projects).
+    /// Soft pipeline hours (allocations with metadata `"pipeline":true`).
     pub pipeline_hours: f64,
     /// available − allocated − pipeline
     pub forecast_remaining_hours: f64,
@@ -384,14 +386,6 @@ fn project_budget_planned(
         .unwrap_or(0.0)
 }
 
-fn allocation_is_pipeline(alloc: &crate::projects::capacity::ResourceAllocation) -> bool {
-    alloc
-        .metadata
-        .as_deref()
-        .map(|m| m.contains("\"pipeline\":true") || m.contains("\"pipeline\": true"))
-        .unwrap_or(false)
-}
-
 /// Sum active subcontractor costs for a project.
 pub fn subcontractor_cost_for_project(
     ctx: &ReducerContext,
@@ -615,82 +609,57 @@ pub fn refresh_capacity_forecast_for_employee(
     period_start: Timestamp,
     period_end: Timestamp,
 ) {
-    let available_hours = ctx
+    let Some(employee) = ctx
         .db
-        .resource_capacity_snapshot()
-        .capacity_by_company()
-        .filter(&company_id)
-        .filter(|s| s.organization_id == organization_id && s.employee_id == Some(employee_id))
-        .map(|s| s.available_hours)
-        .next()
-        .unwrap_or(0.0);
-
-    let mut allocated_hours = 0.0f64;
-    let mut pipeline_hours = 0.0f64;
-    for alloc in ctx
-        .db
-        .resource_allocation()
-        .allocation_by_company()
-        .filter(&company_id)
-    {
-        if alloc.organization_id != organization_id || alloc.employee_id != Some(employee_id) {
-            continue;
-        }
-        if !alloc.active {
-            continue;
-        }
-        // Forward window: overlaps [period_start, period_end]
-        if alloc.date_to < period_start || alloc.date_from > period_end {
-            continue;
-        }
-        let hours = if alloc.allocated_hours > 0.0 {
-            alloc.allocated_hours
-        } else {
-            0.0
-        };
-        if allocation_is_pipeline(&alloc) {
-            pipeline_hours += hours;
-        } else {
-            allocated_hours += hours;
-        }
-    }
-
-    let forecast_remaining_hours = available_hours - allocated_hours - pipeline_hours;
-
-    let existing: Vec<u64> = ctx
-        .db
-        .capacity_forecast_snapshot()
+        .hr_employee()
+        .id()
+        .find(&employee_id)
+        .filter(|e| e.organization_id == organization_id && e.company_id == company_id)
+    else {
+        return;
+    };
+    let (hours, _) = project_capacity(
+        ctx,
+        organization_id,
+        company_id,
+        Some(employee_id),
+        employee.resource_id,
+        (period_start, period_end),
+        None,
+    );
+    let forecasts = ctx.db.capacity_forecast_snapshot();
+    let existing = forecasts
         .forecast_by_company()
         .filter(&company_id)
-        .filter(|s| s.organization_id == organization_id && s.employee_id == Some(employee_id))
-        .map(|s| s.id)
-        .collect();
-    for id in existing {
-        ctx.db.capacity_forecast_snapshot().id().delete(&id);
+        .find(|f| f.organization_id == organization_id && f.employee_id == Some(employee_id));
+    let forecast = CapacityForecastSnapshot {
+        id: existing.as_ref().map_or(0, |f| f.id),
+        organization_id,
+        company_id,
+        employee_id: Some(employee_id),
+        period_start,
+        period_end,
+        available_hours: hours.gross - hours.leave - hours.actual,
+        allocated_hours: hours.committed,
+        pipeline_hours: hours.pipeline,
+        forecast_remaining_hours: hours.remaining(),
+        write_uid: ctx.sender(),
+        write_date: ctx.timestamp,
+        metadata: Some(
+            serde_json::json!({
+                "formula": "available - outstanding allocations - pipeline",
+                "gross_hours": hours.gross,
+                "leave_hours": hours.leave,
+                "actual_hours": hours.actual,
+            })
+            .to_string(),
+        ),
+    };
+    if existing.is_some() {
+        forecasts.id().update(forecast);
+    } else {
+        forecasts.insert(forecast);
     }
-
-    ctx.db
-        .capacity_forecast_snapshot()
-        .insert(CapacityForecastSnapshot {
-            id: 0,
-            organization_id,
-            company_id,
-            employee_id: Some(employee_id),
-            period_start,
-            period_end,
-            available_hours,
-            allocated_hours,
-            pipeline_hours,
-            forecast_remaining_hours,
-            write_uid: ctx.sender(),
-            write_date: ctx.timestamp,
-            metadata: Some(
-                serde_json::json!({
-                    "formula": "available - allocated - pipeline",
-                })
-                .to_string(),
-            ),
-        });
 }
 
 #[reducer]
@@ -703,52 +672,40 @@ pub fn refresh_capacity_forecast(
     check_permission(ctx, organization_id, "capacity_forecast_snapshot", "write")?;
     let _ = company_id_from_scope(ctx, organization_id, Some(company_id))?;
 
-    let period_start = params.period_start.unwrap_or_else(|| {
-        Timestamp::from_micros_since_unix_epoch(ctx.timestamp.to_micros_since_unix_epoch())
-    });
-    let period_end = params.period_end.unwrap_or_else(|| {
-        Timestamp::from_micros_since_unix_epoch(
-            ctx.timestamp
-                .to_micros_since_unix_epoch()
-                .saturating_add(90 * 86_400_000_000),
-        )
-    });
-
-    let employee_ids: Vec<u64> = if let Some(eid) = params.employee_id {
-        vec![eid]
+    let defaults = capacity_period(params.period_start.unwrap_or(ctx.timestamp), 90);
+    let period_start = params.period_start.unwrap_or(defaults.0);
+    let period_end = params.period_end.unwrap_or(defaults.1);
+    if period_end < period_start {
+        return Err("Forecast end must be on or after the start".into());
+    }
+    let employees: Vec<_> = if let Some(eid) = params.employee_id {
+        let employee = ctx
+            .db
+            .hr_employee()
+            .id()
+            .find(&eid)
+            .ok_or("Employee not found")?;
+        if employee.organization_id != organization_id || employee.company_id != company_id {
+            return Err("Employee does not belong to this company".into());
+        }
+        vec![(eid, employee.resource_id)]
     } else {
-        let mut set = std::collections::BTreeSet::new();
-        for s in ctx
-            .db
-            .resource_capacity_snapshot()
-            .capacity_by_company()
+        ctx.db
+            .hr_employee()
+            .employee_by_company()
             .filter(&company_id)
-            .filter(|s| s.organization_id == organization_id)
-        {
-            if let Some(eid) = s.employee_id {
-                set.insert(eid);
-            }
-        }
-        for a in ctx
-            .db
-            .resource_allocation()
-            .allocation_by_company()
-            .filter(&company_id)
-            .filter(|a| a.organization_id == organization_id)
-        {
-            if let Some(eid) = a.employee_id {
-                set.insert(eid);
-            }
-        }
-        set.into_iter().collect()
+            .filter(|e| e.organization_id == organization_id && e.is_active)
+            .map(|e| (e.id, e.resource_id))
+            .collect()
     };
 
-    for eid in &employee_ids {
+    for &(eid, resource_id) in &employees {
+        write_capacity_snapshot(ctx, organization_id, company_id, Some(eid), resource_id);
         refresh_capacity_forecast_for_employee(
             ctx,
             organization_id,
             company_id,
-            *eid,
+            eid,
             period_start,
             period_end,
         );
@@ -760,12 +717,12 @@ pub fn refresh_capacity_forecast(
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "capacity_forecast_snapshot",
-            record_id: employee_ids.first().copied().unwrap_or(0),
+            record_id: employees.first().map_or(0, |&(id, _)| id),
             action: "UPDATE",
             old_values: None,
             new_values: Some(
                 serde_json::json!({
-                    "employee_count": employee_ids.len(),
+                    "employee_count": employees.len(),
                     "period_start": format!("{:?}", period_start),
                     "period_end": format!("{:?}", period_end),
                 })
@@ -1604,11 +1561,92 @@ pub fn recognize_project_revenue(
 
 // ── Integration intents ──────────────────────────────────────────────────────
 
+mod delivery;
+
 #[reducer]
 pub fn create_project_integration_intent(
     ctx: &ReducerContext,
     organization_id: u64,
     params: CreateProjectIntegrationIntentParams,
+) -> Result<(), String> {
+    save_project_intent(ctx, organization_id, params, false)
+}
+
+/// Only this command creates a sendable request. A saved draft, even with
+/// identical payload and metadata, can never be promoted by a worker.
+#[reducer]
+pub fn queue_project_delivery(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    project_id: u64,
+    intent_type: String,
+    idempotency_key: String,
+    payload: String,
+) -> Result<(), String> {
+    if !delivery::label(&idempotency_key, 128) {
+        return Err("Supply a project request key of 1 to 128 characters".into());
+    }
+    delivery::provider(&intent_type, &payload)?;
+    authorize_project_delivery(ctx, organization_id, company_id, ctx.sender(), &intent_type)?;
+    save_project_intent(
+        ctx,
+        organization_id,
+        CreateProjectIntegrationIntentParams {
+            company_id: Some(company_id),
+            project_id: Some(project_id),
+            intent_type,
+            idempotency_key,
+            payload,
+            metadata: None,
+        },
+        true,
+    )
+}
+
+/// Evaluate the original author again at claim time, including revocations
+/// which took effect while the request was waiting for a worker.
+fn authorize_project_delivery(
+    ctx: &ReducerContext,
+    org: u64,
+    company: u64,
+    actor: Identity,
+    kind: &str,
+) -> Result<(), String> {
+    crate::workflow::authorization::require_workflow_company_access(ctx, org, company, actor)?;
+    let profile = crate::core::users::find_user_profile_for_organization(ctx, actor, org)
+        .ok_or("Project delivery author is unavailable")?;
+    let roles = crate::core::permissions::effective_roles(ctx, org, actor)?;
+    let resource = match kind {
+        "calendar_sync" => "project_project",
+        "payroll_export" => "hr_payroll",
+        "e_invoice" => "account_move",
+        _ => return Err("Unknown project operation".into()),
+    };
+    for (resource, action) in [
+        ("project_integration_intent", "create"),
+        (resource, "write"),
+    ] {
+        if !crate::helpers::roles_allow_permission(
+            ctx,
+            org,
+            actor,
+            &roles,
+            profile.is_superuser,
+            resource,
+            action,
+        ) {
+            return Err("Insufficient permission for this project delivery".into());
+        }
+    }
+    Ok(())
+}
+
+fn save_project_intent(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: CreateProjectIntegrationIntentParams,
+    queue: bool,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "project_integration_intent", "create")?;
     let company_id = company_id_from_scope(ctx, organization_id, params.company_id)?;
@@ -1624,33 +1662,6 @@ pub fn create_project_integration_intent(
         return Err("idempotency_key is required".to_string());
     }
 
-    if let Some(existing) = ctx
-        .db
-        .project_integration_intent()
-        .proj_intent_by_key()
-        .filter(&params.idempotency_key)
-        .find(|i| i.organization_id == organization_id)
-    {
-        write_audit_log_v2(
-            ctx,
-            organization_id,
-            AuditLogParams {
-                company_id: Some(company_id),
-                table_name: "project_integration_intent",
-                record_id: existing.id,
-                action: "CREATE",
-                old_values: None,
-                new_values: Some(
-                    serde_json::json!({ "idempotent": true, "status": existing.status })
-                        .to_string(),
-                ),
-                changed_fields: vec![],
-                metadata: params.metadata,
-            },
-        );
-        return Ok(());
-    }
-
     if let Some(pid) = params.project_id {
         let project = ctx
             .db
@@ -1658,11 +1669,42 @@ pub fn create_project_integration_intent(
             .id()
             .find(&pid)
             .ok_or("Project not found")?;
-        if project.organization_id != organization_id || project.company_id != company_id {
+        if project.organization_id != organization_id
+            || project.company_id != company_id
+            || (queue && !project.active)
+        {
             return Err("Project does not belong to this company".to_string());
         }
     }
 
+    if let Some(existing) = ctx
+        .db
+        .project_integration_intent()
+        .proj_intent_by_key()
+        .filter(&params.idempotency_key)
+        .find(|i| i.organization_id == organization_id && i.company_id == company_id)
+    {
+        let is_delivery = matches!(
+            existing.status.as_str(),
+            "delivery_queued" | "delivery_claimed" | "verified"
+        ) || matches!(
+            existing.last_error.as_deref(),
+            Some("delivery_unverified" | "delivery_expired")
+        );
+        if queue != is_delivery
+            || existing.intent_type != intent_type
+            || existing.project_id != params.project_id
+            || existing.payload != params.payload
+        {
+            return Err(
+                "Idempotency key already belongs to a different project request".to_string(),
+            );
+        }
+        // An identical retry observes the original request, including any unresolved outcome.
+        return Ok(());
+    }
+
+    // Saving a request is deliberately independent of provider configuration.
     let row = ctx
         .db
         .project_integration_intent()
@@ -1672,11 +1714,16 @@ pub fn create_project_integration_intent(
             company_id,
             project_id: params.project_id,
             intent_type,
-            status: "pending".to_string(),
+            status: if queue {
+                "delivery_queued"
+            } else {
+                "unavailable"
+            }
+            .to_string(),
             idempotency_key: params.idempotency_key,
             payload: params.payload,
             result_ref: None,
-            last_error: None,
+            last_error: (!queue).then(|| "provider_unavailable".to_string()),
             attempt_count: 0,
             applied_at: None,
             create_uid: ctx.sender(),
@@ -1716,18 +1763,29 @@ pub fn apply_project_integration_intent(
     organization_id: u64,
     intent_id: u64,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "project_integration_intent", "write")?;
-
-    apply_project_integration_intent_inner(ctx, organization_id, intent_id)
+    let intent = project_intent_for_update(ctx, organization_id, intent_id)?;
+    // Neither an operator nor an existing result_ref proves provider acceptance.
+    // In particular, historical "applied" rows were written by the old stub.
+    if intent.status == "unavailable" || is_unattempted_pending(&intent) {
+        return Err("Project integration provider unavailable".to_string());
+    }
+    Err("Review the original request with the provider before retrying".to_string())
 }
 
-/// Apply one project integration intent after the caller's authority has been
-/// established by either the interactive reducer or the registered worker.
-fn apply_project_integration_intent_inner(
+fn is_unattempted_pending(intent: &ProjectIntegrationIntent) -> bool {
+    intent.status == "pending"
+        && intent.attempt_count == 0
+        && intent.result_ref.is_none()
+        && intent.applied_at.is_none()
+        && intent.last_error.is_none()
+}
+
+fn project_intent_for_update(
     ctx: &ReducerContext,
     organization_id: u64,
     intent_id: u64,
-) -> Result<(), String> {
+) -> Result<ProjectIntegrationIntent, String> {
+    check_permission(ctx, organization_id, "project_integration_intent", "write")?;
     let intent = ctx
         .db
         .project_integration_intent()
@@ -1737,46 +1795,8 @@ fn apply_project_integration_intent_inner(
     if intent.organization_id != organization_id {
         return Err("Intent does not belong to this organization".to_string());
     }
-    if intent.status == "applied" {
-        return Ok(());
-    }
-
-    // Worker stub: durable mark applied with result_ref (HTTP belongs in api-server worker).
-    let result_ref = format!(
-        "stub:{}:{}:{}",
-        intent.intent_type, intent.id, intent.idempotency_key
-    );
-    ctx.db
-        .project_integration_intent()
-        .id()
-        .update(ProjectIntegrationIntent {
-            status: "applied".to_string(),
-            result_ref: Some(result_ref.clone()),
-            last_error: None,
-            attempt_count: intent.attempt_count.saturating_add(1),
-            applied_at: Some(ctx.timestamp),
-            write_uid: ctx.sender(),
-            write_date: ctx.timestamp,
-            ..intent.clone()
-        });
-
-    write_audit_log_v2(
-        ctx,
-        organization_id,
-        AuditLogParams {
-            company_id: Some(intent.company_id),
-            table_name: "project_integration_intent",
-            record_id: intent_id,
-            action: "UPDATE",
-            old_values: Some(serde_json::json!({ "status": intent.status }).to_string()),
-            new_values: Some(
-                serde_json::json!({ "status": "applied", "result_ref": result_ref }).to_string(),
-            ),
-            changed_fields: vec!["status".to_string(), "result_ref".to_string()],
-            metadata: None,
-        },
-    );
-    Ok(())
+    company_id_from_scope(ctx, organization_id, Some(intent.company_id))?;
+    Ok(intent)
 }
 
 #[reducer]
@@ -1786,25 +1806,21 @@ pub fn fail_project_integration_intent(
     intent_id: u64,
     params: FailProjectIntegrationIntentParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "project_integration_intent", "write")?;
-
-    let intent = ctx
-        .db
-        .project_integration_intent()
-        .id()
-        .find(&intent_id)
-        .ok_or("Intent not found")?;
-    if intent.organization_id != organization_id {
-        return Err("Intent does not belong to this organization".to_string());
+    let intent = project_intent_for_update(ctx, organization_id, intent_id)?;
+    if !is_unattempted_pending(&intent) {
+        return Err("Cannot overwrite a prior project integration outcome".to_string());
+    }
+    if params.last_error.trim().is_empty() {
+        return Err("A reason is required to mark a request failed".to_string());
     }
 
+    // An operator recording a failure is not a provider delivery attempt.
     ctx.db
         .project_integration_intent()
         .id()
         .update(ProjectIntegrationIntent {
             status: "failed".to_string(),
             last_error: Some(params.last_error.clone()),
-            attempt_count: intent.attempt_count.saturating_add(1),
             write_uid: ctx.sender(),
             write_date: ctx.timestamp,
             metadata: params.metadata.clone().or(intent.metadata.clone()),
@@ -1834,6 +1850,182 @@ pub fn fail_project_integration_intent(
     Ok(())
 }
 
+fn fresh_project_delivery(ctx: &ReducerContext, row: &ProjectIntegrationIntent) -> bool {
+    delivery::fresh(
+        ctx.timestamp.to_micros_since_unix_epoch(),
+        row.create_date.to_micros_since_unix_epoch(),
+    )
+}
+
+fn worker_delivery(
+    ctx: &ReducerContext,
+    org: u64,
+    company: u64,
+    id: u64,
+    provider: &str,
+    key: &str,
+) -> Result<ProjectIntegrationIntent, String> {
+    require_active_service_identity(ctx, org, PROJECT_INTEGRATION_WORKER_SERVICE)?;
+    crate::core::reconstruction::require_writes_unfenced(ctx, org)?;
+    let row = ctx
+        .db
+        .project_integration_intent()
+        .id()
+        .find(&id)
+        .filter(|row| row.organization_id == org && row.company_id == company)
+        .ok_or("Project delivery not found")?;
+    if delivery::provider(&row.intent_type, &row.payload)? != provider
+        || delivery::key(&row.intent_type, org, company, id) != key
+    {
+        return Err("Project delivery scope or provider mismatch".into());
+    }
+    Ok(row)
+}
+
+fn transition_delivery(
+    ctx: &ReducerContext,
+    mut row: ProjectIntegrationIntent,
+    status: &str,
+    fields: &[&str],
+) {
+    let old = std::mem::replace(&mut row.status, status.to_string());
+    row.write_date = ctx.timestamp;
+    row.write_uid = ctx.sender();
+    write_audit_log_v2(
+        ctx,
+        row.organization_id,
+        AuditLogParams {
+            company_id: Some(row.company_id),
+            table_name: "project_integration_intent",
+            record_id: row.id,
+            action: "UPDATE",
+            old_values: Some(serde_json::json!({"status":old}).to_string()),
+            new_values: Some(serde_json::json!({"status":status}).to_string()),
+            changed_fields: std::iter::once("status")
+                .chain(fields.iter().copied())
+                .map(str::to_string)
+                .collect(),
+            metadata: None,
+        },
+    );
+    ctx.db.project_integration_intent().id().update(row);
+}
+
+/// A claim is an exclusive authorization to initiate one network request.
+/// A duplicated call must fail, even if its arguments are byte-for-byte identical.
+#[reducer]
+pub fn claim_project_delivery(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    intent_id: u64,
+    provider_key: String,
+    delivery_id: String,
+) -> Result<(), String> {
+    let mut row = worker_delivery(
+        ctx,
+        organization_id,
+        company_id,
+        intent_id,
+        &provider_key,
+        &delivery_id,
+    )?;
+    if row.status != "delivery_queued"
+        || row.attempt_count != 0
+        || row.result_ref.is_some()
+        || row.applied_at.is_some()
+        || row.last_error.is_some()
+        || !fresh_project_delivery(ctx, &row)
+    {
+        return Err("Project delivery is expired or already claimed".into());
+    }
+    let project_id = row.project_id.ok_or("Delivery requires a project")?;
+    ctx.db
+        .project_project()
+        .id()
+        .find(&project_id)
+        .filter(|p| p.active && p.organization_id == organization_id && p.company_id == company_id)
+        .ok_or("Delivery project is no longer active in this company")?;
+    authorize_project_delivery(
+        ctx,
+        organization_id,
+        company_id,
+        row.create_uid,
+        &row.intent_type,
+    )?;
+    row.attempt_count = 1;
+    row.result_ref = Some(delivery_id);
+    transition_delivery(
+        ctx,
+        row,
+        "delivery_claimed",
+        &["attempt_count", "result_ref"],
+    );
+    Ok(())
+}
+
+#[reducer]
+pub fn record_project_delivery(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    intent_id: u64,
+    provider_key: String,
+    delivery_id: String,
+    status: String,
+    receipt: String,
+) -> Result<(), String> {
+    let mut row = worker_delivery(
+        ctx,
+        organization_id,
+        company_id,
+        intent_id,
+        &provider_key,
+        &delivery_id,
+    )?;
+    if row.attempt_count != 1 {
+        return Err("A single project delivery claim is required".into());
+    }
+    if row.status == "verified"
+        && status == "verified"
+        && row.applied_at.is_some()
+        && row.result_ref.as_deref() == Some(receipt.as_str())
+    {
+        return Ok(());
+    }
+    // A GET recovering a lost response may have raced the original worker.
+    // Accept its matching proof, but never downgrade or replace verified evidence.
+    let held =
+        row.status == "review_required" && row.last_error.as_deref() == Some("delivery_unverified");
+    if (row.status != "delivery_claimed" && !held)
+        || row.applied_at.is_some()
+        || row.result_ref.as_deref() != Some(delivery_id.as_str())
+    {
+        return Err("No matching open project delivery claim".into());
+    }
+    match status.as_str() {
+        "verified" if delivery::valid_receipt(&receipt, &delivery_id) => {
+            row.result_ref = Some(receipt);
+            row.applied_at = Some(ctx.timestamp);
+            row.last_error = None;
+            transition_delivery(
+                ctx,
+                row,
+                "verified",
+                &["result_ref", "applied_at", "last_error"],
+            );
+        }
+        "review_required" if receipt.is_empty() => {
+            if !held {
+                row.last_error = Some("delivery_unverified".into());
+                transition_delivery(ctx, row, "review_required", &["last_error"]);
+            }
+        }
+        _ => return Err("Invalid project delivery result".into()),
+    }
+    Ok(())
+}
+
 #[reducer]
 pub fn apply_pending_project_integration_intents(
     ctx: &ReducerContext,
@@ -1841,18 +2033,52 @@ pub fn apply_pending_project_integration_intents(
     limit: u32,
 ) -> Result<(), String> {
     require_active_service_identity(ctx, organization_id, PROJECT_INTEGRATION_WORKER_SERVICE)?;
+    crate::core::reconstruction::require_writes_unfenced(ctx, organization_id)?;
     let cap = if limit == 0 { 20 } else { limit.min(100) };
-    let pending: Vec<u64> = ctx
+    let pending: Vec<_> = ctx
         .db
         .project_integration_intent()
         .proj_intent_by_org()
         .filter(&organization_id)
-        .filter(|i| i.status == "pending")
+        .filter(|i| {
+            i.status == "pending"
+                || (i.status == "delivery_queued" && !fresh_project_delivery(ctx, i))
+        })
         .take(cap as usize)
-        .map(|i| i.id)
         .collect();
-    for intent_id in pending {
-        let _ = apply_project_integration_intent_inner(ctx, organization_id, intent_id);
+    // Quarantine legacy queue entries once. Preserve all prior evidence and never
+    // replay a request whose provider outcome is uncertain.
+    for mut intent in pending {
+        if intent.status == "delivery_queued" {
+            intent.last_error = Some("delivery_expired".into());
+            transition_delivery(ctx, intent, "unavailable", &["last_error"]);
+            continue;
+        }
+        let mut changed_fields = vec!["status".to_string()];
+        if is_unattempted_pending(&intent) {
+            intent.status = "unavailable".to_string();
+            intent.last_error = Some("provider_unavailable".to_string());
+            changed_fields.push("last_error".to_string());
+        } else {
+            intent.status = "review_required".to_string();
+        }
+        intent.write_uid = ctx.sender();
+        intent.write_date = ctx.timestamp;
+        write_audit_log_v2(
+            ctx,
+            organization_id,
+            AuditLogParams {
+                company_id: Some(intent.company_id),
+                table_name: "project_integration_intent",
+                record_id: intent.id,
+                action: "UPDATE",
+                old_values: Some(serde_json::json!({ "status": "pending" }).to_string()),
+                new_values: Some(serde_json::json!({ "status": intent.status }).to_string()),
+                changed_fields,
+                metadata: None,
+            },
+        );
+        ctx.db.project_integration_intent().id().update(intent);
     }
     Ok(())
 }
