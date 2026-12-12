@@ -151,6 +151,72 @@
       "proposedAt": "Proposé",
       "reviewedAt": "Examiné",
       "appliedAt": "Appliqué"
+    },
+    "native": {
+      "openWorkspace": "Ouvrir {{workspace}}",
+      "actions": {
+        "inventory": {
+          "move": {
+            "open": "Ouvrir le mouvement de stock #{{id}}",
+            "list": "Voir les mouvements de stock"
+          }
+        },
+        "manufacturing": {
+          "order": {
+            "open": "Ouvrir l’ordre de fabrication #{{id}}",
+            "list": "Voir les ordres de fabrication"
+          }
+        },
+        "workflows": {
+          "version": {
+            "open": "Ouvrir la version du processus #{{id}}",
+            "list": "Voir les versions des processus"
+          }
+        },
+        "distributor": {
+          "exception": {
+            "open": "Voir le problème de livraison de la commande #{{id}}",
+            "list": "Voir les problèmes de livraison"
+          }
+        },
+        "pos": {
+          "session": {
+            "open": "Ouvrir la session de caisse #{{id}}",
+            "list": "Voir les sessions de caisse"
+          }
+        },
+        "proposals": {
+          "proposal": {
+            "open": "Ouvrir la proposition #{{id}}",
+            "list": "Voir les propositions"
+          },
+          "review": {
+            "navigate": "Examiner les propositions en attente"
+          }
+        },
+        "projects": {
+          "project": {
+            "open": "Ouvrir le projet #{{id}}",
+            "list": "Voir les projets"
+          },
+          "timesheet": {
+            "open": "Ouvrir la feuille de temps #{{id}}",
+            "list": "Voir les feuilles de temps"
+          },
+          "timesheet_review": {
+            "navigate": "Examiner les feuilles de temps"
+          }
+        },
+        "hr": {
+          "leave": {
+            "open": "Ouvrir la demande de congé #{{id}}",
+            "list": "Voir les demandes de congé"
+          },
+          "leave_review": {
+            "navigate": "Examiner les demandes de congé soumises"
+          }
+        }
+      }
     }
   },
   "moduleRecords": {
@@ -456,7 +522,8 @@
       "signal": "Signal",
       "condition": "Condition",
       "conditional": "Conditionnelle",
-      "conditionConfigured": "Configurée"
+      "conditionConfigured": "Configurée",
+      "outdatedTrace": "Cette simulation porte sur une révision antérieure. Relancez-la pour examiner le parcours actuel."
     }
   },
   "common": {
@@ -5037,7 +5104,13 @@
           "unchanged": "Inchangé",
           "missing": "Absent de la source",
           "conflict": "Conflit"
-        }
+        },
+        "allRows": "Toutes les lignes",
+        "filterRows": "Filtrer les lignes du classeur",
+        "nextConflict": "Conflit suivant",
+        "previous": "Dernière valeur approuvée",
+        "salesNow": "Valeur dans Ventes",
+        "incoming": "Feuille de calcul"
       },
       "customFieldOption": "Champ personnalisé · {{label}} ({{fieldKey}})",
       "keepWithSource": "Conserver avec la source",
@@ -5060,7 +5133,10 @@
       "deleteTemplate": "Supprimer le modèle",
       "status": "Statut",
       "importedRows": "Importé",
-      "errorRows": "Erreurs"
+      "errorRows": "Erreurs",
+      "savedRecords": "Enregistrements créés",
+      "savedRecordLink": "Ligne envoyée {{row}} · Ouvrir la fiche n° {{id}}",
+      "savedRecordsUnavailable": "Les liens vers les fiches sont indisponibles pour cet import."
     },
     "importPreparation": {
       "matchingSourceSku": "Même référence source (SKU) {{value}}",
@@ -5706,6 +5782,12 @@
       "payments": "Paiements",
       "preview": "Aperçu",
       "status": "Statut"
+    },
+    "chartRecords": {
+      "title": "Données sources",
+      "choose": "Choisir un groupe",
+      "range": "{{first}}–{{last}} sur {{total}}",
+      "daily": "Ventes quotidiennes en boutique par produit (RWF)"
     }
   },
   "auth": {
@@ -5813,6 +5895,17 @@
     "myWork": "Mon travail",
     "widgets": {
       "calendar": "Calendrier"
+    },
+    "queues": {
+      "proposalReview": "Examiner les propositions",
+      "timesheetReview": "Valider les feuilles de temps",
+      "leaveReview": "Examiner les congés",
+      "deliveryExceptions": "Anomalies de livraison",
+      "manufacturingOrders": "Ordres de fabrication",
+      "posSessions": "Sessions de caisse",
+      "workflowVersions": "Versions des processus",
+      "title": "Files de travail",
+      "loaded": "{{total}} éléments chargés"
     }
   },
   "financeReview": {
@@ -5898,7 +5991,14 @@
     "openSourceReview": "Ouvrir la validation des sources",
     "pinnedReview": "Consultation de la révision enregistrée {{revision}}. Les valeurs actuelles peuvent être différentes de cette révision.",
     "savedReviewLoading": "Chargement de la révision enregistrée…",
-    "savedReviewUnavailable": "Cette révision enregistrée est indisponible. Les valeurs actuelles ne sont pas utilisées à sa place."
+    "savedReviewUnavailable": "Cette révision enregistrée est indisponible. Les valeurs actuelles ne sont pas utilisées à sa place.",
+    "coverageDistributor": "Consultez les modifications enregistrées sur les commandes clients. Les anomalies de livraison sont accessibles dans l’espace de distribution.",
+    "coverageHr": "Consultez les changements de statut des demandes de congé. Les détails des congés et la paie sont exclus.",
+    "coverageManufacturing": "Consultez les changements de statut, de produit et de quantité des ordres de fabrication.",
+    "coveragePos": "Consultez les ouvertures et fermetures de caisse. Les paiements et les soldes de caisse sont exclus.",
+    "coverageProjects": "Consultez les noms des projets, la création et les changements de statut des tâches ainsi que les décisions sur les feuilles de temps.",
+    "coverageProposals": "Consultez les modifications et les approbations des propositions ainsi que les liens vers les commandes clients.",
+    "coverageWorkflows": "Consultez la publication et le retrait des versions de processus ainsi que les changements enregistrés pendant leur exécution."
   },
   "pageComposition": {
     "addBelow": "Ajouter un widget en dessous",
@@ -6127,7 +6227,8 @@
     "lotIdLabel": "Lot n° {{id}}",
     "unverifiedJournalLine": "La ligne de journal n° {{id}} n’a pas pu être vérifiée.",
     "loadBatchListFailed": "Les lots d’élevage n’ont pas pu être chargés.",
-    "loadRevisionsFailed": "Les versions de l’événement n’ont pas pu être chargées."
+    "loadRevisionsFailed": "Les versions de l’événement n’ont pas pu être chargées.",
+    "backToProcessing": "Retour à la transformation n° {{id}}"
   },
   "fleet": {
     "maintenanceTimeline": "Entretien récent",
@@ -6198,6 +6299,15 @@
         "title": "Mouvements de stock enregistrés",
         "unavailable": "Certains mouvements enregistrés n’ont pas pu être vérifiés pour cet ordre.",
         "unit": "Unité"
+      },
+      "materialStock": {
+        "title": "Stock des composants avant consommation",
+        "hint": "Emplacement source n° {{id}}. Les quantités sont estimées. Le stock est vérifié à nouveau lors de la consommation.",
+        "unavailable": "Impossible de vérifier les besoins. Vérifiez la nomenclature, les unités et le suivi des lots.",
+        "required": "Besoin",
+        "available": "Disponible",
+        "shortage": "Manquant",
+        "unknown": "Stock non vérifié"
       }
     }
   },
@@ -6227,7 +6337,12 @@
       "openSessions": "Sessions ouvertes",
       "reviewSession": "Consulter les commandes de la session",
       "session": "Session",
-      "terminalUnavailable": "Le terminal lié est indisponible dans cette société."
+      "terminalUnavailable": "Le terminal lié est indisponible dans cette société.",
+      "getStarted": "Préparez votre caisse avant d’encaisser.",
+      "configChanged": "Cette caisse n’est plus disponible. Vérifiez vos sessions avant de continuer.",
+      "readFailed": "Impossible de charger les caisses ou les sessions. Vérifiez vos accès et actualisez la page.",
+      "askManager": "Demandez à votre responsable de vous aider à configurer une caisse ou à ouvrir une session.",
+      "reviewSetup": "Vérifiez les sessions existantes dans Administration avant d’en ouvrir une autre."
     },
     "admin": {
       "forms": {
@@ -6259,6 +6374,11 @@
       "approveForAward": "Approuver avant attribution",
       "openSaleOrder": "Ouvrir la commande client",
       "saleOrderCreated": "Commande client créée"
+    },
+    "review": {
+      "loaded": "Examiner les propositions ({{total}})",
+      "description": "Vérifiez la proposition avant de la soumettre ou de la rejeter.",
+      "empty": "Aucune proposition à examiner."
     }
   },
   "trackers": {
@@ -6266,5 +6386,63 @@
       "emptyHint": "Modifiez cette page pour ajouter un indicateur, un graphique ou un tableau enregistré pour la société active.",
       "emptyTitle": "Aucun suivi sur cette page"
     }
+  },
+  "distributor": {
+    "title": "Distribution",
+    "description": "Vérifiez les anomalies entre commande et encaissement de la société active.",
+    "disableFailed": "Échec de la désactivation du module",
+    "enableFailed": "Échec de l’activation du module",
+    "loading": "Chargement de l’espace de distribution",
+    "select": "Sélectionnez une société",
+    "selectHint": "Sélectionnez une société pour ouvrir la distribution.",
+    "workspace": "Espace de distribution",
+    "enabled": "Activé",
+    "disabled": "Non activé",
+    "scope": "Suivi des ventes, livraisons, factures et crédits de la société.",
+    "disable": "Désactiver le module",
+    "enable": "Activer le module",
+    "packDisabled": "Le module de distribution est désactivé",
+    "enableHint": "Activez ce module pour accéder à la liste de suivi de cette société.",
+    "adminHint": "Un administrateur de la société peut activer le suivi de la distribution.",
+    "deliver": "À livrer",
+    "invoice": "À facturer",
+    "collect": "À encaisser",
+    "settled": "Soldé",
+    "noDelivery": "Aucune livraison",
+    "incomplete": "Livraison incomplète",
+    "unbilled": "Non facturé",
+    "overdue": "En retard",
+    "hold": "Crédit bloqué",
+    "unavailable": "Indisponible",
+    "order": "Commande",
+    "customer": "Client",
+    "stage": "Étape",
+    "exceptions": "Anomalies",
+    "balance": "Solde restant",
+    "metrics": "Indicateurs de distribution",
+    "ordersWithIssues": "Commandes avec anomalies",
+    "openOrders": "Commandes en cours",
+    "openBalances": "Soldes clients à recouvrer",
+    "payments": "Paiements comptabilisés",
+    "lowStock": "Alertes de stock faible",
+    "worklist": "Anomalies de commande et d’encaissement",
+    "worklistHint": "Vérifiez les problèmes de livraison, de facturation, de paiement ou de crédit.",
+    "denied": "Pour vérifier les anomalies, vous devez pouvoir consulter les ventes, livraisons et écritures comptables concernées.",
+    "loadingIssues": "Chargement des anomalies",
+    "issue": "Anomalie de commande",
+    "search": "Rechercher des commandes",
+    "searchHint": "Commande ou client",
+    "allStages": "Toutes les étapes",
+    "sort": "Trier par",
+    "ascending": "Numéro de commande croissant",
+    "descending": "Numéro de commande décroissant",
+    "noMatches": "Aucune anomalie ne correspond à ces filtres.",
+    "empty": "Aucune anomalie de commande ou d’encaissement.",
+    "openOrder": "Ouvrir la commande",
+    "expired": "Cette anomalie ne figure plus dans la liste actuelle.",
+    "dismiss": "Fermer",
+    "partnerLabel": "Partenaire {{id}}",
+    "orderLabel": "Commande n° {{id}}",
+    "unknownCurrency": "{{amount}} (devise n° {{id}})"
   }
 }

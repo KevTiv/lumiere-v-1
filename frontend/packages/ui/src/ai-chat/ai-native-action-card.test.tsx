@@ -11,7 +11,15 @@ import type { AssistantAction } from "@lumiere/query-hooks/assistant-actions"
 import { AiNativeActionCard } from "./ai-native-action-card"
 
 vi.mock("@lumiere/i18n", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    i18n: {
+      exists: (key: string) => key === "aiChat.native.actions.hr.leave.open",
+    },
+    t: (key: string, options?: { id?: string }) =>
+      key === "aiChat.native.actions.hr.leave.open"
+        ? `Ouvrir la demande de congé #${options?.id}`
+        : key,
+  }),
 }))
 afterEach(cleanup)
 
@@ -24,6 +32,26 @@ const action: AssistantAction = {
 }
 
 describe("native assistant action card", () => {
+  it("uses the active locale and the exact record ID when replaying a stored action", () => {
+    render(
+      <AiNativeActionCard
+        action={{
+          version: 1,
+          scope: action.scope,
+          kind: "open_record",
+          capabilityKey: "hr.leave.open",
+          recordId: "9007199254740993",
+        }}
+        label="Open leave request"
+      />,
+    )
+    expect(
+      screen.getByRole("button", {
+        name: "Ouvrir la demande de congé #9007199254740993",
+      }),
+    ).toBeTruthy()
+  })
+
   it("requires an available host callback and never executes on render", () => {
     const onOpen = vi.fn()
     const view = render(

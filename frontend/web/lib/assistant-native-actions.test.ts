@@ -187,6 +187,8 @@ test("model proposal envelopes accept only known keys with the right exact-recor
     },
     { capability_key: "accounting.invoice.create", href: "/projects" },
     { capability_key: "projects.task.create" },
+    { capability_key: "hr.leave.open", record_id: "42" },
+    { capability_key: "distributor.exception.open", record_id: "42" },
     null,
     [],
   ]

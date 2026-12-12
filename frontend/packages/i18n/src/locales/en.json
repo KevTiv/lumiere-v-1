@@ -10315,6 +10315,15 @@
         "title": "Recorded stock movements",
         "unavailable": "Some recorded movements could not be verified for this order.",
         "unit": "Unit"
+      },
+      "materialStock": {
+        "title": "Component stock before consumption",
+        "hint": "Source location #{{id}}. Quantities are estimates. Stock is checked again at consumption.",
+        "unavailable": "Requirements could not be verified. Check the bill of materials, units and lot tracking.",
+        "required": "Required",
+        "available": "Available",
+        "shortage": "Shortage",
+        "unknown": "Stock unverified"
       }
     }
   },
@@ -13458,7 +13467,8 @@
       "signal": "Signal",
       "condition": "Condition",
       "conditional": "Conditional",
-      "conditionConfigured": "Configured"
+      "conditionConfigured": "Configured",
+      "outdatedTrace": "This simulation used an earlier revision. Run a new simulation to inspect the current path."
     },
     "workflows": {
       "title": "Workflows",
@@ -13778,6 +13788,11 @@
         "title": "Edit Proposal",
         "description": "Update proposal details"
       }
+    },
+    "review": {
+      "loaded": "Review proposals ({{total}})",
+      "description": "Check the proposal before submitting or rejecting it.",
+      "empty": "No proposals are awaiting review."
     }
   },
   "messages": {
@@ -14225,7 +14240,12 @@
       "openSessions": "Open sessions",
       "reviewSession": "Review session orders",
       "session": "Session",
-      "terminalUnavailable": "The linked terminal is unavailable in this company."
+      "terminalUnavailable": "The linked terminal is unavailable in this company.",
+      "getStarted": "Set up your register before taking payment.",
+      "configChanged": "This register is no longer available. Review your sessions before continuing.",
+      "readFailed": "Could not load registers or sessions. Check your access and reload.",
+      "askManager": "Ask your manager to help set up a register or open a session.",
+      "reviewSetup": "Review existing sessions in Administration before opening a new one."
     }
   },
   "aiChat": {
@@ -14627,7 +14647,71 @@
       "widgetReady": "Review the widget in the page editor, then save your layout.",
       "pageUnavailable": "The page editor could not be opened. Check your current module, company and access, then try again.",
       "pageBusy": "Finish opening the current page editor before requesting another.",
-      "proposed": "Suggested next step"
+      "proposed": "Suggested next step",
+      "openWorkspace": "Open {{workspace}}",
+      "actions": {
+        "inventory": {
+          "move": {
+            "open": "Open stock movement #{{id}}",
+            "list": "View stock movements"
+          }
+        },
+        "manufacturing": {
+          "order": {
+            "open": "Open manufacturing order #{{id}}",
+            "list": "View manufacturing orders"
+          }
+        },
+        "workflows": {
+          "version": {
+            "open": "Open workflow version #{{id}}",
+            "list": "View workflow versions"
+          }
+        },
+        "distributor": {
+          "exception": {
+            "open": "View delivery issue for order #{{id}}",
+            "list": "View delivery issues"
+          }
+        },
+        "pos": {
+          "session": {
+            "open": "Open POS session #{{id}}",
+            "list": "View POS sessions"
+          }
+        },
+        "proposals": {
+          "proposal": {
+            "open": "Open proposal #{{id}}",
+            "list": "View proposals"
+          },
+          "review": {
+            "navigate": "Review pending proposals"
+          }
+        },
+        "projects": {
+          "project": {
+            "open": "Open project #{{id}}",
+            "list": "View projects"
+          },
+          "timesheet": {
+            "open": "Open timesheet #{{id}}",
+            "list": "View timesheets"
+          },
+          "timesheet_review": {
+            "navigate": "Review timesheets"
+          }
+        },
+        "hr": {
+          "leave": {
+            "open": "Open leave request #{{id}}",
+            "list": "View leave requests"
+          },
+          "leave_review": {
+            "navigate": "Review submitted leave"
+          }
+        }
+      }
     },
     "starters": {
       "pageHelp": {
@@ -16020,7 +16104,13 @@
           "unchanged": "Unchanged",
           "missing": "Missing from source",
           "conflict": "Conflict"
-        }
+        },
+        "allRows": "All rows",
+        "filterRows": "Filter workbook rows",
+        "nextConflict": "Next conflict",
+        "previous": "Last approved",
+        "salesNow": "Sales now",
+        "incoming": "Worksheet"
       },
       "customFieldOption": "Custom field · {{label}} ({{fieldKey}})",
       "keepWithSource": "Keep with source",
@@ -16106,7 +16196,10 @@
       "reviewJob": "Review",
       "rollbackConfirm": "Rollback removes every record created by this import. Confirm rollback?",
       "confirmRollback": "Confirm rollback",
-      "rollbackComplete": "Import rolled back."
+      "rollbackComplete": "Import rolled back.",
+      "savedRecords": "Saved records",
+      "savedRecordLink": "Submitted row {{row}} · Open record #{{id}}",
+      "savedRecordsUnavailable": "Record links are unavailable for this import."
     },
     "backToSettings": "Back to Settings",
     "adminAccess": "Admin Access",
@@ -18564,6 +18657,12 @@
       "currentRows": "These are current authorized journal items in the saved report's scope. Later edits, opening balances, currency translation and cash-flow classification can explain differences from a saved statement.",
       "return": "Return to saved report",
       "invalid": "This report link is incomplete or invalid. No broader ledger has been displayed. Open the saved report and try its journal-items link again."
+    },
+    "chartRecords": {
+      "title": "Source records",
+      "choose": "Choose a group",
+      "range": "{{first}}–{{last}} of {{total}}",
+      "daily": "Daily Shop Sales by product (RWF)"
     }
   },
   "proposalWorkspace": {
@@ -19927,6 +20026,17 @@
         "schedules": "Review schedule"
       },
       "crmPartial": "Some CRM records could not be verified. Only follow-ups with a verified source record are shown."
+    },
+    "queues": {
+      "proposalReview": "Review proposals",
+      "timesheetReview": "Review timesheets",
+      "leaveReview": "Review leave",
+      "deliveryExceptions": "Delivery exceptions",
+      "manufacturingOrders": "Manufacturing orders",
+      "posSessions": "POS sessions",
+      "workflowVersions": "Workflow versions",
+      "title": "Work queues",
+      "loaded": "{{total}} loaded"
     }
   },
   "financeReview": {
@@ -20312,7 +20422,14 @@
     "pinnedReview": "Inspecting saved review revision {{revision}}. Current review values may differ from this saved revision.",
     "savedReviewLoading": "Loading the saved review revision…",
     "savedReviewUnavailable": "This exact saved review revision is unavailable. Current values have not been substituted.",
-    "openImportTask": "Open saved import and ERP results"
+    "openImportTask": "Open saved import and ERP results",
+    "coverageDistributor": "Review recorded changes to sales orders. Delivery exceptions open from the distributor workspace.",
+    "coverageHr": "Review leave request status changes. Leave details and payroll are excluded.",
+    "coverageManufacturing": "Review manufacturing order status, product and quantity changes.",
+    "coveragePos": "Review register sessions as they open and close. Payments and cash balances are excluded.",
+    "coverageProjects": "Review project names, task creation and status changes, and timesheet decisions.",
+    "coverageProposals": "Review proposal changes, approvals and links to sales orders.",
+    "coverageWorkflows": "Review workflow version publication, retirement and recorded changes to workflow runs."
   },
   "pageComposition": {
     "addBelow": "Add widget below",
@@ -20581,6 +20698,65 @@
     "lotIdLabel": "Lot #{{id}}",
     "unverifiedJournalLine": "Journal line #{{id}} could not be verified.",
     "loadBatchListFailed": "Farm batches could not be loaded.",
-    "loadRevisionsFailed": "Event revisions could not be loaded."
+    "loadRevisionsFailed": "Event revisions could not be loaded.",
+    "backToProcessing": "Back to processing run #{{id}}"
+  },
+  "distributor": {
+    "title": "Distributor",
+    "description": "Review order-to-cash exceptions for the active company.",
+    "disableFailed": "Disable pack failed",
+    "enableFailed": "Enable pack failed",
+    "loading": "Loading distributor workspace",
+    "select": "Select a company",
+    "selectHint": "Choose an operating company to open Distributor.",
+    "workspace": "Distributor workspace",
+    "enabled": "Enabled",
+    "disabled": "Not enabled",
+    "scope": "Company-scoped sales, delivery, invoice and credit follow-up.",
+    "disable": "Disable pack",
+    "enable": "Enable pack",
+    "packDisabled": "Distributor pack is disabled",
+    "enableHint": "Enable the pack for this company to open its Distributor worklist.",
+    "adminHint": "A company administrator can enable the Distributor worklist.",
+    "deliver": "To deliver",
+    "invoice": "To invoice",
+    "collect": "To collect",
+    "settled": "Settled",
+    "noDelivery": "No delivery",
+    "incomplete": "Delivery incomplete",
+    "unbilled": "Not invoiced",
+    "overdue": "Overdue",
+    "hold": "Credit hold",
+    "unavailable": "Unavailable",
+    "order": "Order",
+    "customer": "Customer",
+    "stage": "Stage",
+    "exceptions": "Exceptions",
+    "balance": "Open balance",
+    "metrics": "Distributor metrics",
+    "ordersWithIssues": "Orders with exceptions",
+    "openOrders": "Open sales orders",
+    "openBalances": "Open customer balances",
+    "payments": "Posted payments",
+    "lowStock": "Low-stock alerts",
+    "worklist": "Order-to-cash exceptions",
+    "worklistHint": "Review orders with delivery, invoice, collection or credit-hold issues.",
+    "denied": "Reviewing exceptions requires access to the underlying sales, delivery and accounting records.",
+    "loadingIssues": "Loading exceptions",
+    "issue": "Order exception",
+    "search": "Search orders",
+    "searchHint": "Order or customer",
+    "allStages": "All stages",
+    "sort": "Sort by",
+    "ascending": "Order ID ascending",
+    "descending": "Order ID descending",
+    "noMatches": "No exceptions match these filters.",
+    "empty": "No order-to-cash exceptions.",
+    "openOrder": "Open sales order",
+    "expired": "This issue is no longer in the current worklist.",
+    "dismiss": "Dismiss",
+    "partnerLabel": "Partner {{id}}",
+    "orderLabel": "Order #{{id}}",
+    "unknownCurrency": "{{amount}} (currency #{{id}})"
   }
 }

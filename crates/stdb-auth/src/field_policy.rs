@@ -214,10 +214,9 @@ static GLOBAL_HTTP_SQL_EXCLUDED_COLUMNS: Lazy<HashSet<String>> = Lazy::new(|| {
     .collect()
 });
 
-// The register verifies the selected session, tender and recorded order against
-// canonical reads. These are default projection fields, with custom masks still
-// applied by resolve_http_sql_columns.
-const POS_REGISTER_PROJECTIONS: &[(&str, &str, &[&str])] = &[
+// Operational readbacks use these additional fields only when permitted by
+// the actor's existing field selection in resolve_http_sql_columns.
+const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
     (
         "pos-configs",
         "PosConfig",
@@ -241,6 +240,9 @@ const POS_REGISTER_PROJECTIONS: &[(&str, &str, &[&str])] = &[
         &["available_in_pos", "currency_id", "taxes_id"],
     ),
     ("warehouses", "Warehouse", &["lot_stock_id", "out_type_id"]),
+    // Compare the entire owned BOM against current stock at the source location.
+    ("mrp-boms", "MrpBom", &["product_qty", "bom_line_ids"]),
+    ("stock-quants", "StockQuant", &["is_outdated"]),
 ];
 
 /// Per-resource columns allowed to survive global exclusions when selected by field policy.
@@ -491,7 +493,7 @@ static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy:
         .map(String::from)
         .collect(),
     );
-    for (resource, _, columns) in POS_REGISTER_PROJECTIONS {
+    for (resource, _, columns) in OPERATIONAL_PROJECTIONS {
         m.entry((*resource).into())
             .or_default()
             .extend(columns.iter().map(|column| (*column).to_owned()));
@@ -995,11 +997,11 @@ pub fn resolve_http_sql_columns(
             cols.push(field.into());
         }
     }
-    if let Some((_, _, register_fields)) = POS_REGISTER_PROJECTIONS
+    if let Some((_, _, operational_fields)) = OPERATIONAL_PROJECTIONS
         .iter()
         .find(|(resource, _, _)| *resource == resource_key)
     {
-        for &field in *register_fields {
+        for &field in *operational_fields {
             if !cols.iter().any(|column| column == field)
                 && field_access.is_none_or(|access| {
                     has_resource_field_projection_permission(Some(access), resource_key, field)
@@ -1392,9 +1394,13 @@ mod tests {
     }
 
     #[test]
-    fn pos_register_projection_includes_checkout_fields_and_respects_masks() {
-        let operator = field_access(&["module:pos:read"]);
-        for &(resource, row_type, fields) in POS_REGISTER_PROJECTIONS {
+    fn operational_projections_include_checkout_and_stock_fields_and_respect_masks() {
+        let operator = field_access(&[
+            "module:pos:read",
+            "module:manufacturing:read",
+            "module:inventory:read",
+        ]);
+        for &(resource, row_type, fields) in OPERATIONAL_PROJECTIONS {
             let columns = resolve_http_sql_columns(resource, Some(&operator)).unwrap();
             let generated = sql_column_list_for_generated_type(row_type).unwrap();
             let mut masked = operator.clone();
@@ -1412,6 +1418,60 @@ mod tests {
                 assert!(
                     !masked_columns.iter().any(|column| column == field),
                     "mask exposed {resource}.{field}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn component_preview_can_read_exact_material_and_stock_identities() {
+        let operator = field_access(&["module:manufacturing:read", "module:inventory:read"]);
+        for (resource, required) in [
+            (
+                "mrp-productions",
+                &[
+                    "product_id",
+                    "product_uom_id",
+                    "product_qty",
+                    "location_src_id",
+                    "bom_id",
+                    "move_raw_ids",
+                    "move_raw_count",
+                ][..],
+            ),
+            (
+                "mrp-boms",
+                &[
+                    "product_id",
+                    "product_qty",
+                    "product_uom_id",
+                    "bom_line_ids",
+                ],
+            ),
+            (
+                "mrp-bom-lines",
+                &["bom_id", "product_id", "product_qty", "product_uom_id"],
+            ),
+            ("products", &["uom_id", "tracking", "active"]),
+            (
+                "stock-quants",
+                &[
+                    "location_id",
+                    "product_id",
+                    "lot_id",
+                    "owner_id",
+                    "package_id",
+                    "quantity",
+                    "available_quantity",
+                    "is_outdated",
+                ],
+            ),
+        ] {
+            let columns = resolve_http_sql_columns(resource, Some(&operator)).unwrap();
+            for field in required {
+                assert!(
+                    columns.iter().any(|column| column == field),
+                    "missing {resource}.{field} in {columns:?}"
                 );
             }
         }

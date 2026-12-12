@@ -13,7 +13,7 @@ import { ModuleActivity } from "../../components/module-activity"
 import { RealtimeStatus } from "../../components/realtime-status"
 import { NavigationEditorContext } from "@lumiere/ui/forms/navigation-guard-context"
 import { AssistantNativeFormProvider, useAssistantNativeFormController, useAssistantNativeForms } from "@lumiere/ui/components/assistant-native-form-provider"
-import { ALPHA_ASSISTANT_CAPABILITIES, ASSISTANT_PAGE_MODULES, getAssistantCapability, isAssistantPageAction, resolveAssistantActionRequest, type AssistantAction, type AssistantActionScope } from "@lumiere/query-hooks/assistant-actions"
+import { ASSISTANT_PAGE_MODULES, resolveAssistantActionRequest, type AssistantAction, type AssistantActionScope } from "@lumiere/query-hooks/assistant-actions"
 import { ModulePageCompositionProvider, useModulePageComposition } from "@/lib/module-page-composition"
 import {
   DashboardSidebar,
@@ -70,7 +70,7 @@ import {
 } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 import { useApprovalInboxCount } from "@lumiere/query-hooks/hooks/approvals"
 import { useRecordEvidenceContribution } from "@lumiere/query-hooks/hooks/ai-evidence-contributions"
-import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
+import { useCompanies, useCompanyVerticalPacks } from "@lumiere/query-hooks/hooks/organization-company"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useAiAgents } from "@lumiere/query-hooks/hooks/ai-agents"
 import { chatAgentOptions } from "@/lib/chat-agent-options"
@@ -112,7 +112,7 @@ type SelectionImportHandler = (files: File[], preparation: ImportPreparation) =>
 
 import { recordPageHref } from "@/lib/record-page-href"
 import { parseStoredImportTaskIds, scopedImportTaskStatuses } from "@/lib/import-task-status"
-import { dispatchAssistantPresentation } from "@/lib/assistant-presentation-dispatcher"
+import { canDisplayAssistantAction, dispatchAssistantPresentation } from "@/lib/assistant-presentation-dispatcher"
 import { assistantPresentationReply, modelNativeChatActions, parseNativeChatActions, withNativeActionsMetadata } from "@/lib/assistant-native-actions"
 import { useCurrentUserProfile } from "@lumiere/query-hooks/hooks/auth"
 import {
@@ -174,11 +174,6 @@ function dateFromStored(raw: unknown): Date {
   return new Date()
 }
 
-const HISTORY_MODULES = [
-  "accounting", "expenses", "reports", "sales", "crm", "purchasing", "subscriptions",
-  "products", "warehouse", "inventory", "fleet", "overview", "tasks", "approvals", "documents", "calendar", "settings", "ai-assistant",
-] as const
-
 function historyModuleLabel(module: string) {
   const label = AI_WORKSPACE_SCOPES.find(option => option.pathname === `/${module}`)?.label
   return label ?? (module === "ai-assistant" ? "AI Assistant" : module.charAt(0).toUpperCase() + module.slice(1))
@@ -237,7 +232,7 @@ function ErpAiChatPanel({
   selectionDraft: DocumentSelectionDraft | null
   registerSelectionImport: (handler?: SelectionImportHandler) => () => void
 }) {
-  const { organizationId, identity } = useErpSession()
+  const { organizationId, identity, activeCompanyReady } = useErpSession()
   const { route, module, activeTab, selection } = useErpAiRouteContext()
   const selectionReporter = useErpAiSelectionReporter()
   const orgId = organizationId ?? 0
@@ -255,11 +250,9 @@ function ErpAiChatPanel({
   const navigationGuard = useContext(NavigationEditorContext)
   const nativeForms = useAssistantNativeForms()
   const pageComposition = useModulePageComposition()
-  const actionScope = useMemo<AssistantActionScope | null>(() => identity && orgReady && operatingCompanyId
+  const actionScope = useMemo<AssistantActionScope | null>(() => identity && orgReady && activeCompanyReady && operatingCompanyId
     ? { actorId: identity, organizationId: String(organizationId), companyId: String(operatingCompanyId) } : null,
-  [identity, orgReady, organizationId, operatingCompanyId])
-  const allowedActionModules = useMemo(() => [...new Set(ALPHA_ASSISTANT_CAPABILITIES.map(capability => capability.module))]
-    .filter(moduleId => isWorkspaceSurfaceVisible(workspaceProfile, moduleId) && (moduleId !== "farm-batches" || farmOperationsEnabled)), [workspaceProfile, farmOperationsEnabled])
+  [identity, orgReady, organizationId, activeCompanyReady, operatingCompanyId])
   const agentsQuery = useAiAgents(orgId, orgReady && operatingCompanyId != null)
   const chatAgents = useMemo(
     () => chatAgentOptions(agentsQuery.data ?? [], operatingCompanyId),
@@ -352,8 +345,6 @@ function ErpAiChatPanel({
   revealWorkspace.current = onRevealWorkspace
   const activeScope = useRef<string | null>(null)
   activeScope.current = actorHistoryScope
-  const currentActionContext = useRef({ actionScope, scopeKey: actorHistoryScope, checkPermission, permissionsReady, allowedModules: allowedActionModules, pageComposition })
-  currentActionContext.current = { actionScope, scopeKey: actorHistoryScope, checkPermission, permissionsReady, allowedModules: allowedActionModules, pageComposition }
   const organizationAdmin = isAdmin()
   const contextOptions = useMemo(() => aiWorkspaceScopesForProfile(
     workspaceProfile,
@@ -364,6 +355,21 @@ function ErpAiChatPanel({
       return resource !== null && checkPermission(resource, "read").allowed
     },
   ), [workspaceProfile, farmOperationsEnabled, firstOrgProfile, organizationAdmin, permissionsReady, checkPermission])
+  const allowedActionModules = useMemo(() => contextOptions
+    .filter(option => option.group === "Modules")
+    .map(option => option.value.slice("module:".length)), [contextOptions])
+  const canCheckDistributor = Boolean(actionScope) && allowedActionModules.includes("distributor")
+    && checkPermission("sale_order", "read").allowed
+  const packs = useCompanyVerticalPacks(BigInt(operatingCompanyId ?? 0), canCheckDistributor)
+  const distributorEnabled = canCheckDistributor && packs.isSuccess && packs.data.some(pack =>
+    String(pack.companyId) === String(operatingCompanyId) && pack.packKey === "distributor_wholesaler" && pack.enabled === true,
+  )
+  const actionContext = useMemo(() => ({
+    actionScope, scopeKey: actorHistoryScope, checkPermission, permissionsReady,
+    allowedModules: allowedActionModules, distributorEnabled,
+  }), [actionScope, actorHistoryScope, checkPermission, permissionsReady, allowedActionModules, distributorEnabled])
+  const currentActionContext = useRef({ ...actionContext, pageComposition })
+  currentActionContext.current = { ...actionContext, pageComposition }
   const activeScopeOption = contextOptions.some(option => option.value === selectedScope) ? selectedScope : "current"
   const workspaceScope = useMemo(
     () => resolveAiWorkspaceScope(activeScopeOption, route, selection, contextOptions),
@@ -417,7 +423,10 @@ function ErpAiChatPanel({
           attachmentNames: readStoredChatAttachmentNames(row.metadata),
           timestamp: dateFromStored(row.createDate ?? row.create_date),
           sources,
-          actions: [...(parseStoredChatActions(row.metadata) ?? []), ...parseNativeChatActions(row.metadata, actionScope)] as ChatAction[],
+          actions: [
+            ...(parseStoredChatActions(row.metadata) ?? []),
+            ...parseNativeChatActions(row.metadata, actionScope).filter(card => canDisplayAssistantAction(actionContext, card.nativeAction)),
+          ] as ChatAction[],
           guides: parseStoredGuideReferences(row.metadata),
           importTaskIds: row.role === "assistant" ? parseStoredImportTaskIds(row.metadata, sources) : undefined,
           recoveryPath: parseStoredAssistantRecovery(row.metadata),
@@ -437,7 +446,7 @@ function ErpAiChatPanel({
           },
         }
       })
-  }, [availableHistory, history.messageRows, sessionKey, actorHistoryScope, orgId, operatingCompanyId, actionScope])
+  }, [availableHistory, history.messageRows, sessionKey, actorHistoryScope, orgId, operatingCompanyId, actionScope, actionContext])
 
   useEffect(() => {
     const recent = recentTurns.current.get(historyScope)
@@ -894,8 +903,7 @@ function ErpAiChatPanel({
           page: turnPage,
         }) : undefined
       if (presentationResolution?.kind === "action") {
-        const capability = getAssistantCapability(presentationResolution.action.capabilityKey)
-        if (!capability || !permissionsReady || !checkPermission(capability.permission.resource, capability.permission.action).allowed) {
+        if (!canDisplayAssistantAction(currentActionContext.current, presentationResolution.action)) {
           presentationResolution = { kind: "clarify", reason: "unavailable", candidates: [] }
         }
       }
@@ -978,10 +986,7 @@ function ErpAiChatPanel({
       const taskStatuses = scopedImportTaskStatuses(out?.importTasks, { organizationId: orgId, companyId: operatingCompanyId, taskIds: importTaskIds ?? [] })
       const draftActions = turn.drafts.kind === "ready" ? turn.drafts.value : []
       const nativeActions = actionScope ? modelNativeChatActions(out?.ui_actions ?? [], actionScope, userText, turnPage)
-        .filter(action => {
-          const capability = action.nativeAction && getAssistantCapability(action.nativeAction.capabilityKey)
-          return capability && (isAssistantPageAction(action.nativeAction!) || allowedActionModules.includes(capability.module)) && permissionsReady && checkPermission(capability.permission.resource, capability.permission.action).allowed
-        }) : []
+        .filter(card => canDisplayAssistantAction(currentActionContext.current, card.nativeAction)) : []
       const actions = [...draftActions, ...nativeActions]
       const failureText = (phase: "answer" | "draft", failure: AssistantTurnFailure) =>
         failure.setup?.message ?? failure.retryMessage ?? i18n.t(`aiChat.turn.${phase}.${failure.kind}`)
@@ -1008,7 +1013,7 @@ function ErpAiChatPanel({
       if (out && selectedReferences?.length && isCurrent()) clearReferences(sessionKey)
       return { content, attachmentsConsumed: turn.answer.kind === "ready" && !out?.contextRecovery, runId: out?.run_id, sources, guides, recoveryPath, contextRecovery: out?.contextRecovery, importTaskIds, importTasks: taskStatuses, actions: actions.length ? actions : undefined, earlierContextUnavailable: out?.earlierContextUnavailable }
     },
-    [orgId, orgReady, identity, operatingCompanyId, selectedAgent, requestedAgentId, companiesQuery.isLoading, sessionKey, actorHistoryScope, history.archived, availableHistory, historyRefs, clearReferences, ensureSession, buildRequestContext, rag, resolveActionDrafts, persistExchange, actionScope, workspaceScope, module, allowedActionModules, permissionsReady, checkPermission, pageComposition?.page, importTasks.focusedTask, scopedSelectionDraft, farmOperationsEnabled, runnerDiscovery?.enabled, selectedRunner, runnerReceiptKey, historyScope],
+    [orgId, orgReady, identity, operatingCompanyId, selectedAgent, requestedAgentId, companiesQuery.isLoading, sessionKey, actorHistoryScope, history.archived, availableHistory, historyRefs, clearReferences, ensureSession, buildRequestContext, rag, resolveActionDrafts, persistExchange, actionScope, workspaceScope, module, allowedActionModules, pageComposition?.page, importTasks.focusedTask, scopedSelectionDraft, farmOperationsEnabled, runnerDiscovery?.enabled, selectedRunner, runnerReceiptKey, historyScope],
   )
   const sendTurn = useCallback(async (text: string, onDelta?: (delta: string) => void, turnId?: string, guideRefs?: GuideReference[], guide?: GuideDraft, hasUnsavedGuideEdits = false, files: readonly File[] = [], restoredRunner?: RunnerReceipt, retryOfTurnId?: string) => {
     if (inFlight.current.has(historyScope) || inFlight.current.size >= 2) {
@@ -1183,8 +1188,7 @@ function ErpAiChatPanel({
       {visibleHistoryError ? <p role="alert" className="max-w-full break-words text-xs text-destructive">{visibleHistoryError}</p> : null}
     </div>
   ) : null
-  const historyModules = HISTORY_MODULES
-    .filter(name => isWorkspaceSurfaceVisible(workspaceProfile, name))
+  const historyModules = [...allowedActionModules, "ai-assistant"]
     .map(value => ({ value, label: historyModuleLabel(value) }))
   const historyEntries = (history.listUnavailable ? [] : history.list.data?.pages ?? []).flatMap(page => page.data).flatMap(row => {
     const key = row.sessionKey ?? row.session_key

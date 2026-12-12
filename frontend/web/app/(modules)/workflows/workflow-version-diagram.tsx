@@ -16,6 +16,7 @@ interface WorkflowVersionDiagramProps {
   workflowEdges: readonly WorkflowEdgeReadRow[]
   state: ModuleDataState
   simulation: WorkflowSimulationReference | null
+  traceScope: string | null
   t: TFunction
 }
 
@@ -29,11 +30,12 @@ export function WorkflowVersionDiagram({
   workflowEdges,
   state,
   simulation,
+  traceScope,
   t,
 }: WorkflowVersionDiagramProps) {
   const [selected, setSelected] = useState<{ type: "node" | "edge"; key: string } | null>(null)
   const { isPending, isError, isSuccess, data, refetch } = useQuery({
-    queryKey: ["workflow-simulation-trace", versionId, simulation?.key, simulation?.revision],
+    queryKey: ["workflow-simulation-trace", traceScope, versionId, simulation?.key, simulation?.revision],
     queryFn: simulation
       ? ({ signal }) => readWorkflowSimulationTrace(versionId, simulation, signal)
       : skipToken,

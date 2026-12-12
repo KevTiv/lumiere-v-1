@@ -14,6 +14,7 @@ use crate::ai::workflow_provenance::{
     carry_generation_to_clone, enforce_on_publish as enforce_provenance_on_publish,
     retire_node_provenance,
 };
+use crate::core::business_changes::write_private_business_audit;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 
 const MAX_CONDITION_INSTRUCTIONS: usize = 64;
@@ -763,15 +764,21 @@ pub fn publish_workflow_version(
         published_date: Some(ctx.timestamp),
         ..version.clone()
     });
-    audit_definition_change(
+    write_private_business_audit(
         ctx,
         organization_id,
-        version.company_id,
-        "workflow_version",
-        version.id,
-        "publish",
-        "published",
-    );
+        "publish_workflow_version",
+        AuditLogParams {
+            company_id: version.company_id,
+            table_name: "workflow_version",
+            record_id: version.id,
+            action: "publish",
+            old_values: Some(serde_json::json!({ "status": "Draft" }).to_string()),
+            new_values: Some(serde_json::json!({ "status": "Published" }).to_string()),
+            changed_fields: vec!["published".to_string()],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -892,15 +899,21 @@ pub fn retire_workflow_version(
         retired_date: Some(ctx.timestamp),
         ..version.clone()
     });
-    audit_definition_change(
+    write_private_business_audit(
         ctx,
         organization_id,
-        version.company_id,
-        "workflow_version",
-        version.id,
-        "retire",
-        "retired",
-    );
+        "retire_workflow_version",
+        AuditLogParams {
+            company_id: version.company_id,
+            table_name: "workflow_version",
+            record_id: version.id,
+            action: "retire",
+            old_values: Some(serde_json::json!({ "status": "Published" }).to_string()),
+            new_values: Some(serde_json::json!({ "status": "Retired" }).to_string()),
+            changed_fields: vec!["retired".to_string()],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 

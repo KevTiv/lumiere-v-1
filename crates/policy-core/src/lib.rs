@@ -3,6 +3,7 @@
 pub mod additional_tenant;
 pub mod ai_catalog;
 pub mod ai_skills;
+pub mod business_history;
 pub mod expense_allocations;
 pub mod skill_projection;
 pub mod tenant_privacy;

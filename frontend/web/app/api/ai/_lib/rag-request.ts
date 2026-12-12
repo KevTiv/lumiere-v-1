@@ -7,7 +7,7 @@ import { z } from "zod"
 import { sanitizeRagUiContext } from "@lumiere/erp-shared/ai-ui-context"
 import { parseChatAttachments, type AiChatAttachment } from "@lumiere/erp-shared/ai-chat-attachments"
 import type { ApiSession } from "@/lib/api-session"
-import { serverFarmOperationsEnabled } from "@/lib/server-farm-operations"
+import { serverAssistantPacks } from "@/lib/server-assistant-packs"
 
 import type { JsonObject } from "./route-helpers"
 import {
@@ -255,9 +255,9 @@ export async function prepareRagPayload(params: {
   const limit = boundedInteger(body.limit, 20, 1, 40)
   const include_types = sanitizeIncludeTypes(body.include_types)
   const ui_context = sanitizeRagUiContext(body.ui_context)
-  const [page, farmOperationsEnabled] = await Promise.all([
+  const [page, packs] = await Promise.all([
     serverRagPageCatalog({ session, orgId, companyId, uiContext: ui_context }),
-    serverFarmOperationsEnabled(session, companyId),
+    serverAssistantPacks(session, companyId),
   ])
 
   const payload: RagPayload = {
@@ -268,7 +268,7 @@ export async function prepareRagPayload(params: {
     limit,
     stdb_token: session.stdbToken,
     identity_hex: session.identityHex,
-    ui_action_offers: serverRagUiActionOffers(session, page, farmOperationsEnabled),
+    ui_action_offers: serverRagUiActionOffers(session, page, packs.farmOperations, packs.distributor),
   }
   if (include_types?.length) payload.include_types = include_types
   if (ui_context) payload.ui_context = ui_context

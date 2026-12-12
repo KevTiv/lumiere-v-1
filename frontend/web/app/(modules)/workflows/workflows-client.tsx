@@ -11,6 +11,7 @@ import { buttonVariants } from "@lumiere/ui/components/button"
 import { workflowImportCsvForm } from "@lumiere/ui/lib/workflows-form-configs"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { useErpSession } from "@lumiere/erp-session"
+import { simulationScope } from "./workflow-simulation-bookmark"
 import type { FormConfig, ModuleConfig } from "@lumiere/ui"
 import { workflowsModuleConfig } from "@/lib/module-dashboard-configs"
 import { useWorkflowsModuleSubscription } from "@/lib/module-subscription-hooks"
@@ -91,7 +92,7 @@ function WorkflowsClientLoaded({
   const baseConfig = useMemo(() => workflowsModuleConfig(t), [t])
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useOperatingCompanyId(organizationId)
-  const { activeCompanyReady } = useErpSession()
+  const { identity, activeCompanyReady } = useErpSession()
   const { checkPermission, permissionsReady } = useRBAC()
   const permissionsSettled = activeCompanyReady !== false && permissionsReady !== false
   const canCreate = permissionsSettled && checkPermission("workflow", "create").allowed
@@ -420,6 +421,9 @@ function WorkflowsClientLoaded({
   const activeDialog = selectedVersion
     ? { tabId: "versions" as const, row: selectedVersion }
     : rowDialog && selectedRow ? { tabId: rowDialog.tabId, row: selectedRow } : null
+  const traceScope = activeDialog?.tabId === "versions" && permissionsSettled && checkPermission("workflow", "read").allowed
+    ? simulationScope(identity, organizationId, operatingCompanyId, String(activeDialog.row.id))
+    : null
   useEffect(() => {
     // Dialogs close when the collection they act on becomes denied or fails.
     if (!quickActionUsable) setQuickActionForm(null)
@@ -514,7 +518,8 @@ function WorkflowsClientLoaded({
         }}
       />
       <WorkflowsRowDialog
-        key={activeDialog ? `${organizationId}-${operatingCompanyId}-${activeDialog.tabId}-${String(activeDialog.row.id)}` : "closed"}
+        key={activeDialog ? traceScope ?? `${organizationId}-${operatingCompanyId}-${activeDialog.tabId}-${String(activeDialog.row.id)}` : "closed"}
+        traceScope={traceScope}
         open={activeDialog !== null}
         onOpenChange={(open) => {
           if (open) return

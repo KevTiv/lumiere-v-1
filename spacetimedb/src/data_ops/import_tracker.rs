@@ -280,6 +280,25 @@ pub fn record_import_error(
     });
 }
 
+/// Bind a submitted CSV row to its actual insertion in this transaction.
+/// A receipt mapping alone neither grants rollback nor supplies an audit snapshot.
+pub(super) fn record_import_receipt_row(
+    ctx: &ReducerContext,
+    job: &ImportJob,
+    record_id: u64,
+    row_number: u32,
+) {
+    ctx.db.import_job_record().insert(ImportJobRecord {
+        id: 0,
+        organization_id: job.organization_id,
+        job_id: job.id,
+        table_name: job.table_name.clone(),
+        record_id,
+        row_number,
+        create_date: ctx.timestamp,
+    });
+}
+
 /// Record a successfully inserted row ID for later rollback.
 pub fn record_import_created_id(
     ctx: &ReducerContext,
@@ -390,15 +409,7 @@ pub fn record_import_created_id(
     if source_org != job.organization_id || job.table_name != table_name {
         return Err("Import history source does not match its job".into());
     }
-    ctx.db.import_job_record().insert(ImportJobRecord {
-        id: 0,
-        organization_id: job.organization_id,
-        job_id,
-        table_name: table_name.to_string(),
-        record_id,
-        row_number,
-        create_date: ctx.timestamp,
-    });
+    record_import_receipt_row(ctx, &job, record_id, row_number);
     let _staged_history = capture_private_business_audit(
         ctx,
         job.organization_id,
@@ -1108,9 +1119,10 @@ fn dispatch_tracked_import(
             organization_id,
             params.csv_data,
         ),
-        "hr_contract" => crate::data_ops::hr_imports::import_hr_contract_csv(
+        "hr_contract" => crate::data_ops::hr_imports::import_hr_contract_for_company(
             ctx,
             organization_id,
+            company_id,
             params.csv_data,
         ),
         "hr_leave_type" => crate::data_ops::hr_imports::import_hr_leave_type_csv(
@@ -1118,9 +1130,12 @@ fn dispatch_tracked_import(
             organization_id,
             params.csv_data,
         ),
-        "hr_leave" => {
-            crate::data_ops::hr_imports::import_hr_leave_csv(ctx, organization_id, params.csv_data)
-        }
+        "hr_leave" => crate::data_ops::hr_imports::import_hr_leave_for_company(
+            ctx,
+            organization_id,
+            company_id,
+            params.csv_data,
+        ),
         "hr_payroll_structure" => crate::data_ops::hr_imports::import_hr_payroll_structure_csv(
             ctx,
             organization_id,
@@ -1131,9 +1146,10 @@ fn dispatch_tracked_import(
             organization_id,
             params.csv_data,
         ),
-        "hr_payslip" => crate::data_ops::hr_imports::import_hr_payslip_csv(
+        "hr_payslip" => crate::data_ops::hr_imports::import_hr_payslip_for_company(
             ctx,
             organization_id,
+            company_id,
             params.csv_data,
         ),
         "product_category" => crate::data_ops::inventory_imports::import_product_category_csv(

@@ -35,6 +35,18 @@ export function ModuleActivity() {
     else router.replace(href, { scroll: false })
   }
   const title = t("businessHistory.activity", { defaultValue: "Activity" })
+  const description = () => {
+    switch (moduleId) {
+      case "distributor": return t("businessHistory.coverageDistributor")
+      case "hr": return t("businessHistory.coverageHr")
+      case "manufacturing": return t("businessHistory.coverageManufacturing")
+      case "pos": return t("businessHistory.coveragePos")
+      case "projects": return t("businessHistory.coverageProjects")
+      case "proposals": return t("businessHistory.coverageProposals")
+      case "workflows": return t("businessHistory.coverageWorkflows")
+      default: return t("businessHistory.activityDescription")
+    }
+  }
   return <>
     <Button variant="ghost" size="icon" onClick={() => navigate(true)} aria-label={title} title={title} data-testid="module-history-open">
       <History aria-hidden="true" className="size-4" />
@@ -43,7 +55,7 @@ export function ModuleActivity() {
       <SheetContent size="record" layout="bounded">
         <SheetHeader>
           <SheetTitle>{t("businessHistory.activity", { defaultValue: "Activity" })}</SheetTitle>
-          <SheetDescription>{t("businessHistory.activityDescription", { defaultValue: "Inspect recorded changes and follow their business records." })}</SheetDescription>
+          <SheetDescription>{description()}</SheetDescription>
         </SheetHeader>
         {open ? <SheetBody className="space-y-4 pb-6">
           {selection ? <Link className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4" href={historyActivityHref(pathname, search.toString(), true)} scroll={false}>

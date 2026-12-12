@@ -70,12 +70,18 @@ describe("module activity scope and navigation", () => {
     expect(screen.queryByText("Selected history product:9007199254740993")).toBeNull();
   });
 
+  it.each(["manufacturing", "distributor", "pos", "projects", "proposals", "hr", "workflows"])("opens authorized activity for %s", (moduleId) => {
+    controls.pathname = `/${moduleId}`;
+    render(<ModuleActivity />);
+    expect(screen.getByText(`Activity for ${moduleId}`)).toBeTruthy();
+  });
+
   it.each(["permission", "loading", "company", "identity", "hidden-module"])("withholds activity when %s is unavailable", (kind) => {
     if (kind === "permission") controls.allowed = false;
     if (kind === "loading") controls.ready = false;
     if (kind === "company") controls.session.activeCompanyReady = false;
     if (kind === "identity") controls.session.identity = null;
-    if (kind === "hidden-module") controls.pathname = "/manufacturing";
+    if (kind === "hidden-module") controls.pathname = "/helpdesk";
     render(<ModuleActivity />);
     expect(screen.queryByText("Activity for products")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();

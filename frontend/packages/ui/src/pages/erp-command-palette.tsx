@@ -26,6 +26,7 @@ import {
   type RecentCommandItem,
 } from "../lib/recent-commands"
 import { isRecordSearchQuery } from "../lib/record-search"
+import { useWorkspaceQueueLinks } from "../lib/use-workspace-queue-links"
 import { buildCommandWorkspaceLinks } from "../lib/command-workspace-links"
 import { RecordSearchResults, type RecordSearchSummary } from "./erp-command-palette-records"
 import { useWorkspaceProfile } from "../lib/workspace-profile-context"
@@ -135,6 +136,14 @@ export function ErpCommandPalette({
     () => buildCommandWorkspaceLinks(accessibleNavGroups, t),
     [accessibleNavGroups, t],
   )
+  const queueLinks = useWorkspaceQueueLinks(accessibleNavGroups, open)
+  const destinations = [...workspaceLinks, ...queueLinks]
+  // Recents are organization-wide. Recheck the current company's pack and permissions.
+  const allowedHrefs = new Set([
+    ...accessibleNavGroups.flatMap((group) => group.items.map(({ href }) => href)),
+    ...destinations.map(({ href }) => href),
+  ])
+  const visibleRecents = recentItems.filter(({ href }) => allowedHrefs.has(href))
   useEffect(() => {
     if (!recordSearchActive) setRecordSummary(null)
   }, [recordSearchActive])
@@ -237,10 +246,10 @@ export function ErpCommandPalette({
         <CommandList>
           {showEmpty ? <CommandEmpty>No results found.</CommandEmpty> : null}
 
-          {!search.trim() && recentItems.length > 0 ? (
+          {!search.trim() && visibleRecents.length > 0 ? (
             <>
               <CommandGroup heading={t("commandPalette.recent.heading", { defaultValue: "Recent" })}>
-                {recentItems.map((item) => (
+                {visibleRecents.map((item) => (
                   <CommandItem
                     key={item.href}
                     value={`recent ${item.label} ${item.href}`}
@@ -267,9 +276,9 @@ export function ErpCommandPalette({
             />
           ) : null}
 
-          {isRecordSearchQuery(search) && workspaceLinks.length > 0 ? (
+          {isRecordSearchQuery(search) && destinations.length > 0 ? (
             <CommandGroup heading={t("commandPalette.workspaces.heading", { defaultValue: "Go to workspace" })}>
-              {workspaceLinks.map((item) => {
+              {destinations.map((item) => {
                 const Icon = item.icon
                 return (
                   <CommandItem

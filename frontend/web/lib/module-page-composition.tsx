@@ -68,6 +68,7 @@ import {
   queryBuilderDraftFromWidget,
   type QueryBuilderDraft,
 } from "@/app/(modules)/reports/query-builder-definition";
+import { useDashboardDrill } from "../hooks/use-dashboard-drill";
 import { useStoredDashboardDataSources } from "@/hooks/use-stored-dashboard-data-sources";
 import { usesSalesCustomDimension } from "./sale-order-custom-fields";
 import { assistantHistoryScope } from "./assistant-history";
@@ -421,6 +422,7 @@ function ScopedModulePageHost({
       return null;
     }
   }, [historyBounds, rawPeriod, periodTimeZone]);
+  const drill = useDashboardDrill(scope.identity, scope.organizationId, scope.companyId);
   const resolution = useMemo(
     () =>
       resolveStoredDashboard(
@@ -428,13 +430,15 @@ function ScopedModulePageHost({
         displayedSavedIds.map(BigInt),
         dataSources,
         {
+          ...drill,
+          timeZone: periodTimeZone,
           sourceStates,
           customDimensions,
           startMs: bounds?.startMs ?? undefined,
           endMs: bounds?.endMs ?? undefined,
         },
       ),
-    [savedRows, displayedSavedIds, dataSources, sourceStates, customDimensions, bounds],
+    [savedRows, displayedSavedIds, dataSources, sourceStates, customDimensions, bounds, drill, periodTimeZone],
   );
   const renderedById = useMemo(
     () => new Map(resolution.widgets.map((widget) => [widget.id, widget])),
@@ -785,6 +789,7 @@ function ScopedModulePageHost({
                   initialDraft={editor.initialDraft}
                   pageTitle={title}
                   historyBounds={bounds}
+                  timeZone={periodTimeZone}
                   status={editorStatus}
                   onStatusChange={setEditorStatus}
                   onCreated={onCreated}

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { assistantSurfaceNavigationKey, getAssistantCapability } from "@lumiere/query-hooks/assistant-actions"
+import { getProductSurface } from "@lumiere/ui/lib/product-surface-catalog"
 import { AI_WORKSPACE_SCOPES, aiWorkspaceScopesForProfile, resolveAiWorkspaceScope } from "./ai-workspace-scope"
 
 const selectedOrder = {
@@ -67,4 +69,19 @@ test("Alpha offers every active workspace and honors the discovery policy", () =
   }
   assert.ok(aiWorkspaceScopesForProfile("full").some(option => option.value === "module:manufacturing"))
   assert.ok(aiWorkspaceScopesForProfile("finance-alpha", true).some(option => option.value === "module:farm-batches"))
+})
+
+test("every Alpha module offered as context has typed navigation with the same read requirement", () => {
+  for (const option of aiWorkspaceScopesForProfile("finance-alpha", true)) {
+    if (option.group !== "Modules") continue
+    const module = option.value.slice("module:".length)
+    const navigation = getAssistantCapability(
+      assistantSurfaceNavigationKey(module),
+    )
+    assert.equal(navigation?.kind, "navigate", module)
+    assert.deepEqual(navigation?.permission, {
+      resource: getProductSurface(module).requiredCapability,
+      action: "read",
+    })
+  }
 })

@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::query_exec::execute_resource_query_for_company;
+use lumiere_policy_core::business_history::{activity_field_allowed, activity_summary_allowed};
 use std::collections::VecDeque;
 use stdb_auth::{has_resource_field_read_permission, registry_get, resource_read_denied};
 
@@ -177,6 +178,12 @@ const MODULE_RESOURCES: &[(&str, &[&str])] = &[
     ("calendar", &["calendar-events"]),
     ("tasks", &["tasks"]),
     ("approvals", &["workflow-instances"]),
+    ("workflows", &["workflow-versions"]),
+    ("manufacturing", &["mrp-productions"]),
+    ("pos", &["pos-sessions"]),
+    ("proposals", &["proposals"]),
+    ("projects", &["projects", "timesheets"]),
+    ("hr", &["leave-requests"]),
     (
         "settings",
         &[
@@ -232,6 +239,11 @@ fn activity_adapters(module: &str) -> Vec<RecordAdapter> {
             "overview" => true,
             "inventory" => matches!(adapter.module, "products" | "warehouse"),
             "tasks" => adapter.module == module || adapter.table == "activity",
+            // These are projections of existing records. Reuse their authority
+            // and never register a second source for the same change.
+            "distributor" => adapter.table == "sale_order",
+            "projects" => adapter.module == module || adapter.table == "project_task",
+            "workflows" => adapter.module == module || adapter.table == "workflow_instance",
             _ => adapter.module == module,
         })
         .collect()
@@ -253,6 +265,9 @@ pub(super) fn source_read_allowed(access: &FieldAccessContext, adapter: &RecordA
     has_resource_read_permission(Some(access), permission_resource(adapter))
         && !resource_read_denied(access, adapter.resource)
         && !resource_read_denied(access, adapter.table)
+        && (adapter.resource != "pos-sessions"
+            || (has_resource_read_permission(Some(access), "pos-configs")
+                && !resource_read_denied(access, "pos_config")))
 }
 
 pub(super) fn record_adapter(table: &str) -> Result<RecordAdapter, ApiError> {
@@ -360,7 +375,9 @@ fn visible_fields(
     Ok(resolve_http_sql_columns(adapter.resource, Some(access))
         .map_err(ApiError::Internal)?
         .into_iter()
-        .filter(|field| history_field_allowed(field))
+        .filter(|field| {
+            history_field_allowed(field) && activity_field_allowed(adapter.table, field)
+        })
         .collect())
 }
 
@@ -369,7 +386,12 @@ fn summary_allowed(
     adapter: &RecordAdapter,
     fields: &HashSet<String>,
 ) -> Result<bool, ApiError> {
-    if fields.is_empty() {
+    if fields.is_empty()
+        || matches!(
+            adapter.table,
+            "hr_leave" | "project_timesheet" | "pos_session"
+        )
+    {
         return Ok(false);
     }
     let mut normal = access.clone();
@@ -415,6 +437,8 @@ fn organization_scope(adapter: &RecordAdapter) -> bool {
             | "knowledge_article"
             | "kb_category"
             | "calendar_event"
+            | "workflow_version"
+            | "pos_session"
             | "company"
             | "role"
             | "user_profile"
@@ -615,7 +639,7 @@ async fn read_source_rows(
     company: u64,
     access: &FieldAccessContext,
 ) -> Result<Vec<Value>, ApiError> {
-    execute_resource_query_for_company(
+    let mut rows = execute_resource_query_for_company(
         source_read_client(owner, context, adapter.resource),
         adapter.resource,
         context.organization_id(),
@@ -623,7 +647,46 @@ async fn read_source_rows(
         Some(access),
         Some(company),
     )
-    .await
+    .await?;
+    // Some owning list queries include several companies the actor belongs to.
+    // Recheck the selected company for both the initial and final history read.
+    match adapter.resource {
+        "projects" | "timesheets" | "leave-requests" | "proposals" | "workflow-versions"
+        | "workflow-instances" => {
+            rows.retain(|row| {
+                matches_activity_company(row, company, adapter.resource == "workflow-versions")
+            });
+        }
+        "pos-sessions" => {
+            // A session only has a register ID. Its current register, not an
+            // organization-wide session result, establishes the owning company.
+            let configs = execute_resource_query_for_company(
+                context.client(),
+                "pos-configs",
+                context.organization_id(),
+                context.actor_identity(),
+                Some(access),
+                Some(company),
+            )
+            .await?;
+            let allowed = configs
+                .into_iter()
+                .filter(|row| matches_activity_company(row, company, false))
+                .filter_map(|row| number(&row, "id", "id").filter(|id| *id != 0))
+                .collect::<HashSet<_>>();
+            rows.retain(|row| {
+                number(row, "config_id", "configId").is_some_and(|id| allowed.contains(&id))
+            });
+        }
+        _ => {}
+    }
+    Ok(rows)
+}
+
+fn matches_activity_company(row: &Value, company: u64, shared: bool) -> bool {
+    let scoped = cell(row, "company_id", "companyId");
+    (shared && scoped.is_some_and(Value::is_null))
+        || number(row, "company_id", "companyId") == Some(company)
 }
 
 fn exact_source_resource(resource: &str) -> bool {
@@ -637,6 +700,7 @@ fn exact_source_resource(resource: &str) -> bool {
             | "account-moves"
             | "account-payments"
             | "expense-sheets"
+            | "mrp-productions"
     )
 }
 
@@ -760,7 +824,10 @@ fn generic_entry(
     changes.retain(|change| fields.contains(&change.field));
     // A summary authored as such is useful. An event containing only hidden
     // field differences must not reveal that private work occurred.
-    if fields.is_empty() || (!summary && changes.is_empty()) {
+    if fields.is_empty()
+        || (!summary && changes.is_empty())
+        || (summary && !activity_summary_allowed(adapter.table, operation))
+    {
         return Ok(None);
     }
     let actor = cell(row, "actor_identity", "actorIdentity")
@@ -852,7 +919,11 @@ async fn scan_provider(
     let permitted = selection
         .iter()
         .copied()
-        .filter(|adapter| !organization || organization_scope(adapter))
+        // POS storage has no company column, but trusted session evidence
+        // always belongs to the company of its register.
+        .filter(|adapter| {
+            !organization || (organization_scope(adapter) && adapter.table != "pos_session")
+        })
         .collect::<Vec<_>>();
     if permitted.is_empty() || exact.is_some_and(|event| event.organization != organization) {
         return Ok(ProviderPage {

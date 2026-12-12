@@ -1,5 +1,7 @@
 "use client"
 
+import { useTranslation } from "@lumiere/i18n"
+
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useMemo, useRef } from "react"
@@ -30,21 +32,6 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { OrderHandoffLinks, orderHref } from "../../../components/order-handoff-links"
 
-const STAGE_LABELS: Record<OrderToCashStage, string> = {
-  to_deliver: "To deliver",
-  to_invoice: "To invoice",
-  to_collect: "To collect",
-  settled: "Settled",
-}
-
-const EXCEPTION_LABELS: Record<OrderToCashException, string> = {
-  no_delivery: "No delivery",
-  delivery_incomplete: "Delivery incomplete",
-  not_invoiced: "Not invoiced",
-  collection_overdue: "Overdue",
-  credit_hold: "Credit hold",
-}
-
 function updateWorklistUrl(updates: Record<string, string>) {
   const url = new URL(window.location.href)
   for (const [key, value] of Object.entries(updates)) {
@@ -55,6 +42,22 @@ function updateWorklistUrl(updates: Record<string, string>) {
 }
 
 export function DistributorWorklist({ organizationId, companyId }: { organizationId: bigint; companyId: bigint }) {
+  const { t } = useTranslation()
+  const STAGE_LABELS: Record<OrderToCashStage, string> = {
+    to_deliver: t("distributor.deliver"),
+    to_invoice: t("distributor.invoice"),
+    to_collect: t("distributor.collect"),
+    settled: t("distributor.settled"),
+  }
+
+  const EXCEPTION_LABELS: Record<OrderToCashException, string> = {
+    no_delivery: t("distributor.noDelivery"),
+    delivery_incomplete: t("distributor.incomplete"),
+    not_invoiced: t("distributor.unbilled"),
+    collection_overdue: t("distributor.overdue"),
+    credit_hold: t("distributor.hold"),
+  }
+
   const searchParams = useSearchParams()
   const search = searchParams.get("q") ?? ""
   const requestedStage = searchParams.get("stage") ?? ""
@@ -98,8 +101,8 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
     [contacts.rows, organizationId],
   )
   const customerName = (row: OrderToCashRow) =>
-    row.partnerId == null ? "—" : customerNames.get(String(row.partnerId)) || `Partner ${row.partnerId}`
-  const orderName = (row: OrderToCashRow) => row.reference || `Order #${row.orderId}`
+    row.partnerId == null ? "—" : customerNames.get(String(row.partnerId)) || t("distributor.partnerLabel", { id: String(row.partnerId) })
+  const orderName = (row: OrderToCashRow) => row.reference || t("distributor.orderLabel", { id: String(row.orderId) })
   const searchTerm = search.trim().toLocaleLowerCase()
   const visibleRows = exceptionRows.filter((row) =>
     (!stage || row.stage === stage) &&
@@ -121,20 +124,20 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
     for (const invoice of row.handoffs.invoices) {
       if (invoice.state !== "posted" || invoice.residual <= 0) continue
       const currency = currencyByInvoice.get(String(invoice.id))
-      if (currency == null) return "Unavailable"
+      if (currency == null) return t("distributor.unavailable")
       const key = String(currency)
       balances.set(key, (balances.get(key) ?? 0) + invoice.residual)
     }
     return [...balances].map(([key, amount]) => codeFor(key)
       ? money(amount, key)
-      : `${amount.toLocaleString(locale)} (currency #${key})`,
+      : t("distributor.unknownCurrency", { amount: amount.toLocaleString(locale), id: key }),
     ).join(" · ") || "—"
   }
 
   const columns: ErpGridColumn<OrderToCashRow>[] = [
     {
       id: "order",
-      header: "Order",
+      header: t("distributor.order"),
       kind: "identity",
       render: (row) => (
         <Button
@@ -153,16 +156,16 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
         </Button>
       ),
     },
-    { id: "customer", header: "Customer", kind: "description", textValue: customerName, render: customerName },
+    { id: "customer", header: t("distributor.customer"), kind: "description", textValue: customerName, render: customerName },
     {
       id: "stage",
-      header: "Stage",
+      header: t("distributor.stage"),
       kind: "status",
       render: (row) => <span data-testid={`distributor-o2c-stage-${row.orderId}`}>{STAGE_LABELS[row.stage]}</span>,
     },
     {
       id: "exceptions",
-      header: "Exceptions",
+      header: t("distributor.exceptions"),
       render: (row) => (
         <div className="flex flex-wrap gap-1">
           {row.exceptions.map((exception) => (
@@ -173,28 +176,28 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
         </div>
       ),
     },
-    { id: "openBalance", header: "Open balance", kind: "money", render: openBalances },
+    { id: "openBalance", header: t("distributor.balance"), kind: "money", render: openBalances },
   ]
 
   return (
     <div className="min-w-0 space-y-4">
-      <WorkspaceKpiStrip label="Distributor metrics" items={[
+      <WorkspaceKpiStrip label={t("distributor.metrics")} items={[
         {
           id: "exception-backlog",
-          label: "Orders with exceptions",
+          label: t("distributor.ordersWithIssues"),
           value: sourceState.status === "ready" ? exceptionRows.length : "—",
           onSelect: sourceState.status === "ready" ? () => updateWorklistUrl({ q: "", stage: "", exception: "" }) : undefined,
         },
         {
           id: "open-orders",
-          label: "Open sales orders",
+          label: t("distributor.openOrders"),
           value: canReadOrders && orders.state.status === "ready"
             ? orders.rows.filter((row) => String(row.companyId) === String(companyId) && !["done", "cancel", "cancelled"].includes(stateName(row.state))).length
             : "—",
         },
         {
           id: "open-invoices",
-          label: "Open customer balances",
+          label: t("distributor.openBalances"),
           value: invoices.state.status === "ready"
             ? invoices.rows.filter((row) =>
               String(row.companyId) === String(companyId) &&
@@ -206,14 +209,14 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
         },
         {
           id: "posted-payments",
-          label: "Posted payments",
+          label: t("distributor.payments"),
           value: payments.state.status === "ready"
             ? payments.rows.filter((row) => String(row.companyId) === String(companyId) && stateName(row.status) === "posted").length
             : "—",
         },
         {
           id: "low-stock-alerts",
-          label: "Low-stock alerts",
+          label: t("distributor.lowStock"),
           value: quants.state.status === "ready"
             ? quants.rows.filter((row) => String(row.companyId) === String(companyId) && (row.availableQuantity <= 0 || row.isOutdated === true)).length
             : "—",
@@ -221,61 +224,67 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
       ]} />
       <Card data-testid="distributor-o2c">
         <CardHeader>
-          <CardTitle>Order-to-cash exceptions</CardTitle>
-          <CardDescription>Review orders with delivery, invoice, collection or credit-hold issues.</CardDescription>
+          <CardTitle>{t("distributor.worklist")}</CardTitle>
+          <CardDescription>{t("distributor.worklistHint")}</CardDescription>
         </CardHeader>
         <CardContent className="min-w-0 space-y-3">
           {sourceState.status === "denied" && (
             <p role="status" data-testid="distributor-o2c-denied" className="text-sm text-muted-foreground">
-              Reviewing exceptions requires access to the underlying sales, delivery and accounting records.
+              {t("distributor.denied")}
             </p>
           )}
           {sourceState.status === "error" && <ModuleDataNotice state={sourceState} />}
-          {sourceState.status === "loading" && <Skeleton className="h-32 w-full" aria-label="Loading exceptions" />}
+          {sourceState.status === "loading" && <Skeleton className="h-32 w-full" aria-label={t("distributor.loadingIssues")} />}
           {sourceState.status === "ready" && (
             <WorkspaceSplitView
               listDefaultSize={65}
               inspectorOpen={Boolean(selected)}
               onInspectorClose={closeInspector}
-              inspectorTitle="Order exception"
+              inspectorTitle={t("distributor.issue")}
               list={
                 <div className="min-w-0 space-y-3">
+                  {selection && !selected && (
+                    <div className="flex items-center justify-between gap-2 text-sm" role="status">
+                      <span>{t("distributor.expired")}</span>
+                      <Button type="button" variant="outline" size="sm" onClick={closeInspector}>{t("distributor.dismiss")}</Button>
+                    </div>
+                  )}
                   <ListToolbar>
                     <ListToolbarFields search={
-                      <ListToolbarField label="Search orders">
+                      <ListToolbarField label={t("distributor.search")}>
                         <Input
                           ref={searchInputRef}
                           type="search"
                           value={search}
-                          placeholder="Order or customer"
+                          placeholder={t("distributor.searchHint")}
                           onChange={(event) => updateWorklistUrl({ q: event.target.value, exception: "" })}
                         />
                       </ListToolbarField>
                     }>
-                      <ListToolbarField label="Stage">
+                      <ListToolbarField label={t("distributor.stage")}>
                         <Select
                           value={stage || "all"}
                           onValueChange={(value) => updateWorklistUrl({ stage: value === "all" ? "" : value, exception: "" })}
                         >
-                          <SelectTrigger aria-label="Stage" data-testid="distributor-stage-filter">
+                          <SelectTrigger aria-label={t("distributor.stage")} data-testid="distributor-stage-filter">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="all">All stages</SelectItem>
+                            <SelectItem value="all">{t("distributor.allStages")}</SelectItem>
                             {Object.entries(STAGE_LABELS).map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
                           </SelectContent>
                         </Select>
                       </ListToolbarField>
-                      <ListToolbarField label="Sort by">
+                      <ListToolbarField label={t("distributor.sort")}>
                         <Select
                           value={sort === "newest" || sort === "stage" ? sort : "ascending"}
                           onValueChange={(value) => updateWorklistUrl({ sort: value === "ascending" ? "" : value })}
                         >
-                          <SelectTrigger aria-label="Sort by"><SelectValue /></SelectTrigger>
+                          <SelectTrigger aria-label={t("distributor.sort")}><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="ascending">Order ID ascending</SelectItem>
-                            <SelectItem value="newest">Order ID descending</SelectItem>
-                            <SelectItem value="stage">Stage</SelectItem>
+                            <SelectItem value="ascending">{t("distributor.ascending")}</SelectItem>
+                            <SelectItem value="newest">{t("distributor.descending")}</SelectItem>
+                            <SelectItem value="stage">{t("distributor.stage")}</SelectItem>
                           </SelectContent>
                         </Select>
                       </ListToolbarField>
@@ -289,10 +298,10 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
                     onRowOpen={inspect}
                     activeRowId={selected ? String(selected.orderId) : undefined}
                     searchInputRef={searchInputRef}
-                    viewportLabel="Order-to-cash exceptions"
+                    viewportLabel={t("distributor.worklist")}
                     emptyState={
                       <p className="p-3 text-sm text-muted-foreground" data-testid="distributor-o2c-empty">
-                        {exceptionRows.length ? "No exceptions match these filters." : "No order-to-cash exceptions."}
+                        {exceptionRows.length ? t("distributor.noMatches") : t("distributor.empty")}
                       </p>
                     }
                   />
@@ -308,7 +317,7 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
                   />
                   <p className="text-sm">{selected.exceptions.map((exception) => EXCEPTION_LABELS[exception]).join(", ")}</p>
                   <Link className="text-sm text-primary hover:underline" href={orderHref(selected.orderId)} data-testid={`distributor-o2c-order-${selected.orderId}`}>
-                    Open sales order
+                    {t("distributor.openOrder")}
                   </Link>
                   <OrderHandoffLinks handoffs={selected.handoffs} testIdPrefix={`distributor-o2c-${selected.orderId}`} />
                 </div>

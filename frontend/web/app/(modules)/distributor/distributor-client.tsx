@@ -1,5 +1,7 @@
 "use client"
 
+import { useTranslation } from "@lumiere/i18n"
+
 import { StoreIcon } from "lucide-react"
 import { useErpSession } from "@lumiere/erp-session"
 import { useCompanyVerticalPacks, useSetCompanyVerticalPack } from "@lumiere/query-hooks/hooks/organization-company"
@@ -20,6 +22,7 @@ import { DistributorWorklist } from "./distributor-worklist"
 const packKey = "distributor_wholesaler"
 
 export function DistributorClient() {
+  const { t } = useTranslation()
   const { organizationId, activeCompanyReady } = useErpSession()
   const companyId = useOperatingCompanyBigInt(organizationId) ?? 0n
   const packRead = moduleCollection(useCompanyVerticalPacks(companyId))
@@ -39,7 +42,7 @@ export function DistributorClient() {
     } catch (error) {
       showWorkflowToast({
         kind: "error",
-        title: enabled ? "Disable pack failed" : "Enable pack failed",
+        title: enabled ? t("distributor.disableFailed") : t("distributor.enableFailed"),
         description: error instanceof Error ? error.message : String(error),
       })
     }
@@ -52,19 +55,19 @@ export function DistributorClient() {
       data-hydrated={packReady ? "true" : "false"}
     >
       <DashboardHeader
-        title="Distributor"
+        title={t("distributor.title")}
         secondaryAction={compositionSlot}
-        description="Review order-to-cash exceptions for the active company."
+        description={t("distributor.description")}
       />
-      <OperationalPageComposition moduleId="distributor" title="Distributor" actionTarget={compositionTarget}>
+      <OperationalPageComposition moduleId="distributor" title={t("distributor.title")} actionTarget={compositionTarget}>
         <div className="min-w-0 space-y-4">
           {!activeCompanyReady || (hasCompany && packRead.state.status === "loading") ? (
-            <Skeleton className="h-24 w-full" aria-label="Loading distributor workspace" />
+            <Skeleton className="h-24 w-full" aria-label={t("distributor.loading")} />
           ) : !hasCompany ? (
             <Empty>
               <EmptyHeader>
-                <EmptyTitle>Select a company</EmptyTitle>
-                <EmptyDescription>Choose an operating company to open Distributor.</EmptyDescription>
+                <EmptyTitle>{t("distributor.select")}</EmptyTitle>
+                <EmptyDescription>{t("distributor.selectHint")}</EmptyDescription>
               </EmptyHeader>
             </Empty>
           ) : (
@@ -75,15 +78,15 @@ export function DistributorClient() {
               <CardHeader>
                 <div>
                   <CardTitle className="flex flex-wrap items-center gap-2">
-                    <span>Distributor workspace</span>
-                    <Badge variant={enabled ? "default" : "secondary"}>{enabled ? "Enabled" : "Not enabled"}</Badge>
+                    <span>{t("distributor.workspace")}</span>
+                    <Badge variant={enabled ? "default" : "secondary"}>{enabled ? t("distributor.enabled") : t("distributor.disabled")}</Badge>
                   </CardTitle>
-                  <CardDescription>Company-scoped sales, delivery, invoice and credit follow-up.</CardDescription>
+                  <CardDescription>{t("distributor.scope")}</CardDescription>
                 </div>
                 {canWriteCompany && (
                   <CardAction>
                     <Button size="sm" variant={enabled ? "outline" : "default"} disabled={setPack.isPending} onClick={toggle}>
-                      {enabled ? "Disable pack" : "Enable pack"}
+                      {enabled ? t("distributor.disable") : t("distributor.enable")}
                     </Button>
                   </CardAction>
                 )}
@@ -93,11 +96,11 @@ export function DistributorClient() {
                   <Empty>
                     <EmptyHeader>
                       <EmptyMedia variant="icon"><StoreIcon /></EmptyMedia>
-                      <EmptyTitle>Distributor pack is disabled</EmptyTitle>
+                      <EmptyTitle>{t("distributor.packDisabled")}</EmptyTitle>
                       <EmptyDescription>
                         {canWriteCompany
-                          ? "Enable the pack for this company to open its Distributor worklist."
-                          : "A company administrator can enable the Distributor worklist."}
+                          ? t("distributor.enableHint")
+                          : t("distributor.adminHint")}
                       </EmptyDescription>
                     </EmptyHeader>
                   </Empty>

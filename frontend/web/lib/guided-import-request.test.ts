@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { csvImportRequestBody } from "@lumiere/query-hooks/hooks/csv-import-request"
+import { submittedImportLookup, submittedImportRecords, submittedImportTarget } from "./submitted-import-records"
+import { csvImportRequestBody, type CsvImportReceipt } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { buildGuidedImportCsv, guidedCustomColumns, guidedImportRequest, standardImportMapping } from "./guided-import-request"
 
 test("a product request uses the exact operating company's currency and a tracking id", () => {
@@ -57,4 +58,51 @@ test("guided Sales mapping preserves explicitly chosen custom keys and source te
   assert.throws(() => buildGuidedImportCsv(headers, rows, {
     ...mapping, "Unmapped notes": "custom:SalesChannel",
   }, new Set()), /only one source column/)
+})
+
+test("submitted row targets use the owning record page or the exact module filter", () => {
+  const id = "9007199254740995"
+  const expected = {
+    manufacturing_order: `/manufacturing/orders/${id}`,
+    bom: `/manufacturing?tab=boms&filter=id%3A${id}`,
+    workcenter: `/manufacturing?tab=workcenters&filter=id%3A${id}`,
+    project: `/projects/${id}`,
+    task: `/projects?tab=tasks&filter=id%3A${id}`,
+    timesheet: `/projects?tab=timesheets&filter=id%3A${id}`,
+    hr_contract: `/hr?tab=contracts&filter=id%3A${id}`,
+    hr_leave: `/hr?tab=leaves&filter=id%3A${id}`,
+    hr_payslip: `/hr?tab=payslips&filter=id%3A${id}`,
+  }
+  for (const [entity, href] of Object.entries(expected)) {
+    const request = guidedImportRequest({ organizationId: 7n, companyId: 22, entity, csv: "name\nExample", fileName: "guided.csv", companies: [{ id: 22 }] })
+    const target = submittedImportTarget({ tableName: request.entity, status: "success", importedRows: 1 })
+    assert.equal(target?.href(id), href)
+    assert.equal(target?.module, href.split("/")[1].split("?")[0])
+  }
+})
+
+test("reopening a tracked job requires exact request metadata and matches the current company, job and result", () => {
+  const requestId = "a".repeat(32)
+  const hash = "b".repeat(64)
+  const metadata = JSON.stringify({ company_id: 22, correlation_version: 1, request_id: requestId, sha256: hash })
+  const job = { id: "9007199254740995", table_name: "hr_leave", status: "partial", imported_rows: 1, total_rows: 2, error_rows: 1, metadata }
+  const receipt: CsvImportReceipt = {
+    ok: true, requestId, entity: job.table_name, jobId: job.id, status: "partial",
+    totalRows: 2, rowsImported: 1, errorRows: 1, errorsRedacted: true,
+    errors: [{ id: "5", jobId: job.id, rowNumber: 2, errorMessage: "Restricted" }],
+    recordsCompanyId: "22", records: [{ recordId: "77", rowNumber: 3 }],
+  }
+  assert.deepEqual(submittedImportLookup(job, 22), { request: { entity: job.table_name, requestId, companyId: "22" }, hash })
+  assert.equal(submittedImportLookup(job, 23), null)
+  for (const invalid of ["", "{}", "{", metadata.replace(hash, "bad"), metadata.replace(requestId, "bad")]) {
+    assert.equal(submittedImportLookup({ ...job, metadata: invalid }, 22), null)
+  }
+  assert.deepEqual(submittedImportRecords(job, 22, receipt), receipt.records)
+  assert.deepEqual(submittedImportRecords(job, 23, receipt), [])
+  assert.deepEqual(submittedImportRecords(job, 22, { ...receipt, requestId: "c".repeat(32) }), [])
+  assert.deepEqual(submittedImportRecords({ ...job, metadata: metadata.replace("22", "23") }, 22, receipt), [])
+  assert.deepEqual(submittedImportRecords(job, 22, { ...receipt, records: undefined }), [])
+  for (const change of [{ id: "9" }, { status: "rolled_back" }, { table_name: "hr_payslip" }, { imported_rows: 2 }, { total_rows: 3 }, { error_rows: 2 }]) {
+    assert.deepEqual(submittedImportRecords({ ...job, ...change }, 22, receipt), [])
+  }
 })

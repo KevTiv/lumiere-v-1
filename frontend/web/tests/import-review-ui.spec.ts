@@ -540,6 +540,8 @@ test("continuing a review checks the exact confirmed revisions before opening im
 test("confirming a proposed price preserves unknown weight, original unit and cost after refresh", async ({
   page,
 }, testInfo) => {
+  // mockReview intercepts requests, so the refresh loads the uncached fixture a second time.
+  test.setTimeout(90_000)
   const next = source("12")
   next.source.label = "Next unresolved product"
   const server = await mockReview(page, [source(), next])
@@ -1903,4 +1905,39 @@ test("linked workbook automation hands a prepared revision to its reviewer and r
   await expect(wizard.getByText("Workbook revision 2 saved.", { exact: false })).toBeVisible()
   expect(applies).toBe(1)
   expect(await page.evaluate(key => localStorage.getItem(key), localDraftKey)).toBe(localDraft)
+})
+
+test("workbook conflicts stay reachable beyond page four and reopen without consent", async ({ page }) => {
+  const { wizard } = await importHandoffFixture(page, { startOnly: true })
+  const workbookId = "e".repeat(32), proposalId = "b".repeat(32), sourceSha256 = "d".repeat(64)
+  const workbook = { id: workbookId, name: "Sales Ledger", revision: 1, rowKeyColumn: "Ref",
+    sourceSha256: "f".repeat(64), mapping: { Customer: "partner_id" }, sheetName: "Orders", rows: [] }
+  const rows = Array.from({ length: 500 }, (_, i) => ({
+    rowKey: `S-${i + 1}`, sourceRow: i + 1, orderId: String(i + 1),
+    state: i === 400 || i === 496 ? "conflict" : "changed",
+    changes: [{ field: "quantity", before: "12", erp: "15", after: "16" }],
+  }))
+  const proposal = { workbookId, proposalId, expectedRevision: 1, sourceSha256, rows }
+  await page.route("**/api/import/sale-order-workbooks**", route => {
+    const url = new URL(route.request().url())
+    expect(route.request().method()).toBe("GET")
+    return route.fulfill({ json: url.pathname.endsWith(`/proposals/${proposalId}`) ? proposal : { workbooks: [workbook] } })
+  })
+  await page.goto(`/import-review?section=imports&workbookId=${workbookId}&companyId=9001&proposalId=${proposalId}#guided-import`)
+  const open = page.getByRole("button", { name: "Open import handoff fixture" })
+  await open.click()
+  const review = wizard.getByTestId("guided-workbook-preview")
+  const selected = review.locator('tr[aria-current="true"]')
+  await expect(selected).toContainText("S-401")
+  await expect(selected.getByText("Last approved")).toBeVisible()
+  await expect(selected.getByText("Sales now")).toBeVisible()
+  await expect(selected.getByText("Worksheet")).toBeVisible()
+  await review.getByRole("button", { name: "Next conflict" }).click()
+  await expect(selected.getByRole("link")).toHaveAttribute("href", "/sales/orders/497")
+  await page.reload()
+  await open.click()
+  await expect(selected).toContainText("S-497")
+  await review.getByRole("button", { name: /All rows/ }).click()
+  await expect(review.locator("tbody tr")).toHaveCount(100)
+  await expect(review.getByRole("button", { name: "Apply workbook revision" })).toBeDisabled()
 })

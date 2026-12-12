@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { companyReviewRows, reviewResource } from "../lib/company-review-queue";
 import {
   crmFollowupRows,
   dueReportScheduleRows,
@@ -132,4 +133,48 @@ test("only active schedules due in the selected company get a schedule-record li
       ],
     ],
   );
+});
+
+test("review counts follow the exact operating company and include only proposals in review", () => {
+  const rows = [
+    { ...company, id: "9007199254740993", status: { tag: "Review" } },
+    { ...company, id: 2, status: "Submitted" },
+    { ...company, id: 3, status: "Draft" },
+    { ...company, id: 4, status: { Review: [] } },
+    { ...company, id: 5, company_id: "9", status: "review" },
+    { ...company, id: 6, organization_id: "9", status: "Review" },
+  ];
+  assert.deepEqual(companyReviewRows("proposals", rows, 7n, 8n), [
+    rows[0],
+    rows[3],
+  ]);
+  assert.deepEqual(companyReviewRows("proposals", rows, 7n, 9n), [rows[4]]);
+  assert.deepEqual(companyReviewRows("proposals", rows, 7n, 10n), []);
+  assert.equal(
+    companyReviewRows("proposals", [{ ...company, id: 1 }], 7n, 8n),
+    undefined,
+  );
+  assert.equal(reviewResource("deliveryExceptions"), undefined);
+});
+
+test("review queue filters bounded resources without turning incomplete input into zero", () => {
+  const companyRow = { organizationId: 7, companyId: 8, id: 9 };
+  for (const resource of [
+    "timesheets-to-validate",
+    "leaves-to-approve",
+  ] as const) {
+    const rows = [companyRow, { ...companyRow, companyId: 12, id: 10 }];
+    assert.deepEqual(companyReviewRows(resource, rows, 7n, 8n), [companyRow]);
+    assert.deepEqual(companyReviewRows(resource, [], 7n, 8n), []);
+    assert.equal(companyReviewRows(resource, rows, 7n, 0n), undefined);
+    assert.equal(
+      companyReviewRows(resource, [...rows, companyRow], 7n, 8n),
+      undefined,
+    );
+    assert.equal(companyReviewRows(resource, [{ id: 1 }], 7n, 8n), undefined);
+    assert.equal(
+      companyReviewRows(resource, [{ ...companyRow, id: 2 ** 53 }], 7n, 8n),
+      undefined,
+    );
+  }
 });

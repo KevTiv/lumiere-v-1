@@ -68,6 +68,7 @@ export function FarmBatchesWorkspace({
 }) {
   const { identity, activeCompanyReady } = useErpSession()
   const company = useOperatingCompanyId(organizationId)
+  const search = useSearchParams()
   const { t, i18n } = useTranslation()
   const locale = formattingLocale(i18n.language)
   if (!activeCompanyReady) return <FarmLoading />
@@ -75,6 +76,8 @@ export function FarmBatchesWorkspace({
     return <FarmNotice message={t("farmBatches.selectAnOperatingCompanyToViewIts")} />
   const companyId = String(company)
   const listScope = JSON.stringify([organizationId, companyId])
+  if (batchId && search.has("processingEvent") && search.get("listScope") !== listScope)
+    return <FarmNotice message={t("farmBatches.farmOperationsIsUnavailableForThisCompany")} />
   const scopeKey = JSON.stringify([identity, organizationId, companyId])
   return batchId ? (
     <FarmDetail
@@ -524,6 +527,7 @@ function FarmDetail({
               />
             ) : (
               <FarmNativeLinks
+                listScope={listScope}
                 key={id}
                 view={id}
                 batch={batch}

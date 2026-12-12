@@ -22,6 +22,20 @@ export type CsvImportRequest = {
   cacheCompanyId?: string
 }
 
+export type CsvReceiptLookup = Pick<CsvImportRequest, "entity" | "requestId" | "companyId" | "currencyId">
+
+const SUBMITTED_ROW_ENTITIES = [
+  "mrp_production", "mrp_bom", "mrp_workcenter",
+  "project_project", "project_task", "project_timesheet",
+  "hr_leave", "hr_contract", "hr_payslip",
+] as const
+
+export type SubmittedRowEntity = (typeof SUBMITTED_ROW_ENTITIES)[number]
+
+export function supportsSubmittedRows(entity: string): entity is SubmittedRowEntity {
+  return SUBMITTED_ROW_ENTITIES.some(candidate => candidate === entity)
+}
+
 export type CsvImportReceipt = {
   ok: true
   entity: string
@@ -33,6 +47,7 @@ export type CsvImportReceipt = {
   errorRows: number
   errors: { id: string; jobId: string; rowNumber: number; fieldName?: string | null; errorMessage: string }[]
   errorsRedacted: boolean
+  recordsCompanyId?: string
   /** Native records saved by the exact import job, in submitted row order. */
   records?: { recordId: string; rowNumber: number }[]
 }
@@ -72,25 +87,27 @@ export function createCsvImportRequest(
   }
 }
 
-export function csvImportRequestPath(request: CsvImportRequest, lookup = false): string {
+export function csvImportRequestPath(request: CsvReceiptLookup, lookup = false): string {
   const path = `/api/import/${encodeURIComponent(request.entity)}`
   if (!lookup) return path
   const params = new URLSearchParams()
   if (request.companyId) params.set("companyId", request.companyId)
   if (request.currencyId) params.set("currencyId", request.currencyId)
+  if (supportsSubmittedRows(request.entity)) params.set("includeSubmittedRows", "true")
   return `${path}/requests/${request.requestId}${params.size ? `?${params}` : ""}`
 }
 
 export function csvImportRequestBody(request: CsvImportRequest): string {
   return JSON.stringify({
     csvData: request.csvData, fileName: request.fileName, requestId: request.requestId,
+    ...(supportsSubmittedRows(request.entity) ? { includeSubmittedRows: true } : {}),
     ...(request.sourceAdmissionId !== undefined ? { sourceAdmissionId: request.sourceAdmissionId } : {}),
     ...(request.reviewTaskId !== undefined ? { reviewTaskId: request.reviewTaskId } : {}),
     params: { companyId: request.companyId, currencyId: request.currencyId },
   })
 }
 
-export function parseCsvImportReceipt(value: unknown, request: CsvImportRequest): CsvImportReceipt {
+export function parseCsvImportReceipt(value: unknown, request: CsvReceiptLookup): CsvImportReceipt {
   const row = value as Partial<CsvImportReceipt> | null
   if (!row || row.ok !== true || row.entity !== request.entity || row.requestId !== request.requestId ||
     typeof row.jobId !== "string" || !["pending", "success", "partial", "failed", "rolled_back"].includes(row.status ?? "") ||
@@ -106,18 +123,28 @@ export function parseCsvImportReceipt(value: unknown, request: CsvImportRequest)
     decimalId(error.id)
   }
   if (row.records !== undefined) {
-    const sales = row.entity === "sale_order"
-    const statusAllowed = row.status === "success" || (sales && row.status === "partial")
-    if (!statusAllowed || !["account_move", "account_move_line", "sale_order"].includes(row.entity) ||
+    const scoped = supportsSubmittedRows(row.entity)
+    const exact = scoped || row.entity === "sale_order"
+    const statusAllowed = row.status === "success" || (exact && row.status === "partial")
+    if (!statusAllowed || (!exact && !["account_move", "account_move_line"].includes(row.entity)) ||
       !Array.isArray(row.records) || row.records.length > Number(row.rowsImported) ||
-      (sales && row.records.length !== row.rowsImported)) {
+      (exact && row.records.length !== row.rowsImported)) {
       throw new Error("Invalid import receipt records")
+    }
+    const rejected = new Set(row.errors.map(error => error.rowNumber))
+    if (scoped && (typeof row.recordsCompanyId !== "string" ||
+      decimalId(row.recordsCompanyId) !== request.companyId ||
+      (row.status === "partial") !== (rejected.size > 0) || row.records.length === 0 ||
+      rejected.size !== row.errorRows || row.records.length + rejected.size !== row.totalRows ||
+      row.errors.some(error => error.rowNumber < 2 || error.rowNumber > Number(row.totalRows) + 1))) {
+      throw new Error("Import records do not match this company and submission")
     }
     const recordIds = new Set<string>()
     const rowNumbers = new Set<number>()
     for (const record of row.records) {
       if (!record || typeof record.recordId !== "string" || !Number.isSafeInteger(record.rowNumber) ||
         record.rowNumber < 2 || record.rowNumber > Number(row.totalRows) + 1 ||
+        (scoped && rejected.has(record.rowNumber)) ||
         recordIds.has(record.recordId) || rowNumbers.has(record.rowNumber)) {
         throw new Error("Invalid import receipt record")
       }
@@ -130,7 +157,7 @@ export function parseCsvImportReceipt(value: unknown, request: CsvImportRequest)
 
 /** A missing exact request can be submitted with the same ID. Other failures must stop the caller. */
 export async function lookupCsvImportReceipt(
-  request: CsvImportRequest,
+  request: CsvReceiptLookup,
   fetcher: (path: string, init?: RequestInit) => Promise<Response>,
   contentSha256: string,
 ): Promise<CsvImportReceipt | null> {
@@ -171,6 +198,7 @@ const ORG_RESOURCES: Record<string, readonly string[]> = {
   helpdesk_sla: ["helpdesk-tickets", "helpdesk-teams", "helpdesk-stages", "helpdesk-slas"],
   mrp_production: ["mrp-productions"], mrp_bom: ["mrp-boms", "mrp-bom-lines"],
   mrp_bom_line: ["mrp-boms", "mrp-bom-lines"], mrp_workcenter: ["mrp-workcenters"],
+  project_project: ["projects"], project_task: ["tasks"],
   project_timesheet: ["timesheets", "timesheets-to-validate", "timesheets-unbilled", "project-timesheet-approvals", "project-margin-by-project", "resource-utilisation-by-employee"],
   knowledge_article_category: ["knowledge-articles", "knowledge-categories"], knowledge_article: ["knowledge-articles"],
   hr_expense: ["expenses"], hr_expense_sheet: ["expense-sheets"], report_template: ["report-templates"], analytics_metric: ["analytics-metrics"],
@@ -182,7 +210,7 @@ const ORG_RESOURCES: Record<string, readonly string[]> = {
 }
 const COMPANY_RESOURCES: Record<string, readonly string[]> = {
   sale_order_line: ["sale-order-lines"], purchase_order: ["purchase-orders"], purchase_order_line: ["purchase-order-lines"],
-  project_project: ["projects"], product_supplier_info: ["products"],
+  product_supplier_info: ["products"],
 }
 
 /** Match only affected resources in this submission's scope, including typed stdb query keys. */

@@ -2,6 +2,10 @@
 
 import { useMemo, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
+import { SHOP_SALES_MODEL } from '@lumiere/ui/lib/stored-dashboard-drill-target'
+import { useRBAC } from '@lumiere/ui/lib/rbac-context'
+import { moduleBackfillReadScope } from '../lib/module-backfill-navigation'
+import { fetchShopSalesDashboard } from './shop-sales-dashboard'
 import { useErpSession } from '@lumiere/erp-session'
 import { currenciesQueryOptions } from '@lumiere/query-hooks/hooks/settings-currencies'
 import {
@@ -105,6 +109,7 @@ export function useStoredDashboardDataSources(
   dataSources: StoredDashboardDataSources
   sourceStates: StoredDashboardSourceStates
   customDimensions: StoredDashboardCustomDimensions
+  canReadShopSales: boolean
   saleOrderCustomFields: SaleOrderCustomField[]
   isLoading: boolean
   isRefreshing: boolean
@@ -119,6 +124,24 @@ export function useStoredDashboardDataSources(
     [models],
   )
   const enabled = options?.enabled !== false && organizationId > 0n
+  const { permissionsReady, isAdmin, checkPermission } = useRBAC()
+  const backfill = moduleBackfillReadScope(
+    session, Number(organizationId),
+    permissionsReady === true && isAdmin() && checkPermission('module:sales', 'read').allowed,
+  )
+  const canReadShopSales = Boolean(enabled && backfill &&
+    backfill.identity === options?.identity && String(backfill.companyId) === options?.companyId)
+  const wantsShopSales = models.includes(SHOP_SALES_MODEL)
+  const shopSales = useQuery({
+    queryKey: ['module-backfill', Number(organizationId), backfill?.companyId, backfill?.identity, 'shop_sales', 'dashboard-rwf'],
+    queryFn: ({ signal }) => {
+      if (!backfill || !canReadShopSales) throw new Error('Shop Sales are unavailable.')
+      return fetchShopSalesDashboard(apiFetch, String(backfill.companyId), signal)
+    },
+    enabled: canReadShopSales && wantsShopSales,
+    staleTime: 30_000,
+    retry: false,
+  })
   const currencies = useQuery({
     // Currency IDs are tenant-local. Never reuse the legacy unscoped currency cache.
     ...currenciesQueryOptions({ organizationId, identity: options?.identity ?? session.identity }),
@@ -231,8 +254,12 @@ export function useStoredDashboardDataSources(
       }
     }
 
+    if (wantsShopSales) {
+      sources[SHOP_SALES_MODEL] = canReadShopSales && !shopSales.error ? shopSales.data ?? [] : []
+    }
     return sources
-  }, [enabled, resourceKeys, queries, models, currencies.data, currencies.error, salesFieldsByOrder])
+  }, [enabled, resourceKeys, queries, models, currencies.data, currencies.error, salesFieldsByOrder,
+    wantsShopSales, canReadShopSales, shopSales.data, shopSales.error])
 
   const sourceStates = useMemo(() => {
     const states: StoredDashboardSourceStates = {}
@@ -274,6 +301,16 @@ export function useStoredDashboardDataSources(
 
     for (const model of models) {
       const resourceKey = resourceKeysForDashboardModels([model])[0]
+      if (model === SHOP_SALES_MODEL) {
+        states[model] = canReadShopSales
+          ? storedDashboardSourceState({
+            isLoading: shopSales.isLoading,
+            error: shopSales.error,
+            rowCount: shopSales.error ? 0 : shopSales.data?.length ?? 0,
+          })
+          : { status: 'denied', rowCount: 0 }
+        continue
+      }
       if (!resourceKey) {
         states[model] = {
           status: 'unavailable',
@@ -288,18 +325,20 @@ export function useStoredDashboardDataSources(
     }
 
     return states
-  }, [enabled, resourceKeys, queries, models, currencies.isLoading, currencies.error, currencies.data])
+  }, [enabled, resourceKeys, queries, models, currencies.isLoading, currencies.error, currencies.data,
+    canReadShopSales, shopSales.isLoading, shopSales.error, shopSales.data])
 
   // Reference-data readiness belongs to each monetary widget. It must not hide
   // unrelated counts or tables while their own source is already available.
-  const isLoading = resourceKeys.some(
+  const shopActive = wantsShopSales && canReadShopSales
+  const isLoading = (shopActive && shopSales.isLoading) || resourceKeys.some(
     (resource) => sourceStates[tableNameForResourceKey(resource)]?.status === 'loading',
   )
   const isRefreshing =
-    isManualRetrying ||
+    isManualRetrying || (shopActive && !isLoading && shopSales.isFetching) ||
     (!isLoading && (queries.some((query) => query.isFetching) || currencies.isFetching || customQuery.isFetching))
   const issue = storedDashboardSourceIssue(
-    queries.find((query) => query.error != null)?.error,
+    queries.find((query) => query.error != null)?.error ?? (shopActive ? shopSales.error : undefined),
   )
   const retry = async () => {
     if (!enabled) return
@@ -307,7 +346,8 @@ export function useStoredDashboardDataSources(
     try {
       await Promise.all([
         ...queries.map((query) => query.refetch()),
-        currencies.refetch(),
+        ...(shopActive ? [shopSales.refetch()] : []),
+        ...(resourceKeys.length ? [currencies.refetch()] : []),
         ...(hasCustomFields && orderIds ? [customQuery.refetch()] : []),
       ])
     } finally {
@@ -315,5 +355,5 @@ export function useStoredDashboardDataSources(
     }
   }
 
-  return { dataSources, sourceStates, customDimensions, saleOrderCustomFields, isLoading, isRefreshing, issue, retry }
+  return { dataSources, sourceStates, customDimensions, canReadShopSales, saleOrderCustomFields, isLoading, isRefreshing, issue, retry }
 }

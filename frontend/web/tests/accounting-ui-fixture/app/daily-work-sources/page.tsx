@@ -23,17 +23,43 @@ const user: User = {
   createdAt: "",
   updatedAt: "",
 };
-const permissions: PolicyRule[] = ["crm", "subscriptions", "reports"].map(
-  (module) => ({
-    id: module,
+const permissions: PolicyRule[] = [
+  "module:crm",
+  "module:subscriptions",
+  "module:reports",
+  "module:proposals",
+  "proposal",
+  "module:hr",
+  "module:projects",
+  "module:inventory",
+  "sale_order",
+].map((resource) => ({
+  id: resource,
+  subject: identity,
+  resource,
+  action: "read",
+  effect: "allow",
+}));
+permissions.push(
+  {
+    id: "leave",
     subject: identity,
-    resource: `module:${module}`,
-    action: "read",
+    resource: "hr_leave",
+    action: "approve",
     effect: "allow",
-  }),
+  },
+  {
+    id: "time",
+    subject: identity,
+    resource: "project_timesheet",
+    action: "validate",
+    effect: "allow",
+  },
 );
 const billingDenied = permissions.filter(
-  (permission) => permission.resource !== "module:subscriptions",
+  (permission) =>
+    permission.resource !== "module:subscriptions" &&
+    permission.resource !== "hr_leave",
 );
 
 function CompanyControl() {

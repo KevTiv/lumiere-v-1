@@ -21,6 +21,7 @@ use spacetimedb::{reducer, table, Identity, ReducerContext, SpacetimeType, Table
 pub(crate) const POS_ORDER_HOT_RETENTION: std::time::Duration =
     std::time::Duration::from_secs(30 * 86_400);
 
+use crate::core::business_changes::write_business_audit;
 use crate::core::cold_tier::{
     finalize_cooling, prove_durable_row, AggregateChildRef, AggregateFinalizationPlan,
     AggregateRootRef, CoolingEligibilityFacts,
@@ -463,9 +464,10 @@ pub fn open_pos_session(
         ..config
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "open_pos_session",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "pos_session",
@@ -474,6 +476,7 @@ pub fn open_pos_session(
             old_values: None,
             new_values: Some(
                 serde_json::json!({
+                    "state": "Opened",
                     "name": session.name,
                     "config_id": config_id,
                     "cash_register_balance_start": cash_register_balance_start,
@@ -486,7 +489,7 @@ pub fn open_pos_session(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -593,9 +596,10 @@ pub fn close_pos_session(
         ..config
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "close_pos_session",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "pos_session",
@@ -615,7 +619,7 @@ pub fn close_pos_session(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }

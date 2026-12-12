@@ -1,7 +1,11 @@
 "use client"
 
 import { formattingLocale, useTranslation } from "@lumiere/i18n"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
+import { useErpSession } from "@lumiere/erp-session"
+import { useProducts, useUoms } from "@lumiere/query-hooks/hooks/inventory"
+import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import Link from "next/link"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { accountMoveHref, expenseSheetHref, moduleTabHref } from "@lumiere/erp-shared/record-links"
@@ -18,6 +22,7 @@ import {
 } from "@lumiere/ui/components/table"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { FarmField, FarmForm, FarmSelect, fieldValue } from "./farm-forms"
+import { processingPageHref, processingPosition, processingRunLinks } from "./farm-processing-navigation"
 import {
   FarmApiError,
   farmApiPath,
@@ -35,9 +40,9 @@ type ProcessingLink = {
   liveLotId: string
   outputLotId: string
   inputMoveId?: string
-  outputs: { moveId: string; lotId: string; productId: string; quantity: number; uomId: string }[]
+  outputs: { moveId: string; lotId: string | null; productId: string; quantity: number; uomId: string }[]
   linkedAt: string
-  status?: "pending" | "verified"
+  status: "pending" | "verified"
 }
 
 type CostKind = "vendor_bill" | "expense_report" | "journal"
@@ -73,7 +78,10 @@ const costLabels = {
 } as const
 
 const linkClass = "font-medium text-primary underline-offset-4 hover:underline"
-const stockLotHref = (id: string) => moduleTabHref("warehouse", "lots", { id })
+function inventoryHref(tab: "lots" | "stock-moves", id: string, companyId: string) {
+  return `${moduleTabHref(tab === "lots" ? "warehouse" : "inventory", tab, { id })}&companyId=${companyId}`
+}
+
 function recordInput(data: FormData, name: string, label: string, t: FarmTranslation) {
   const value = fieldValue(data, name)
   if (!farmRecordId(value)) throw new FarmApiError(t("farmBatches.invalidRecordId", { label }), 400)
@@ -82,6 +90,7 @@ function recordInput(data: FormData, name: string, label: string, t: FarmTransla
 
 export function FarmNativeLinks({
   view,
+  listScope,
   batch,
   companyId,
   scopeKey,
@@ -89,6 +98,7 @@ export function FarmNativeLinks({
   locale,
 }: {
   view: "processing" | "costs"
+  listScope: string
   batch: FarmBatchDetail
   companyId: string
   scopeKey: string
@@ -99,7 +109,14 @@ export function FarmNativeLinks({
   const [form, setForm] = useState<"link" | "run" | null>(null)
   const queryClient = useQueryClient()
   const [resumeLink, setResumeLink] = useState<ProcessingLink | undefined>()
-  const [before, setBefore] = useState<string | null>(null)
+  const search = useSearchParams()
+  const [costBefore, setCostBefore] = useState<string | null>(null)
+  const processing = view === "processing"
+  const before = processing ? processingPosition(search, listScope).before : costBefore
+  const setBefore = (cursor: string | null) => {
+    if (!processing) return setCostBefore(cursor)
+    window.history.replaceState(null, "", processingPageHref(search, listScope, batch.id, cursor))
+  }
   const path = farmApiPath(
     companyId,
     `/${batch.id}/native-links`,
@@ -124,7 +141,6 @@ export function FarmNativeLinks({
       </div>
     )
   }
-  const processing = view === "processing"
   const access = processing ? rows.processingAccess : rows.costAccess
   if (access !== "allowed") {
     return (
@@ -181,6 +197,10 @@ export function FarmNativeLinks({
       {processing ? (
         <ProcessingRows
           links={rows.processingLinks}
+          batch={batch}
+          companyId={companyId}
+          listScope={listScope}
+          locale={locale}
           onResume={
             canWrite
               ? (link) => {
@@ -232,19 +252,51 @@ export function FarmNativeLinks({
 }
 
 function ProcessingRows({
-  links,
-  onResume,
+  links, batch, listScope, companyId, locale, onResume,
 }: {
   links: ProcessingLink[]
+  batch: FarmBatchDetail
+  listScope: string
+  companyId: string
+  locale: string
   onResume?: (item: ProcessingLink) => void
 }) {
   const { t } = useTranslation()
+  const { organizationId } = useErpSession()
+  const { checkPermission, permissionsReady } = useRBAC()
+  const canRead = (resource: string) => permissionsReady !== false && checkPermission(resource, "read").allowed
+  const canOpenOrder = canRead("module:manufacturing")
+  const canOpenStock = canRead("module:inventory")
+  const search = useSearchParams()
+  const selected = processingPosition(search, listScope).eventId
+  const focusRow = useRef<HTMLTableRowElement>(null)
+  useEffect(() => { focusRow.current?.focus() }, [selected])
+  const orgId = BigInt(organizationId ?? 0)
+  const hasOutput = orgId > 0n && links.some((item) => item.status === "verified" && item.outputs.length > 0)
+  const productAccess = hasOutput && canRead("product")
+  const products = useProducts(orgId, undefined, productAccess)
+  const units = useUoms(orgId, undefined, hasOutput)
+  const productNames = new Map(productAccess && products.isSuccess
+    ? products.data.filter((product) => String(product.organizationId) === String(orgId)).map((product) => [String(product.id), product.name])
+    : [])
+  const unitNames = new Map(hasOutput && units.isSuccess
+    ? units.data.filter((unit) => String(unit.organizationId) === String(orgId)).map((unit) => [String(unit.id), unit.symbol || unit.name])
+    : [])
+  const events = new Map(batch.events.filter((event) => event.kind === "processing").map((event) => [event.id, event]))
   if (links.length === 0) {
     return <p className="text-sm text-muted-foreground">{t("farmBatches.noCompletedProcessingRunsAreLinkedYet")}</p>
   }
   return (
     <div className={workspaceStyles.surface}>
-      <Table viewportLabel={t("farmBatches.linkedProcessingRuns")}>
+      {selected && !links.some((item) => item.eventId === selected) && (
+        <p role="status" className="p-3 text-sm text-muted-foreground">
+          {t("farmBatches.farmEvent")} #{selected} · {t("farmBatches.unavailable")}
+        </p>
+      )}
+      {(!canOpenOrder || !canOpenStock) && (
+        <p role="status" className="p-3 text-sm text-muted-foreground">{t("farmBatches.yourRoleDoesNotHaveAccessToLabel")}</p>
+      )}
+      <Table pagination={false} viewportLabel={t("farmBatches.linkedProcessingRuns")}>
         <TableHeader>
           <TableRow>
             <TableHead>{t("farmBatches.farmEvent")}</TableHead>
@@ -255,45 +307,73 @@ function ProcessingRows({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {links.map((item) => (
-            <TableRow key={item.eventId}>
-              <TableCell>#{item.eventId}</TableCell>
-              <TableCell>#{item.manufacturingOrderId}</TableCell>
-              <TableCell>
-                <Link className={linkClass} href={stockLotHref(item.liveLotId)}>
-                  {t("farmBatches.lotIdLabel", { id: item.liveLotId })}
-                </Link>
-              </TableCell>
-              <TableCell>
-                {item.status === "pending" ? (
-                  t("farmBatches.awaitingCompletion")
-                ) : (
-                  <ul className="space-y-1">
-                    {item.outputs.map((output) => (
-                      <li key={output.moveId}>
-                        <Link className={linkClass} href={stockLotHref(output.lotId)}>
-                          {t("farmBatches.lotIdLabel", { id: output.lotId })}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </TableCell>
-              <TableCell>
-                {item.status === "pending" ? (
-                  onResume ? (
+          {links.map((item) => {
+            const paths = processingRunLinks(search, listScope, batch.id, item.eventId, item.manufacturingOrderId)
+            const event = events.get(item.eventId)
+            const verified = item.status === "verified"
+            const remember = () => { if (paths) window.history.replaceState(null, "", paths.origin) }
+            const stockLink = (tab: "lots" | "stock-moves", id?: string | null) => {
+              if (!farmRecordId(id)) return null
+              const label = tab === "lots" ? t("farmBatches.lotIdLabel", { id }) : `${t("manufacturing.page.stockMoves.move")} #${id}`
+              return canOpenStock ? (
+                <Link className={linkClass} href={inventoryHref(tab, id, companyId)} onNavigate={remember}>{label}</Link>
+              ) : <span>{label}</span>
+            }
+            return (
+              <TableRow
+                key={item.eventId}
+                ref={selected === item.eventId ? focusRow : undefined}
+                tabIndex={-1}
+                data-state={selected === item.eventId ? "selected" : undefined}
+                className="focus-visible:outline-primary"
+              >
+                <TableCell>
+                  {paths && event && event.businessDate <= batch.asOf ? (
+                    <Link className={linkClass} href={paths.event} onNavigate={remember}>
+                      #{event.id} · {farmDateLabel(event.businessDate, locale)}
+                    </Link>
+                  ) : <>#{item.eventId}</>}
+                </TableCell>
+                <TableCell>
+                  {canOpenOrder && paths ? (
+                    <Link className={linkClass} href={paths.order} onNavigate={remember}>#{item.manufacturingOrderId}</Link>
+                  ) : <>#{item.manufacturingOrderId}</>}
+                </TableCell>
+                <TableCell>
+                  <div className="flex flex-col items-start gap-1">
+                    {stockLink("lots", item.liveLotId)}
+                    {verified && stockLink("stock-moves", item.inputMoveId)}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  {!verified ? t("farmBatches.awaitingCompletion") : (
+                    <ul className="space-y-2">
+                      {item.outputs.map((output) => (
+                        <li key={output.moveId}>
+                          <div>
+                            {productNames.get(output.productId) || `${t("manufacturing.manufacturingOrders.columns.productId")} #${output.productId}`}
+                            {" · "}{output.quantity.toLocaleString(locale, { maximumSignificantDigits: 17 })}{" "}
+                            {unitNames.get(output.uomId) || `${t("manufacturing.page.stockMoves.unit")} #${output.uomId}`}
+                          </div>
+                          <div className="flex flex-wrap gap-x-3">
+                            {stockLink("lots", output.lotId)}
+                            {stockLink("stock-moves", output.moveId)}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </TableCell>
+                <TableCell>
+                  {verified ? t("farmBatches.verified") : onResume && item.status === "pending" ? (
                     <Button type="button" size="sm" variant="outline" onClick={() => onResume(item)}>
                       {t("farmBatches.resume")}
                     </Button>
-                  ) : (
-                    t("farmBatches.pending")
-                  )
-                ) : (
-                  t("farmBatches.verified")
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
+                  ) : t("farmBatches.pending")}
+                </TableCell>
+              </TableRow>
+            )
+          })}
         </TableBody>
       </Table>
     </div>

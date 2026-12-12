@@ -11,6 +11,7 @@ import {
 import { Button } from "@lumiere/ui/components/button"
 import { useErpSession } from "@lumiere/erp-session"
 import { importTaskHref } from "../../../../../lib/import-task-navigation"
+import { SubmittedImportLinks } from "../../../../../lib/submitted-import-links"
 import {
   useExactImportJobErrors,
   useExactImportJob,
@@ -164,6 +165,7 @@ function ImportJobPageLoaded({
         isLoading={false}
         fileName={String(job?.fileName ?? job?.file_name ?? "") || undefined}
       />
+      {job ? <SubmittedImportLinks job={job} organizationId={organizationId} companyId={companyId} /> : null}
       </> : jobsState.status === "loading" ? <p role="status">{t("common.importAssistant.jobPending")}</p> : null}
       {dialog}
     </main>

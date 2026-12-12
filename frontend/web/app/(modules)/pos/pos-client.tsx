@@ -38,7 +38,7 @@ import {
 import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { usePosLoyaltyPrograms } from "@lumiere/query-hooks/hooks/sales"
 import { usePOS } from "./use-pos"
-import { isPosSessionOpen, posSessionCanClose, posSessionHref } from "./pos-session"
+import { isPosSessionOpen, posSessionCanClose, posSessionHref, registerSetup } from "./pos-session"
 import { posSessionOwner } from "./pos-checkout"
 import { useModuleTab } from "@/hooks/use-module-tab"
 import { ModulePageComposition, usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
@@ -125,11 +125,18 @@ function PosClientLoaded({
     return [{ value: "", label: t("pos.admin.terminals.emptyMessage"), disabled: true }]
   }, [pos.terminals, t])
 
+  const setup = useMemo(
+    () => registerSetup(pos.configs, pos.sessions.filter((session) => posSessionOwner(session, identity))),
+    [pos.configs, pos.sessions, identity],
+  )
+  const setupReady = companyId > 0n && !!identity && permissionsReady !== false && pos.isHydrated
+  const setupFailed = !!(pos.sessionReadError || pos.configReadError)
+  const nextAction = setupReady && !setupFailed && setup.action && canRun(setup.action) ? setup.action : null
   const configOptions = useMemo(() => {
-    const fromApi = posConfigRowsToSelectOptions(pos.configs)
+    const fromApi = posConfigRowsToSelectOptions(posAction === "openSession" ? setup.available : pos.configs)
     if (fromApi.length > 0) return fromApi
     return [{ value: "", label: t("pos.admin.configs.emptyMessage"), disabled: true }]
-  }, [pos.configs, t])
+  }, [pos.configs, posAction, setup.available, t])
 
   const sessionOptions = useMemo(() => {
     const fromApi = posSessionRowsToSelectOptions(pos.sessions)
@@ -167,7 +174,12 @@ function PosClientLoaded({
     else if (posAction === "createConfig") await pos.createDefaultConfig(data)
     else if (posAction === "activateConfig") await pos.activateConfig(data)
     else if (posAction === "deactivateConfig") await pos.deactivateConfig(data)
-    else if (posAction === "openSession") await pos.openSession(data)
+    else if (posAction === "openSession") {
+      if (!setupReady || setupFailed || !setup.available.some((row) => String(row.id) === String(data.configId))) {
+        throw new Error(t("pos.register.configChanged"))
+      }
+      await pos.openSession(data)
+    }
     else if (posAction === "computeTotals") await pos.computeSessionTotals(data)
     else if (posAction === "closeSession") await pos.closeSession(data)
     setPosAction(null)
@@ -206,7 +218,31 @@ function PosClientLoaded({
         <TabsContent value="register" className="mt-4 min-h-0 flex-1">
           <ModulePageComposition moduleId="pos" pageId="register" title={moduleConfig.tabs.find((tab) => tab.id === "register")?.label ?? moduleConfig.title} placement="content" actionTarget={target}>
             <div className="flex min-h-[32rem] min-w-0 flex-col md:h-[calc(100dvh-14rem)]">
-              <POSPage {...pos} />
+              <POSPage {...pos} setupPrompt={
+                !setupReady ? (
+                  <p role="status">{t("common.loading")}</p>
+                ) : setupFailed ? (
+                  <p role="alert">{t("pos.register.readFailed")}</p>
+                ) : nextAction ? (
+                  <div className="space-y-2" data-testid="pos-register-setup">
+                    <p className="text-sm text-muted-foreground">{t("pos.register.getStarted")}</p>
+                    <Button disabled={pos.isPosLifecyclePending} onClick={() => setPosAction(nextAction)}>
+                      {posFormConfigs(t)[nextAction].title}
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <p role="status" className="text-sm text-muted-foreground">
+                      {setup.action ? t("pos.register.askManager") : t("pos.register.reviewSetup")}
+                    </p>
+                    {!setup.action && (
+                      <Button variant="outline" onClick={() => setActiveTab("admin")}>
+                        {moduleConfig.tabs.find((tab) => tab.id === "admin")?.label}
+                      </Button>
+                    )}
+                  </div>
+                )
+              } />
             </div>
           </ModulePageComposition>
         </TabsContent>
@@ -214,7 +250,7 @@ function PosClientLoaded({
         <TabsContent value="admin" className="mt-4 space-y-6 overflow-y-auto">
           <ModulePageComposition moduleId="pos" pageId="admin" title={moduleConfig.tabs.find((tab) => tab.id === "admin")?.label ?? moduleConfig.title} placement="content" actionTarget={target}>
             <div className="min-w-0 space-y-4">
-              {!pos.sessionReadError && pos.isHydrated ? (
+              {setupReady && !setupFailed ? (
                 <WorkspaceKpiStrip items={[
                   { id: "open-sessions", label: t("pos.register.openSessions", { defaultValue: "Open sessions" }), value: pos.sessions.filter(isPosSessionOpen).length },
                   { id: "all-sessions", label: t("pos.admin.sessions.title"), value: pos.sessions.length },
@@ -230,8 +266,8 @@ function PosClientLoaded({
                       <Button
                         key={action}
                         size="sm"
-                        variant="outline"
-                        disabled={pos.isPosLifecyclePending}
+                        variant={action === nextAction && !pos.register.sessions.length ? "default" : "outline"}
+                        disabled={pos.isPosLifecyclePending || (action === "openSession" && nextAction !== "openSession")}
                         onClick={() => setPosAction(action)}
                       >
                         {posFormConfigs(t)[action].title}

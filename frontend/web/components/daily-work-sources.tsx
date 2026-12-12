@@ -1,17 +1,24 @@
 "use client";
 
 import { useId } from "react";
+import { buildNavGroups } from "@lumiere/ui/lib/navigation-catalog";
+import { useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context";
+import { useWorkspaceQueueLinks } from "@lumiere/ui/lib/use-workspace-queue-links";
+import {
+  reviewResource,
+  type ReviewResource,
+} from "../lib/company-review-queue";
+import { useCompanyReviewQueue } from "../lib/use-company-review-queue";
 import { moduleTabHref } from "@lumiere/erp-shared/record-links";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useErpSession } from "@lumiere/erp-session";
 import { useTranslation } from "@lumiere/i18n";
-import { fetchQueryList } from "@lumiere/query-hooks/http";
+import { fetchQueryListState } from "@lumiere/query-hooks/http";
 import { useOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company";
 import { useRBAC } from "@lumiere/ui/lib/rbac-context";
 import {
   mergeModuleStates,
-  moduleQueryState,
   type ModuleDataState,
 } from "@lumiere/ui/lib/module-data-state";
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice";
@@ -25,6 +32,7 @@ import {
 
 type SourceScope = DailyWorkScope & { authorizationKey: string };
 type SourceResource =
+  | ReviewResource
   | "activities"
   | "leads"
   | "opportunities"
@@ -50,28 +58,54 @@ function useDailyWorkRows(
       scope.authorizationKey,
     ],
     queryFn: () =>
-      fetchQueryList(
+      fetchQueryListState(
         `/api/query/${resource}?companyId=${scope.companyId}&organizationId=${scope.organizationId}`,
-        "Could not load daily work records",
       ),
     enabled,
     staleTime: 0,
     refetchInterval: 30_000,
     retry: false,
   });
-  const queryState = moduleQueryState({ ...query, isLoading: query.isPending });
-  const state: ModuleDataState =
-    queryState.status === "partial"
-      ? { status: "error", onRetry: queryState.onRetry }
-      : queryState;
+  const retry = () => { void query.refetch(); };
+  const state: ModuleDataState = query.isPending
+    ? { status: "loading" }
+    : query.isError || query.data.status === "unavailable"
+      ? { status: "error", onRetry: retry }
+      : query.data.status === "denied"
+        ? { status: "denied" }
+        : { status: "ready" };
   return {
     state,
-    rows: enabled && state.status === "ready" ? (query.data ?? []) : [],
+    rows: enabled && state.status === "ready" ? (query.data?.rows ?? []) : [],
     updatedAt: query.dataUpdatedAt,
-    retry: () => {
-      void query.refetch();
-    },
+    retry,
   };
+}
+
+function ReviewQueueCount({
+  resource,
+  scope,
+}: {
+  resource: ReviewResource;
+  scope: SourceScope;
+}) {
+  const { t } = useTranslation();
+  const read = useDailyWorkRows(resource, scope);
+  const { state, rows } = useCompanyReviewQueue(
+    resource,
+    read,
+    scope.organizationId,
+    scope.companyId,
+  );
+  if (state.status !== "ready") return null;
+  return (
+    <span className="ms-auto rounded bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">
+      <span aria-hidden="true">{rows.length}</span>
+      <span className="sr-only">
+        {t("workspace.queues.loaded", { total: rows.length })}
+      </span>
+    </span>
+  );
 }
 
 const sourceDetails = {
@@ -294,6 +328,16 @@ export function DailyWorkSources({
   const companyId = useOperatingCompanyBigInt(organizationId);
   const { currentUser, roles, policies, permissionsReady, checkPermission } =
     useRBAC();
+  const workspaceProfile = useWorkspaceProfile();
+  const queues = useWorkspaceQueueLinks(
+    buildNavGroups(t, { workspaceProfile }),
+    Boolean(
+      currentUser &&
+      session.organizationId === organizationId &&
+      companyId &&
+      String(companyId) === String(session.activeCompanyId),
+    ),
+  );
   if (
     permissionsReady === false ||
     !currentUser ||
@@ -328,7 +372,7 @@ export function DailyWorkSources({
   const schedules =
     canOpen("reports") &&
     canReadSource(["scheduled_report", "scheduled-reports"]);
-  if (!crm && !billing && !schedules) return null;
+  if (!crm && !billing && !schedules && !queues.length) return null;
   const scope =
     session.activeCompanyReady !== false && companyId
       ? {
@@ -350,6 +394,34 @@ export function DailyWorkSources({
       </h2>
       {scope ? (
         <>
+          {queues.length > 0 && (
+            <nav
+              aria-label={t("workspace.queues.title")}
+              className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-2"
+            >
+              {queues.map(({ key, href, label, icon: Icon }) => {
+                const resource = reviewResource(key);
+                return (
+                  <Link
+                    key={key}
+                    href={href}
+                    prefetch={false}
+                    className="flex min-h-11 min-w-0 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    data-testid={`daily-work-queue-${key}`}
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-muted-foreground"
+                    />
+                    <span className="min-w-0 break-words">{label}</span>
+                    {resource && canReadSource([resource]) && (
+                      <ReviewQueueCount resource={resource} scope={scope} />
+                    )}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
           {crm && <CrmPreview scope={scope} limit={limit} targets={targets} />}
           {billing && <BillingPreview scope={scope} limit={limit} />}
           {schedules && <SchedulePreview scope={scope} limit={limit} />}

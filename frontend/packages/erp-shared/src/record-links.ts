@@ -120,6 +120,48 @@ export function moduleBackfillRecordHref(
   return `/${moduleBackfillWorkspace(module)}?${params}`
 }
 
+/** Native worklists shared by My Work, the command palette and Assistant.
+ * The operation permission supplements the parent module and active-company checks. */
+export const workspaceQueueRoutes = {
+  proposalReview: {
+    module: "proposals",
+    href: moduleTabHref("proposals", "proposal-review"),
+    permission: { resource: "proposal", action: "read" },
+  },
+  timesheetReview: {
+    module: "projects",
+    href: moduleTabHref("projects", "timesheet-review"),
+    permission: { resource: "project_timesheet", action: "validate" },
+  },
+  leaveReview: {
+    module: "hr",
+    href: moduleTabHref("hr", "leave-review"),
+    permission: { resource: "hr_leave", action: "approve" },
+  },
+  deliveryExceptions: {
+    module: "distributor",
+    href: "/distributor?stage=to_deliver",
+    permission: { resource: "sale_order", action: "read" },
+  },
+  manufacturingOrders: {
+    module: "manufacturing",
+    href: moduleTabHref("manufacturing", "orders"),
+    permission: { resource: "mrp_production", action: "read" },
+  },
+  posSessions: {
+    module: "pos",
+    href: moduleTabHref("pos", "admin"),
+    permission: { resource: "pos_session", action: "read" },
+  },
+  workflowVersions: {
+    module: "workflows",
+    href: moduleTabHref("workflows", "versions"),
+    permission: { resource: "workflow_version", action: "read" },
+  },
+} as const
+
+export type WorkspaceQueue = keyof typeof workspaceQueueRoutes
+
 export const ownerQueueRoutes = {
   overdueInvoices: { pathname: "/accounting", tab: "invoices", value: "overdue-invoices" },
   draftBills: { pathname: "/accounting", tab: "bills", value: "draft-bills" },
@@ -136,6 +178,14 @@ export function ownerQueueHref(queue: OwnerQueue): string {
 export const invoiceRecordPageHref = (id: RecordId) => `/accounting/invoices/${String(id)}`
 export const saleOrderRecordPageHref = (id: RecordId) => `/sales/orders/${String(id)}`
 export const purchaseOrderRecordPageHref = (id: RecordId) => `/purchasing/orders/${String(id)}`
+export const manufacturingOrderRecordPageHref = (id: RecordId) => `/manufacturing/orders/${String(id)}`
+export const projectRecordPageHref = (id: RecordId) => `/projects/${String(id)}`
+export const proposalRecordPageHref = (id: RecordId) => `/proposals/${String(id)}`
+export const posSessionRecordPageHref = (id: RecordId) => `/pos/sessions/${String(id)}`
+export const workflowVersionHref = (id: RecordId) =>
+  `/workflows?${new URLSearchParams({ tab: "versions", highlight: String(id) })}`
+export const distributorExceptionHref = (companyId: RecordId, orderId: RecordId) =>
+  `/distributor?${new URLSearchParams({ exception: `${companyId}:${orderId}` })}`
 
 /** Open a saved report on the native result view while preserving list or period scope. */
 export function reportWorkspaceHref(query: string, id?: RecordId): string {

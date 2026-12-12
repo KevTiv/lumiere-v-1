@@ -133,6 +133,16 @@ test.describe("Gate UI — workflows and approvals", { tag: ["@gate-ui", "@p0"] 
     await expect(page.getByTestId("workflow-row-dialog-versions").getByRole("status").filter({ hasText: "Simulation completed." }))
       .toHaveText("Simulation completed.")
 
+    const replayed: string[] = []
+    const watchReplay = (response: import("@playwright/test").Response) => {
+      if (matchesOperationResponse(response, "simulate_workflow")) replayed.push(response.url())
+    }
+    page.on("response", watchReplay)
+    await page.reload()
+    await expect(diagram.getByTestId("workflow-simulation-path")).toBeVisible()
+    page.off("response", watchReplay)
+    expect(replayed).toEqual([])
+
     await expect(page.getByTestId("workflow-version-retire")).toBeVisible()
     const retireWait = page.waitForResponse(
       (res) => matchesOperationResponse(res, "retire_workflow_version"),

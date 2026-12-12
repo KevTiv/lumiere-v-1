@@ -26,8 +26,7 @@ class ScopeTests(unittest.TestCase):
         # These surfaces use their owning record, revision, or run reads. They
         # are inventoried without enabling the generic Activity entry point.
         without_generic_activity = {
-            "farm-batches", "workflows", "manufacturing", "distributor", "pos",
-            "proposals", "projects", "hr", "ai-harness", "ai-skills",
+            "farm-batches", "ai-harness", "ai-skills",
         }
         self.assertCountEqual(set(scope) - without_generic_activity, re.findall(r'"([^"]+)"', declaration[1]))
 
@@ -239,6 +238,24 @@ class RepositoryTests(unittest.TestCase):
             self.assertFalse(row["capture_observation"]["private_providers"])
             self.assertTrue(row["capture_observation"]["import_receipt_signal"])
             self.assertEqual(row["history_status"], "capture-not-merged-no-private-history")
+
+    def test_expanded_activity_has_native_producers_and_complete_owner_merges(self):
+        for operation in ("create_leave_request", "approve_leave", "validate_timesheets",
+                          "open_pos_session", "close_pos_session", "update_proposal_status",
+                          "publish_workflow_version", "retire_workflow_version", "update_task_state"):
+            observation = self.rows[operation]["capture_observation"]
+            self.assertIn("business_change", observation["private_providers"], operation)
+        for operation in ("create_task", "convert_proposal_to_sale_order", "create_manufacturing_order",
+                          "confirm_manufacturing_order", "start_manufacturing_order", "consume_mo_materials",
+                          "produce_manufacturing_order", "finish_manufacturing_order",
+                          "finish_manufacturing_order_with_tracking"):
+            paths = self.rows[operation]["capture_observation"]["paths"]
+            self.assertTrue(any(path["owner_merged_capture_signal"] for path in paths), operation)
+        for operation in ("start_workorder", "scrap_finished_manufacturing_output"):
+            paths = self.rows[operation]["capture_observation"]["paths"]
+            self.assertFalse(any(path["owner_merged_capture_signal"] and
+                                 path["source_path"][-1].startswith("spacetimedb/src/manufacturing/effects.rs:")
+                                 for path in paths), operation)
 
     def test_tracked_import_scope_is_conditional_and_never_a_universal_provider_count(self):
         row = self.rows["import_csv_tracked"]

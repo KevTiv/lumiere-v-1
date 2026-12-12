@@ -119,3 +119,33 @@ test("workbook imports bind the server source admission to the exact request bod
   assert.throws(() => createCsvImportRequest(1n, "product", "name\nReviewed", "source.csv", { companyId: 2n, currencyId: 3n, sourceAdmissionId: "client-clean" }), /admission identity/)
   assert.equal(Object.hasOwn(JSON.parse(csvImportRequestBody(request)), "sourceAdmissionId"), false)
 })
+
+test("expanded CSV imports opt into precise, company-bound submitted rows on both submit and recovery", () => {
+  for (const entity of ["mrp_production", "mrp_bom", "mrp_workcenter", "project_project", "project_task", "project_timesheet", "hr_leave", "hr_contract", "hr_payslip"]) {
+    const scoped = { ...request, entity }
+    const saved = {
+      ...receipt, entity, recordsCompanyId: request.companyId,
+      records: [{ rowNumber: 2, recordId: "9007199254740994" }],
+    }
+    assert.equal(JSON.parse(csvImportRequestBody(scoped)).includeSubmittedRows, true)
+    assert.match(csvImportRequestPath(scoped, true), /includeSubmittedRows=true/)
+    assert.deepEqual(parseCsvImportReceipt(saved, scoped).records, saved.records)
+    assert.equal(parseCsvImportReceipt({ ...receipt, entity }, scoped).records, undefined)
+    assert.throws(() => parseCsvImportReceipt({ ...saved, recordsCompanyId: "22" }, scoped))
+    assert.throws(() => parseCsvImportReceipt({ ...saved, records: [] }, scoped))
+    assert.throws(() => parseCsvImportReceipt({ ...saved, status: "rolled_back" }, scoped))
+    assert.throws(() => parseCsvImportReceipt({ ...saved, status: "success" }, scoped))
+    assert.deepEqual(parseCsvImportReceipt({ ...saved, status: "success", totalRows: 1, errorRows: 0, errors: [] }, scoped).records, saved.records)
+    assert.throws(() => parseCsvImportReceipt({ ...saved, records: [{ rowNumber: 3, recordId: "44" }] }, scoped))
+    assert.throws(() => parseCsvImportReceipt({ ...saved, errors: [] }, scoped))
+  }
+})
+
+test("project imports refresh the organization-scoped lists used by Projects", () => {
+  for (const [entity, resource] of [["project_project", "projects"], ["project_task", "tasks"]] as const) {
+    const scoped = { ...request, entity }
+    assert.equal(csvImportInvalidatesQuery([resource, "1"], scoped), true)
+    assert.equal(csvImportInvalidatesQuery([resource, "2"], scoped), false)
+    assert.equal(csvImportInvalidatesQuery(["typed-stdb", resource, "1", "company", "2"], scoped), false)
+  }
+})

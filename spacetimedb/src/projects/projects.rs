@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::relations::require_analytic_account;
+use crate::core::business_changes::write_business_audit;
 use crate::core::organization::company_id_from_scope;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::types::{BillType, PricingType};
@@ -512,9 +513,10 @@ pub fn create_project(
         metadata: params.metadata.clone(),
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_project",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "project_project",
@@ -575,7 +577,7 @@ pub fn create_project(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Project created: id={}", project.id);
     Ok(())
@@ -847,9 +849,10 @@ pub fn update_project(
             .ok_or("Project not found after update")?,
     );
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_project",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "project_project",
@@ -860,7 +863,7 @@ pub fn update_project(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Project updated: id={}", project_id);
     Ok(())

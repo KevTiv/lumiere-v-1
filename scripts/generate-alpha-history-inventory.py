@@ -232,7 +232,8 @@ def capture_observation(definition: dict[str, Any] | None, functions: dict[str, 
                         complete_owners: set[tuple[str, str]] | None = None,
                         dynamic_producers: dict[tuple[str, str], list[str]] | None = None,
                         conditional_owners: dict[tuple[str, str], Any] | None = None,
-                        import_scopes: dict[str, list[str]] | None = None) -> dict[str, Any]:
+                        import_scopes: dict[str, list[str]] | None = None,
+                        order_recorders: dict[tuple[str, str], dict[str, Any]] | None = None) -> dict[str, Any]:
     """Follow bounded, unambiguous source calls, never certify their execution."""
     if definition is None:
         return {"private_providers": [], "import_receipt_signal": False, "legacy_audit_signal": False,
@@ -262,6 +263,13 @@ def capture_observation(definition: dict[str, Any] | None, functions: dict[str, 
         visited.add(identity)
         path = [*previous, f"{row['source']}:{row['line']}"]
         calls = call_names(row["body"])
+        # A registered snapshot recorder is a method, so the ordinary free
+        # function walk cannot see it. Only explicit order-audit callers feed
+        # this optional capture. Work-order and scrap callers share the recorder.
+        recorder = (order_recorders or {}).get((row["source"], row.get("function")))
+        if recorder and re.search(r"\beffects\s*\.\s*with_order_audit\s*\(", row["body"]) and re.search(
+                r"\beffects\s*\.\s*record\s*\(", row["body"]):
+            queue.append((recorder, path))
         signal = finance.source_signals(row, {}, blocked_operations, complete_owners)
         allowed_dynamic = (dynamic_producers or {}).get((row["source"], row.get("function", "")))
         dynamic_safe = allowed_dynamic and not set(allowed_dynamic).intersection(blocked_operations)
@@ -301,6 +309,12 @@ def capture_observation(definition: dict[str, Any] | None, functions: dict[str, 
             # Capturing functions are the boundary: traversing their audit and
             # persistence internals could misattribute unrelated provider calls.
             if captured or imported or signal["guarded_legacy_operations"] or signal["unmerged_capture_only_call"] or signal["standalone_policy_unresolved"] or conditional_merged:
+                # The tracked import staging boundary delegates its receipt to
+                # a separate helper. Follow only the same-file receipt writer.
+                if "record_import_receipt_row" in calls and not imported:
+                    writers = [fn for fn in functions.get("record_import_receipt_row", []) if fn["source"] == row["source"]]
+                    if len(writers) == 1:
+                        queue.append((writers[0], path))
                 continue
         if len(path) >= MAX_CALL_DEPTH or len(visited) >= MAX_CALL_NODES:
             limited = True
@@ -438,6 +452,16 @@ def build_inventory(root: Path) -> dict[str, Any]:
     blocked = finance.validate_history_policy(owner_policy, identities, commits)
     c2 = finance.read_json(root, "lumiere-codegen/c2-commit-coverage.json")
     complete_owners = {(row["source"], row["function"]) for row in c2.get("reducers", [])}
+    order_recorders = {}
+    for helper in c2.get("dynamic_commit_helpers", []):
+        if helper["snapshot_type"] != "ManufacturingEffectSnapshot":
+            continue
+        recorders = [fn for fn in functions.get(helper["function"], []) if fn["source"] == helper["source"]]
+        if len(recorders) != 1:
+            raise ValueError("unresolved manufacturing snapshot recorder")
+        complete_owners.add((helper["source"], helper["function"]))
+        for caller in helper["callers"]:
+            order_recorders[(caller["source"], caller["function"])] = recorders[0]
     conditional_owners = {(row["source"], row["function"]): row for row in c2.get("conditional_outcomes", [])}
     import_scopes = {row["source_table"]: row["private_provider_candidates"] for row in typed_imports}
     finance.validate_direct_owner_boundaries(functions, complete_owners, blocked)
@@ -468,7 +492,7 @@ def build_inventory(root: Path) -> dict[str, Any]:
             raise ValueError(f"missing canonical operation identity: {name}")
         signals = source_signals(finance, definition, structs, blocked, complete_owners)
         observation = capture_observation(definition, functions, finance, blocked, complete_owners, dynamic_producers,
-                                          conditional_owners, import_scopes)
+                                          conditional_owners, import_scopes, order_recorders)
         if name in {row["operation"] for row in conditional_owners.values()} and observation["conditional_provider_targets"]:
             # A tracked command has other admitted entity branches. Its exact
             # target-specific history contract is never a universal producer grant.

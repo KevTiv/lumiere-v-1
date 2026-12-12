@@ -444,6 +444,15 @@ test.describe(
         expect(staleStart.status()).toBe(422)
         expect(await fetchMaterialEffect(page, moId, companyId)).toBeNull()
 
+        await page.goto(`/manufacturing/orders/${moId}?tab=materials`)
+        const component = page.getByTestId(`manufacturing-component-${product.id}`)
+        await expect(component).toBeVisible()
+        // The two BOM lines need (1 + 0.5) × 2 units from this location's one source quant.
+        const cells = component.getByRole("cell")
+        await expect(cells.nth(2)).toHaveText("3")
+        await expect(cells.nth(3)).toHaveText("20")
+        await expect(cells.nth(4)).toHaveText("0")
+
         await runMoActionViaUi(warehousePage, moId, origin, "consume")
 
         let firstEffect = null as Awaited<ReturnType<typeof fetchMaterialEffect>>
@@ -461,8 +470,9 @@ test.describe(
         const firstMoveIds = [...firstEffect.stockMoveIds]
         await page.goto(`/manufacturing/orders/${moId}?tab=materials`)
         await expect(page.getByTestId("manufacturing-recorded-stock-moves")).toBeVisible()
+        await expect(page.getByTestId("manufacturing-material-stock")).toHaveCount(0)
         for (const moveId of firstMoveIds) {
-          const href = `/inventory?tab=stock-moves&filter=${encodeURIComponent(`id:${moveId}`)}`
+          const href = `/inventory?tab=stock-moves&filter=${encodeURIComponent(`id:${moveId}`)}&companyId=${companyId}`
           await expect(page.getByTestId(`manufacturing-recorded-move-${moveId}`)).toHaveAttribute("href", href)
         }
         await page.reload()
