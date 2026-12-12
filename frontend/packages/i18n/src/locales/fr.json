@@ -216,6 +216,13 @@
     "sourceRevision": "Révision {{revision}}"
   },
   "aiHarness": {
+    "runLineage": {
+      "title": "Activité et branches de l’exécution",
+      "description": "Consultez les points de reprise, les reprises, les questions en attente et les exécutions créées à partir de demandes de suivi.",
+      "promotedFollowUp": "Exécution de suivi",
+      "openFollowUp": "Ouvrir l’exécution de suivi",
+      "partial": "Seule une partie de l’activité de cette exécution est disponible."
+    },
     "platformProfile": {
       "tab": "Profil IA",
       "title": "Profil IA de la plateforme",
@@ -413,6 +420,39 @@
     "expandNavigation": "Développer la navigation",
     "collapseNavigation": "Réduire la navigation",
     "search": "Rechercher des modules et des enregistrements"
+  },
+  "recordGraph": {
+    "view": "Vue du graphique",
+    "diagram": "Diagramme",
+    "list": "Liste",
+    "relationships": "Relations",
+    "relationship": "De {{source}} à {{target}}",
+    "zoomIn": "Agrandir",
+    "zoomOut": "Réduire",
+    "fit": "Ajuster le diagramme à la fenêtre"
+  },
+  "workflows": {
+    "diagram": {
+      "title": "Diagramme",
+      "label": "Diagramme de la version du processus",
+      "loading": "Chargement du diagramme…",
+      "unavailable": "Le diagramme du processus est indisponible.",
+      "empty": "Cette version ne contient aucune étape.",
+      "traceLoading": "Chargement du chemin de simulation…",
+      "traceUnavailable": "Le chemin de simulation est indisponible.",
+      "traceReady": "La simulation a mis en évidence {{steps}} étapes et {{transitions}} transitions.",
+      "key": "Clé",
+      "step": "Étape",
+      "kind": "Type",
+      "split": "Branchement",
+      "join": "Jonction",
+      "from": "De",
+      "to": "À",
+      "signal": "Signal",
+      "condition": "Condition",
+      "conditional": "Conditionnelle",
+      "conditionConfigured": "Configurée"
+    }
   },
   "common": {
     "importMenu": "Importer",
@@ -2764,6 +2804,13 @@
     }
   },
   "purchasing": {
+    "relatedRecords": {
+      "title": "Enregistrements associés",
+      "requisition": "Accord d’achat",
+      "payment": "Paiement",
+      "partial": "Certains accords ou paiements sont indisponibles.",
+      "paymentUnavailable": "Certains liens vers les paiements n’ont pas pu être vérifiés."
+    },
     "handoffs": {
       "title": "Réceptions et factures fournisseurs",
       "receipt": "Reçu",
@@ -3249,6 +3296,21 @@
     }
   },
   "sales": {
+    "relatedRecords": {
+      "title": "Enregistrements associés",
+      "order": "Commande client",
+      "delivery": "Livraison",
+      "backorder": "Reliquat",
+      "return": "Retour",
+      "returnPicking": "Transfert de retour",
+      "invoice": "Facture",
+      "creditNote": "Avoir",
+      "payment": "Paiement",
+      "loading": "Chargement des enregistrements associés…",
+      "partial": "Certains enregistrements associés sont indisponibles.",
+      "paymentUnavailable": "Certains liens vers les paiements n’ont pas pu être vérifiés.",
+      "openBalance": "Solde restant dû"
+    },
     "workspace": {
       "deliveryDestination": {
         "setup": "Aucun emplacement client ne figure dans la liste de cette société. Si la confirmation en exige un, créez un emplacement de type Client dans Entrepôt. Revenez ici pour vérifier.",
@@ -5481,6 +5543,13 @@
         "isActive": "Actif"
       }
     },
+    "insightLibrary": {
+      "whereUsed": "Où cette analyse est utilisée",
+      "noDashboards": "Aucun tableau de bord visible dans cette société n’utilise cette analyse.",
+      "selectDashboard": "Choisir un tableau de bord…",
+      "duplicate": "Dupliquer l’analyse",
+      "copyName": "{{name}} (copie)"
+    },
     "actions": {
       "exportCsv": "Exporter en CSV",
       "delete": "Supprimer",
@@ -5956,6 +6025,8 @@
     "someLinkedCostsAreOutsideThisSubtotal": "Certains coûts associés sont exclus de ce sous-total. Consultez leurs sources dans l’onglet Coûts.",
     "metricsAreUnavailableForThisBatch": "Les indicateurs sont indisponibles pour ce lot.",
     "growthAndSurvival": "Croissance et survie",
+    "recordedMeasurements": "Mesures relevées",
+    "meanWeightChart": "Poids moyen de l’échantillon (kg par animal)",
     "recordedDeaths": "Décès enregistrés",
     "mortalityRate": "Taux de mortalité",
     "averageDailyGain": "Gain moyen quotidien",
@@ -6053,6 +6124,7 @@
     "loadRevisionsFailed": "Les versions de l’événement n’ont pas pu être chargées."
   },
   "fleet": {
+    "maintenanceTimeline": "Entretien récent",
     "workspace": {
       "loadingSetup": "Chargement des choix de service et de comptabilité…",
       "setupTitle": "Configurer l’enregistrement des coûts de service",

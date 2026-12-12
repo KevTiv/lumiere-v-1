@@ -216,6 +216,13 @@
     "sourceRevision": "Ivugurura {{revision}}"
   },
   "aiHarness": {
+    "runLineage": {
+      "title": "Ibikorwa n’amashami y’ikorwa",
+      "description": "Reba aho igikorwa cyagarukiye, aho cyasubukuriwe, ibibazo bitegereje ibisubizo n’ibikorwa byaturutse ku byifuzo byo gukomeza.",
+      "promotedFollowUp": "Igikorwa gikurikiraho",
+      "openFollowUp": "Fungura igikorwa gikurikiraho",
+      "partial": "Haboneka igice gusa cy’amakuru y’iki gikorwa."
+    },
     "platformProfile": {
       "tab": "Igenamiterere rya AI",
       "title": "Igenamiterere rya AI rya sisitemu",
@@ -413,6 +420,39 @@
     "expandNavigation": "Agura inzira",
     "collapseNavigation": "Gabanya inzira",
     "search": "Shakisha ibice n’inyandiko"
+  },
+  "recordGraph": {
+    "view": "Uburyo bwo kureba igishushanyo",
+    "diagram": "Igishushanyo",
+    "list": "Urutonde",
+    "relationships": "Aho amakuru ahurira",
+    "relationship": "Kuva kuri {{source}} kugera kuri {{target}}",
+    "zoomIn": "Kwegera",
+    "zoomOut": "Kwigiza kure",
+    "fit": "Kwerekana igishushanyo cyose"
+  },
+  "workflows": {
+    "diagram": {
+      "title": "Igishushanyo",
+      "label": "Igishushanyo cya verisiyo y’imigendekere y’akazi",
+      "loading": "Igishushanyo kirimo gufungurwa…",
+      "unavailable": "Igishushanyo cy’imigendekere y’akazi ntikiboneka.",
+      "empty": "Iyi verisiyo nta ntambwe ifite.",
+      "traceLoading": "Inzira y’igerageza irimo gufungurwa…",
+      "traceUnavailable": "Inzira y’igerageza ntiboneka.",
+      "traceReady": "Igerageza ryerekanye intambwe {{steps}} n’inzira {{transitions}}.",
+      "key": "Urufunguzo",
+      "step": "Intambwe",
+      "kind": "Ubwoko",
+      "split": "Gutandukanya",
+      "join": "Guhuza",
+      "from": "Kuva",
+      "to": "Kugera",
+      "signal": "Ikimenyetso",
+      "condition": "Ibisabwa",
+      "conditional": "Bishingiye ku bisabwa",
+      "conditionConfigured": "Byateguwe"
+    }
   },
   "common": {
     "importMenu": "Injiza",
@@ -2714,6 +2754,13 @@
     }
   },
   "purchasing": {
+    "relatedRecords": {
+      "title": "Inyandiko zijyanye",
+      "requisition": "Amasezerano y’ubuguzi",
+      "payment": "Ubwishyu",
+      "partial": "Amasezerano amwe cyangwa ubwishyu bumwe ntibiboneka.",
+      "paymentUnavailable": "Aho ubwishyu bumwe buhuriye n’inyandiko ntihagenzuwe neza."
+    },
     "handoffs": {
       "title": "Ibyakiriwe na fagitire z’abatanga ibicuruzwa",
       "receipt": "Inyemezabwishyu",
@@ -3197,6 +3244,21 @@
     }
   },
   "sales": {
+    "relatedRecords": {
+      "title": "Inyandiko zijyanye",
+      "order": "Komande y’umukiriya",
+      "delivery": "Ibyagejejwe ku mukiriya",
+      "backorder": "Ibisigaye koherezwa",
+      "return": "Ibicuruzwa byagaruwe",
+      "returnPicking": "Iyimurwa ry’ibicuruzwa byagaruwe",
+      "invoice": "Fagitire",
+      "creditNote": "Inyandiko ikosora fagitire",
+      "payment": "Ubwishyu",
+      "loading": "Inyandiko zijyanye zirimo gufungurwa…",
+      "partial": "Inyandiko zimwe zijyanye ntiziboneka.",
+      "paymentUnavailable": "Aho ubwishyu bumwe buhuriye n’inyandiko ntihagenzuwe neza.",
+      "openBalance": "Amafaranga asigaye kwishyurwa"
+    },
     "workspace": {
       "deliveryDestination": {
         "setup": "Nta hantu hagenewe umukiriya hari ku rutonde rw’iyi sosiyete. Niba hakenewe aho kohereza ibicuruzwa kugira ngo wemeze, shyiraho ahantu ho mu bwoko bw’Umukiriya mu Bubiko. Garuka hano wongere ugenzure.",
@@ -5429,6 +5491,13 @@
         "isActive": "Birakora"
       }
     },
+    "insightLibrary": {
+      "whereUsed": "Aho iri sesengura rikoreshwa",
+      "noDashboards": "Nta kibaho cy’amakuru kiboneka muri iyi sosiyete gikoresha iri sesengura.",
+      "selectDashboard": "Hitamo ikibaho cy’amakuru…",
+      "duplicate": "Koporora isesengura",
+      "copyName": "{{name}} (kopi)"
+    },
     "actions": {
       "exportCsv": "Sohora CSV",
       "delete": "Siba",
@@ -5904,6 +5973,8 @@
     "someLinkedCostsAreOutsideThisSubtotal": "Hari ikiguzi cyahujwe kitari muri iki giteranyo. Reba inkomoko yacyo mu gice cy’ikiguzi.",
     "metricsAreUnavailableForThisBatch": "Ibipimo by’iri tsinda ntibiboneka.",
     "growthAndSurvival": "Imikurire n’uko amatungo akomeza kubaho",
+    "recordedMeasurements": "Ibipimo byanditswe",
+    "meanWeightChart": "Impuzandengo y’uburemere bw’amatungo yapimwe (kg ku itungo)",
     "recordedDeaths": "Amatungo yapfuye yanditswe",
     "mortalityRate": "Igipimo cy’impfu",
     "averageDailyGain": "Impuzandengo y’uburemere bwiyongera ku munsi",
@@ -6001,6 +6072,7 @@
     "loadRevisionsFailed": "Verisiyo z’icyabaye ntizashoboye gufunguka."
   },
   "fleet": {
+    "maintenanceTimeline": "Imirimo yo kubungabunga ibinyabiziga iheruka",
     "workspace": {
       "loadingSetup": "Amahitamo ya serivisi n’ibaruramari arimo gufunguka…",
       "setupTitle": "Tegura uburyo bwo kwandika ikiguzi cya serivisi",

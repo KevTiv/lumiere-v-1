@@ -2,6 +2,8 @@
 
 import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
 import { useCallback, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { FileText, ListOrdered, MoreHorizontal, PackageCheck } from 'lucide-react';
@@ -54,13 +56,14 @@ import {
   type TransitionNotice,
 } from '@lumiere/erp-workflows';
 import type { StockPicking } from '@lumiere/stdb/types';
-import { useAccountMoves } from '@lumiere/query-hooks/hooks/accounting';
+import { useAccountMoves, useAccountPayments } from '@lumiere/query-hooks/hooks/accounting';
 import { useContacts, type Contact } from '@lumiere/query-hooks/hooks/crm';
 import { moduleQueryState, type ModuleDataState } from '@lumiere/ui/lib/module-data-state';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import type { CrossRecordLinks as HandoffLinksResult } from '@lumiere/query-hooks/hooks/cross-record-links';
 import { useStockPickings } from '@lumiere/query-hooks/hooks/inventory';
 import {
+  purchaseRequisitionsQueryOptions,
   useComputePurchaseOrderTotals,
   useLockPurchaseOrder,
   usePurchaseOrderLines,
@@ -95,6 +98,7 @@ import {
   enumTag,
   linesOfOrder,
 } from '../../purchase-order-forms';
+import { projectPurchaseOrderRelatedRecords } from '../../purchase-order-related-records';
 import { purchaseOrderStatusBar } from '../../purchase-order-status';
 import { purchaseDiscrepancyBills, purchaseDiscrepancyReceipts, purchaseHandoffSectionData, scopedPurchaseReviewRows } from '../../purchase-discrepancies';
 
@@ -121,6 +125,11 @@ const PRIMARY_ACTION_IDS: ReadonlySet<string> = new Set([
 
 const TAB_IDS = ['overview', 'lines', 'handoffs', 'discussion', 'audit'] as const;
 type TabId = (typeof TAB_IDS)[number];
+
+const PurchaseOrderRelatedRecords = dynamic(
+  () => import('../../purchase-order-related-records-view').then((module) => module.PurchaseOrderRelatedRecords),
+  { ssr: false },
+);
 
 function PurchaseHandoffSection({ title, emptyLabel, state, result, id }: {
   title: string;
@@ -258,6 +267,8 @@ function PurchaseOrderPageLoaded({
   const activeTab: TabId = (TAB_IDS as readonly string[]).includes(requestedTab ?? '')
     ? (requestedTab as TabId)
     : 'overview';
+  const requisitionsQuery = useQuery({ ...purchaseRequisitionsQueryOptions(orgId), enabled: activeTab === 'handoffs' });
+  const paymentsQuery = useAccountPayments(orgId, { enabled: activeTab === 'handoffs' });
   const setActiveTab = useCallback(
     (tab: string) => {
       const next = new URLSearchParams(searchParams.toString());
@@ -268,6 +279,12 @@ function PurchaseOrderPageLoaded({
     },
     [pathname, router, searchParams],
   );
+  const selectRelatedRecord = (recordId: string | null) => {
+    const next = new URLSearchParams(searchParams.toString());
+    if (recordId) next.set('relatedRecord', recordId);
+    else next.delete('relatedRecord');
+    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+  };
 
   const headerActions = useMemo(
     (): WorkflowAction[] => [...workflow.orderActions, workflow.createBill],
@@ -330,6 +347,14 @@ function PurchaseOrderPageLoaded({
 
   const receipts = purchaseHandoffSectionData(pickingsQuery, (rows) => purchaseDiscrepancyReceipts(order, scope, rows));
   const bills = purchaseHandoffSectionData(movesQuery, (rows) => purchaseDiscrepancyBills(order, scope, rows));
+  const graph = activeTab === 'handoffs'
+    ? projectPurchaseOrderRelatedRecords(order, scope, {
+        receipts: receipts.result,
+        bills: bills.result,
+        requisitions: moduleQueryState(requisitionsQuery).status === 'ready' ? requisitionsQuery.data ?? [] : [],
+        payments: moduleQueryState(paymentsQuery).status === 'ready' ? paymentsQuery.data ?? [] : [],
+      })
+    : null;
   const relatedCount = ({ state, result }: ReturnType<typeof purchaseHandoffSectionData>) => {
     if (result?.status === 'ready') return result.links.length;
     if (state.status === 'loading') return t('common.loading');
@@ -622,9 +647,40 @@ function PurchaseOrderPageLoaded({
           },
           {
             id: 'handoffs',
-            label: t('purchasing.order.handoffs', { defaultValue: 'Receipts & vendor bills' }),
+            label: t('purchasing.relatedRecords.title', { defaultValue: 'Related records' }),
             content: (
               <div className="space-y-6" data-testid="purchase-order-handoff-sections">
+                {graph?.records.length ? (
+                  <PurchaseOrderRelatedRecords
+                    graph={graph}
+                    selectedId={searchParams.get('relatedRecord')}
+                    onSelect={selectRelatedRecord}
+                    extraSourcesUnavailable={requisitionsQuery.isError || paymentsQuery.isError}
+                    orderDetails={lines.length > 0 ? (
+                      <ul className="space-y-3">
+                        {lines.map((line) => (
+                          <li key={String(line.id)} className="space-y-1">
+                            <p className="text-sm font-medium">{String(line.name ?? line.id)}</p>
+                            <dl className="grid grid-cols-3 gap-2 text-sm">
+                              <div>
+                                <dt className="text-muted-foreground">{t('purchasing.discrepancies.ordered')}</dt>
+                                <dd>{String(line.productQty ?? line.product_qty ?? '—')}</dd>
+                              </div>
+                              <div>
+                                <dt className="text-muted-foreground">{t('purchasing.discrepancies.received')}</dt>
+                                <dd>{String(line.qtyReceived ?? line.qty_received ?? '—')}</dd>
+                              </div>
+                              <div>
+                                <dt className="text-muted-foreground">{t('purchasing.discrepancies.billed')}</dt>
+                                <dd>{String(line.qtyInvoiced ?? line.qty_invoiced ?? '—')}</dd>
+                              </div>
+                            </dl>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  />
+                ) : null}
                 <PurchaseHandoffSection
                   id="purchase-order-handoff-receipts"
                   title={t('purchasing.order.receipts', { defaultValue: 'Receipts' })}

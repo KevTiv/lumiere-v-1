@@ -399,6 +399,8 @@
     "someLinkedCostsAreOutsideThisSubtotal": "Alguns custos vinculados não fazem parte deste subtotal. Consulte as fontes individuais na aba Custos.",
     "metricsAreUnavailableForThisBatch": "Os indicadores estão indisponíveis para este lote.",
     "growthAndSurvival": "Crescimento e sobrevivência",
+    "recordedMeasurements": "Medições registradas",
+    "meanWeightChart": "Peso médio da amostra (kg por animal)",
     "recordedDeaths": "Mortes registradas",
     "mortalityRate": "Taxa de mortalidade",
     "averageDailyGain": "Ganho médio diário",

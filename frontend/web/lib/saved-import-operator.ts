@@ -10,6 +10,8 @@ const projection = z.object({
   runs: z.array(z.object({
     id: z.string().min(1),
     taskId: z.string().regex(/^[0-9a-f]{32}$/),
+    adapter: z.string().min(1).optional(),
+    createdAt: z.string().optional(),
     status,
     rowCount: count,
     verifiedRowCount: count,

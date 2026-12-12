@@ -403,14 +403,14 @@ function FarmDetail({
     return () => reporter.clearSelection()
   }, [batchId, reference, canRead, reporter, view])
 
-  function setParams(update: Record<string, string | undefined>) {
+  function setParams(update: Record<string, string | undefined>, history: "replace" | "push" = "replace") {
     const params = new URLSearchParams(searchParams)
     for (const [key, value] of Object.entries(update)) {
       if (value) params.set(key, value)
       else params.delete(key)
     }
     const query = params.toString()
-    router.replace(`${farmBatchPath}/${batchId}${query ? `?${query}` : ""}`, { scroll: false })
+    router[history](`${farmBatchPath}/${batchId}${query ? `?${query}` : ""}`, { scroll: false })
   }
 
   function closeForm() {
@@ -437,6 +437,8 @@ function FarmDetail({
     ? (existing: FarmEvent) => setManualForm({ initialKind: existing.kind, existing })
     : undefined
   const events = batch.events.filter((event) => !asOf || event.businessDate <= asOf)
+  const eventId = searchParams.get("eventId")
+  const historyEventId = farmRecordId(eventId) ? eventId : null
   return (
     <>
       <RecordPage
@@ -445,7 +447,7 @@ function FarmDetail({
         subtitle={`${batch.species} · ${batch.location} · ${t("farmBatches.started", { date: farmDateLabel(batch.startDate, locale) })}`}
         testIdPrefix="farm-batch"
         activeTab={view}
-        onTabChange={(target) => setParams({ view: target === "overview" ? undefined : target })}
+        onTabChange={(target) => setParams({ view: target === "overview" ? undefined : target, eventId: undefined })}
         actions={
           canWrite ? (
             <Button
@@ -503,11 +505,13 @@ function FarmDetail({
               <FarmEventTable events={events} locale={locale} onCorrect={onCorrect} />
             ) : id === "history" ? (
               <FarmEventHistory
+                key={historyEventId}
                 scopeKey={scopeKey}
                 companyId={companyId}
                 batchId={batchId}
                 events={events}
                 locale={locale}
+                initialEventId={historyEventId}
               />
             ) : id === "metrics" ? (
               <FarmMetricsView
@@ -515,6 +519,8 @@ function FarmDetail({
                 companyId={companyId}
                 scopeKey={scopeKey}
                 locale={locale}
+                events={events}
+                onOpenEvent={(eventId) => setParams({ view: "history", eventId }, "push")}
               />
             ) : (
               <FarmNativeLinks

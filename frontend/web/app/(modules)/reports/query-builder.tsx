@@ -49,7 +49,7 @@ export type QueryBuilderStatus = {
 export type QueryBuilderProps = {
   organizationId: bigint
   companyId?: bigint
-  dashboards: Record<string, unknown>[]
+  dashboards: readonly { id: string | number | bigint; name?: string }[]
   status: QueryBuilderStatus | null
   onStatusChange: (status: QueryBuilderStatus | null) => void
   /** Remount the editor for a new request; initial settings never replace dirty edits. */

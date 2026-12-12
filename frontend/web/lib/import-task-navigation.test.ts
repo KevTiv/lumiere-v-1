@@ -48,6 +48,13 @@ test("task navigation preserves the workspace and removes an unrelated pinned so
   assert.equal(previous.searchParams.get("sourceReviewItem"), "12")
 })
 
+test("the trace tab restores inside the same company and task", () => {
+  const trace = { ...location, view: "trace" as const }
+  const search = new URL(importTaskHref(trace), "https://example.com").search
+  assert.deepEqual(readImportTaskLocation(search, 3), trace)
+  assert.equal(readImportTaskLocation(search, 4), null)
+})
+
 test("untrusted links cannot select another company, an invalid task, or an invalid review", () => {
   assert.equal(
     readImportTaskLocation("?importTask=../other&importCompany=3", 3),

@@ -24,6 +24,7 @@ import {
 import { compareObservedSteps, type RunObservationView } from "./run-observation"
 import { RunObservation, useSavedRunObservation, type ObservationState } from "./run-observation-panel"
 import { RunHistoryPanel } from "./run-history-panel"
+import { RunLineagePanel } from "./run-lineage-panel"
 import { HarnessInspector } from "./harness-inspector"
 import { eventKindLabel, questionStatusLabel, runStatusLabel } from "./enum-labels"
 
@@ -92,6 +93,11 @@ export function RunLifecyclePanel({ companies, timeZone = "UTC" }: RunLifecycleP
     setRequest({ status: "idle" })
   }
 
+  const openRun = (selectedRunId: number) => {
+    changeRun(() => setRunId(String(selectedRunId)))
+    void submit({ kind: "inspect", runId: selectedRunId })
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
@@ -118,10 +124,7 @@ export function RunLifecyclePanel({ companies, timeZone = "UTC" }: RunLifecycleP
 
 
 
-      <RunHistoryPanel key={companyId} companyId={Number(companyId) || null} timeZone={timeZone} selectRunDisabled={loading} onSelectRun={(selectedRunId) => {
-        changeRun(() => setRunId(String(selectedRunId)))
-        void submit({ kind: "inspect", runId: selectedRunId })
-      }} />
+      <RunHistoryPanel key={companyId} companyId={Number(companyId) || null} timeZone={timeZone} selectRunDisabled={loading} onSelectRun={openRun} />
 
       <HarnessInspector title={t("aiHarness.inspector.runLookup", { defaultValue: "Advanced: find a run by identifier" })}>
       <Card>
@@ -144,12 +147,12 @@ export function RunLifecyclePanel({ companies, timeZone = "UTC" }: RunLifecycleP
       {request.status === "loading" ? <div className="flex flex-col gap-3"><Skeleton className="h-28 w-full" /><Skeleton className="h-52 w-full" /></div> : null}
       {request.status === "denied" ? <Alert variant="destructive"><AlertCircle /><AlertTitle>{t("aiHarness.runLifecycle.accessDenied")}</AlertTitle><AlertDescription>{request.message}</AlertDescription></Alert> : null}
       {request.status === "error" ? <Alert variant="destructive"><AlertCircle /><AlertTitle>{t("aiHarness.runLifecycle.unavailable")}</AlertTitle><AlertDescription>{request.message}</AlertDescription></Alert> : null}
-      {request.status === "success" ? <LifecycleResult data={request.data} companyId={Number(companyId)} loading={loading} submit={submit} /> : null}
+      {request.status === "success" ? <LifecycleResult data={request.data} companyId={Number(companyId)} loading={loading} submit={submit} openRun={openRun} /> : null}
     </div>
   )
 }
 
-function LifecycleResult({ data, companyId, loading, submit }: { data: RunLifecycleView; companyId: number; loading: boolean; submit: (intent: LifecycleAction) => Promise<void> }) {
+function LifecycleResult({ data, companyId, loading, submit, openRun }: { data: RunLifecycleView; companyId: number; loading: boolean; submit: (intent: LifecycleAction) => Promise<void>; openRun: (id: number) => void }) {
   const observation = useSavedRunObservation(companyId, data.runId, data.comparison !== null)
   const { t } = useTranslation()
   const [command, setCommand] = useState<CommandKind>("resume")
@@ -198,6 +201,13 @@ function LifecycleResult({ data, companyId, loading, submit }: { data: RunLifecy
 
       <p className="text-sm leading-6 text-muted-foreground">{t("aiHarness.ux.lifecycle.nextStep", { defaultValue: "Review the output and any open questions before choosing an action below. Actions run only when you explicitly submit them; a missing continuation keeps controls unavailable." })}</p>
       <RunObservation observation={observation} />
+      <RunLineagePanel
+        data={data}
+        onOpenRun={openRun}
+        onCompareRun={continuation ? (rightRunId) => {
+          void submit({ kind: "compare", continuation, rightRunId, idempotencyKey: crypto.randomUUID() })
+        } : undefined}
+      />
       <HarnessInspector title={t("aiHarness.inspector.continuation", { defaultValue: "Technical inspector: run checkpoint" })}>
         <Badge variant="outline">{t("aiHarness.runLifecycle.authenticatedSession")}</Badge>
         {continuation ? <dl className="grid min-w-0 gap-2 text-sm">

@@ -26,8 +26,10 @@ export interface RunLifecycleView {
     id: number
     eventKind: string
     createdAt: string
+    cursor: number | null
     summary: string
   }>
+  promotedRunIds: number[]
   comparison: null | {
     leftRunId: number
     rightRunId: number
@@ -127,6 +129,7 @@ export function mapRunLifecycle(payload: unknown): RunLifecycleView | null {
       id,
       eventKind: text(item.kind, 128),
       createdAt: text(item.createdAt, 128),
+      cursor: nonnegativeInteger(item.cursor),
       summary: [
         nonnegativeInteger(item.fromVersion),
         nonnegativeInteger(item.toVersion),
@@ -135,6 +138,14 @@ export function mapRunLifecycle(payload: unknown): RunLifecycleView | null {
         : `Cursor ${nonnegativeInteger(item.cursor) ?? 0}`,
     }]
   }) : []
+
+  const promotedRunIds = Array.isArray(root.queuedInputs)
+    ? [...new Set(root.queuedInputs.slice(0, MAX_ITEMS).flatMap((value) => {
+        const item = record(value)
+        const childId = item?.status === 'promoted' ? positiveInteger(item.promotedRunId) : null
+        return childId && childId !== runId ? [childId] : []
+      }))]
+    : []
 
   const comparisonRoot = record(root.comparison)
   const leftRunId = comparisonRoot && positiveInteger(comparisonRoot.leftRunId)
@@ -171,10 +182,12 @@ export function mapRunLifecycle(payload: unknown): RunLifecycleView | null {
   return {
     runId,
     state: text(root.state, 64) || 'unknown',
-    truncated: root.truncated === true,
+    truncated: root.truncated === true || [root.questions, root.events, root.queuedInputs]
+      .some((items) => Array.isArray(items) && items.length > MAX_ITEMS),
     continuation,
     questions,
     events,
+    promotedRunIds,
     comparison,
   }
 }

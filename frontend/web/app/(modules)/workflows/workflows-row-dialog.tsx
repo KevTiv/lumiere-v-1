@@ -13,10 +13,14 @@ import {
   usePermission,
 } from "@lumiere/ui"
 import { ErpModalContent, ErpModalHeader, ErpModalBody } from "@lumiere/ui/components/erp-modal"
+import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import type { UseMutationResult } from "@tanstack/react-query"
 import type {
   SignalWorkflowInput,
   StartWorkflowInput,
+  WorkflowEdgeReadRow,
+  WorkflowNodeReadRow,
   WorkflowSimulationInput,
 } from "@lumiere/query-hooks/hooks/workflows"
 import type {
@@ -35,6 +39,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { WorkflowVersionDiagram } from "./workflow-version-diagram"
+import { workflowVersionSignals } from "./workflow-version-graph"
+import type { WorkflowSimulationReference } from "./workflow-simulation-trace"
 
 function rowId(row: Record<string, unknown>): string {
   const v = row.id
@@ -50,15 +57,6 @@ function newKey(prefix: string): string {
 
 function workflowRuntimeKey(): string {
   return crypto.randomUUID()
-}
-
-function optionString(value: unknown): string | null {
-  if (typeof value === "string") return value.trim() || null
-  if (value && typeof value === "object" && "some" in value) {
-    const some = (value as { some?: unknown }).some
-    return typeof some === "string" ? some.trim() || null : null
-  }
-  return null
 }
 
 function num(row: Record<string, unknown>, ...keys: string[]): number {
@@ -149,7 +147,9 @@ export interface WorkflowsRowDialogProps {
   mutations: WorkflowMutationsBundle
   decisionEvents?: Record<string, unknown>[]
   activePlans?: Record<string, unknown>[]
-  workflowEdges?: Record<string, unknown>[]
+  workflowNodes?: readonly WorkflowNodeReadRow[]
+  workflowEdges?: readonly WorkflowEdgeReadRow[]
+  diagramState?: ModuleDataState
   operatingCompanyId?: number | null
 }
 
@@ -162,7 +162,9 @@ export function WorkflowsRowDialog({
   mutations,
   decisionEvents = [],
   activePlans = [],
+  workflowNodes = [],
   workflowEdges = [],
+  diagramState = { status: "ready" },
   operatingCompanyId,
 }: WorkflowsRowDialogProps) {
   const [migratePlanId, setMigratePlanId] = useState("")
@@ -173,6 +175,8 @@ export function WorkflowsRowDialog({
   const [sampleInputs, setSampleInputs] = useState("")
   const [testSignals, setTestSignals] = useState("")
   const [testCompleted, setTestCompleted] = useState(false)
+  const [diagramOpen, setDiagramOpen] = useState(false)
+  const [simulation, setSimulation] = useState<WorkflowSimulationReference | null>(null)
   const [error, setError] = useState<string | null>(null)
   const canStartWorkflow = usePermission("workflow_instance", "create")
   const canSignalWorkflow = usePermission("workflow_instance", "write")
@@ -180,6 +184,7 @@ export function WorkflowsRowDialog({
   if (!row || !tabId) return null
 
   const id = rowId(row)
+  const draftRevision = parseStrictU64(row.draftRevision ?? row.draft_revision)?.toString()
   const companyId = num(row, "companyId", "company_id")
   const workflowId = num(row, "workflowId", "workflow_id")
   const workflowVersionId =
@@ -190,17 +195,10 @@ export function WorkflowsRowDialog({
   const isPublished =
     versionStatusTag(row.status) === "Published" || row.statusTag === "Published"
   const isActive = instanceStateTag(row.state) === "Active" || row.stateTag === "Active"
-  const signalKeys = Array.from(
-    new Set(
-      workflowEdges
-        .filter(
-          (edge) =>
-            num(edge, "workflowVersionId", "workflow_version_id") === workflowVersionId,
-        )
-        .map((edge) => optionString(edge.signalKey ?? edge.signal_key))
-        .filter((key): key is string => key !== null),
-    ),
-  ).sort()
+  const signalKeys = workflowVersionSignals(
+    tabId === "versions" ? id : row.workflowVersionId ?? row.workflow_version_id,
+    workflowEdges,
+  )
   const instanceEvents = decisionEvents
     .filter((e) => String(e.instanceId ?? e.instance_id) === id)
     .slice(0, 12)
@@ -217,12 +215,14 @@ export function WorkflowsRowDialog({
 
   const simulateVersion = () => {
     setTestCompleted(false)
+    setSimulation(null)
+    const simulationKey = newKey("sim")
     return run(async () => {
       await mutations.simulateWorkflow.mutateAsync({
         workflowVersionId: id,
         sampleFields: isDraft ? parseSampleFields(sampleInputs) : undefined,
         params: {
-          simulationKey: newKey("sim"),
+          simulationKey,
           signalKey: isDraft ? testSignals.trim() || undefined : undefined,
           snapshot: {
             subjectModel,
@@ -233,13 +233,14 @@ export function WorkflowsRowDialog({
           },
         },
       })
+      if (draftRevision) setSimulation({ key: simulationKey, revision: draftRevision })
       if (isDraft) setTestCompleted(true)
-    }, !isDraft)
+    }, !isDraft && !diagramOpen)
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <ErpModalContent size="record">
+      <ErpModalContent size={diagramOpen ? "review" : "record"}>
         <ErpModalHeader>
           <DialogTitle>
             {tabId === "versions"
@@ -303,6 +304,26 @@ export function WorkflowsRowDialog({
                 <dt className="text-muted-foreground">Draft revision</dt>
                 <dd>{String(row.draftRevision ?? row.draft_revision ?? "—")}</dd>
               </dl>
+              <details
+                className="rounded border p-3"
+                onToggle={(event) => setDiagramOpen(event.currentTarget.open)}
+              >
+                <summary className="cursor-pointer font-medium" data-testid="workflow-version-diagram-toggle">
+                  {t("workflows.diagram.title", { defaultValue: "Diagram" })}
+                </summary>
+                {diagramOpen ? (
+                  <div className="mt-3">
+                    <WorkflowVersionDiagram
+                      versionId={id}
+                      workflowNodes={workflowNodes}
+                      workflowEdges={workflowEdges}
+                      state={diagramState}
+                      simulation={simulation?.revision === draftRevision ? simulation : null}
+                      t={t}
+                    />
+                  </div>
+                ) : null}
+              </details>
               {isPublished &&
               canStartWorkflow.allowed &&
               operatingCompanyId != null &&
@@ -375,6 +396,7 @@ export function WorkflowsRowDialog({
                       onChange={(event) => {
                         setSampleInputs(event.target.value)
                         setTestCompleted(false)
+                        setSimulation(null)
                       }}
                     />
                     <p id="workflow-draft-sample-help" className="text-muted-foreground">
@@ -392,6 +414,7 @@ export function WorkflowsRowDialog({
                           onChange={(event) => {
                             setTestSignals(event.target.value)
                             setTestCompleted(false)
+                            setSimulation(null)
                           }}
                         />
                         <p id="workflow-draft-test-signals-help" className="text-muted-foreground">

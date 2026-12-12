@@ -2,14 +2,27 @@ import { parseCsvText } from "@lumiere/erp-shared/csv-import-safety"
 import { z } from "zod"
 import { apiFetch } from "./api-fetch"
 import { importsPausedFrom } from "./import-write-pause"
+import {
+  durableImportRunIdSchema,
+  durableImportSourceRowSchema,
+  parseShopSalesTrace,
+  type SourceRow,
+} from "./durable-import-contract"
 
-const positiveId = z.string().regex(/^[1-9]\d{0,18}$/)
-const sourceRow = z.object({
-  batchId: positiveId,
-  itemId: positiveId,
-  revision: z.number().int().positive().max(2_147_483_647),
-})
-type SourceRow = z.infer<typeof sourceRow>
+export async function readShopSalesTrace(
+  taskId: string,
+  runId: string,
+  companyId: number,
+  signal: AbortSignal,
+) {
+  const response = await apiFetch(
+    `/api/import-tasks/${encodeURIComponent(taskId)}/runs/${encodeURIComponent(runId)}?companyId=${companyId}`,
+    { cache: "no-store", signal },
+  )
+  if (!response.ok) throw new Error("The saved Shop Sales receipt is unavailable.")
+  return parseShopSalesTrace(await response.json(), taskId, runId)
+}
+
 export type ShopSaleDuplicateApproval = {
   recordIds: string[]
   note: string
@@ -38,7 +51,7 @@ export function approvedMasterDataRows(csv: string, batchId: string): SourceRow[
   const item = headers.indexOf("_review_item_id")
   const revision = headers.indexOf("_review_revision")
   if (item < 0 || revision < 0 || rows.length === 0) throw new Error("Reopen the saved review before importing.")
-  const parsed = rows.map(row => sourceRow.parse({
+  const parsed = rows.map(row => durableImportSourceRowSchema.parse({
     batchId,
     itemId: row[item],
     revision: /^[1-9]\d*$/.test(row[revision] ?? "") ? Number(row[revision]) : NaN,
@@ -67,7 +80,7 @@ export async function startDurableImportRun(taskId: string, approval: Approval) 
     throw new Error("Check the saved task before retrying the import.")
   }
   const run = z.object({
-    id: z.string().regex(/^[0-9a-f]{64}$/),
+    id: durableImportRunIdSchema,
     taskId: z.literal(taskId),
     adapter: z.literal(approval.adapter),
   }).parse(await response.json())

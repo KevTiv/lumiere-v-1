@@ -91,8 +91,10 @@ function WorkflowsClientLoaded({
   const workflows = workflowsRead.rows
   const versionsRead = moduleCollection(useWorkflowVersions(orgId, initialVersions))
   const versionsRaw = versionsRead.rows
-  const { data: nodesRaw = [] } = useWorkflowNodes(orgId)
-  const { data: edgesRaw = [] } = useWorkflowEdges(orgId)
+  const nodesRead = moduleCollection(useWorkflowNodes(orgId))
+  const edgesRead = moduleCollection(useWorkflowEdges(orgId))
+  const nodesRaw = nodesRead.rows
+  const edgesRaw = edgesRead.rows
   const instancesRead = moduleCollection(useWorkflowInstances(orgId, initialInstances))
   const instancesRaw = instancesRead.rows
   const timersRead = moduleCollection(useWorkflowTimersLate(orgId))
@@ -105,7 +107,7 @@ function WorkflowsClientLoaded({
   const resultsRead = moduleCollection(useWorkflowMigrationResults(orgId))
   const resultsRaw = resultsRead.rows
 
-  const versions = useMemo(
+  const versions = useMemo<Record<string, unknown>[]>(
     () => {
       const modelByWorkflowId = new Map<string, string>()
       for (const w of workflows) {
@@ -512,11 +514,15 @@ function WorkflowsClientLoaded({
         open={rowDialog !== null && rowDialogUsable}
         onOpenChange={(open) => !open && setRowDialog(null)}
         tabId={rowDialog?.tabId ?? null}
-        row={rowDialog?.row ?? null}
+        row={rowDialog?.tabId === "versions"
+          ? versions.find((version) => String(version.id) === String(rowDialog.row.id)) ?? rowDialog.row
+          : rowDialog?.row ?? null}
         t={t}
         decisionEvents={eventsRaw as Record<string, unknown>[]}
         activePlans={activePlans}
-        workflowEdges={edgesRaw as Record<string, unknown>[]}
+        workflowNodes={nodesRaw}
+        workflowEdges={edgesRaw}
+        diagramState={mergeModuleStates([nodesRead.state, edgesRead.state])}
         operatingCompanyId={operatingCompanyId}
         mutations={{
           publishVersion,

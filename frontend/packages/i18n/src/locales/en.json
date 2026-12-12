@@ -456,6 +456,16 @@
     "collapseNavigation": "Collapse navigation",
     "search": "Search modules and records"
   },
+  "recordGraph": {
+    "view": "Graph view",
+    "diagram": "Diagram",
+    "list": "List",
+    "relationships": "Relationships",
+    "relationship": "{{source}} to {{target}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit diagram to view"
+  },
   "common": {
     "importMenu": "Import",
     "clearSearch": "Clear search",
@@ -1338,6 +1348,13 @@
     }
   },
   "accounting": {
+    "bankAllocationBreakdown": {
+      "booked": "Booked allocation",
+      "excess": "Selection above bank amount",
+      "item": "Item #{{id}}",
+      "preview": "Allocation preview",
+      "unmatched": "Bank amount remaining"
+    },
     "bankMatchingGuide": {
       "openPayment": "Open settlement payment",
       "permission": "You can review matches. An authorized accountant must confirm the settlement.",
@@ -7717,6 +7734,13 @@
     }
   },
   "purchasing": {
+    "relatedRecords": {
+      "title": "Related records",
+      "requisition": "Purchase agreement",
+      "payment": "Payment",
+      "partial": "Some agreements or payments are unavailable.",
+      "paymentUnavailable": "Some payment links could not be verified."
+    },
     "csvImport": {
       "ordersTitle": "Import purchase orders (CSV)",
       "toolbarOrders": "Import orders (CSV)",
@@ -8823,6 +8847,21 @@
     }
   },
   "sales": {
+    "relatedRecords": {
+      "title": "Related records",
+      "order": "Sales order",
+      "delivery": "Delivery",
+      "backorder": "Backorder",
+      "return": "Return",
+      "returnPicking": "Return transfer",
+      "invoice": "Invoice",
+      "creditNote": "Credit note",
+      "payment": "Payment",
+      "loading": "Loading linked records…",
+      "partial": "Some linked records are unavailable.",
+      "paymentUnavailable": "Some payment links could not be verified.",
+      "openBalance": "Open balance"
+    },
     "order": {
       "handoffs": "Deliveries & invoices",
       "attachments": "Attachments",
@@ -13372,6 +13411,27 @@
     }
   },
   "workflows": {
+    "diagram": {
+      "title": "Diagram",
+      "label": "Workflow version diagram",
+      "loading": "Loading diagram…",
+      "unavailable": "The workflow diagram is unavailable.",
+      "empty": "This version has no workflow steps.",
+      "traceLoading": "Loading simulation path…",
+      "traceUnavailable": "The simulation path is unavailable.",
+      "traceReady": "Simulation highlighted {{steps}} steps and {{transitions}} transitions.",
+      "key": "Key",
+      "step": "Step",
+      "kind": "Type",
+      "split": "Split",
+      "join": "Join",
+      "from": "From",
+      "to": "To",
+      "signal": "Signal",
+      "condition": "Condition",
+      "conditional": "Conditional",
+      "conditionConfigured": "Configured"
+    },
     "workflows": {
       "title": "Workflows",
       "description": "Business process automation rules",
@@ -15082,6 +15142,13 @@
       "workflowStep": "Workflow step",
       "workflowVersionId": "Workflow version ID"
     },
+    "runLineage": {
+      "title": "Run activity and branches",
+      "description": "Review recorded checkpoints, resumes, pending questions and runs created from follow-ups.",
+      "promotedFollowUp": "Follow-up run",
+      "openFollowUp": "Open follow-up run",
+      "partial": "Only part of this run’s activity is available."
+    },
     "runLifecycle": {
       "accessDenied": "Access denied",
       "answeredSuffix": " · answered",
@@ -15399,6 +15466,7 @@
     "controls": "Map controls"
   },
   "fleet": {
+    "maintenanceTimeline": "Recent maintenance",
     "workspace": {
       "loadingSetup": "Loading service and accounting choices…",
       "setupTitle": "Set up service cost recording",
@@ -15746,6 +15814,33 @@
     },
     "tenantPrivacy": {
       "title": "Tenant AI privacy"
+    },
+    "importTrace": {
+      "title": "Trace",
+      "savedImport": "Saved import",
+      "review": "Source review #{{id}}",
+      "reviewCounts": "{{confirmed}} confirmed · {{pending}} need review · {{excluded}} excluded",
+      "shopSalesRun": "Shop Sales import run",
+      "verified": "Verified rows · {{count}}",
+      "exceptions": "{{held}} held · {{failed}} failed",
+      "fileFingerprint": "File revision · {{fingerprint}}",
+      "worksheets": "Source worksheets",
+      "noReceiptRows": "There are no recorded row outcomes for this selection yet.",
+      "pinnedRow": "Source row #{{id}} · revision {{revision}}",
+      "runStatus": {
+        "queued": "Queued",
+        "running": "Running",
+        "verified": "Verified",
+        "partial": "Partially verified",
+        "failed": "Failed",
+        "blocked": "Needs attention"
+      },
+      "outcome": {
+        "saved": "Verified",
+        "matched": "Matched to an existing sale",
+        "held": "Held",
+        "conflict": "Conflicting saved record"
+      }
     },
     "importOperator": {
       "needsMe": "Needs me",
@@ -17858,6 +17953,13 @@
         "isActive": "Active"
       }
     },
+    "insightLibrary": {
+      "whereUsed": "Where it’s used",
+      "noDashboards": "No visible dashboards in this company use this insight.",
+      "selectDashboard": "Select a dashboard…",
+      "duplicate": "Duplicate insight",
+      "copyName": "{{name}} (copy)"
+    },
     "actions": {
       "exportPdf": "Export PDF",
       "exportXlsx": "Export Excel",
@@ -19551,6 +19653,8 @@
         "lastUpdated": "Last Updated",
         "location": "Location",
         "move": "Move",
+        "openLot": "Open lot",
+        "openLotHistory": "View movement history",
         "quantity": "Quantity",
         "removeConfirmation": "Remove \"{{name}}\" from inventory?",
         "saveQuantity": "Save quantity",
@@ -19561,6 +19665,15 @@
       "emptySlot": {
         "addItemHint": "Click to add item",
         "title": "Empty Slot"
+      },
+      "floorPlan": {
+        "bin": "{{zone}} · Row {{row}}, column {{column}}",
+        "estimated": "Estimated placement",
+        "noBins": "No bins match this view.",
+        "threeDimensional": "3D",
+        "title": "Floor plan",
+        "unavailable": "This warehouse has no usable floor plan.",
+        "view": "Warehouse view"
       },
       "locationCoordinates": "Row {{row}}, Col {{column}}, Level {{level}}",
       "lowStock": "Low Stock",
@@ -20300,6 +20413,8 @@
     "someLinkedCostsAreOutsideThisSubtotal": "Some linked costs are outside this subtotal. Review the Costs tab for individual sources.",
     "metricsAreUnavailableForThisBatch": "Metrics are unavailable for this batch.",
     "growthAndSurvival": "Growth and survival",
+    "recordedMeasurements": "Recorded measurements",
+    "meanWeightChart": "Mean sampled weight (kg per animal)",
     "recordedDeaths": "Recorded deaths",
     "mortalityRate": "Mortality rate",
     "averageDailyGain": "Average daily gain",

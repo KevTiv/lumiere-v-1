@@ -25,7 +25,7 @@ import {
   isPersonalPageModule,
   type PersonalPageLayoutResponse,
 } from "@lumiere/presentation-core/personal-page-layout";
-import { parseStrictU64 } from "@lumiere/erp-shared/u64";
+import { dashboardRecordIdInCompany } from "./dashboard-record-scope";
 import {
   parseHistoryPeriod,
   resolveHistoryPeriod,
@@ -271,31 +271,10 @@ function scopedWidgetRows<Row extends WidgetScopeRow>(
   rows: Row[],
   scope: ModulePageScope,
 ): Row[] {
-  return rows.filter((row) => {
-    const organization = parseStrictU64(
-      row.organizationId ?? row.organization_id,
-    );
-    const id = parseStrictU64(row.id);
-    const hasCompany = Object.hasOwn(row, "companyId");
-    const rawCompany = hasCompany ? row.companyId : row.company_id;
-    const conflictingCompany =
-      hasCompany &&
-      Object.hasOwn(row, "company_id") &&
-      (rawCompany === null || row.company_id === null
-        ? rawCompany !== row.company_id
-        : parseStrictU64(rawCompany) !== parseStrictU64(row.company_id));
-    return (
-      id != null &&
-      id > 0n &&
-      String(row.id) === id.toString() &&
-      organization?.toString() === scope.organizationId &&
-      !conflictingCompany &&
-      (hasCompany || Object.hasOwn(row, "company_id")) &&
-      (rawCompany === null ||
-        parseStrictU64(rawCompany)?.toString() === scope.companyId) &&
-      (row.isActive ?? row.is_active) === true
-    );
-  });
+  return rows.filter((row) =>
+    dashboardRecordIdInCompany(row, scope) !== null &&
+    (row.isActive ?? row.is_active) === true
+  );
 }
 
 type WidgetEditor = {
