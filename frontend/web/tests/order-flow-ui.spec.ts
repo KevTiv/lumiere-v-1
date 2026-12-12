@@ -50,6 +50,11 @@ async function openOrder(page: Page, kind: "sale" | "purchase", url = "/order-fl
   await expect(page.getByTestId(kind + "-order-view-flow")).toBeVisible({ timeout: 15000 })
 }
 
+// The order shell can finish loading before its lazy related-records panel mounts.
+async function waitForOrderGraph(page: Page) {
+  await expect(page.getByTestId("record-graph")).toBeVisible({ timeout: 30_000 })
+}
+
 test("Sales opens a linked invoice from the order, then supports pointer and keyboard navigation", async ({
   page,
 }) => {
@@ -59,6 +64,7 @@ test("Sales opens a linked invoice from the order, then supports pointer and key
   await expect(page.getByTestId("sale-order-smart-deliveries")).toContainText("backorder pending")
   await expect(page.getByTestId("sale-order-smart-invoices")).toContainText("48,500")
   await page.getByTestId("sale-order-smart-invoices").click()
+  await waitForOrderGraph(page)
   await expect(inspector).toContainText("48,500")
   await expect.poll(() => new URL(page.url()).searchParams.get("relatedRecord")).toBe("invoice:31")
   await inspector.getByRole("button", { name: "Close inspector" }).click()
@@ -84,6 +90,7 @@ test("A delivery-risk order retains the invoice branch, list view and queue afte
   const list = "/sales?tab=orders&kpi=7.11.deliveryRisk&period=all&listSort=name.asc"
   await openOrder(page, "sale", "/sales/orders/12?" + new URLSearchParams({ returnTo: list }))
   await page.getByTestId("sale-order-smart-invoices").click()
+  await waitForOrderGraph(page)
   const inspector = page.getByTestId("sale-order-related-record-inspector")
   await expect(inspector).toContainText("48,500")
   const invoice = "/accounting/invoices/31?" + new URLSearchParams({ fromOrder: "sales.12", returnTo: list })
@@ -98,12 +105,14 @@ test("A delivery-risk order retains the invoice branch, list view and queue afte
   expect(back.searchParams.get("returnTo")).toBe(list)
   expect(back.searchParams.get("relatedRecord")).toBe("invoice:31")
   await page.goBack()
+  await waitForOrderGraph(page)
   await expect(inspector).toContainText("48,500")
   const graph = page.getByTestId("record-graph")
   const view = graph.getByRole("button", { name: "List", exact: true })
   await view.click()
   await expect(view).toHaveAttribute("aria-pressed", "true")
   await page.reload()
+  await waitForOrderGraph(page)
   await expect(inspector).toContainText("48,500")
   await expect(view).toHaveAttribute("aria-pressed", "true")
   await page.keyboard.press("Escape")
@@ -118,6 +127,7 @@ test.describe("Touch order flow", () => {
     test.setTimeout(150000)
     await openOrder(page, "purchase")
     await page.getByTestId("purchase-order-view-flow").tap()
+    await waitForOrderGraph(page)
     const graph = page.getByTestId("record-graph")
     await expect(graph.getByRole("button", { name: "List", exact: true })).toHaveAttribute(
       "aria-pressed",
@@ -128,6 +138,7 @@ test.describe("Touch order flow", () => {
     const inspector = page.getByTestId("purchase-order-related-record-inspector")
     await expect(inspector).toContainText("WH/IN/0042")
     await page.reload()
+    await waitForOrderGraph(page)
     await expect(inspector).toContainText("WH/IN/0042")
     await inspector.getByRole("button", { name: "Close inspector" }).tap()
     await expect(graph.getByRole("button", { name: "Diagram", exact: true })).toHaveAttribute(
