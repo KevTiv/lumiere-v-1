@@ -1842,6 +1842,10 @@
       "name": "create_revenue_recognition_rule",
       "shape_fingerprint": "sha256:f9cc9b57db7520ff3283518a0ce1d218fcfe3a9735055f7aba35847ccbf7ef62"
     },
+    "erp.create_reviewed_stock_draft": {
+      "name": "create_reviewed_stock_draft",
+      "shape_fingerprint": "sha256:5a59e65d27095ecee7a378dd7f594007fa3ec5d8c5504aa40aad3ea0ea5e2980"
+    },
     "erp.create_role": {
       "name": "create_role",
       "shape_fingerprint": "sha256:47325fa93fd09bfda036ee7f7b335498de0da3e172e8e1cf31887d3ab2091d11"
@@ -3229,6 +3233,10 @@
     "erp.publish_ai_platform_skill": {
       "name": "publish_ai_platform_skill",
       "shape_fingerprint": "sha256:70e99e5641cb187f7b99a74c66e388872d045bf9b68a3020a648bd91ccd6a099"
+    },
+    "erp.publish_dashboard": {
+      "name": "publish_dashboard",
+      "shape_fingerprint": "sha256:d577476fdde4f91964d3cb70e85cc09ea2f0b8cf123ebec3ee9f57fccba1a215"
     },
     "erp.publish_form_configuration": {
       "name": "publish_form_configuration",
@@ -6636,6 +6644,14 @@
       "current_operations_fingerprint": "sha256:aa54be9f1b779acba23aebdfbe13d6dc09afcfc0a106f98f32ee914ae33b2712",
       "operation_count": 1543,
       "reason": "release on top of v0.3.189: add cancel_approved_leave, claim_project_delivery, queue_project_delivery, record_project_delivery, request_pos_session_close, review_pos_session_close, set_pos_cash_variance_limit; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.190",
+      "previous_ir_sha256": "sha256:55520c279db61d939f8e57e904789458c688e3106ac435a53b8c235bc0f501b7",
+      "previous_operations_fingerprint": "sha256:aa54be9f1b779acba23aebdfbe13d6dc09afcfc0a106f98f32ee914ae33b2712",
+      "current_operations_fingerprint": "sha256:6bbc71e1ffc6fa11bbb0b79a29e60521648d832ed3eb6f7b8e1d66d2de3e5e80",
+      "operation_count": 1545,
+      "reason": "Add reviewed stock drafts and versioned dashboard publication."
     }
   ]
 }
