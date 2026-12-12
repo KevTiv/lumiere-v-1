@@ -214,13 +214,20 @@ fn create_weekday_calendar(ctx: &ReducerContext, org: u64, company: u64) -> Resu
     )
 }
 
-/// Exercise all three saved windows without relying on today's weekday or local timezone.
+/// Exercise HR and project windows without relying on today's weekday or local timezone.
 pub fn test_capacity_after_leave_and_time(ctx: &ReducerContext) -> Result<(), String> {
     use crate::data_ops::project_imports::import_timesheet_csv;
+    use crate::hr::attendance::{
+        create_attendance_punch, create_work_schedule, CreateAttendancePunchParams,
+        CreateWorkScheduleParams,
+    };
     use crate::hr::leaves::{
         approve_leave, create_leave_request, create_leave_type, hr_leave, hr_leave_type,
         reset_leave_to_draft, submit_leave, CreateLeaveRequestParams, CreateLeaveTypeParams,
         HrLeave,
+    };
+    use crate::hr::wfm::{
+        hr_capacity_forecast, refresh_hr_capacity_forecast, RefreshHrCapacityForecastParams,
     };
     use crate::projects::capacity::{
         create_public_holiday, delete_resource_allocation, refresh_resource_capacity,
@@ -261,6 +268,19 @@ pub fn test_capacity_after_leave_and_time(ctx: &ReducerContext) -> Result<(), St
             metadata: None,
         },
     )?;
+    if !ctx
+        .db
+        .resource_capacity_snapshot()
+        .capacity_by_company()
+        .filter(&company)
+        .any(|s| {
+            s.organization_id == org
+                && s.employee_id == Some(employee_id)
+                && s.remaining_hours == 160.0
+        })
+    {
+        return Err("forecast refresh should also restore the rolling capacity snapshot".into());
+    }
     refresh_resource_utilisation(
         ctx,
         org,
@@ -271,7 +291,41 @@ pub fn test_capacity_after_leave_and_time(ctx: &ReducerContext) -> Result<(), St
             period_end: Some(date(6)),
         },
     )?;
+    refresh_hr_capacity_forecast(
+        ctx,
+        org,
+        company,
+        RefreshHrCapacityForecastParams {
+            employee_id: Some(employee_id),
+            period_start: date(0),
+            period_end: date(6),
+        },
+    )?;
+    let hr = || {
+        ctx.db
+            .hr_capacity_forecast()
+            .hr_capacity_by_employee()
+            .filter(&employee_id)
+            .find(|f| {
+                f.organization_id == org
+                    && f.company_id == company
+                    && f.period_start == date(0)
+                    && f.period_end == date(6)
+            })
+            .ok_or("missing HR window")
+    };
+    let hr_id = hr()?.id;
     let check = |net: f64, booked: f64, actual: f64, free: f64| -> Result<(), String> {
+        let saved = hr()?;
+        if saved.id != hr_id
+            || saved.available_hours != net
+            || saved.scheduled_hours - saved.leave_hours != net
+        {
+            return Err(format!(
+                "expected {net} net scheduled HR hours, got {}",
+                saved.available_hours
+            ));
+        }
         let f = ctx
             .db
             .capacity_forecast_snapshot()
@@ -356,6 +410,9 @@ pub fn test_capacity_after_leave_and_time(ctx: &ReducerContext) -> Result<(), St
     check(40.0, 0.0, 0.0, 40.0)?;
     submit_leave(ctx, org, company, leave_id)?;
     approve_leave(ctx, org, company, leave_id)?;
+    if reset_leave_to_draft(ctx, org, company, leave_id).is_ok() {
+        return Err("approved leave cannot be cancelled by resetting it to draft".into());
+    }
     check(32.0, 0.0, 0.0, 32.0)?;
 
     let booking = CreateResourceAllocationParams {
@@ -485,8 +542,9 @@ pub fn test_capacity_after_leave_and_time(ctx: &ReducerContext) -> Result<(), St
             calendar_id: None,
             pack_key: "au".into(),
             name: "Midweek holiday".into(),
-            holiday_date: date(2),
-            is_recurring: false,
+            // One Gregorian cycle earlier, including if this Wednesday is 29 February.
+            holiday_date: date(2 - 146_097),
+            is_recurring: true,
             metadata: None,
         },
     )?;
@@ -549,7 +607,99 @@ pub fn test_capacity_after_leave_and_time(ctx: &ReducerContext) -> Result<(), St
         fixture.currency_id,
     );
     import_timesheet_csv(ctx, org, company, csv)?;
-    check(32.0, 0.0, 8.0, 24.0)
+    check(32.0, 0.0, 8.0, 24.0)?;
+
+    create_work_schedule(
+        ctx,
+        org,
+        company,
+        CreateWorkScheduleParams {
+            employee_id,
+            name: "Half time".into(),
+            work_hours_per_week: 20.0,
+            is_active: true,
+        },
+    )?;
+    check(16.0, 0.0, 8.0, 8.0)?;
+    let hour = 3_600_000_000;
+    create_attendance_punch(
+        ctx,
+        org,
+        company,
+        CreateAttendancePunchParams {
+            employee_id,
+            check_in: Timestamp::from_micros_since_unix_epoch(monday * day - 2 * hour),
+            check_out: Some(Timestamp::from_micros_since_unix_epoch(
+                monday * day + 3 * hour,
+            )),
+            source: "manual".into(),
+        },
+    )?;
+    if hr()?.attendance_hours != 3.0 {
+        return Err("overnight punch should include only three hours from this week".into());
+    }
+    check(16.0, 0.0, 8.0, 8.0)
+}
+
+pub fn test_hr_holiday_seed_refreshes_saved_periods(ctx: &ReducerContext) -> Result<(), String> {
+    use crate::hr::country_pack_hr::{
+        seed_hr_country_pack_overlays, SeedHrCountryPackOverlaysParams,
+    };
+    use crate::hr::wfm::{
+        hr_capacity_forecast, refresh_hr_capacity_forecast, RefreshHrCapacityForecastParams,
+    };
+    ensure_test_superuser(ctx)?;
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    let employee_id = seed_employee(ctx, &fixture, "Calendar overlay")?;
+    create_weekday_calendar(ctx, org, company)?;
+    let date = |day| {
+        Timestamp::from_micros_since_unix_epoch(
+            i64::from(
+                chrono::NaiveDate::from_ymd_opt(2026, 1, day)
+                    .unwrap()
+                    .to_epoch_days(),
+            ) * 86_400_000_000,
+        )
+    };
+    for day in [26, 27] {
+        refresh_hr_capacity_forecast(
+            ctx,
+            org,
+            company,
+            RefreshHrCapacityForecastParams {
+                employee_id: Some(employee_id),
+                period_start: date(day),
+                period_end: date(day),
+            },
+        )?;
+    }
+    let hours = |day| {
+        ctx.db
+            .hr_capacity_forecast()
+            .hr_capacity_by_employee()
+            .filter(&employee_id)
+            .find(|row| row.period_start == date(day))
+            .map(|row| row.scheduled_hours)
+    };
+    if hours(26) != Some(8.0) || hours(27) != Some(8.0) {
+        return Err("expected two full working days before HR pack seeding".into());
+    }
+    seed_hr_country_pack_overlays(
+        ctx,
+        org,
+        company,
+        SeedHrCountryPackOverlaysParams {
+            pack_keys: vec!["au".into()],
+            seed_holidays: true,
+            materialize_leave_types: false,
+        },
+    )?;
+    if hours(26) != Some(0.0) || hours(27) != Some(8.0) {
+        return Err("HR pack must remove only the holiday from saved windows".into());
+    }
+    Ok(())
 }
 
 /// Over-allocation with `enforce_capacity` must reject.

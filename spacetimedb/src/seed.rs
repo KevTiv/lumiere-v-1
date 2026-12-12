@@ -9600,6 +9600,7 @@ Prioritize high-severity findings and cite related records."#,
         pos_order_demo.id,
         Some(pos_loyalty_card_demo_id),
         &[],
+        Vec::new(),
     )?;
 
     let _ = ctx.db.res_partner_bank().insert(ResPartnerBank {

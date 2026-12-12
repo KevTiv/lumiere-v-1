@@ -57,6 +57,7 @@ export interface UsePOSReturn {
     setSessionId: (id: string) => void;
     paymentMethods: RegisterMethod[];
     amountScale: number;
+    postReceipts: boolean;
     currency: string | null;
 
     productsLoading: boolean;
@@ -453,7 +454,7 @@ export function usePOS(
         proxyIp: undefined,
         availablePricelistIds: [],
         moduleConfig: {
-          moduleAccount: true,
+          moduleAccount: data.postReceipts === true,
           moduleInvoice: false,
           modulePosHr: false,
           modulePosRestaurant: false,
@@ -532,7 +533,9 @@ export function usePOS(
     [computePosSessionTotals, requireNumericId, runLifecycle],
   );
 
+  const postReceipts = registerConfig?.updateStockQuantities === "real_time";
   const { handlePaymentComplete, registerState } = useRegisterCheckout({
+    postReceipts,
     organizationId, companyId, identity: identity ?? '', sessionId: parseStrictU64(registerSession?.id) ?? 0n,
     currency, scale: amountScale, total, cart, products: productRows, liveProducts, methods: paymentMethods,
     enabled: canCreateOrder && !!registerConfig && !productsError && !sessionReadError &&
@@ -572,6 +575,7 @@ export function usePOS(
       paymentMethods,
       currency,
       amountScale,
+      postReceipts,
       ...registerState,
       productsLoading,
       productsError: productsError?.message ?? null,

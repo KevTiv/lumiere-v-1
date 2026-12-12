@@ -226,6 +226,7 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
             "restrict_categ",
             "use_pricelist",
             "payment_method_ids",
+            "update_stock_quantities",
         ],
     ),
     (
@@ -233,7 +234,16 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
         "PosPaymentMethod",
         &["config_ids", "is_cash_count", "use_payment_terminal"],
     ),
-    ("pos-sessions", "PosSession", &["user_id", "order_ids"]),
+    (
+        "pos-sessions",
+        "PosSession",
+        &[
+            "user_id",
+            "order_ids",
+            "cash_register_total_entry_encoding",
+            "metadata",
+        ],
+    ),
     (
         "products",
         "Product",
@@ -244,6 +254,7 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
     ("mrp-boms", "MrpBom", &["product_qty", "bom_line_ids"]),
     ("mrp-productions", "MrpProduction", &["reservation_state"]),
     ("stock-quants", "StockQuant", &["is_outdated"]),
+    ("stock-pickings", "StockPicking", &["origin", "metadata"]),
 ];
 
 /// Per-resource columns allowed to survive global exclusions when selected by field policy.

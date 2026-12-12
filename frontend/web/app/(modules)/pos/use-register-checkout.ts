@@ -28,6 +28,7 @@ export function useRegisterCheckout({
   products,
   liveProducts,
   methods,
+  postReceipts,
   enabled,
   closeDialog,
   onReceipt,
@@ -43,6 +44,7 @@ export function useRegisterCheckout({
   products: Product[];
   liveProducts: POSProduct[];
   methods: RegisterMethod[];
+  postReceipts: boolean;
   enabled: boolean;
   closeDialog: () => void;
   onReceipt: (receipt: POSOrder) => void;
@@ -98,6 +100,7 @@ export function useRegisterCheckout({
           sessionId,
           companyId,
           identity,
+          posting: postReceipts || saved.key.startsWith('pos:post:') ? {} : undefined,
           cart: items,
           amount: saved.amount,
           total: saved.total,
@@ -131,7 +134,7 @@ export function useRegisterCheckout({
           )
         )
           throw new Error('Check the current products, prices and payment amounts.');
-        const key = `pos:${crypto.randomUUID()}`;
+        const key = `pos:${postReceipts ? 'post:' : ''}${crypto.randomUUID()}`;
         const params = build(key, cart, tenders);
         const fingerprint = await checkoutFingerprint(params);
         if (active.current !== scope) return;

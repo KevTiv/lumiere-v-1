@@ -3,6 +3,7 @@
 import { useMemo } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import type { QueryRows } from "@lumiere/query-hooks/http"
+import { capacityPeriod } from "./capacity-view"
 import { TablePager, usePagedRows } from "@lumiere/ui/components/table-pager"
 
 function microsToDateLabel(raw: unknown): string {
@@ -108,6 +109,8 @@ export function ResourceAllocationPanel({
   capacity,
   employeeSkills,
   skills,
+  refreshing,
+  onRefreshCapacity,
   onBookAllocation,
 }: {
   employees: QueryRows
@@ -116,6 +119,8 @@ export function ResourceAllocationPanel({
   capacity: QueryRows
   employeeSkills: QueryRows
   skills: QueryRows
+  refreshing?: boolean
+  onRefreshCapacity?: () => void
   onBookAllocation?: () => void
 }) {
   const { t } = useTranslation()
@@ -158,6 +163,7 @@ export function ResourceAllocationPanel({
         const remaining = Number(c.remainingHours ?? 0)
         return {
           id: String(c.id),
+          period: capacityPeriod(c),
           label:
             (empId && empName.get(empId)) ||
             (resourceId && resName.get(resourceId)) ||
@@ -200,23 +206,38 @@ export function ResourceAllocationPanel({
         <div>
           <h2 className="text-lg font-semibold">{t("projects.resourceAllocation.title")}</h2>
           <p className="text-sm text-muted-foreground">
-            Live capacity = available − leave − allocations − actual timesheet hours (snapshot table).
+            Remaining hours account for approved leave, hours worked and outstanding bookings.
+            Time logged against a booking reduces the hours still booked.
           </p>
         </div>
-        {onBookAllocation ? (
-          <button
-            type="button"
-            className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground"
-            onClick={onBookAllocation}
-          >
-            Book allocation
-          </button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {onRefreshCapacity && (
+            <button
+              type="button"
+              className="inline-flex h-8 items-center rounded-md border px-3 text-sm font-medium disabled:opacity-50"
+              disabled={refreshing}
+              onClick={onRefreshCapacity}
+            >
+              {refreshing ? "Refreshing…" : "Refresh capacity and 90-day forecast"}
+            </button>
+          )}
+          {onBookAllocation ? (
+            <button
+              type="button"
+              className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground"
+              onClick={onBookAllocation}
+            >
+              Book allocation
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {capacityRows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No capacity snapshots yet. Book an allocation or approve leave to materialise remaining hours.
+          {onRefreshCapacity
+            ? "Refresh capacity to see working hours for active employees."
+            : "No capacity data yet. A booking, approved leave or a time entry updates these hours."}
         </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
@@ -224,10 +245,10 @@ export function ResourceAllocationPanel({
             <thead>
               <tr className="border-b border-border bg-muted/40 text-left">
                 <th className="px-3 py-2">Resource</th>
-                <th className="px-3 py-2 text-right">Available</th>
+                <th className="px-3 py-2 text-right">Calendar</th>
                 <th className="px-3 py-2 text-right">Leave</th>
-                <th className="px-3 py-2 text-right">Allocated</th>
-                <th className="px-3 py-2 text-right">Actual</th>
+                <th className="px-3 py-2 text-right">Still booked</th>
+                <th className="px-3 py-2 text-right">Worked</th>
                 <th className="px-3 py-2 text-right">Remaining</th>
                 <th className="px-3 py-2">Skills (soft match)</th>
               </tr>
@@ -235,7 +256,10 @@ export function ResourceAllocationPanel({
             <tbody>
               {capacityPager.pageRows.map((row) => (
                 <tr key={row.id} className="border-b border-border last:border-0">
-                  <td className="px-3 py-2 font-medium">{row.label}</td>
+                  <td className="px-3 py-2 font-medium">
+                    {row.label}
+                    <div className="whitespace-nowrap text-xs font-normal text-muted-foreground">{row.period}</div>
+                  </td>
                   <td className="px-3 py-2 text-right">{row.available.toFixed(1)}h</td>
                   <td className="px-3 py-2 text-right">{row.leave.toFixed(1)}h</td>
                   <td className="px-3 py-2 text-right">{row.allocated.toFixed(1)}h</td>
@@ -313,6 +337,7 @@ export function ResourceUtilisationPanel({
         return {
           id: String(u.id),
           employee: (empName.get(empId) ?? empId) || "—",
+          period: capacityPeriod(u),
           available: Number(u.availableHours ?? 0),
           billable: Number(u.billableHours ?? 0),
           nonBillable: Number(u.nonBillableHours ?? 0),
@@ -329,13 +354,12 @@ export function ResourceUtilisationPanel({
       <div>
         <h2 className="text-lg font-semibold">Utilisation</h2>
         <p className="text-sm text-muted-foreground">
-          Available hours (calendar capacity) vs billable and non-billable timesheet hours.
+          Utilisation compares hours worked with scheduled hours after holidays and approved leave.
         </p>
       </div>
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No utilisation snapshots yet. Validate timesheets or refresh utilisation to materialise
-          rows.
+          Log time or refresh utilisation to see hours worked.
         </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
@@ -353,7 +377,10 @@ export function ResourceUtilisationPanel({
             <tbody>
               {rowsPager.pageRows.map((row) => (
                 <tr key={row.id} className="border-b border-border last:border-0">
-                  <td className="px-3 py-2 font-medium">{row.employee}</td>
+                  <td className="px-3 py-2 font-medium">
+                    {row.employee}
+                    <div className="whitespace-nowrap text-xs font-normal text-muted-foreground">{row.period}</div>
+                  </td>
                   <td className="px-3 py-2 text-right">{row.available.toFixed(1)}h</td>
                   <td className="px-3 py-2 text-right">{row.billable.toFixed(1)}h</td>
                   <td className="px-3 py-2 text-right">{row.nonBillable.toFixed(1)}h</td>

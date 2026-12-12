@@ -71,6 +71,7 @@ export const posFormConfigs = (t: TFunction): Record<PosFormAction, FormConfig> 
           { id: "config-journal", type: "select", name: "journalId", label: t("pos.admin.forms.fields.journal", { defaultValue: "Sales journal" }), required: true, options: [] },
           { id: "config-pricelist", type: "select", name: "pricelistId", label: t("pos.admin.forms.fields.pricelist", { defaultValue: "Pricelist" }), required: true, options: [] },
           { id: "config-payment-method", type: "select", name: "paymentMethodId", label: t("pos.admin.forms.fields.paymentMethod", { defaultValue: "Payment method" }), required: true, options: [] },
+          { id: "config-post-receipts", type: "checkbox", name: "postReceipts", label: t("pos.payment.postReceipts"), defaultValue: false },
           { id: "config-additional-methods", type: "multiselect", name: "additionalMethodIds", label: t("pos.payment.additionalMethods"), options: [] },
         ],
       },

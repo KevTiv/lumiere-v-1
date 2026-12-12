@@ -1,6 +1,7 @@
 "use client"
 
 
+import { invalidateCapacity } from "./capacity-refresh"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 /**
  * Projects hooks — Phase 4 of API Gateway Refactor
@@ -39,7 +40,7 @@ function invalidateTimesheetQueues(
   void qc.invalidateQueries({ queryKey: ['timesheets-unbilled', k] })
   void qc.invalidateQueries({ queryKey: ['project-timesheet-approvals', k] })
   void qc.invalidateQueries({ queryKey: ['project-margin-by-project', k] })
-  void qc.invalidateQueries({ queryKey: ['resource-utilisation-by-employee', k] })
+  void invalidateCapacity(qc, organizationId, "timesheet")
 }
 
 function resolveTimesheetBatchStatus(
@@ -306,7 +307,7 @@ export function useCreateResourceAllocation(organizationId: bigint, companyId?: 
     onSuccess: () => {
       const k = rqBigIntKey(organizationId)
       void qc.invalidateQueries({ queryKey: ['resource-allocations', k] })
-      void qc.invalidateQueries({ queryKey: ['resource-capacity-by-employee', k] })
+      void invalidateCapacity(qc, organizationId, "booking")
     },
   })
 }
@@ -996,11 +997,7 @@ export function useRefreshCapacityForecast(organizationId: bigint, companyId?: b
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error((await r.text().catch(() => '')) || 'Failed to refresh forecast')
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({
-        queryKey: ['capacity-forecast-by-employee', rqBigIntKey(organizationId)],
-      })
-    },
+    onSuccess: () => invalidateCapacity(qc, organizationId, "booking"),
   })
 }
 

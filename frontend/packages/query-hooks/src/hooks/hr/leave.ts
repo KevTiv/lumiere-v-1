@@ -1,6 +1,7 @@
 "use client"
 
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { invalidateCapacity } from "../capacity-refresh"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { apiFetch, fetchQueryList, type QueryRows, rqBigIntKey } from "../../http"
 import type {
@@ -123,6 +124,8 @@ function invalidateLeaveWorklists(queryClient: QueryClient, organizationId: bigi
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ['hr-leave-requests', key] }),
     queryClient.invalidateQueries({ queryKey: ['hr-leaves-to-approve', key] }),
+    queryClient.invalidateQueries({ queryKey: ['hr-leave-allocations', key] }),
+    invalidateCapacity(queryClient, organizationId, "schedule"),
   ])
 }
 
@@ -175,10 +178,12 @@ export function useResetLeaveToDraft(organizationId: bigint, companyId: bigint) 
   const qc = useQueryClient()
   return useMutation<void, Error, ScalarId>({
     mutationFn: async (leaveId) => {
-      const { urlPath, init } = stdbBffCommandPost("reset_leave_to_draft", { companyId: companyId, leaveId: toScalarU64(leaveId) })
+      const id = toScalarU64(leaveId)
+      const { urlPath, init } = stdbBffCommandPost("reset_leave_to_draft", { companyId, leaveId: id })
 
       const r = await apiFetch(urlPath, init)
-      if (!r.ok) throw new Error('Failed to reset leave to draft')
+      if (!r.ok) throw new Error(await responseErrorMessage(r))
+      await readLeaveStateEffect(organizationId, companyId, id, ["Draft"], "Leave did not return to draft")
     },
     onSuccess: () => invalidateLeaveWorklists(qc, organizationId),
   })

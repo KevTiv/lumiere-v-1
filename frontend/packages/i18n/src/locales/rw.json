@@ -6230,7 +6230,26 @@
       "confirmExternal": "Namaze kwakira ubwishyu bwose butatanzwe mu ntoki.",
       "pendingOrder": "Genzura igurisha rya {{amount}} mbere yo kwakira ubundi bwishyu.",
       "checkReceipt": "Genzura inyemezabwishyu",
-      "retry": "Ongera ugerageze iri gurisha"
+      "retry": "Ongera ugerageze iri gurisha",
+      "postReceipts": "Andika ibyagurishijwe n’ibyasubijwe mu ibaruramari no mu bubiko",
+      "integrated": "Kwandika ubwishyu bihindura ibaruramari n’ibiri mu bubiko.",
+      "standalone": "Iyi kashi yandika inyemezabwishyu gusa. Ibaruramari n’ububiko bicungwa ukwabyo."
+    },
+    "refund": {
+      "title": "Andika ibyasubijwe",
+      "changed": "Ibyasubijwe byahindutse. Ongera ufungure inyemezabwishyu ubigenzure.",
+      "unverified": "Nta nyemezabwishyu ihuye n’isubizwa ry’amafaranga iraboneka. Banza ugenzure kashi.",
+      "explain": "Inyemezabwishyu #{{id}}. Hitamo ibicuruzwa byuzuye. Ibyasubijwe birasubira mu bubiko. Nta mafaranga yoherezwa hano.",
+      "saved": "Gusubiza amafaranga byanditswe ku nyemezabwishyu {{ticket}}.",
+      "storage": "Ntibishoboka kubika amakuru yo kugarura inyandiko. Banza ugenzure igihe cy’akazi.",
+      "unavailable": "Nta bicuruzwa byemejwe bishobora gusubizwa mu minsi 30 nyuma yo kugurishwa.",
+      "session": "Fungura igihe kimwe cy’akazi kuri kashi yagurishije.",
+      "remaining": "Hasigaye {{left}} bishobora gusubizwa",
+      "total": "Amafaranga yose yasubijwe",
+      "confirm": "Nagenzuye ibyasubijwe n’amafaranga yamaze gusubizwa kuri buri buryo bwo kwishyura.",
+      "pending": "Banza ugenzure inyemezabwishyu yabitswe. Ntusubize umukiriya amafaranga ubwa kabiri.",
+      "retry": "Ongera ugerageze kwandika ibyasubijwe",
+      "record": "Andika amafaranga yasubijwe"
     }
   },
   "manufacturing": {

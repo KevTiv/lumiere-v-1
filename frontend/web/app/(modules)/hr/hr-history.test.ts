@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { LeaveApprovalTimelinePanel } from "./hr-panels"
 import { readFileSync } from "node:fs"
 import { headcountHistory, hrDateMs, leaveInHistory } from "./hr-history"
 
@@ -60,5 +63,18 @@ test("future hires do not extend all history and future-only ranges have no snap
     assert.ok(values.length > 0)
     assert.equal(values.at(-1)?.Headcount, 1)
     assert.ok(values.every(v => !v.month.includes("2030")))
+  }
+})
+
+test("approved leave shows the cancellation limitation only after final approval", () => {
+  const timeline = (state: unknown) =>
+    renderToStaticMarkup(createElement(LeaveApprovalTimelinePanel, { record: { state } }))
+  for (const state of ["Validated", { tag: "Validated" }, { validated: [] }]) {
+    const html = timeline(state)
+    assert.match(html, /Cancellation is unavailable here/)
+    assert.doesNotMatch(html, /\[object Object\]/)
+  }
+  for (const state of ["Draft", "Confirm", { tag: "ValidatedOne" }, "Refused"]) {
+    assert.doesNotMatch(timeline(state), /Cancellation is unavailable here/)
   }
 })

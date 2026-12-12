@@ -29,6 +29,8 @@ pub fn run_projects_wave_a_test(ctx: &ReducerContext) -> Result<(), String> {
 pub fn run_projects_wave_c_test(ctx: &ReducerContext) -> Result<(), String> {
     wave_c_test::test_capacity_after_leave_and_time(ctx)
         .map_err(|e| format!("capacity_after_leave_and_time: {e}"))?;
+    wave_c_test::test_hr_holiday_seed_refreshes_saved_periods(ctx)
+        .map_err(|e| format!("hr_holiday_seed_refreshes_saved_periods: {e}"))?;
     wave_c_test::test_over_allocation_rejected(ctx)
         .map_err(|e| format!("over_allocation_rejected: {e}"))?;
     wave_c_test::test_milestone_and_wbs(ctx).map_err(|e| format!("milestone_and_wbs: {e}"))?;

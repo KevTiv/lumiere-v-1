@@ -22,7 +22,7 @@ pub struct AccountingOperationReceipt {
     pub created_by: Identity,
 }
 
-fn receipt_id(
+pub(crate) fn receipt_id(
     organization_id: u64,
     company_id: u64,
     action_kind: &str,

@@ -5936,7 +5936,26 @@
       "confirmExternal": "Nimepokea malipo yote yasiyo ya pesa taslimu.",
       "pendingOrder": "Thibitisha mauzo ya {{amount}} kabla ya kupokea malipo mengine.",
       "checkReceipt": "Kagua risiti",
-      "retry": "Jaribu mauzo yale yale tena"
+      "retry": "Jaribu mauzo yale yale tena",
+      "postReceipts": "Rekodi mauzo na marejesho kwenye hesabu na stoo wakati wa malipo",
+      "integrated": "Kurekodi malipo husasisha stoo na maingizo ya uhasibu.",
+      "standalone": "Kaunta hii hurekodi risiti tu. Stoo na uhasibu hushughulikiwa kando."
+    },
+    "refund": {
+      "title": "Rekodi marejesho",
+      "changed": "Marejesho yamebadilika. Fungua risiti tena ili ukague.",
+      "unverified": "Hakuna risiti ya marejesho iliyothibitishwa. Kagua kaunta kabla ya kujaribu tena.",
+      "explain": "Risiti #{{id}}. Chagua idadi kamili. Bidhaa zilizorejeshwa zitarudi kwenye stoo. Hakuna pesa zitakazotumwa hapa.",
+      "saved": "Marejesho yamerekodiwa kwenye risiti {{ticket}}.",
+      "storage": "Hifadhi ya kurejesha taarifa haipatikani. Kagua zamu kabla ya kuendelea.",
+      "unavailable": "Hakuna bidhaa zilizothibitishwa zinazoweza kurejeshwa ndani ya siku 30 tangu mauzo.",
+      "session": "Fungua zamu moja kwenye kaunta ya mauzo haya.",
+      "remaining": "{{left}} zinaweza kurejeshwa",
+      "total": "Jumla ya marejesho",
+      "confirm": "Nimekagua bidhaa zilizorejeshwa na kiasi kilichorudishwa kwa kila njia ya malipo.",
+      "pending": "Kagua risiti iliyohifadhiwa kwanza. Usimrudishie mteja pesa tena.",
+      "retry": "Jaribu kurekodi marejesho haya tena",
+      "record": "Rekodi marejesho"
     }
   },
   "manufacturing": {
