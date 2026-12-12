@@ -65,6 +65,9 @@ async fn page_context(
     let companies = authorize_reducer_company_scope(&context, vec![company_id]).await?;
     let context = context.with_company_scope(companies)?;
     context.require_current_placement(&state.organization_placements)?;
+    if module == PersonalPageModule::FarmBatches {
+        crate::routes::farm_batches::require_farm_pack(&context, company_id).await?;
+    }
     Ok(context)
 }
 

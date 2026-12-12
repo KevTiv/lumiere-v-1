@@ -553,6 +553,10 @@ test("page commands open the native editor across modules without broadening bus
     "module:inventory",
   )
   assert.equal(
+    getAssistantCapability("farm-batches.page.edit")?.permission.resource,
+    "farm_batch",
+  )
+  assert.equal(
     getAssistantCapability("trackers.page.edit")?.permission.resource,
     "dashboard:analytics",
   )
