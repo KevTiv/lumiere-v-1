@@ -16,6 +16,7 @@ import {
   isoDate,
   openEntityCreate,
   scalarQueryId,
+  selectEntityRowById,
   signIn,
   smokeName,
   submitForm,
@@ -80,27 +81,38 @@ async function worklistSnapshot(page: Page, timesheetId: number) {
   }
 }
 
-async function runTimesheetAction(page: Page, timesheetId: number, actionId: string, reducer: string): Promise<Response> {
+async function selectTimesheet(page: Page, timesheetId: number) {
   await gotoModule(page, "/projects", "projects")
   await selectModuleTab(page, "projects", "timesheets")
-  const timesheetRow = page.getByTestId(`entity-row-${timesheetId}`)
-  await expect(timesheetRow).toBeVisible({ timeout: 30_000 })
-  await timesheetRow.click()
-  const action = page.getByTestId(`entity-action-${actionId}`)
+  await selectEntityRowById(page, timesheetId)
+}
+
+async function validateTimesheet(page: Page, timesheetId: number): Promise<Response> {
+  await selectTimesheet(page, timesheetId)
+  const action = page.getByTestId("entity-action-validate-timesheets")
   await expect(action).toBeEnabled()
   const [response] = await Promise.all([
-    page.waitForResponse((candidate) => matchesOperationResponse(candidate, reducer), { timeout: 30_000 }),
+    page.waitForResponse((candidate) => matchesOperationResponse(candidate, "validate_timesheets"), { timeout: 30_000 }),
     action.click(),
   ])
   return response
 }
 
+async function rejectTimesheet(page: Page, timesheetId: number): Promise<Response> {
+  await selectTimesheet(page, timesheetId)
+  await page.getByTestId("entity-action-reject-timesheets").click()
+  const form = page.getByTestId("form-modal-projects-reject-timesheets")
+  await expect(form).toBeVisible()
+  await fillField(form, "reason", "Recorded hours differ from the approved work log.")
+  const [response] = await Promise.all([
+    page.waitForResponse((candidate) => matchesOperationResponse(candidate, "reject_timesheets"), { timeout: 30_000 }),
+    submitForm(page, "projects-reject-timesheets"),
+  ])
+  return response
+}
+
 async function billTimesheetThroughUi(page: Page, timesheetId: number): Promise<Response> {
-  await gotoModule(page, "/projects", "projects")
-  await selectModuleTab(page, "projects", "timesheets")
-  const timesheetRow = page.getByTestId(`entity-row-${timesheetId}`)
-  await expect(timesheetRow).toBeVisible({ timeout: 30_000 })
-  await timesheetRow.click()
+  await selectTimesheet(page, timesheetId)
   const action = page.getByTestId("entity-action-bill-timesheets")
   await expect(action).toBeEnabled()
   await action.click()
@@ -226,7 +238,7 @@ test.describe("COV-10 exact timesheet validation / rejection", { tag: ["@p0", "@
 
     // Separation of duties through the UI: the logger cannot validate.
     const beforeSelfValidation = await canonicalRow(page, "timesheets", toValidate)
-    const selfValidation = await runTimesheetAction(page, toValidate, "validate-timesheets", "validate_timesheets")
+    const selfValidation = await validateTimesheet(page, toValidate)
     expect(selfValidation.status()).toBe(422)
     expect(await worklistSnapshot(page, toValidate)).toEqual({ toValidate: draft, unbilled: null })
     expect(await canonicalRow(page, "timesheets", toValidate)).toEqual(beforeSelfValidation)
@@ -240,7 +252,7 @@ test.describe("COV-10 exact timesheet validation / rejection", { tag: ["@p0", "@
       const validatorIdentity = await sessionActor(validatorPage)
       expect(validatorIdentity).not.toBe(loggerIdentity)
 
-      const validated = await runTimesheetAction(validatorPage, toValidate, "validate-timesheets", "validate_timesheets")
+      const validated = await validateTimesheet(validatorPage, toValidate)
       expect(validated.ok()).toBe(true)
       const validatedEffect = {
         toValidate: null,
@@ -279,11 +291,12 @@ test.describe("COV-10 exact timesheet validation / rejection", { tag: ["@p0", "@
       const billedWorklist = { toValidate: null, unbilled: null }
 
       // A rejected entry leaves the draft worklist and never reaches billing.
-      // Its `rejected` state is not projected yet (see the status card).
-      const rejected = await runTimesheetAction(validatorPage, toReject, "reject-timesheets", "reject_timesheets")
+      const rejected = await rejectTimesheet(validatorPage, toReject)
       expect(rejected.ok()).toBe(true)
       const rejectedEffect = { toValidate: null, unbilled: null }
       await expect.poll(() => worklistSnapshot(page, toReject), { timeout: 30_000 }).toEqual(rejectedEffect)
+      const rejectedRow = await canonicalRow(page, "timesheets", toReject)
+      expect(rejectedRow.validationStatus ?? rejectedRow.validation_status).toBe("rejected")
       const staleReject = await replay(validatorPage, rejected.request())
       expect(staleReject.status()).toBe(422)
       expect(await worklistSnapshot(page, toReject)).toEqual(rejectedEffect)
