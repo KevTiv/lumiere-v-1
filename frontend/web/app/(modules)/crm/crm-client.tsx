@@ -32,6 +32,7 @@ import { CrmPipelineAdminPanel } from "./crm-pipeline-admin-panel"
 import { CrmCountryPackPanel } from "./crm-country-pack-panel"
 import { LeadScorePanel } from "./lead-score-panel"
 import { CrmInboxPanel } from "./crm-inbox-panel"
+import { ContactFollowupPanel } from "./contact-followup-panel"
 import { RelationshipInsightPanel } from "./relationship-insight-panel"
 import { SegmentRulesPanel } from "./segment-rules-panel"
 import { useCrmModuleSubscription } from "@/lib/module-subscription-hooks"
@@ -1348,6 +1349,9 @@ function CrmClientLoaded({
           label: t("crm.relationships.tabLabel", "Relationships"),
           content: (record) => (
             <div className="space-y-4">
+              {contactsRead.state.status === "ready" && activitiesRead.state.status === "ready" &&
+                <ContactFollowupPanel key={String(record.id)} contact={record} activities={activities}
+                  scope={{ organizationId: orgId, companyId: operatingCompanyId }} />}
               <RelationshipInsightPanel
                 organizationId={organizationId}
                 contactId={rowIdBigInt(record)}
@@ -1405,7 +1409,7 @@ function CrmClientLoaded({
         },
       ],
     }),
-    [t, organizationId, operatingCompanyId, renderRecordActions],
+    [t, organizationId, operatingCompanyId, renderRecordActions, contactsRead.state.status, activitiesRead.state.status, activities, orgId],
   )
 
   const moduleConfig = useMemo((): ModuleConfig => {

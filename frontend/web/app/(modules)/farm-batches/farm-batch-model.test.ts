@@ -7,6 +7,8 @@ import { processingRunLinks, processingPosition, processingReturnHref } from "./
 import { farmPageCursors, farmPageHref } from "./farm-pagination"
 import { farmEventPrefill } from "./farm-assistant-prefill"
 import { farmPerformanceSeries } from "./farm-performance"
+import { farmAgeCutoff, farmAgeObservation, farmMarginEstimate } from "./farm-age-comparison"
+import type { FarmBatchDetail, FarmMetrics } from "./farm-batch-model"
 import {
   FarmApiError,
   eventSummary,
@@ -219,4 +221,39 @@ test("processing links target the same event, order, scoped run and list positio
   order.searchParams.set("farmBatch", "../orders")
   assert.equal(processingReturnHref(order.searchParams, 2, 4097n), null)
   assert.equal(processingRunLinks(search, scope, "42", "301", "18446744073709551616"), null)
+})
+
+test("age snapshots compare elapsed dates, skip later events and never interpolate missing weigh-ins", () => {
+  const cutoff = "2024-02-29"
+  assert.equal(farmAgeCutoff("2024-02-15", 14, cutoff), cutoff)
+  assert.equal(farmAgeCutoff("2024-02-08", 21, cutoff), cutoff)
+  assert.equal(farmAgeCutoff("2024-02-02", 28, cutoff), null)
+  assert.equal(farmAgeCutoff("2024-02-30", 14, cutoff), null)
+  const sample: FarmEvent = { id: "1", revision: 1, kind: "weighIn", businessDate: cutoff, sampleCount: 2, totalWeightKg: 3 }
+  const batch: FarmBatchDetail = {
+    id: "10", revision: 8, reference: "A", species: "chicken", startDate: "2024-02-15", location: "A",
+    asOf: cutoff, liveHeadcount: 10, metrics: { asOf: cutoff } as FarmMetrics,
+    events: [
+      sample,
+      { id: "2", revision: 1, kind: "feedUsage", businessDate: cutoff, feedProduct: "Starter", quantityKg: 36 },
+      { id: "3", revision: 1, kind: "feedUsage", businessDate: "2024-03-01", feedProduct: "Grower", quantityKg: 8 },
+    ],
+  }
+  const result = farmAgeObservation(batch, batch, cutoff)
+  assert.deepEqual(result?.sample, { id: "1", count: 2, meanKg: 1.5 })
+  assert.equal(result?.recordedFeedKg, 36)
+  const changed = (edits: Partial<FarmBatchDetail>) => farmAgeObservation(batch, { ...batch, ...edits }, cutoff)
+  assert.equal(changed({ events: [sample, { ...sample, id: "7" }] })?.sample, null)
+  assert.equal(changed({ events: [{ ...sample, businessDate: "2024-02-28" }] })?.sample, null)
+  assert.equal(changed({ events: [] })?.recordedFeedKg, null)
+  assert.equal(changed({ id: "11" }), null)
+  assert.equal(changed({ revision: 9 }), null)
+  assert.equal(changed({ asOf: "2024-03-01" }), null)
+})
+
+test("farm scenario requires explicit costs and keeps negative margin visible", () => {
+  assert.deepEqual(farmMarginEstimate("25", "3000", "3100"), { revenue: 75000, margin: -2500 })
+  assert.equal(farmMarginEstimate("25", "3000", ""), null)
+  assert.equal(farmMarginEstimate("0", "3000", "3100"), null)
+  assert.equal(farmMarginEstimate("25", "-3000", "3100"), null)
 })

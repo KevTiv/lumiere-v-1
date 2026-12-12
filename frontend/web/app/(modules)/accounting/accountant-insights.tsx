@@ -18,6 +18,7 @@ import { serializeHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/
 import { invoiceRecordPageHref } from "@lumiere/erp-shared/record-links"
 import { HistoryPeriodSelect } from "@lumiere/ui/components/history-period-select"
 import type { AccountantOverviewData } from "./accountant-overview-model"
+import { PaymentTimingPreview } from "./payment-timing-preview"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 
 type ChartWidget = BarChartWidget | AreaChartWidget
@@ -206,6 +207,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
         </>)}
         {chart(budgets, model.budgets.state, `${t("accounting.insights.budgetHint")} ${model.companyCurrencyId && model.companyCurrencyId !== model.selectedId ? t("accounting.insights.budgetCurrencyHint", { currency: model.currencies.find((item) => item.id === model.companyCurrencyId)?.label ?? `#${model.companyCurrencyId}` }) : ""}`, <>{head(t("accounting.insights.budget"), plannedLabel, actualLabel)}<TableBody>{model.budgets.value?.map((point) => <tr key={point.id} className="border-b last:border-0"><th scope="row" className="max-w-48 break-words py-3 pr-3 text-left font-normal">{point.name} (#{point.id})</th><td className="px-2 py-3">{money(point.planned)}</td><td className="pl-2 py-3">{money(point.actual)}<span className="block text-muted-foreground">{t("accounting.insights.variance")}: {money(point.variance)}</span></td></tr>)}</TableBody></>, "crossovered_budget")}
       </div>
+      <PaymentTimingPreview key={agingScope} model={model} money={money} date={date} />
       <nav aria-label={t("accounting.insights.browse")} className="flex flex-wrap gap-2">
         {[{ tab: "invoices", label: t("accounting.insights.browseInvoices") }, { tab: "bills", label: t("accounting.insights.browseBills") }].map((item) => <Link key={item.tab} className="inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" href={`/accounting?tab=${item.tab}&filter=${encodeURIComponent(`currencyId:${model.selectedId}`)}`}>{item.label}<ArrowUpRight className="size-3.5" /></Link>)}
         <Link className="inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" href="/accounting?tab=budgets">{t("accounting.insights.browseBudgets")}<ArrowUpRight className="size-3.5" /></Link>

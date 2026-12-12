@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { materialStockPreview } from "./manufacturing-material-stock"
+import { materialStockPreview, productionDemand } from "./manufacturing-material-stock"
 import { readManufacturingStockMoves } from "./manufacturing-stock-moves"
 
 const order = {
@@ -58,11 +58,37 @@ describe("materialStockPreview", () => {
   const product = { id: "13", organizationId: "2", name: "Feed", uomId: "5", tracking: "none", active: true }
   const quant = {
     ...scope, id: "9007199254740997", productId: "13", locationId: "77", quantity: 20,
-    availableQuantity: 4, isOutdated: false, lotId: null, ownerId: null, packageId: null,
+    availableQuantity: 4, isOutdated: false, productVariantId: null, lotId: null, ownerId: null, packageId: null,
   }
   const sources = {
     boms: [bom], lines: [line, { ...line, id: "102", productQty: 1 }], products: [product], quants: [quant],
   }
+  it("pools demand without allocating the same available stock to multiple orders", () => {
+    const open = { ...plan, state: { tag: "Confirmed" } }
+    const orders = [
+      open, { ...open, id: "9007199254740997", state: "Planned" },
+      { ...open, id: "23", companyId: "4098" }, { ...open, id: "24", state: "Cancelled" },
+      { ...open, id: "25", state: "Done" }, { ...open, id: "26", moveRawIds: ["123"], moveRawCount: 1 },
+      { ...open, id: "27", locationSrcId: "78" }, { ...open, id: "28", productQty: undefined },
+    ]
+    const result = productionDemand(orders, { ...sources, quants: [{ ...quant, availableQuantity: 9 }] }, 2n, 4097n)
+    assert.deepEqual(result?.rows[0]?.orderIds, ["22", "9007199254740997"])
+    assert.equal(result?.rows[0]?.required, 12)
+    assert.equal(result?.rows[0]?.stock?.shortage, 3)
+    assert.equal(result?.rows[1]?.stock, null)
+    assert.deepEqual(result?.unverified, ["28"])
+    assert.equal(productionDemand([open, open], sources, 2n, 4097n), null)
+  })
+
+  it("does not claim coverage for mixed units, stale inventory or duplicate BOMs", () => {
+    const open = { ...plan, state: "Confirmed" }
+    for (const changes of [{ boms: [bom, bom] }, { products: [{ ...product, uomId: "1" }] }]) {
+      const result = productionDemand([open], { ...sources, ...changes }, 2n, 4097n)
+      assert.deepEqual(result, { rows: [], unverified: ["22"] })
+    }
+    assert.equal(productionDemand([open], { ...sources, quants: [{ ...quant, isOutdated: true }] }, 2n, 4097n)?.rows[0]?.stock, null)
+  })
+
   it("scales all owned lines, aggregates duplicate components and subtracts available stock at the exact source", () => {
     const quants = [
       { ...quant, companyId: "4098" }, { ...quant, locationId: "78" },
@@ -81,6 +107,7 @@ describe("materialStockPreview", () => {
     for (const quants of [
       [], [quant, quant], [{ ...quant, organizationId: "3" }], [{ ...quant, companyId: "4098" }],
       [{ ...quant, isOutdated: true }], [{ ...quant, isOutdated: undefined }], [{ ...quant, ownerId: undefined }],
+      [{ ...quant, productVariantId: undefined }], [{ ...quant, productVariantId: "99" }],
       [{ ...quant, availableQuantity: undefined }], [{ ...quant, availableQuantity: NaN }],
       [{ ...quant, availableQuantity: 30 }], [{ ...quant, quantity: -1 }],
     ]) {

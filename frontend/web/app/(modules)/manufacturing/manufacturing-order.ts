@@ -4,6 +4,14 @@ import { compatNumberToDate, isoToDate, stdbTimestampToDate } from '@lumiere/erp
 type Row = Record<string, unknown>;
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
+/** Only released, non-terminal orders contribute to material or workcenter plans. */
+export function productionPlanningState(value: unknown) {
+  const state = variantTag(value).toLowerCase();
+  if (['confirmed', 'planned', 'progress', 'toclose'].includes(state)) return 'open';
+  if (['draft', 'cancel', 'cancelled', 'done'].includes(state)) return 'excluded';
+  return 'unknown';
+}
+
 /** Where a manufacturing order's page lives. */
 export function manufacturingOrderHref(order: Row): string | undefined {
   return order.id == null ? undefined : `/manufacturing/orders/${String(order.id)}`;

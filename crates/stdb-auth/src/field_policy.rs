@@ -239,10 +239,95 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
         "Product",
         &["available_in_pos", "currency_id", "taxes_id"],
     ),
-    ("warehouses", "Warehouse", &["lot_stock_id", "out_type_id"]),
+    (
+        "warehouses",
+        "Warehouse",
+        &["lot_stock_id", "out_type_id", "resupply_wh_ids"],
+    ),
     // Compare the entire owned BOM against current stock at the source location.
     ("mrp-boms", "MrpBom", &["product_qty", "bom_line_ids"]),
-    ("stock-quants", "StockQuant", &["is_outdated"]),
+    // Source and destination planning must distinguish untracked stock from
+    // a masked variant, expired lot, consignment, or unavailable location.
+    (
+        "stock-quants",
+        "StockQuant",
+        &["is_outdated", "product_variant_id"],
+    ),
+    ("stock-locations", "StockLocation", &["scrap_location"]),
+    (
+        "stock-pickings",
+        "StockPicking",
+        &["scheduled_date", "date_done", "user_id"],
+    ),
+    (
+        "sale-orders",
+        "SaleOrder",
+        &["confirmation_date", "user_id"],
+    ),
+    ("account-moves", "AccountMove", &["invoice_user_id"]),
+    (
+        "proposals",
+        "Proposal",
+        &["deadline", "award_approved_at", "create_date"],
+    ),
+    (
+        "resource-capacity-by-employee",
+        "ResourceCapacitySnapshot",
+        &["period_start", "period_end"],
+    ),
+    (
+        "resource-allocations",
+        "ResourceAllocation",
+        &["date_from", "date_to"],
+    ),
+    (
+        "leave-requests",
+        "HrLeave",
+        &["date_from", "date_to", "deleted_at"],
+    ),
+    ("activities", "Activity", &["date_done"]),
+    (
+        "purchase-order-lines",
+        "PurchaseOrderLine",
+        &["product_variant_id", "display_type"],
+    ),
+    (
+        "sale-order-lines",
+        "SaleOrderLine",
+        &[
+            "product_uom",
+            "product_variant_id",
+            "currency_id",
+            "is_downpayment",
+            "is_expense",
+            "is_service",
+            "is_delivered",
+            "state",
+        ],
+    ),
+    (
+        "stock-moves",
+        "StockMove",
+        &[
+            "date",
+            "date_expected",
+            "owner_id",
+            "product_variant_id",
+            "lot_id",
+            "is_blocked",
+        ],
+    ),
+    (
+        "stock-production-lots",
+        "StockProductionLot",
+        &[
+            "product_variant_id",
+            "owner_id",
+            "expiration_date",
+            "removal_date",
+            "is_scrap",
+        ],
+    ),
 ];
 
 /// Per-resource columns allowed to survive global exclusions when selected by field policy.
@@ -1394,11 +1479,18 @@ mod tests {
     }
 
     #[test]
-    fn operational_projections_include_checkout_and_stock_fields_and_respect_masks() {
+    fn operational_projections_use_generated_columns_and_respect_masks() {
         let operator = field_access(&[
             "module:pos:read",
             "module:manufacturing:read",
             "module:inventory:read",
+            "module:purchasing:read",
+            "module:sales:read",
+            "module:accounting:read",
+            "module:proposals:read",
+            "module:projects:read",
+            "module:hr:read",
+            "activity:read",
         ]);
         for &(resource, row_type, fields) in OPERATIONAL_PROJECTIONS {
             let columns = resolve_http_sql_columns(resource, Some(&operator)).unwrap();
@@ -1418,6 +1510,69 @@ mod tests {
                 assert!(
                     !masked_columns.iter().any(|column| column == field),
                     "mask exposed {resource}.{field}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn availability_reads_include_the_dated_stock_inputs_for_an_inventory_operator() {
+        let operator = field_access(&["module:inventory:read"]);
+        for (resource, required) in [
+            ("warehouses", &["wh_qc_stock_loc_id", "resupply_wh_ids"][..]),
+            ("stock-locations", &["usage", "scrap_location", "active"]),
+            (
+                "stock-quants",
+                &[
+                    "quantity",
+                    "reserved_quantity",
+                    "available_quantity",
+                    "product_variant_id",
+                    "owner_id",
+                    "is_outdated",
+                    "lot_id",
+                ],
+            ),
+            (
+                "stock-moves",
+                &[
+                    "product_uom",
+                    "product_uom_qty",
+                    "quantity_done",
+                    "date_expected",
+                    "product_variant_id",
+                    "owner_id",
+                    "lot_id",
+                    "is_done",
+                    "is_blocked",
+                    "purchase_line_id",
+                    "picking_id",
+                ],
+            ),
+            (
+                "stock-pickings",
+                &["state", "sale_id", "picking_code", "scheduled_date"],
+            ),
+            (
+                "stock-production-lots",
+                &[
+                    "product_variant_id",
+                    "is_locked",
+                    "owner_id",
+                    "is_scrap",
+                    "expiration_date",
+                    "removal_date",
+                ],
+            ),
+        ] {
+            let columns = resolve_http_sql_columns(resource, Some(&operator)).unwrap();
+            for field in ["id", "organization_id", "company_id"]
+                .into_iter()
+                .chain(required.iter().copied())
+            {
+                assert!(
+                    columns.iter().any(|column| column == field),
+                    "missing {resource}.{field} in {columns:?}"
                 );
             }
         }

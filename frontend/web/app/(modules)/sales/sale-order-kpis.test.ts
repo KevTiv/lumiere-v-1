@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { saleOrderKpis } from './sale-order-kpis';
+import { customerActivity } from './customer-activity';
 
 const t = (_key: string, options?: Record<string, unknown>) => String(options?.defaultValue ?? _key);
 const now = new Date(2026, 9, 15, 12);
@@ -66,4 +67,33 @@ test('unresolved currency identities never merge into one unlabeled amount', () 
   const mixed = tile(saleOrderKpis([...unknown, { state: 'Sale', dateOrder: past, amountTotal: 50, currencyId: 1 }], ctx), 'revenue');
   assert.equal(mixed.value, '$50.00');
   assert.match(mixed.hint!, /currency is unavailable/);
+});
+
+test('repeat orders and late deliveries use company-scoped confirmed records and exact ids', () => {
+  const scope = { organizationId: 7n, companyId: 2n };
+  const id = '9007199254740993';
+  const base = { ...scope, partnerId: '4', dateOrder: '2026-03-08', state: 'Sale', commitmentDate: '2026-03-14' };
+  const line = { ...scope, orderId: id, isService: false, isDownpayment: false, productUomQty: 4, qtyDelivered: 3, state: 'Confirmed' };
+  const params = {
+    orgId: 7n, companyId: 2n, history: { status: 'inactive' as const },
+    contacts: [{ ...scope, id: 4, name: 'Cafe' }, { ...scope, id: 4, name: 'Foreign', companyId: 3n }],
+    orders: [
+      { ...base, id, dateOrder: '2026-03-12' }, { ...base, id: 1n },
+      { ...base, id: 2n, companyId: 3n }, { ...base, id: 3n, state: 'Draft' },
+      { ...base, id: 4n, dateOrder: '2026-03-18' }, { ...base, id: 5n, dateOrder: null },
+    ],
+    lines: [line, { ...line, orderId: 1n, qtyDelivered: 4 }, { ...line, orderId: 1n, companyId: 3n }],
+  };
+  const at = Date.parse('2026-03-15');
+  const result = customerActivity(params, at);
+  assert.equal(result?.repeats.length, 1);
+  assert.equal(result?.names.get('4'), 'Cafe');
+  assert.equal(result?.repeats[0]?.days, 4);
+  assert.equal(result?.repeats[0]?.latest.id, id);
+  assert.deepEqual(result?.overdue.map((row) => row.id), [id]);
+  assert.deepEqual(customerActivity({ ...params, lines: null }, at)?.overdue, []);
+  const excluded = [{ isDelivered: true }, { isExpense: true }, { displayType: 'note' }, { state: 'Cancelled' }];
+  assert.deepEqual(customerActivity({ ...params, lines: excluded.map((patch) => ({ ...line, ...patch })) }, at)?.overdue, []);
+  assert.equal(customerActivity({ ...params, orders: [...params.orders, { ...base, id }] }, at), null);
+  assert.equal(customerActivity({ ...params, history: { status: 'invalid', reason: 'invalid-period' } }, at), null);
 });

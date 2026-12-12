@@ -1,4 +1,6 @@
 "use client"
+import { AbsenceCalendarPanel } from "./absence-calendar-panel"
+import { HrCapacityPanel } from "../projects/team-capacity-panel"
 import { workspaceQueueRoutes } from "@lumiere/erp-shared/record-links"
 import { useCompanyReviewQueue } from "@/lib/use-company-review-queue"
 import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
@@ -407,7 +409,7 @@ function HrClientLoaded({
 }: HrClientLoadedProps) {
   useHrModuleSubscription()
   const { t } = useTranslation()
-  const { identity } = useErpSession()
+  const { identity, activeCompanyReady } = useErpSession()
   const { checkPermission, permissionsReady } = useRBAC()
   const router = useRouter()
   const canApproveLeave = permissionsReady !== false && checkPermission("hr_leave", "approve").allowed
@@ -431,10 +433,15 @@ function HrClientLoaded({
 
   const employeesRead = moduleCollection(useEmployees(orgId, initialEmployees))
   const employees = employeesRead.rows
+  const teamReady = activeCompanyReady === true && operatingCompanyId > 0n && permissionsReady === true &&
+    employeesRead.state.status === "ready" && checkPermission("hr_employee", "read").allowed
+  const canReadCapacity = teamReady && checkPermission("module:projects", "read").allowed &&
+    checkPermission("resource_capacity_snapshot", "read").allowed
   const departmentsRead = moduleCollection(useDepartments(orgId, initialDepartments))
   const departments = departmentsRead.rows
   const leavesRead = moduleCollection(useLeaveRequests(orgId, initialLeaves))
   const leaves = leavesRead.rows
+  const canReadAbsences = teamReady && leavesRead.state.status === "ready" && checkPermission("hr_leave", "read").allowed
   const leavesToApproveRead = useCompanyReviewQueue(
     "leaves-to-approve", moduleCollection(useLeavesToApprove(orgId)), orgId, operatingCompanyId,
   )
@@ -1124,7 +1131,12 @@ function HrClientLoaded({
             id: "hr-history-basis",
             title: t("hr.dashboard.historyBasisTitle"),
             content: <p className="text-sm text-muted-foreground">{t("hr.dashboard.historyBasis")}</p>,
-          })]).tabs.flatMap((tab): ModuleTab | ModuleTab[] => {
+          }), ...(canReadAbsences ? [createPageContentSection({
+            id: "approved-absences",
+            title: t("operationalWorkspaces.p3.absences", { defaultValue: "Approved absences" }),
+            content: <AbsenceCalendarPanel key={workspaceScopeKey} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+              employees={employees} leaves={leaves} />,
+          })] : [])]).tabs.flatMap((tab): ModuleTab | ModuleTab[] => {
           if (tab.id === "recruitment") return []
           if (tab.id === "departments" && tab.entityConfig) {
             return {
@@ -1512,6 +1524,12 @@ function HrClientLoaded({
           if (tab.id === "employees" && tab.entityConfig) {
             return {
               ...tab,
+              insightSections: canReadCapacity ? [...(tab.insightSections ?? []), createPageContentSection({
+                id: "team-capacity",
+                title: t("operationalWorkspaces.p3.capacity", { defaultValue: "Team capacity" }),
+                content: <HrCapacityPanel key={workspaceScopeKey} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+                  employees={employees} />,
+              })] : tab.insightSections,
               entityConfig: withInlineEdits(tab.entityConfig, employeeInlineEdits),
             }
           }
@@ -1550,6 +1568,12 @@ function HrClientLoaded({
     [
       moduleConfig,
       allocationRows,
+      orgId,
+      operatingCompanyId,
+      workspaceScopeKey,
+      canReadCapacity,
+      canReadAbsences,
+      leaves,
       leaveAllocationsError,
       employees,
       leaveTypes,

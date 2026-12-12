@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { buildAccountantInsights } from "./accountant-insights-model"
+import { buildAccountantInsights, projectPaymentTiming } from "./accountant-insights-model"
 import { accountingDate } from "./accounting-history"
 import type { AccountantOverviewData, OverviewCollection, OverviewRow } from "./accountant-overview-model"
 
@@ -275,4 +275,32 @@ test("cash is unavailable when a statement lacks its currency or balance, and em
   const none = buildAccountantInsights(data(), 30, "1", now).cash.value
   assert.equal(none?.accounts, 0)
   assert.ok(none?.months.every((point) => point.balance === null))
+})
+
+test("thirty-day collection preview moves only open, upcoming receipts across calendar boundaries", () => {
+  const sample = data({
+    timeZone: "America/New_York",
+    bankStatements: read([{ id: 1, organizationId: 42, companyId: 7, journalId: 4, currencyId: 1, state: "Confirm", date: "2026-10-16", balanceEndReal: 310.01 }]),
+    moves: read([
+      invoice(1, { invoiceDateDue: "2026-10-16", amountResidual: 1.15 }),
+      invoice(2, { invoiceDateDue: "2026-11-14", amountResidual: 0.1 }),
+      invoice(3, { invoiceDateDue: "2026-11-11", moveType: "InInvoice", amountResidual: 3.25 }),
+      invoice(4, { invoiceDateDue: "2026-10-15" }),
+      invoice(5, { invoiceDateDue: null }),
+      invoice(6, { invoiceDateDue: "2026-11-15" }),
+      invoice(7, { invoiceDateDue: "2026-11-03", amountResidual: 0 }),
+      invoice(8, { invoiceDateDue: "2026-11-03", companyId: 8 }),
+      invoice(9, { invoiceDateDue: "2026-11-03", currencyId: 2 }),
+      invoice(10, { invoiceDateDue: "2026-11-03", invoiceDate: "2026-10-20" }),
+    ]),
+  })
+  const model = buildAccountantInsights(sample, "all", "1", now)
+  const delayed = projectPaymentTiming(model, 7)
+  assert.deepEqual(delayed?.entries.map((row) => [row.id, row.delayed]), [["1", false], ["3", false], ["2", true]])
+  assert.equal(delayed?.baseline, -2)
+  assert.equal(delayed?.scenario, -2.1)
+  assert.equal(delayed?.projectedBalance, 307.91)
+  assert.equal(projectPaymentTiming(model, 0)?.scenario, -2)
+  assert.equal(projectPaymentTiming({ ...model, cash: { value: null, state: { status: "denied" } } }, 7)?.projectedBalance, null)
+  assert.equal(projectPaymentTiming({ ...model, aging: { value: null, state: { status: "partial" } } }, 7), null)
 })

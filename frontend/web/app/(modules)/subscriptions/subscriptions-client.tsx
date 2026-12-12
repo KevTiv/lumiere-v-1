@@ -9,6 +9,8 @@ import { ImportMenu } from "@lumiere/ui/components/import-menu"
 import { CurrencyFormatProvider, useCurrencyFormat, useRBAC } from "@lumiere/ui"
 import { useRouter } from "next/navigation"
 import { NewTabLink } from "../../../components/new-tab-link"
+import { useErpSession } from "@lumiere/erp-session"
+import { BillingCalendarPanel } from "./billing-calendar-panel"
 import { SubscriptionOverview } from "./subscription-overview"
 import { SubscriptionCreateDialog } from "./subscription-create-dialog"
 import { inSubscriptionScope, subscriptionQueueHref, eligibleSubscriptionOrders, eligibleSubscriptionPlans, subscriptionInvoices, invoiceOutstanding, subscriptionActionPermissions } from "./subscription-workflow"
@@ -193,6 +195,7 @@ function SubscriptionsClientLoaded({
 }: SubscriptionsClientLoadedProps) {
   useSubscriptionsModuleSubscription()
   const { t } = useTranslation()
+  const { activeCompanyReady } = useErpSession()
   const router = useRouter()
   const [historyPeriod, setHistoryPeriod, invalidHistoryPeriod] = useHistoryPeriod("all")
   const { checkPermission, permissionsReady } = useRBAC()
@@ -268,7 +271,8 @@ function SubscriptionsClientLoaded({
   const { data: accountMoves = [], isLoading: accountMovesLoading, isError: accountMovesError, error: _accountMovesFailure, refetch: _refetchAccountMoves } = useAccountMoves(orgId)
   const { data: accountPayments = [], isLoading: accountPaymentsLoading, isError: accountPaymentsError } = useAccountPayments(orgId)
   const { data: accountMoveLines = [] } = useAccountMoveLines(orgId)
-  const { data: currencies = [] } = useCurrencies()
+  const currenciesRead = moduleCollection(useCurrencies())
+  const currencies = currenciesRead.rows
   const contactsQuery = useContacts(orgId)
 
   const createSubscription = useCreateSubscription(orgId, operatingCompanyId)
@@ -1043,6 +1047,14 @@ function SubscriptionsClientLoaded({
       title: t("subscriptions.workflow.needsAttention"),
       content: <SubscriptionOverview scope={{ organizationId: orgId, companyId: operatingCompanyId }} subscriptions={{ rows: subscriptions, state: dataState.subscriptions }} dueToBill={{ rows: dueToBill, state: dataState["due-to-bill"] }} pastDue={{ rows: pastDue, state: dataState["past-due"] }} canCreate={permissionsReady !== false && checkPermission("subscription", "create").allowed && dataState.subscriptions.status === "ready"} onCreate={() => setCreateOpen(true)} />,
     }),
+    ...(activeCompanyReady === true && dataState.subscriptions.status === "ready" && operatingCompanyId > 0n && permissionsReady === true &&
+      checkPermission("subscription", "read").allowed ? [createPageContentSection({
+        id: "subscription-billing-calendar",
+        title: t("operationalWorkspaces.p3.calendar", { defaultValue: "Billing calendar" }),
+        content: <BillingCalendarPanel key={String(operatingCompanyId)} rows={subscriptions} locale={locale}
+          scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+          currencies={currencyCodeMap(currenciesRead.state.status === "ready" ? currencies : [])} />,
+      })] : []),
     ...(dataState.subscriptions.status === "ready" ? liveSections.filter((section) => section.id === "sub-charts") : []),
     createPageContentSection({
       id: "subscription-history-basis",
