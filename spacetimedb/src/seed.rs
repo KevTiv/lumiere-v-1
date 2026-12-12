@@ -9248,58 +9248,39 @@ Prioritize high-severity findings and cite related records."#,
         metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
     });
 
-    let pos_cash_method = ctx.db.pos_payment_method().insert(PosPaymentMethod {
-        id: 0,
-        organization_id: org_id,
-        name: "Cash Drawer".to_string(),
-        outstanding_account_id: Some(acc_bank.id),
-        receivable_account_id: Some(acc_ar.id),
-        journal_id: Some(journal_bank.id),
-        company_id,
-        config_ids: vec![],
-        is_cash_count: true,
-        is_card_payment: false,
-        use_payment_terminal: None,
-        hide_use_payment_terminal: false,
-        open_cashbox: true,
-        cash_journal_id: Some(journal_bank.id),
-        split_transactions: false,
-        payment_method_type: PaymentMethodType::Cash,
-        image: None,
-        sequence: 1,
-        active: true,
-        create_uid: seeder,
-        create_date: ctx.timestamp,
-        write_uid: seeder,
-        write_date: ctx.timestamp,
-        metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
-    });
-    let pos_card_method = ctx.db.pos_payment_method().insert(PosPaymentMethod {
-        id: 0,
-        organization_id: org_id,
-        name: "Card Terminal".to_string(),
-        outstanding_account_id: Some(acc_bank.id),
-        receivable_account_id: Some(acc_ar.id),
-        journal_id: Some(journal_bank.id),
-        company_id,
-        config_ids: vec![],
-        is_cash_count: false,
-        is_card_payment: true,
-        use_payment_terminal: Some("simulated".to_string()),
-        hide_use_payment_terminal: false,
-        open_cashbox: false,
-        cash_journal_id: None,
-        split_transactions: true,
-        payment_method_type: PaymentMethodType::Card,
-        image: None,
-        sequence: 2,
-        active: true,
-        create_uid: seeder,
-        create_date: ctx.timestamp,
-        write_uid: seeder,
-        write_date: ctx.timestamp,
-        metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
-    });
+    let insert_pos_method = |name: &str, payment_method_type: PaymentMethodType, sequence| {
+        let cash = payment_method_type == PaymentMethodType::Cash;
+        let card = payment_method_type == PaymentMethodType::Card;
+        ctx.db.pos_payment_method().insert(PosPaymentMethod {
+            id: 0,
+            organization_id: org_id,
+            name: name.to_string(),
+            outstanding_account_id: Some(acc_bank.id),
+            receivable_account_id: Some(acc_ar.id),
+            journal_id: Some(journal_bank.id),
+            company_id,
+            config_ids: vec![],
+            is_cash_count: cash,
+            is_card_payment: card,
+            use_payment_terminal: card.then(|| "simulated".to_string()),
+            hide_use_payment_terminal: payment_method_type == PaymentMethodType::DigitalWallet,
+            open_cashbox: cash,
+            cash_journal_id: cash.then_some(journal_bank.id),
+            split_transactions: !cash,
+            payment_method_type,
+            image: None,
+            sequence,
+            active: true,
+            create_uid: seeder,
+            create_date: ctx.timestamp,
+            write_uid: seeder,
+            write_date: ctx.timestamp,
+            metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
+        })
+    };
+    let pos_cash_method = insert_pos_method("Cash Drawer", PaymentMethodType::Cash, 1);
+    let pos_card_method = insert_pos_method("Card Terminal", PaymentMethodType::Card, 2);
+    let pos_wallet_method = insert_pos_method("Mobile Money", PaymentMethodType::DigitalWallet, 3);
     let pos_config_frontdesk = ctx.db.pos_config().insert(PosConfig {
         id: 0,
         organization_id: org_id,
@@ -9365,7 +9346,7 @@ Prioritize high-severity findings and cite related records."#,
         update_stock_quantities: "manual".to_string(),
         auto_validate_terminal_payment: true,
         trusted_config_ids: vec![],
-        payment_method_ids: vec![pos_cash_method.id, pos_card_method.id],
+        payment_method_ids: vec![pos_cash_method.id, pos_card_method.id, pos_wallet_method.id],
         sequence_number: 1,
         cash_journal_id: Some(journal_bank.id),
         cash_register_id: None,
@@ -9375,18 +9356,15 @@ Prioritize high-severity findings and cite related records."#,
         write_date: ctx.timestamp,
         metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
     });
-    ctx.db.pos_payment_method().id().update(PosPaymentMethod {
-        config_ids: vec![pos_config_frontdesk.id],
-        write_uid: seeder,
-        write_date: ctx.timestamp,
-        ..pos_cash_method
-    });
-    ctx.db.pos_payment_method().id().update(PosPaymentMethod {
-        config_ids: vec![pos_config_frontdesk.id],
-        write_uid: seeder,
-        write_date: ctx.timestamp,
-        ..pos_card_method
-    });
+    let pos_card_method_id = pos_card_method.id;
+    for method in [pos_cash_method, pos_card_method, pos_wallet_method] {
+        ctx.db.pos_payment_method().id().update(PosPaymentMethod {
+            config_ids: vec![pos_config_frontdesk.id],
+            write_uid: seeder,
+            write_date: ctx.timestamp,
+            ..method
+        });
+    }
     let _ = ctx.db.pos_loyalty_program().insert(PosLoyaltyProgram {
         id: 0,
         organization_id: org_id,
@@ -9512,7 +9490,7 @@ Prioritize high-severity findings and cite related records."#,
         id: 0,
         organization_id: org_id,
         order_id: 0,
-        payment_method_id: pos_card_method.id,
+        payment_method_id: pos_card_method_id,
         session_id: pos_session_history.id,
         company_id,
         currency_id: usd_currency_id,

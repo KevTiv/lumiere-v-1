@@ -1034,8 +1034,8 @@ export const linkSubcontractorCostForm = (t: TFunction): FormConfig => ({
 /** Wave E — create project integration intent (payroll / calendar / e-invoice). */
 export const newProjectIntegrationIntentForm = (_t: TFunction): FormConfig => ({
   id: "new-project-integration-intent",
-  title: "New project integration intent",
-  description: "Queue payroll export, calendar sync, or e-invoice for the worker",
+  title: "Save an integration request",
+  description: "Provider connections are unavailable. This request will be saved without sending data. Keep credentials out of the payload.",
   sections: [
     {
       id: "intent",

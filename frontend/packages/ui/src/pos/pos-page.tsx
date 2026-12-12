@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@/components/ui/button"
+import { tenderBalance, type PosTender, type RegisterMethod } from "@lumiere/erp-shared/pos-tenders"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
@@ -31,12 +32,12 @@ import {
   type POSOrder,
 } from "@/lib/finance-types"
 
-type PaymentMethod = { id: string; label: string; cash: boolean }
 type FormatAmount = (value: number) => string;
 
 function PaymentDialog({
   total,
   paymentMethods,
+  amountScale,
   pending,
   error,
   canCharge,
@@ -45,20 +46,33 @@ function PaymentDialog({
   onClose,
 }: {
   total: number
-  paymentMethods: readonly PaymentMethod[]
+  paymentMethods: readonly RegisterMethod[]
+  amountScale: number
   pending: boolean
   error: string | null
   canCharge: boolean
   fmt: FormatAmount
-  onComplete: (methodId: string, tendered: number) => Promise<void>
+  onComplete: (tenders: readonly PosTender[]) => Promise<void>
   onClose: () => void
 }) {
   const { t } = useTranslation()
   const [selectedId, setSelectedId] = useState(paymentMethods[0]?.id ?? "")
-  const [tendered, setTendered] = useState("")
+  const [split, setSplit] = useState(false)
+  const [amounts, setAmounts] = useState<Record<string, string>>({})
+  const [confirmed, setConfirmed] = useState(false)
   const method = paymentMethods.find(({ id }) => id === selectedId)
-  const amount = method?.cash ? Number(tendered) : total
-  const sufficient = Number.isFinite(amount) && amount >= total - 0.0001
+  const inputs = split ? paymentMethods : method?.kind === "cash" ? [method] : []
+  const tenders = !split && method && method.kind !== "cash"
+    ? [{ methodId: method.id, amount: total }]
+    : inputs.flatMap(({ id }) => amounts[id] ? [{ methodId: id, amount: Number(amounts[id]) }] : [])
+  const balance = tenderBalance(total, amountScale, paymentMethods, tenders)
+  const valid = balance?.remaining === 0 && (!split || tenders.length >= 2) && (!balance.external || confirmed)
+  const select = (id: string, isSplit: boolean) => {
+    setSplit(isSplit)
+    setSelectedId(id)
+    setAmounts({})
+    setConfirmed(false)
+  }
 
   return (
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
@@ -75,31 +89,46 @@ function PaymentDialog({
             <fieldset disabled={pending} className="flex flex-wrap gap-2">
               <legend className="mb-1.5 text-sm font-medium">{t("pos.payment.method", { defaultValue: "Payment method" })}</legend>
               {paymentMethods.map(({ id, label }) => (
-                <Button key={id} size="sm" variant={id === selectedId ? "default" : "outline"} aria-pressed={id === selectedId} onClick={() => setSelectedId(id)}>
+                <Button key={id} size="sm" variant={!split && id === selectedId ? "default" : "outline"} aria-pressed={!split && id === selectedId} onClick={() => select(id, false)}>
                   {label}
                 </Button>
               ))}
+              {paymentMethods.length > 1 && (
+                <Button size="sm" variant={split ? "default" : "outline"} aria-pressed={split} onClick={() => select("", true)}>
+                  {t("pos.payment.split")}
+                </Button>
+              )}
             </fieldset>
-            {method?.cash && (
-              <label className="block space-y-1.5 text-sm font-medium">
-                <span>{t("pos.payment.amountTendered")}</span>
-                <Input type="number" step="any" min={0} value={tendered} disabled={pending} onChange={(event) => setTendered(event.target.value)} />
-                {sufficient && amount > total ? (
-                  <span className="block text-muted-foreground">{t("pos.payment.change")} {fmt(amount - total)}</span>
-                ) : null}
+            {inputs.map(({ id, label }) => (
+              <label key={id} className="block space-y-1.5 text-sm font-medium">
+                <span>{split ? label : t("pos.payment.amountTendered")}</span>
+                <Input
+                  type="number" step={1 / amountScale} min={0} value={amounts[id] ?? ""} disabled={pending}
+                  onChange={(event) => {
+                    setAmounts({ ...amounts, [id]: event.target.value })
+                    setConfirmed(false)
+                  }}
+                />
               </label>
-            )}
-            {method && !method.cash ? (
-              <p className="text-sm text-muted-foreground">
-                {t("pos.payment.externalPayment", { defaultValue: "Collect payment with the selected method before recording the sale." })}
-              </p>
+            ))}
+            <div role="status" className="text-sm tabular-nums">
+              {!balance ? <span className="text-destructive">{t("pos.payment.invalid")}</span>
+                : balance.remaining > 0 ? <span>{t("pos.payment.remaining")} {fmt(balance.remaining)}</span>
+                : balance.change > 0 ? <span>{t("pos.payment.change")} {fmt(balance.change)}</span> : null}
+            </div>
+            {balance?.external ? (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={confirmed} disabled={pending}
+                  onChange={(event) => setConfirmed(event.target.checked)} />
+                {t("pos.payment.confirmExternal")}
+              </label>
             ) : null}
             {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           </div>
         </ErpModalBody>
         <ErpModalFooter>
           <Button variant="outline" disabled={pending} onClick={onClose}>{t("common.cancel")}</Button>
-          <Button disabled={!canCharge || !method || !sufficient || pending} onClick={() => void onComplete(selectedId, amount)}>
+          <Button disabled={!canCharge || !valid || pending} onClick={() => void onComplete(tenders)}>
             <CheckCircle2 className="h-4 w-4" />
             {pending
               ? t("common.loading", { defaultValue: "Loading…" })
@@ -141,7 +170,10 @@ function ReceiptDialog({ order, fmt, onClose }: { order: POSOrder | null; fmt: F
             <div className="flex justify-between text-muted-foreground"><span>{t("pos.receipt.subtotal")}</span><span>{fmt(order.subtotal)}</span></div>
             <div className="flex justify-between text-muted-foreground"><span>{t("pos.receipt.tax")}</span><span>{fmt(order.taxTotal)}</span></div>
             <div className="flex justify-between font-bold text-base"><span>{t("pos.receipt.total")}</span><span>{fmt(order.total)}</span></div>
-            {order.paymentMethod === "cash" && order.change > 0 && (
+            {order.tenders?.map(({ label, amount }, index) => (
+              <div key={index} className="flex justify-between gap-2"><span>{label}</span><span>{fmt(amount)}</span></div>
+            ))}
+            {order.change > 0 && (
               <div className="flex justify-between text-success"><span>{t("pos.receipt.change")}</span><span>{fmt(order.change)}</span></div>
             )}
           </div>
@@ -177,12 +209,16 @@ export interface POSPageProps {
     sessions: readonly { id: unknown; name: string }[]
     sessionId: string
     setSessionId: (id: string) => void
-    paymentMethods: readonly PaymentMethod[]
+    paymentMethods: readonly RegisterMethod[]
     currency: string | null
     canCharge: boolean
     isCharging: boolean
     checkoutError: string | null
     needsReconciliation: boolean
+    amountScale: number
+    pendingTotal?: number
+    checkReceipt: () => Promise<void>
+    retryCheckout?: () => Promise<void>
     productsLoading: boolean
     productsError: string | null
   }
@@ -196,7 +232,7 @@ export interface POSPageProps {
   updateQty: (id: string, delta: number) => void
   removeItem: (id: string) => void
   clearCart: () => void
-  handlePaymentComplete: (methodId: string, tendered: number) => Promise<void>
+  handlePaymentComplete: (tenders: readonly PosTender[]) => Promise<void>
 }
 
 export function POSPage({
@@ -226,8 +262,8 @@ export function POSPage({
 }: POSPageProps) {
   const { t, i18n } = useTranslation()
   const fmt = useMemo(() => new Intl.NumberFormat(i18n.language, register.currency
-    ? { style: "currency", currency: register.currency }
-    : { maximumFractionDigits: 2 }).format, [i18n.language, register.currency])
+    ? { style: "currency", currency: register.currency, minimumFractionDigits: Math.log10(register.amountScale), maximumFractionDigits: Math.log10(register.amountScale) }
+    : { maximumFractionDigits: 2 }).format, [i18n.language, register.currency, register.amountScale])
   const [receiptOpen, setReceiptOpen] = useState(false)
   const [shownReceiptId, setShownReceiptId] = useState("")
   const receipt = lastOrder && (receiptOpen || shownReceiptId !== lastOrder.id) ? lastOrder : null
@@ -302,7 +338,7 @@ export function POSPage({
                 <button
                   type="button"
                   key={product.id}
-                  disabled={!register.sessionId || register.isCharging}
+                  disabled={!register.sessionId || register.isCharging || register.needsReconciliation}
                   onClick={() => addToCart(product)}
                   className="group rounded-xl border bg-background p-3 text-left hover:border-primary/50 hover:shadow-md transition-all active:scale-95"
                 >
@@ -324,7 +360,7 @@ export function POSPage({
                 <button
                   type="button"
                   key={product.id}
-                  disabled={!register.sessionId || register.isCharging}
+                  disabled={!register.sessionId || register.isCharging || register.needsReconciliation}
                   onClick={() => addToCart(product)}
                   className="w-full flex items-center gap-3 p-3 rounded-lg border bg-background hover:border-primary/50 text-left transition-colors active:scale-[0.99]"
                 >
@@ -361,7 +397,7 @@ export function POSPage({
           </div>
           <div className="flex items-center gap-1">
             {cart.length > 0 && (
-              <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={clearCart}>
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" disabled={register.isCharging || register.needsReconciliation} onClick={clearCart}>
                 <RotateCcw className="h-3.5 w-3.5" />
               </Button>
             )}
@@ -394,9 +430,20 @@ export function POSPage({
             <p className="text-xs text-muted-foreground">{t("pos.register.checkoutUnavailable", { defaultValue: "Checkout unavailable. Confirm your permissions and the session’s currency and payment methods." })}</p>
           ) : null}
           {register.needsReconciliation && register.sessionId ? (
-            <Link className="text-sm font-medium text-primary underline" href={`/pos/sessions/${register.sessionId}?tab=orders`}>
-              {t("pos.register.reviewSession", { defaultValue: "Review session orders" })}
-            </Link>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <p className="w-full">{t("pos.payment.pendingOrder", { amount: fmt(register.pendingTotal ?? 0) })}</p>
+              <Button size="sm" disabled={register.isCharging} onClick={() => void register.checkReceipt()}>
+                {t("pos.payment.checkReceipt")}
+              </Button>
+              {register.retryCheckout && (
+                <Button size="sm" variant="outline" disabled={register.isCharging} onClick={() => void register.retryCheckout?.()}>
+                  {t("pos.payment.retry")}
+                </Button>
+              )}
+              <Link className="font-medium text-primary underline" href={`/pos/sessions/${register.sessionId}?tab=orders`}>
+                {t("pos.register.reviewSession", { defaultValue: "Review session orders" })}
+              </Link>
+            </div>
           ) : null}
           {register.checkoutError && !showPayment ? <p role="alert" className="text-sm text-destructive">{register.checkoutError}</p> : null}
         </div>
@@ -422,7 +469,7 @@ export function POSPage({
                     <div className="flex items-center gap-1.5 mt-1.5">
                       <button
                         type="button"
-                        onClick={() => updateQty(item.product.id, -1)}
+                        disabled={register.isCharging || register.needsReconciliation} onClick={() => updateQty(item.product.id, -1)}
                         className="w-5 h-5 rounded border flex items-center justify-center hover:bg-muted transition-colors"
                       >
                         <Minus className="h-3 w-3" />
@@ -430,7 +477,7 @@ export function POSPage({
                       <span className="text-xs font-semibold w-5 text-center">{item.quantity}</span>
                       <button
                         type="button"
-                        onClick={() => updateQty(item.product.id, 1)}
+                        disabled={register.isCharging || register.needsReconciliation} onClick={() => updateQty(item.product.id, 1)}
                         className="w-5 h-5 rounded border flex items-center justify-center hover:bg-muted transition-colors"
                       >
                         <Plus className="h-3 w-3" />
@@ -438,7 +485,7 @@ export function POSPage({
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1">
-                    <button type="button" onClick={() => removeItem(item.product.id)} className="text-muted-foreground hover:text-destructive transition-colors">
+                    <button type="button" disabled={register.isCharging || register.needsReconciliation} onClick={() => removeItem(item.product.id)} className="text-muted-foreground hover:text-destructive transition-colors">
                       <X className="h-3.5 w-3.5" />
                     </button>
                     <span className="text-xs font-semibold">{fmt(item.lineTotal)}</span>
@@ -491,6 +538,7 @@ export function POSPage({
         <PaymentDialog
           total={total}
           paymentMethods={register.paymentMethods}
+          amountScale={register.amountScale}
           pending={register.isCharging}
           error={register.checkoutError}
           canCharge={register.canCharge}

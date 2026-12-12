@@ -1751,7 +1751,9 @@
           "Closed": "Imefungwa"
         },
         "actions": {
-          "closeSelected": "Funga kipindi"
+          "closeSelected": "Funga kipindi",
+          "reopen": "Fungua tena kipindi",
+          "confirmReopen": "Kufungua tena kipindi cha {{period}} kunaruhusu miamala mipya. Uamuzi wako utarekodiwa."
         }
       }
     },
@@ -5925,6 +5927,16 @@
       "readFailed": "Imeshindikana kupakia kaunta au vipindi. Kagua ruhusa zako kisha upakie upya.",
       "askManager": "Mwombe msimamizi akusaidie kusanidi kaunta au kufungua kipindi.",
       "reviewSetup": "Kagua vipindi vilivyopo katika Usimamizi kabla ya kufungua kingine."
+    },
+    "payment": {
+      "additionalMethods": "Njia nyingine za malipo",
+      "split": "Gawanya malipo",
+      "remaining": "Salio",
+      "invalid": "Kagua desimali za sarafu. Ziada inaruhusiwa kwa pesa taslimu pekee.",
+      "confirmExternal": "Nimepokea malipo yote yasiyo ya pesa taslimu.",
+      "pendingOrder": "Thibitisha mauzo ya {{amount}} kabla ya kupokea malipo mengine.",
+      "checkReceipt": "Kagua risiti",
+      "retry": "Jaribu mauzo yale yale tena"
     }
   },
   "manufacturing": {
@@ -5936,7 +5948,10 @@
         "required": "Inayohitajika",
         "available": "Iliyopo",
         "shortage": "Upungufu",
-        "unknown": "Akiba haijathibitishwa"
+        "unknown": "Akiba haijathibitishwa",
+        "reserve": "Tenga vifaa",
+        "reserved": "Vifaa vimetengwa kwa agizo hili. Ukilighairi, vifaa ambavyo havijatumika vitaachiliwa.",
+        "recheck": "Utengaji haujathibitishwa. Pakia tena agizo kabla ya kuendelea."
       }
     }
   },

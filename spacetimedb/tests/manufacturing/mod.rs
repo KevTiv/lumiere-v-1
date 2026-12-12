@@ -44,6 +44,8 @@ pub fn run_manufacturing_bom_routing_lifecycle_test(ctx: &ReducerContext) -> Res
 
 #[spacetimedb::reducer]
 pub fn run_manufacturing_actual_cost_valuation_test(ctx: &ReducerContext) -> Result<(), String> {
+    costing_test::test_competing_component_reservations(ctx)
+        .map_err(|e| format!("competing_component_reservations: {e}"))?;
     costing_test::test_actual_cost_and_posted_valuation(ctx)
         .map_err(|e| format!("actual_cost_and_posted_valuation: {e}"))
 }

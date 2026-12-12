@@ -1,7 +1,95 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 
-import { getProjectFieldValue, hoursLogged, projectHref, projectStatusTag, rowsOfProject, taskBoardState } from './project-record';
+import { companyReviewRows } from '../../../lib/company-review-queue';
+import { AdvancedPsaPanel } from './advanced-psa-panel';
+import { projectIntegrationRow } from './project-integration-intent';
+import {
+  getProjectFieldValue,
+  hoursLogged,
+  projectHref,
+  projectStatusTag,
+  rowsOfProject,
+  taskBoardState,
+} from './project-record';
+
+test('project integration requests only appear for the active company', () => {
+  const rows = [
+    { id: 1, organization_id: '7', company_id: '8', status: 'applied' },
+    { id: 2, organizationId: 7, companyId: 9, status: 'applied' },
+    { id: 3, organizationId: 4, companyId: 8, status: 'unavailable' },
+  ];
+  assert.deepEqual(companyReviewRows('project-integration-intents', rows, 7n, 8n), [rows[0]]);
+  assert.equal(companyReviewRows('project-integration-intents', [{ id: 1 }], 7n, 8n), undefined);
+});
+
+test('a project request without a provider is saved without promising delivery', () => {
+  assert.deepEqual(
+    projectIntegrationRow({
+      intent_type: 'payroll_export',
+      project_id: '9007199254740993',
+      idempotency_key: 'march-run',
+      status: 'unavailable',
+      last_error: 'provider_unavailable',
+      attempt_count: 0,
+    }),
+    {
+      intentType: 'Payroll export',
+      projectId: 9007199254740993n,
+      idempotencyKey: 'march-run',
+      status: 'Provider unavailable',
+      result: 'Saved without sending',
+    },
+  );
+  assert.equal(projectIntegrationRow({ status: 'unavailable' }).status, 'Provider unavailable');
+});
+
+test('legacy results, uncertain attempts and incomplete evidence always need provider review', () => {
+  for (const evidence of [
+    { status: 'applied', result_ref: 'stub:calendar_sync:7:legacy' },
+    { status: 'applied', resultRef: 'receipt-123', appliedAt: 123 },
+    { status: 'applied' },
+    { status: 'failed', lastError: 'private error' },
+    { status: 'review_required' },
+    { status: 'pending' },
+    { status: 'unavailable', resultRef: 'receipt-123' },
+    { status: 'unavailable', attemptCount: 1 },
+    { status: 'unavailable', last_error: 'timeout' },
+    { status: 'unavailable', applied_at: 123 },
+    {},
+  ]) {
+    const row = projectIntegrationRow({ ...evidence, payload: 'private payload' });
+    assert.equal(row.status, 'Review required');
+    assert.equal(row.result, 'Delivery unverified');
+    assert.doesNotMatch(JSON.stringify(row), /private|stub|receipt-123/);
+  }
+});
+
+test('the project panel displays review and unsent states without exposing old references', () => {
+  Object.assign(globalThis, { React });
+  const html = renderToStaticMarkup(
+    React.createElement(AdvancedPsaPanel, {
+      forecast: [],
+      changeOrders: [],
+      earnedValue: [],
+      intents: [
+        { intentType: 'e_invoice', status: 'applied', resultRef: 'stub:e_invoice:legacy' },
+        { intentType: 'calendar_sync', status: 'unavailable' },
+      ],
+      onNewChangeOrder: () => {},
+      onLinkSubcontractor: () => {},
+      onNewIntent: () => {},
+      onRefreshForecast: () => {},
+      onRefreshEvm: () => {},
+    }),
+  );
+  assert.match(html, /Review required/);
+  assert.match(html, /Saved without sending/);
+  assert.match(html, /Check earlier requests with the provider/);
+  assert.doesNotMatch(html, /stub:|applied/);
+});
 
 test('a project links to its own page', () => {
   assert.equal(projectHref({ id: 2 }), '/projects/2');
@@ -23,7 +111,10 @@ test('related rows and logged hours belong to one project', () => {
   ];
 
   const own = rowsOfProject(rows, '5');
-  assert.deepEqual(own.map((r) => r.id), [1, 2]);
+  assert.deepEqual(
+    own.map((r) => r.id),
+    [1, 2],
+  );
   assert.equal(hoursLogged(own), 3.5);
   assert.equal(hoursLogged([]), 0);
 });

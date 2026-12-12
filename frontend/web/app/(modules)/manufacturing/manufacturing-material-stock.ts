@@ -5,7 +5,7 @@ import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 type Projection<Columns extends string> = { readonly [Column in Columns]?: unknown }
 type Scoped = Projection<"id" | "organizationId" | "companyId">
 type Material = Scoped & Projection<"productId" | "productQty" | "productUomId">
-type Plan = Material & Projection<"bomId" | "locationSrcId" | "moveRawIds" | "moveRawCount">
+type Plan = Material & Projection<"bomId" | "locationSrcId" | "moveRawIds" | "moveRawCount" | "reservationState">
 type Component = Projection<"id" | "organizationId" | "name" | "active" | "tracking" | "uomId">
 type Quant = Scoped &
   Projection<
@@ -46,7 +46,7 @@ function emptyOption(value: unknown) {
 }
 
 /**
- * Mirrors consume_mo_materials for same-unit, untracked components only.
+ * Estimates same-unit, untracked requirements before reservation.
  * One source quant must cover the cumulative demand for a product. A missing
  * quant, unit conversion or lot allocation cannot establish a zero shortage.
  */
@@ -60,6 +60,7 @@ export function materialStockPreview(
   const bomId = id(order.bomId)
   const source = id(order.locationSrcId)
   if (
+    order.reservationState === "reserved" ||
     !scoped(order) ||
     !id(order.id) ||
     !bomId ||

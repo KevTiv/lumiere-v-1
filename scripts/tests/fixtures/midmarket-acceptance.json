@@ -1,0 +1,162 @@
+{
+  "run": {
+    "fixture": "midmarket-rwf-v1",
+    "source": "synthetic",
+    "journey": "fresh",
+    "runId": "example-fresh",
+    "databaseRef": "example-isolated-copy",
+    "commit": "0000000000000000000000000000000000000000",
+    "servedCommit": "0000000000000000000000000000000000000000",
+    "contractVersion": "example-contract",
+    "moduleVersion": "example-module",
+    "isolatedTenantAcknowledged": false
+  },
+  "subject": {
+    "organizationId": "700",
+    "companyId": "9007199254740993",
+    "locationId": "810",
+    "opening": {
+      "stock": 100,
+      "debits": 500000,
+      "credits": 500000,
+      "receivables": 120000,
+      "payables": 80000
+    },
+    "final": { "stock": 40, "debits": 501000, "credits": 501000, "receivables": 120000, "payables": 80000 }
+  },
+  "sibling": {
+    "organizationId": "700",
+    "companyId": "702",
+    "locationId": "811",
+    "opening": { "stock": 17, "debits": 81000, "credits": 81000, "receivables": 9000, "payables": 7000 },
+    "final": { "stock": 17, "debits": 81000, "credits": 81000, "receivables": 9000, "payables": 7000 }
+  },
+  "control": {
+    "organizationId": "800",
+    "companyId": "801",
+    "locationId": "812",
+    "opening": { "stock": 29, "debits": 41000, "credits": 41000, "receivables": 6000, "payables": 2000 },
+    "final": { "stock": 29, "debits": 41000, "credits": 41000, "receivables": 6000, "payables": 2000 }
+  },
+  "register": {
+    "runId": "example-fresh",
+    "organizationId": "700",
+    "companyId": "9007199254740993",
+    "sessionId": "100",
+    "currency": "RWF",
+    "openingCash": 20000,
+    "checkout": {
+      "reference": "pos:4c602f8d-4aae-4eab-a79e-6da20e5f86db",
+      "orderId": "101",
+      "paymentIds": ["102", "103"]
+    },
+    "afterReconnect": {
+      "retryReference": "pos:4c602f8d-4aae-4eab-a79e-6da20e5f86db",
+      "posReference": "pos:4c602f8d-4aae-4eab-a79e-6da20e5f86db",
+      "sessionOrderIds": ["101"],
+      "payments": [
+        {
+          "id": "102",
+          "sessionId": "100",
+          "orderId": "101",
+          "method": "cash",
+          "amount": 12000,
+          "status": "Done"
+        },
+        {
+          "id": "103",
+          "sessionId": "100",
+          "orderId": "101",
+          "method": "wallet",
+          "amount": 18000,
+          "status": "Done"
+        }
+      ],
+      "amountTotal": 30000,
+      "amountReturn": 0,
+      "cashEntries": 12000,
+      "countedCash": 31000
+    },
+    "closeAudit": { "sessionId": "100", "state": "Closed", "expectedBalance": 32000, "variance": -1000 }
+  },
+  "production": {
+    "runId": "example-fresh",
+    "organizationId": "700",
+    "companyId": "9007199254740993",
+    "locationId": "810",
+    "quantId": "107",
+    "attempts": [
+      { "orderId": "108", "required": 60, "state": "reserved" },
+      { "orderId": "109", "required": 60, "state": "short", "shortage": 20 }
+    ],
+    "afterRetry": { "quantity": 100, "reserved": 60, "available": 40 },
+    "cancelledOrderId": "108",
+    "afterCancellation": { "quantity": 100, "reserved": 0, "available": 100 },
+    "consumedOrderId": "109",
+    "afterConsumptionReplay": { "quantity": 40, "reserved": 0, "available": 40 }
+  },
+  "capacity": {
+    "runId": "example-fresh",
+    "organizationId": "700",
+    "companyId": "9007199254740993",
+    "employeeId": "110",
+    "allocationId": "111",
+    "leaveId": "112",
+    "timesheetId": "113",
+    "calendarHours": 40,
+    "approvedLeaveHours": 8,
+    "committedHours": 24,
+    "workedOnAllocation": 6,
+    "beforeTime": { "remaining": 8, "forecast": 8 },
+    "afterTime": { "remaining": 8, "forecast": 8 },
+    "afterLeaveCancellation": { "remaining": 16, "forecast": 16 }
+  },
+  "export": {
+    "runId": "example-fresh",
+    "organizationId": "700",
+    "companyId": "9007199254740993",
+    "intentId": "114",
+    "status": "unavailable",
+    "lastError": "provider_unavailable",
+    "attemptCount": 0,
+    "resultRef": null,
+    "appliedAt": null
+  },
+  "close": {
+    "runId": "example-fresh",
+    "organizationId": "700",
+    "companyId": "9007199254740993",
+    "periodId": "115",
+    "draftId": "116",
+    "blockedApi": { "state": "Open", "outcome": "blocked", "draftId": "116" },
+    "blockedUi": { "state": "Open", "outcome": "blocked", "draftId": "116" },
+    "afterResolution": { "state": "Closed", "draftState": "Posted", "closeEvents": 1 },
+    "afterReplay": { "state": "Closed", "closeEvents": 1, "backdatedPosted": false }
+  },
+  "access": {
+    "runId": "example-fresh",
+    "organizationId": "700",
+    "companyId": "9007199254740993",
+    "owner": {
+      "actor": "alpha-owner",
+      "action": "balances",
+      "recordId": "9007199254740993",
+      "allowed": true
+    },
+    "manager": {
+      "actor": "stock-manager",
+      "action": "cancel_reservation",
+      "recordId": "108",
+      "allowed": true
+    },
+    "reviewer": { "actor": "period-reviewer", "action": "close", "recordId": "115", "allowed": true },
+    "operator": { "actor": "register-operator", "action": "checkout", "recordId": "101", "allowed": true },
+    "viewer": { "actor": "period-viewer", "action": "close", "recordId": "115", "allowed": false },
+    "external": {
+      "actor": "external-party",
+      "action": "balances",
+      "recordId": "9007199254740993",
+      "allowed": false
+    }
+  }
+}

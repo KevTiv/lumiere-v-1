@@ -96,6 +96,7 @@ export function ManufacturingStockMoveReadback({
     <div className="min-w-0 space-y-4">
       {unconsumed && (
         <ManufacturingStockPreview
+          key={String(order.id)}
           order={order}
           organizationId={organizationId}
           companyId={companyId}

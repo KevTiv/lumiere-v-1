@@ -231,7 +231,7 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
     (
         "pos-payment-methods",
         "PosPaymentMethod",
-        &["config_ids", "is_cash_count"],
+        &["config_ids", "is_cash_count", "use_payment_terminal"],
     ),
     ("pos-sessions", "PosSession", &["user_id", "order_ids"]),
     (
@@ -242,6 +242,7 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
     ("warehouses", "Warehouse", &["lot_stock_id", "out_type_id"]),
     // Compare the entire owned BOM against current stock at the source location.
     ("mrp-boms", "MrpBom", &["product_qty", "bom_line_ids"]),
+    ("mrp-productions", "MrpProduction", &["reservation_state"]),
     ("stock-quants", "StockQuant", &["is_outdated"]),
 ];
 
@@ -1437,6 +1438,7 @@ mod tests {
                     "bom_id",
                     "move_raw_ids",
                     "move_raw_count",
+                    "reservation_state",
                 ][..],
             ),
             (

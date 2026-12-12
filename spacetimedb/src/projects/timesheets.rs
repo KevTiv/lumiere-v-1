@@ -14,9 +14,9 @@ use crate::core::reference::{
 };
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::hr::employees::hr_employee;
+use crate::projects::capacity::refresh_employee_capacity;
 use crate::projects::project_accounting::{
-    maybe_post_wip_je_for_validated, refresh_project_margin_for_projects,
-    refresh_resource_utilisation_snapshot, PostTimesheetWipParams,
+    maybe_post_wip_je_for_validated, refresh_project_margin_for_projects, PostTimesheetWipParams,
 };
 use crate::projects::projects::project_project;
 use crate::projects::rate_cards::resolve_timesheet_rates;
@@ -338,7 +338,7 @@ pub fn log_timesheet(
 
     let company_id = company_id_from_scope(ctx, organization_id, params.company_id)?;
 
-    if params.unit_amount <= 0.0 {
+    if !params.unit_amount.is_finite() || params.unit_amount <= 0.0 {
         return Err("Hours must be greater than 0".to_string());
     }
 
@@ -502,6 +502,7 @@ pub fn log_timesheet(
         },
     );
 
+    refresh_employee_capacity(ctx, organization_id, company_id, entry.employee_id);
     log::info!(
         "Timesheet logged: id={}, hours={}, project={}",
         entry.id,
@@ -747,12 +748,33 @@ pub fn stop_timesheet_timer(
         },
     );
 
+    refresh_employee_capacity(ctx, organization_id, company_id, entry.employee_id);
     log::info!(
         "Timesheet timer stopped: id={}, hours={}",
         timesheet_id,
         unit_amount
     );
     Ok(())
+}
+
+fn refresh_timesheet_projections(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    timesheet_ids: &[u64],
+) {
+    let mut project_ids = Vec::new();
+    let mut employee_ids = std::collections::BTreeSet::new();
+    for tid in timesheet_ids {
+        if let Some(ts) = ctx.db.project_timesheet().id().find(tid) {
+            project_ids.push(ts.project_id);
+            employee_ids.insert(ts.employee_id);
+        }
+    }
+    refresh_project_margin_for_projects(ctx, organization_id, company_id, project_ids);
+    for eid in employee_ids {
+        refresh_employee_capacity(ctx, organization_id, company_id, eid);
+    }
 }
 
 /// Validate timesheet entries (manager approval) — SoD: validator ≠ logger
@@ -889,31 +911,7 @@ pub fn validate_timesheets(
         )?;
     }
 
-    let mut project_ids = Vec::new();
-    let mut employee_ids = std::collections::BTreeSet::new();
-    for tid in &timesheet_ids {
-        if let Some(ts) = ctx.db.project_timesheet().id().find(tid) {
-            project_ids.push(ts.project_id);
-            employee_ids.insert(ts.employee_id);
-        }
-    }
-    refresh_project_margin_for_projects(ctx, organization_id, company_id, project_ids);
-    let period_end = ctx.timestamp;
-    let period_start = Timestamp::from_micros_since_unix_epoch(
-        period_end
-            .to_micros_since_unix_epoch()
-            .saturating_sub(30 * 86_400_000_000),
-    );
-    for eid in employee_ids {
-        refresh_resource_utilisation_snapshot(
-            ctx,
-            organization_id,
-            company_id,
-            eid,
-            period_start,
-            period_end,
-        );
-    }
+    refresh_timesheet_projections(ctx, organization_id, company_id, &timesheet_ids);
 
     log::info!("Timesheets validated: count={}", timesheet_ids.len());
     Ok(())
@@ -1006,13 +1004,7 @@ pub fn reject_timesheets(
         )?;
     }
 
-    let mut project_ids = Vec::new();
-    for tid in &timesheet_ids {
-        if let Some(ts) = ctx.db.project_timesheet().id().find(tid) {
-            project_ids.push(ts.project_id);
-        }
-    }
-    refresh_project_margin_for_projects(ctx, organization_id, company_id, project_ids);
+    refresh_timesheet_projections(ctx, organization_id, company_id, &timesheet_ids);
 
     log::info!("Timesheets rejected: count={}", timesheet_ids.len());
     Ok(())
@@ -1096,13 +1088,7 @@ pub fn reopen_timesheets(
         )?;
     }
 
-    let mut project_ids = Vec::new();
-    for tid in &timesheet_ids {
-        if let Some(ts) = ctx.db.project_timesheet().id().find(tid) {
-            project_ids.push(ts.project_id);
-        }
-    }
-    refresh_project_margin_for_projects(ctx, organization_id, company_id, project_ids);
+    refresh_timesheet_projections(ctx, organization_id, company_id, &timesheet_ids);
 
     log::info!("Timesheets reopened: count={}", timesheet_ids.len());
     Ok(())

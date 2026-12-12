@@ -22,11 +22,12 @@ use crate::manufacturing::bill_of_materials::{
     CreateBomByproductParams, CreateBomParams, MrpBomByproduct,
 };
 use crate::manufacturing::manufacturing_orders::{
-    confirm_manufacturing_order, consume_mo_materials, create_manufacturing_order,
-    finish_manufacturing_order_with_tracking, mrp_production, produce_manufacturing_order,
-    scrap_manufacturing_material, scrap_tracked_manufacturing_output, start_manufacturing_order,
-    update_manufacturing_order, CreateMrpProductionParams, FinishManufacturingTrackingParams,
-    ManufacturingByproductTracking, UpdateManufacturingOrderParams,
+    cancel_manufacturing_order, check_mo_availability, confirm_manufacturing_order,
+    consume_mo_materials, create_manufacturing_order, finish_manufacturing_order_with_tracking,
+    mrp_production, produce_manufacturing_order, scrap_manufacturing_material,
+    scrap_tracked_manufacturing_output, start_manufacturing_order, update_manufacturing_order,
+    CreateMrpProductionParams, FinishManufacturingTrackingParams, ManufacturingByproductTracking,
+    UpdateManufacturingOrderParams,
 };
 use crate::test_harness::{ensure_test_superuser, OrgFixture};
 use crate::types::BomType;
@@ -999,6 +1000,54 @@ fn test_farm_actual_lot_consumption(ctx: &ReducerContext) -> Result<(), String> 
             metadata: None,
         }],
     )?;
+    // Before the farm-specific order, a normal order should use the first
+    // expiring lot. Expiry after reservation cannot silently reroute consumption.
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    let plain = create_test_mo(ctx, &fixture, bom, "RESERVE-EARLIEST-LOT")?;
+    let expiring = ctx
+        .db
+        .stock_production_lot()
+        .id()
+        .find(&another_lot)
+        .ok_or("expiring component lot missing")?;
+    let expiring = ctx
+        .db
+        .stock_production_lot()
+        .id()
+        .update(StockProductionLot {
+            expiration_date: Some(ctx.timestamp + Duration::from_secs(3600)),
+            ..expiring
+        });
+    let reserved = |id| {
+        ctx.db
+            .stock_quant()
+            .id()
+            .find(&id)
+            .map(|quant| quant.reserved_quantity)
+    };
+    confirm_manufacturing_order(ctx, org, company, plain)?;
+    check_mo_availability(ctx, org, company, plain)?;
+    if reserved(untouched.id) != Some(1.0) || reserved(source.id) != Some(0.0) {
+        return Err("material reservation ignored the earliest eligible expiry".into());
+    }
+    ctx.db
+        .stock_production_lot()
+        .id()
+        .update(StockProductionLot {
+            expiration_date: Some(ctx.timestamp),
+            ..expiring
+        });
+    start_manufacturing_order(ctx, org, company, plain)?;
+    if consume_mo_materials(ctx, org, company, plain).is_ok() || reserved(untouched.id) != Some(1.0)
+    {
+        return Err("expiry allowed material substitution or lost the original reservation".into());
+    }
+    cancel_manufacturing_order(ctx, org, company, plain)?;
+    if reserved(untouched.id) != Some(0.0) {
+        return Err("cancellation failed to release the expired component lot".into());
+    }
+
     let mo = create_test_mo(ctx, &fixture, bom, "FARM-ACTUAL-LOT")?;
     update_manufacturing_order(ctx, fixture.organization_id, fixture.company_id, mo, UpdateManufacturingOrderParams {
         product_qty: Some(120.0), date_planned_start: None, date_planned_finished: None, date_deadline: None, origin: None,
@@ -1044,6 +1093,10 @@ fn test_farm_actual_lot_consumption(ctx: &ReducerContext) -> Result<(), String> 
     if quantity(source.id) != Some(100.0) {
         return Err("unapproved farm output changed live stock".into());
     }
+    check_mo_availability(ctx, fixture.organization_id, fixture.company_id, mo)?;
+    if reserved(source.id) != Some(80.0) || reserved(untouched.id) != Some(0.0) {
+        return Err("farm reservation must use exact lot and headcount".into());
+    }
     finish_manufacturing_order_with_tracking(
         ctx,
         fixture.organization_id,
@@ -1075,7 +1128,9 @@ fn test_farm_actual_lot_consumption(ctx: &ReducerContext) -> Result<(), String> 
         .id()
         .find(output_move)
         .ok_or("farm processed move missing")?;
-    if !input.is_done
+    if order.reservation_state != "consumed"
+        || reserved(source.id) != Some(0.0)
+        || !input.is_done
         || input.lot_id != Some(live_lot)
         || input.quantity_done != 80.0
         || !output.is_done

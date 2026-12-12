@@ -419,7 +419,9 @@ function ProjectsClientLoaded({
   const changeOrders = changeOrdersRead.rows
   const earnedValueRead = moduleCollection(useProjectEarnedValueByProject(orgId))
   const earnedValue = earnedValueRead.rows
-  const projectIntentsRead = moduleCollection(useProjectIntegrationIntents(orgId))
+  const projectIntentsRead = useCompanyReviewQueue(
+    "project-integration-intents", moduleCollection(useProjectIntegrationIntents(orgId)), orgId, operatingCompanyId,
+  )
   const projectIntents = projectIntentsRead.rows
   const { data: hrResources = [] } = useHrResources(orgId)
   const { data: hrSkills = [] } = useHrSkills(orgId)

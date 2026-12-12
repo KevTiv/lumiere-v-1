@@ -1843,7 +1843,9 @@
           "Closed": "Byafunzwe"
         },
         "actions": {
-          "closeSelected": "Funga igihe"
+          "closeSelected": "Funga igihe",
+          "reopen": "Ongera ufungure igihe",
+          "confirmReopen": "Niwongera gufungura igihe cya {{period}}, inyandiko nshya z’ibaruramari zizemerwa. Icyemezo cyawe kizabikwa."
         }
       }
     },
@@ -6219,6 +6221,16 @@
       "readFailed": "Ntibishobotse kubona aho kwishyurira cyangwa ibihe by’akazi. Reba uburenganzira bwawe wongere ufungure urupapuro.",
       "askManager": "Saba umuyobozi kugufasha gutegura aho kwishyurira cyangwa gutangira igihe cy’akazi.",
       "reviewSetup": "Banza urebe ibihe by’akazi biri mu buyobozi mbere yo gutangira ikindi."
+    },
+    "payment": {
+      "additionalMethods": "Ubundi buryo bwo kwishyura",
+      "split": "Kwishyura mu buryo butandukanye",
+      "remaining": "Asigaye kwishyurwa",
+      "invalid": "Genzura imibare ikurikira akitso. Amafaranga arenzeho atangwa gusa mu ntoki.",
+      "confirmExternal": "Namaze kwakira ubwishyu bwose butatanzwe mu ntoki.",
+      "pendingOrder": "Genzura igurisha rya {{amount}} mbere yo kwakira ubundi bwishyu.",
+      "checkReceipt": "Genzura inyemezabwishyu",
+      "retry": "Ongera ugerageze iri gurisha"
     }
   },
   "manufacturing": {
@@ -6230,7 +6242,10 @@
         "required": "Ibikenewe",
         "available": "Ibihari",
         "shortage": "Ibibura",
-        "unknown": "Ibihari ntibiragenzurwa"
+        "unknown": "Ibihari ntibiragenzurwa",
+        "reserve": "Bika ibikoresho",
+        "reserved": "Ibikoresho byabikiwe iri tegeko. Iyo rihagaritswe, ibitarakoreshejwe byongera kuboneka.",
+        "recheck": "Kubika ibikoresho ntibiragenzurwa. Ongera ufungure iri tegeko mbere yo gukomeza."
       }
     }
   },

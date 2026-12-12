@@ -3,13 +3,18 @@
 /// # 7.5 Fiscal Periods
 ///
 /// Tables for managing fiscal years and accounting periods.
+use crate::accounting::bank_reconciliation::{account_bank_statement, account_bank_statement_line};
+use crate::accounting::chart_of_accounts::account_journal;
+use crate::accounting::journal_entries::account_move;
 use crate::core::business_changes::write_business_audit;
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::{company, organization, require_company_in_organization};
 use crate::core::users::find_user_profile_for_identity;
 use crate::helpers::{check_permission, AuditLogParams};
-use crate::types::{FiscalYearState, PeriodState};
+use crate::sales::pos_transactions::{pos_order, pos_session};
+use crate::types::{AccountMoveState, FiscalYearState, PeriodState, PosOrderState, SessionState};
+use crate::workflow::authorization::require_workflow_company_access;
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
@@ -776,9 +781,15 @@ pub fn open_account_period(
 
     let period = load_period_in_scope(ctx, organization_id, company_id, period_id)?;
 
-    if period.state != PeriodState::Draft {
-        return Err("Only draft periods can be opened".to_string());
-    }
+    let (action, previous_state) = match period.state {
+        PeriodState::Draft => ("OPEN", "Draft"),
+        PeriodState::Closed => {
+            check_permission(ctx, organization_id, "account_period", "admin")?;
+            require_workflow_company_access(ctx, organization_id, company_id, ctx.sender())?;
+            ("REOPEN", "Closed")
+        }
+        PeriodState::Open => return Err("Period is already open".to_string()),
+    };
 
     let fiscal_year =
         load_fiscal_year_in_scope(ctx, organization_id, company_id, period.fiscal_year_id)?;
@@ -802,14 +813,105 @@ pub fn open_account_period(
             company_id: Some(company_id),
             table_name: "account_period",
             record_id: period_id,
-            action: "OPEN",
-            old_values: None,
+            action,
+            old_values: Some(serde_json::json!({ "state": previous_state }).to_string()),
             new_values: Some(serde_json::json!({ "state": "Open" }).to_string()),
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
     )?;
 
+    Ok(())
+}
+
+/// Read canonical rows inside the close transaction. A checklist viewed earlier
+/// cannot authorize the transition. Boundaries match the posting lock below.
+fn require_period_ready_to_close(
+    ctx: &ReducerContext,
+    period: &AccountPeriod,
+) -> Result<(), String> {
+    let dates = period.date_from..=period.date_to;
+    let org = period.organization_id;
+    let company = period.company_id;
+    if ctx
+        .db
+        .account_move()
+        .move_by_company()
+        .filter(&company)
+        .any(|entry| {
+            entry.organization_id == org
+                && entry.state == AccountMoveState::Draft
+                && dates.contains(&entry.date)
+        })
+    {
+        return Err(
+            "Cannot close period with draft journal entries. Post or cancel them first.".into(),
+        );
+    }
+
+    // Bank lines inherit their company from the statement, but their own
+    // transaction dates determine the accounting period.
+    for line in ctx
+        .db
+        .account_bank_statement_line()
+        .bank_statement_line_by_org()
+        .filter(&org)
+        .filter(|line| !line.is_reconciled && dates.contains(&line.date))
+    {
+        if let Some(statement) = ctx
+            .db
+            .account_bank_statement()
+            .id()
+            .find(&line.statement_id)
+        {
+            if statement.organization_id == org && statement.company_id == company {
+                return Err(
+                    "Cannot close period with unreconciled bank lines. Reconcile them first."
+                        .into(),
+                );
+            }
+        } else if ctx
+            .db
+            .account_journal()
+            .id()
+            .find(&line.journal_id)
+            .is_some_and(|journal| journal.organization_id == org && journal.company_id == company)
+        {
+            // Legacy statement deletion could leave a line without its parent.
+            return Err("Cannot close period with a missing bank statement. Restore the statement before reconciling its lines.".into());
+        }
+    }
+
+    // An empty register or a sale from a different period is not a blocker.
+    // Closing a session is distinct from verifying a POS journal settlement.
+    if ctx
+        .db
+        .pos_session()
+        .session_by_organization()
+        .filter(&org)
+        .any(|session| {
+            session.state != SessionState::Closed
+                && ctx
+                    .db
+                    .pos_order()
+                    .pos_order_by_session()
+                    .filter(&session.id)
+                    .any(|order| {
+                        order.organization_id == org
+                            && order.company_id == company
+                            && dates.contains(&order.date_order)
+                            && matches!(
+                                order.state,
+                                PosOrderState::Paid | PosOrderState::Done | PosOrderState::Invoiced
+                            )
+                    })
+        })
+    {
+        return Err(
+            "Cannot close period with sales in open POS sessions. Close those sessions first."
+                .into(),
+        );
+    }
     Ok(())
 }
 
@@ -821,12 +923,21 @@ pub fn close_account_period(
     period_id: u64,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "account_period", "write")?;
+    require_workflow_company_access(ctx, organization_id, company_id, ctx.sender())?;
 
     let period = load_period_in_scope(ctx, organization_id, company_id, period_id)?;
 
     if period.state != PeriodState::Open {
         return Err("Only open periods can be closed".to_string());
     }
+    require_period_ready_to_close(ctx, &period)?;
+
+    let sign_off = serde_json::json!({
+        "fiscal_year_id": period.fiscal_year_id,
+        "date_from_micros": period.date_from.to_micros_since_unix_epoch(),
+        "date_to_micros": period.date_to.to_micros_since_unix_epoch(),
+        "checks_passed": ["draft_journal_entries", "unreconciled_bank_lines", "open_pos_sessions_with_sales"],
+    });
 
     ctx.db.account_period().id().update(AccountPeriod {
         state: PeriodState::Closed,
@@ -844,10 +955,10 @@ pub fn close_account_period(
             table_name: "account_period",
             record_id: period_id,
             action: "CLOSE",
-            old_values: None,
+            old_values: Some(serde_json::json!({ "state": "Open" }).to_string()),
             new_values: Some(serde_json::json!({ "state": "Closed" }).to_string()),
             changed_fields: vec!["state".to_string()],
-            metadata: None,
+            metadata: Some(sign_off.to_string()),
         },
     )?;
 

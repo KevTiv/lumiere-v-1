@@ -25,10 +25,10 @@ use crate::manufacturing::costing::{
     configure_workcenter_cost_rate, mrp_production_cost, mrp_productivity_cost,
 };
 use crate::manufacturing::manufacturing_orders::{
-    confirm_manufacturing_order, consume_mo_materials, create_manufacturing_order,
-    create_workorder, finish_manufacturing_order, finish_workorder, mrp_production, mrp_workorder,
-    produce_manufacturing_order, start_manufacturing_order, start_workorder,
-    CreateMrpProductionParams, CreateWorkorderParams,
+    check_mo_availability, confirm_manufacturing_order, consume_mo_materials,
+    create_manufacturing_order, create_workorder, finish_manufacturing_order, finish_workorder,
+    mrp_production, mrp_workorder, produce_manufacturing_order, start_manufacturing_order,
+    start_workorder, CreateMrpProductionParams, CreateWorkorderParams,
 };
 use crate::manufacturing::work_centers::{
     create_workcenter, log_workcenter_productivity, mrp_workcenter, mrp_workcenter_productivity,
@@ -795,6 +795,24 @@ pub fn test_bom_to_close_domain_lifecycle(ctx: &ReducerContext) -> Result<(), St
     rejected_without_effect(ctx, org, "routing blocker", || {
         start_workorder(ctx, org, company, workorders[1])
     })?;
+    check_mo_availability(ctx, org, company, mo.id)?;
+    let held = quant(ctx, &fixture, raw.id)?;
+    exact(held.quantity, 100.0, "reservation preserves physical stock")?;
+    exact(
+        held.reserved_quantity,
+        0.5,
+        "aggregated fractional BOM demand",
+    )?;
+    exact(held.available_quantity, 99.5, "reserved component ATP")?;
+    require_durable_row(
+        ctx,
+        org,
+        mo.id,
+        "erp.check_mo_availability",
+        "stock_quant",
+        serde_json::json!({"id": held.id}),
+        &held,
+    )?;
     consume_mo_materials(ctx, org, company, mo.id)?;
     let consumed = ctx
         .db

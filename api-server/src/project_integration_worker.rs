@@ -1,4 +1,4 @@
-//! Polls pending project integration intents (payroll / calendar / e-invoice) and applies them.
+//! Quarantines legacy project integration requests. No provider dispatch or receipt verification is configured.
 //!
 //! Configure with:
 //! - `LUMIERE_PROJECT_WORKER_ORG_IDS` — optional comma-separated tenant restriction;

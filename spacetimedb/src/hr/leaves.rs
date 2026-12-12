@@ -7,7 +7,7 @@ use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Times
 use crate::core::business_changes::write_business_audit;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::hr::employees::hr_employee;
-use crate::projects::capacity::on_leave_approved;
+use crate::projects::capacity::refresh_employee_capacity;
 use crate::types::HrLeaveState;
 use crate::workflow::action_registry::{
     GuardedActionInput, GuardedActionKey, GUARDED_ACTION_SCHEMA_VERSION,
@@ -371,8 +371,11 @@ pub fn create_leave_request(
     params: CreateLeaveRequestParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_leave", "create")?;
-    if params.number_of_days <= 0.0 {
+    if !params.number_of_days.is_finite() || params.number_of_days <= 0.0 {
         return Err("Number of days must be positive".to_string());
+    }
+    if params.date_to < params.date_from {
+        return Err("Leave end must be on or after the start".into());
     }
 
     let employee = ctx
@@ -607,7 +610,7 @@ pub fn approve_leave_impl(
     ctx.db.hr_leave().id().update(updated);
 
     if new_state == HrLeaveState::Validated {
-        on_leave_approved(ctx, organization_id, company_id, employee_id);
+        refresh_employee_capacity(ctx, organization_id, company_id, employee_id);
     }
 
     write_business_audit(
@@ -685,6 +688,7 @@ pub fn refuse_leave(
         state: HrLeaveState::Refused,
         ..leave
     });
+    refresh_employee_capacity(ctx, organization_id, company_id, leave.employee_id);
     write_business_audit(
         ctx,
         organization_id,
@@ -751,6 +755,7 @@ pub fn reset_leave_to_draft(
         second_approver_id: None,
         ..leave
     });
+    refresh_employee_capacity(ctx, organization_id, company_id, leave.employee_id);
     write_business_audit(
         ctx,
         organization_id,

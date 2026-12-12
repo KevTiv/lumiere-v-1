@@ -63,6 +63,9 @@ describe("materialStockPreview", () => {
   const sources = {
     boms: [bom], lines: [line, { ...line, id: "102", productQty: 1 }], products: [product], quants: [quant],
   }
+  it("does not report a shortage against components already held by this order", () => {
+    assert.equal(materialStockPreview({ ...plan, reservationState: "reserved" }, sources, 2n, 4097n), null)
+  })
   it("scales all owned lines, aggregates duplicate components and subtracts available stock at the exact source", () => {
     const quants = [
       { ...quant, companyId: "4098" }, { ...quant, locationId: "78" },

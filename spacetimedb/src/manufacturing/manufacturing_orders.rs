@@ -11,7 +11,6 @@ use crate::core::business_changes::write_business_audit;
 use crate::core::organization::{company_id_from_scope, require_company_in_organization};
 use crate::core::reference::convert_uom_quantity;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
-use crate::inventory::product::product;
 use crate::inventory::quality::quality_check;
 use crate::inventory::stock::{
     create_stock_move_internal, done_stock_move, ensure_lot_for_product, ensure_serial_usable,
@@ -25,11 +24,11 @@ use crate::manufacturing::bill_of_materials::{
     mrp_bom, mrp_bom_byproduct, mrp_bom_line, ordered_bom_operations,
 };
 use crate::manufacturing::costing::{
-    allocate_output_cost, material_cost_snapshot, production_cost_inputs, record_production_cost,
-    validate_cost,
+    allocate_output_cost, production_cost_inputs, record_production_cost, validate_cost,
 };
 use crate::manufacturing::effects::{record_created_order, ManufacturingEffectSnapshot};
 use crate::manufacturing::farm_processing::FarmProcessingInput;
+use crate::manufacturing::material_reservation;
 use crate::manufacturing::relations::{
     require_active_workcenter_in_company, require_bom_in_company,
     require_location_for_manufacturing, require_product_for_manufacturing,
@@ -500,24 +499,6 @@ fn require_mo_in_company(
     Ok(mo)
 }
 
-fn require_lot_when_tracked(
-    tracking: &str,
-    lot_id: Option<u64>,
-    context: &str,
-) -> Result<(), String> {
-    match tracking {
-        "lot" | "serial" => {
-            if lot_id.is_none() {
-                return Err(format!(
-                    "{context}: lot_id is required when product tracking is '{tracking}'"
-                ));
-            }
-            Ok(())
-        }
-        _ => Ok(()),
-    }
-}
-
 fn validate_output_tracking(
     ctx: &ReducerContext,
     organization_id: u64,
@@ -631,107 +612,6 @@ fn place_output_serial(
             });
     }
     Ok(())
-}
-
-fn upsert_stock_quant(
-    ctx: &ReducerContext,
-    organization_id: u64,
-    company_id: u64,
-    product_id: u64,
-    location_id: u64,
-    lot_id: Option<u64>,
-    qty_delta: f64,
-) -> Result<StockQuant, String> {
-    let matches: Vec<_> = ctx
-        .db
-        .stock_quant()
-        .quant_by_product()
-        .filter(&product_id)
-        .filter(|q| {
-            q.organization_id == organization_id
-                && q.company_id == company_id
-                && q.location_id == location_id
-                && q.lot_id == lot_id
-                && (lot_id.is_none() || q.product_variant_id.is_none())
-                && q.package_id.is_none()
-                && q.owner_id.is_none()
-        })
-        .collect();
-
-    if matches.len() > 1 {
-        return Err(format!(
-            "Ambiguous stock quant identity for product {} at location {}: found {} rows",
-            product_id,
-            location_id,
-            matches.len()
-        ));
-    }
-
-    if let Some(existing) = matches.into_iter().next() {
-        let new_quantity = existing.quantity + qty_delta;
-        let new_available = new_quantity - existing.reserved_quantity;
-        if lot_id.is_some() && (!new_available.is_finite() || new_available < 0.0) {
-            return Err("Farm processing exceeds unreserved live stock".into());
-        }
-        let new_value = new_quantity * existing.cost;
-        let inventory_diff_quantity = existing.available_quantity - new_available;
-
-        let updated = StockQuant {
-            quantity: new_quantity,
-            available_quantity: new_available,
-            value: new_value,
-            inventory_quantity: new_quantity,
-            inventory_diff_quantity,
-            user_id: Some(ctx.sender()),
-            inventory_date: Some(ctx.timestamp),
-            ..existing
-        };
-        ctx.db.stock_quant().id().update(updated.clone());
-        return Ok(updated);
-    }
-    if lot_id.is_some() {
-        return Err("Farm live lot stock changed before consumption".into());
-    }
-
-    let product = ctx
-        .db
-        .product()
-        .id()
-        .find(&product_id)
-        .ok_or("Product not found for quant upsert")?;
-
-    let cost = product.standard_price;
-    let quantity = qty_delta;
-    let value = quantity * cost;
-
-    Ok(ctx.db.stock_quant().insert(StockQuant {
-        id: 0,
-        organization_id,
-        product_id,
-        product_variant_id: None,
-        location_id,
-        lot_id: None,
-        package_id: None,
-        owner_id: None,
-        company_id,
-        quantity,
-        reserved_quantity: 0.0,
-        available_quantity: quantity,
-        in_date: Some(ctx.timestamp),
-        inventory_quantity: quantity,
-        inventory_diff_quantity: 0.0,
-        inventory_quantity_set: true,
-        is_outdated: false,
-        user_id: Some(ctx.sender()),
-        inventory_date: Some(ctx.timestamp),
-        cost,
-        value,
-        cost_method: Some(product.cost_method),
-        accounting_date: None,
-        currency_id: Some(product.currency_id),
-        accounting_entry_ids: Vec::new(),
-        metadata: None,
-    }))
 }
 
 // ============================================================================
@@ -1149,8 +1029,7 @@ pub fn confirm_manufacturing_order(
     }
 }
 
-/// Check availability of components for a manufacturing order.
-/// Stub removed: callers must not treat this as ATP until real reservation lands.
+/// Atomically check and reserve the complete BOM. Retries verify the original allocation.
 #[reducer]
 pub fn check_mo_availability(
     ctx: &ReducerContext,
@@ -1159,11 +1038,44 @@ pub fn check_mo_availability(
     mo_id: u64,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "mrp_production", "write")?;
-    let _mo = require_mo_in_company(ctx, organization_id, company_id, mo_id)?;
-    Err(
-        "MO availability check is not implemented — refusing to mark components available"
-            .to_string(),
-    )
+    check_permission(ctx, organization_id, "stock_quant", "write")?;
+    let mut mo = require_mo_in_company(ctx, organization_id, company_id, mo_id)?;
+    if !matches!(
+        mo.state,
+        MoState::Confirmed | MoState::Planned | MoState::Progress | MoState::ToClose
+    ) || !mo.move_raw_ids.is_empty()
+        || mo.move_raw_count != 0
+    {
+        return Err("Only open, confirmed orders without raw moves can reserve materials".into());
+    }
+    let farm = FarmProcessingInput::for_order(ctx, &mo)?;
+    let plan = material_reservation::plan(ctx, &mo, farm.as_ref())?;
+    if mo.reservation_state == "reserved" {
+        return Ok(());
+    }
+
+    let effects = ManufacturingEffectSnapshot::capture(ctx, &mo)?;
+    plan.reserve(ctx, &mut mo)?;
+    mo.write_uid = ctx.sender();
+    mo.write_date = ctx.timestamp;
+    ctx.db.mrp_production().id().update(mo);
+    effects
+        .with_order_audit(AuditLogParams {
+            company_id: Some(company_id),
+            table_name: "mrp_production",
+            record_id: mo_id,
+            action: "UPDATE",
+            old_values: Some(serde_json::json!({"reservation_state": "none"}).to_string()),
+            new_values: Some(serde_json::json!({"reservation_state": "reserved"}).to_string()),
+            changed_fields: vec![
+                "reservation_state".into(),
+                "availability".into(),
+                "components_availability".into(),
+                "components_availability_state".into(),
+            ],
+            metadata: None,
+        })
+        .record(ctx, "erp.check_mo_availability")
 }
 
 /// Start production (mark as in progress)
@@ -1307,7 +1219,7 @@ pub fn consume_mo_materials(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "mrp_production", "write")?;
 
-    let mo = require_mo_in_company(ctx, organization_id, company_id, mo_id)?;
+    let mut mo = require_mo_in_company(ctx, organization_id, company_id, mo_id)?;
 
     if mo.state != MoState::Progress && mo.state != MoState::ToClose {
         return Err(
@@ -1326,125 +1238,18 @@ pub fn consume_mo_materials(
         return Ok(());
     }
 
+    let old_reservation = mo.reservation_state.clone();
     let effects = ManufacturingEffectSnapshot::capture(ctx, &mo)?;
     let source_location_id = get_production_location(&mo);
 
     let mut created_move_ids = mo.move_raw_ids.clone();
 
-    if let Some(bom_id) = mo.bom_id {
-        let bom = require_bom_in_company(
-            ctx,
-            organization_id,
-            company_id,
-            bom_id,
-            "MO consumption BOM",
-        )?;
-        validate_positive_qty(bom.product_qty, "BOM base quantity")?;
-        validate_positive_qty(mo.product_qty, "manufacturing order quantity")?;
-        let normalized_mo_qty = convert_uom_quantity(
-            ctx,
-            organization_id,
-            mo.product_uom_id,
-            bom.product_uom_id,
-            mo.product_qty,
-            Some(mo.product_id),
-        )?;
-        validate_positive_qty(normalized_mo_qty, "BOM normalized production quantity")?;
-        let bom_lines: Vec<_> = ctx
-            .db
-            .mrp_bom_line()
-            .mrp_bom_line_by_bom()
-            .filter(&bom_id)
-            .collect();
-        let mut authoritative_line_ids: Vec<_> = bom_lines.iter().map(|line| line.id).collect();
-        authoritative_line_ids.sort_unstable();
-        let mut owned_line_ids = bom.bom_line_ids.clone();
-        owned_line_ids.sort_unstable();
-        if authoritative_line_ids != owned_line_ids {
-            return Err("BOM material line ownership is inconsistent".to_string());
-        }
-        if farm.is_some() && bom_lines.len() != 1 {
-            return Err("Farm processing requires a single live-product BOM component".into());
-        }
-
-        let mut consumption_plan = Vec::new();
-        let mut planned_quantities = std::collections::HashMap::<u64, f64>::new();
-
-        for line in bom_lines {
-            let line_required_qty = line.product_qty * (normalized_mo_qty / bom.product_qty);
-            validate_positive_qty(line_required_qty, "required material quantity")?;
-            // MFG-010: Re-validate the BOM line's component product still exists,
-            // belongs to this organization, and is active before exploding the
-            // BOM into consumption moves (defense in depth against stale/edited
-            // rows since BOM line creation).
-            let component = require_product_for_manufacturing(
-                ctx,
-                organization_id,
-                line.product_id,
-                "BOM component",
-            )?;
-            if line.organization_id != organization_id || line.company_id != company_id {
-                return Err("BOM material line does not match manufacturing scope".to_string());
-            }
-            let (required_qty, lot_id) = if let Some(farm) = &farm {
-                let lot = farm.material_lot(
-                    ctx,
-                    &mo,
-                    component.id,
-                    component.uom_id,
-                    &component.tracking,
-                )?;
-                (f64::from(farm.headcount), Some(lot))
-            } else {
-                (
-                    convert_uom_quantity(
-                        ctx,
-                        organization_id,
-                        line.product_uom_id,
-                        component.uom_id,
-                        line_required_qty,
-                        Some(component.id),
-                    )?,
-                    None,
-                )
-            };
-            validate_positive_qty(required_qty, "required material stock quantity")?;
-            require_lot_when_tracked(
-                &component.tracking,
-                lot_id,
-                &format!("MO {} consume component {}", mo.id, line.product_id),
-            )?;
-            let (material_unit_cost, cost_metadata) = material_cost_snapshot(
-                ctx,
-                &mo,
-                line.product_id,
-                source_location_id,
-                lot_id,
-                required_qty,
-            )?;
-            let total_quantity = planned_quantities.entry(line.product_id).or_default();
-            *total_quantity += required_qty;
-            material_cost_snapshot(
-                ctx,
-                &mo,
-                line.product_id,
-                source_location_id,
-                lot_id,
-                *total_quantity,
-            )?;
-            consumption_plan.push((
-                line,
-                component,
-                required_qty,
-                lot_id,
-                material_unit_cost,
-                cost_metadata,
-            ));
-        }
-
-        for (seq_idx, (line, component, required_qty, lot_id, material_unit_cost, cost_metadata)) in
-            consumption_plan.into_iter().enumerate()
-        {
+    if mo.bom_id.is_some() {
+        let plan = material_reservation::plan(ctx, &mo, farm.as_ref())?;
+        material_reservation::release(ctx, &mut mo, "consumed")?;
+        for (seq_idx, line) in plan.lines.iter().enumerate() {
+            let required_qty = line.quantity;
+            let lot_id = line.lot_id;
             let created_move = create_stock_move_internal(
                 ctx,
                 organization_id,
@@ -1453,7 +1258,7 @@ pub fn consume_mo_materials(
                     name: format!("MO {} consume component {}", mo.id, line.product_id),
                     product_id: line.product_id,
                     product_tmpl_id: line.product_tmpl_id,
-                    product_uom: component.uom_id,
+                    product_uom: line.stock_uom_id,
                     product_uom_qty: required_qty,
                     location_id: source_location_id,
                     location_dest_id: source_location_id,
@@ -1473,7 +1278,7 @@ pub fn consume_mo_materials(
                     group_id: None,
                     rule_id: None,
                     procure_method: "make_to_stock".to_string(),
-                    price_unit: material_unit_cost,
+                    price_unit: line.unit_cost,
                     scrapped: false,
                     to_refund: false,
                     propagate_cancel: true,
@@ -1501,7 +1306,7 @@ pub fn consume_mo_materials(
                     owner_id: None,
                     package_level_id: None,
                     product_type: None,
-                    metadata: Some(cost_metadata),
+                    metadata: Some(line.cost_metadata.clone()),
                 },
             )?;
             let move_id = created_move.id;
@@ -1544,21 +1349,15 @@ pub fn consume_mo_materials(
                 ..consumed_move
             });
 
-            upsert_stock_quant(
-                ctx,
-                organization_id,
-                company_id,
-                line.product_id,
-                source_location_id,
-                lot_id,
-                -required_qty,
-            )?;
-
             created_move_ids.push(move_id);
         }
+        plan.consume_stock(ctx)?;
+    } else if mo.reservation_state == "reserved" {
+        return Err("Reserved manufacturing order is missing its BOM".into());
     }
 
     let move_raw_count = created_move_ids.len() as u32;
+    let new_reservation = mo.reservation_state.clone();
     ctx.db.mrp_production().id().update(MrpProduction {
         move_raw_count,
         move_raw_ids: created_move_ids,
@@ -1572,9 +1371,9 @@ pub fn consume_mo_materials(
         table_name: "mrp_production",
         record_id: mo_id,
         action: "UPDATE",
-        old_values: Some(serde_json::json!({ "move_raw_count": mo.move_raw_count }).to_string()),
-        new_values: Some(serde_json::json!({ "move_raw_count": move_raw_count }).to_string()),
-        changed_fields: vec!["move_raw_ids".to_string()],
+        old_values: Some(serde_json::json!({ "move_raw_count": mo.move_raw_count, "reservation_state": old_reservation }).to_string()),
+        new_values: Some(serde_json::json!({ "move_raw_count": move_raw_count, "reservation_state": new_reservation }).to_string()),
+        changed_fields: vec!["move_raw_ids".to_string(), "move_raw_count".into(), "reservation_state".into()],
         metadata: None,
     });
 
@@ -1646,6 +1445,10 @@ fn finish_manufacturing_order_internal(
             mo = require_mo_in_company(ctx, organization_id, company_id, mo_id)?;
         }
         farm.require_completed_consumption(ctx, &mo)?;
+    }
+
+    if mo.reservation_state == "reserved" {
+        return Err("Consume the reserved components before finishing the order".into());
     }
 
     let workorders: Vec<_> = ctx
@@ -2638,11 +2441,20 @@ pub fn cancel_manufacturing_order(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "mrp_production", "write")?;
 
-    let mo = require_mo_in_company(ctx, organization_id, company_id, mo_id)?;
+    let mut mo = require_mo_in_company(ctx, organization_id, company_id, mo_id)?;
 
     match mo.state {
         MoState::Done => Err("Cannot cancel a completed manufacturing order".to_string()),
+        MoState::Cancelled => Ok(()),
         _ => {
+            let effects = ManufacturingEffectSnapshot::capture(ctx, &mo)?;
+            let previous = serde_json::json!({
+                "state": order_state_name(&mo.state), "reservation_state": mo.reservation_state
+            });
+            material_reservation::release(ctx, &mut mo, "released")?;
+            let next = serde_json::json!({
+                "state": "cancelled", "reservation_state": mo.reservation_state
+            });
             ctx.db.mrp_production().id().update(MrpProduction {
                 state: MoState::Cancelled,
                 write_uid: ctx.sender(),
@@ -2650,23 +2462,18 @@ pub fn cancel_manufacturing_order(
                 ..mo
             });
 
-            write_business_audit(
-                ctx,
-                organization_id,
-                "cancel_manufacturing_order",
-                AuditLogParams {
+            effects
+                .with_order_audit(AuditLogParams {
                     company_id: Some(company_id),
                     table_name: "mrp_production",
                     record_id: mo_id,
                     action: "UPDATE",
-                    old_values: Some(
-                        serde_json::json!({ "state": order_state_name(&mo.state) }).to_string(),
-                    ),
-                    new_values: Some(serde_json::json!({ "state": "cancelled" }).to_string()),
-                    changed_fields: vec!["state".to_string()],
+                    old_values: Some(previous.to_string()),
+                    new_values: Some(next.to_string()),
+                    changed_fields: vec!["state".into(), "reservation_state".into()],
                     metadata: None,
-                },
-            )?;
+                })
+                .record(ctx, "erp.cancel_manufacturing_order")?;
 
             log::info!("Manufacturing order cancelled: id={}", mo_id);
             Ok(())

@@ -19,7 +19,6 @@ import { useTranslation } from "@lumiere/i18n"
 import { accountPeriodStateTag } from "@lumiere/erp-shared/accounting-create-params"
 import { accountMoveHref, expensePostingReviewHref } from "@lumiere/erp-shared/record-links"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
-import { kpiDate } from "@/lib/kpi-tiles"
 import { stbEnumTag } from "../lib/accounting-move-utils"
 import { mergeModuleStates, type ModuleDataState } from "../lib/module-data-state"
 import { ModuleDataNotice } from "../pages/module-data-notice"
@@ -89,15 +88,13 @@ function rowId(row: PeriodCloseLookupRow, ...keys: (keyof PeriodCloseLookupRow)[
   return null
 }
 
-function rowDate(row: PeriodCloseLookupRow, ...keys: (keyof PeriodCloseLookupRow)[]): Date | null {
-  for (const key of keys) {
-    const value = row[key]
-    if (value != null) {
-      const date = kpiDate(value)
-      return date && Number.isFinite(date.getTime()) ? date : null
-    }
-  }
-  return null
+function rowDate(value: unknown) {
+  const micros = stbTimestampMicros(value)
+  if (micros == null) return null
+  const date = new Date(Number(micros / 1000n))
+  return Number.isFinite(date.getTime())
+    ? { display: date.toISOString().slice(0, 10), micros }
+    : null
 }
 
 function rowIsReconciled(row: PeriodCloseLookupRow): boolean | null {
@@ -114,9 +111,8 @@ function rowIdentityCounts(rows: readonly PeriodCloseLookupRow[]): Map<string, n
   return counts
 }
 
-function isInPeriod(date: Date, dateFrom: Date, dateTo: Date): boolean {
-  const value = date.getTime()
-  return value >= dateFrom.getTime() && value <= dateTo.getTime()
+function isInPeriod(micros: bigint, range: { fromMicros: bigint; toMicros: bigint }): boolean {
+  return micros >= range.fromMicros && micros <= range.toMicros
 }
 
 function reportCoversPeriod(
@@ -259,11 +255,15 @@ export function PeriodCloseChecklist({
 
   const targetRange = useMemo(() => {
     if (!targetPeriod) return null
-    const dateFrom = rowDate(targetPeriod, "dateFrom", "date_from")
-    const dateTo = rowDate(targetPeriod, "dateTo", "date_to")
-    const fromMicros = stbTimestampMicros(targetPeriod.dateFrom ?? targetPeriod.date_from)
-    const toMicros = stbTimestampMicros(targetPeriod.dateTo ?? targetPeriod.date_to)
-    return dateFrom && dateTo && fromMicros != null && toMicros != null && fromMicros <= toMicros && Number.isFinite(dateFrom.getTime()) && Number.isFinite(dateTo.getTime()) ? { dateFrom, dateTo, fromMicros, toMicros } : null
+    const from = rowDate(targetPeriod.dateFrom ?? targetPeriod.date_from)
+    const to = rowDate(targetPeriod.dateTo ?? targetPeriod.date_to)
+    if (!from || !to || from.micros > to.micros) return null
+    return {
+      dateFrom: from.display,
+      dateTo: to.display,
+      fromMicros: from.micros,
+      toMicros: to.micros,
+    }
   }, [targetPeriod])
 
   const draftMoves = useMemo<ScopedCount>(() => {
@@ -279,8 +279,8 @@ export function PeriodCloseChecklist({
       if (isDraft === false) continue
       const moveCompanyId = rowCompanyId(move)
       if (moveCompanyId != null && moveCompanyId !== String(companyId)) continue
-      const date = rowDate(move, "date")
-      if (date && !isInPeriod(date, targetRange.dateFrom, targetRange.dateTo)) continue
+      const date = rowDate(move.date)
+      if (date && !isInPeriod(date.micros, targetRange)) continue
       if (moveCompanyId == null) {
         available = false
         unknownCount += 1
@@ -301,7 +301,7 @@ export function PeriodCloseChecklist({
       records.push({
         id,
         label: String(move.name ?? move.ref ?? id),
-        date: date.toISOString().slice(0, 10),
+        date: date.display,
       })
     }
     return { available, count, unknownCount, records }
@@ -327,8 +327,8 @@ export function PeriodCloseChecklist({
     for (const line of bankStatementLines) {
       const reconciled = rowIsReconciled(line)
       if (reconciled === true) continue
-      const date = rowDate(line, "date")
-      if (date && !isInPeriod(date, targetRange.dateFrom, targetRange.dateTo)) continue
+      const date = rowDate(line.date)
+      if (date && !isInPeriod(date.micros, targetRange)) continue
       const statementId = rowId(line, "statementId", "statement_id")
       const matchingStatements = statementId == null ? [] : (statementsById.get(statementId) ?? [])
       if (matchingStatements.length !== 1) {
@@ -367,7 +367,7 @@ export function PeriodCloseChecklist({
         id,
         statementId: parentId,
         label: String(line.name ?? line.paymentRef ?? line.payment_ref ?? id),
-        date: date.toISOString().slice(0, 10),
+        date: date.display,
         amount: line.amount == null ? "—" : String(line.amount),
       })
     }
@@ -534,9 +534,7 @@ export function PeriodCloseChecklist({
 
   const doneCount = steps.filter((s) => s.status === "done").length
   const periodName = String(targetPeriod?.name ?? targetPeriod?.code ?? targetPeriodId)
-  const periodDates = targetRange
-    ? `${targetRange.dateFrom.toISOString().slice(0, 10)} – ${targetRange.dateTo.toISOString().slice(0, 10)} (UTC)`
-    : "—"
+  const periodDates = targetRange ? `${targetRange.dateFrom} – ${targetRange.dateTo} (UTC)` : "—"
   const canClose =
     targetPeriodState === "Open" &&
     steps.find((step) => step.id === "close-period")?.status === "pending" &&
@@ -625,7 +623,14 @@ export function PeriodCloseChecklist({
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">{t("accounting.periodClose.title")}</h2>
-          {companyId > 0n && <a className="text-sm underline" href={expensePostingReviewHref(companyId, targetRange?.dateFrom.toISOString().slice(0, 7))}>Monthly expense posting review</a>}
+          {companyId > 0n && (
+            <a
+              className="text-sm underline"
+              href={expensePostingReviewHref(companyId, targetRange?.dateFrom.slice(0, 7))}
+            >
+              Monthly expense posting review
+            </a>
+          )}
         </div>
         <p className="text-sm text-muted-foreground">{t("accounting.periodClose.description")}</p>
         <p className="text-sm text-muted-foreground mt-1">
@@ -667,7 +672,17 @@ export function PeriodCloseChecklist({
             ))}
           </SelectContent>
         </Select>
-        {targetRange ? <p className="mt-2 text-sm text-muted-foreground" data-testid="period-close-range">{t("accounting.periodClose.exactPeriod", { defaultValue: "Reviewing company {{company}} · {{from}} to {{to}}. Report evidence must cover these exact dates.", company: String(companyId), from: targetRange.dateFrom.toISOString().slice(0, 10), to: targetRange.dateTo.toISOString().slice(0, 10) })}</p> : null}
+        {targetRange ? (
+          <p className="mt-2 text-sm text-muted-foreground" data-testid="period-close-range">
+            {t("accounting.periodClose.exactPeriod", {
+              defaultValue:
+                "Reviewing company {{company}} · {{from}} to {{to}}. Report evidence must cover these exact dates.",
+              company: String(companyId),
+              from: targetRange.dateFrom,
+              to: targetRange.dateTo,
+            })}
+          </p>
+        ) : null}
       </div>
 
       {targetPeriod && targetRange ? (
@@ -681,7 +696,7 @@ export function PeriodCloseChecklist({
             <CardDescription>
               {t("accounting.periodClose.review.advisory", {
                 defaultValue:
-                  "This checklist is a review aid. The server validates the close action; it does not post drafts or reconcile bank lines for you.",
+                  "The server blocks closing for draft entries, unreconciled bank lines, and open POS sessions with sales in this period. Review POS settlement, inventory valuation, and payroll separately where applicable.",
               })}
             </CardDescription>
           </CardHeader>
@@ -869,7 +884,7 @@ export function PeriodCloseChecklist({
               <p role="alert">
                 {t("accounting.periodClose.review.outstanding", {
                   defaultValue:
-                    "This period has outstanding records listed in the checklist. Review them before you close.",
+                    "Resolve the listed draft entries and unreconciled bank lines before closing this period.",
                 })}
               </p>
             ) : null}
