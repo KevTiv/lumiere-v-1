@@ -26,7 +26,7 @@
       "operation_id": "erp.import_csv_tracked",
       "classification": "partial-control-flow-not-universal-C2-coverage",
       "target_selector": "job.table_name",
-      "targets": ["product", "contact", "stock_location", "account_move", "account_move_line"],
+      "targets": ["product", "contact", "stock_location", "account_move", "account_move_line", "sale_order"],
       "change_constructors": ["upsert_stdb_row"],
       "change_helpers": ["source_changes"]
     }

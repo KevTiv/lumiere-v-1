@@ -91,3 +91,71 @@ test("farm portfolio never turns insufficient headcount into a zero total", () =
   assert.deepEqual(assistantFarmPortfolio({ data }, 9, "en").sources, [])
   assert.deepEqual(assistantFarmPortfolio({ data }, 4097, "en", "2024-09-29").sources, [])
 })
+
+test("workbook activity reads an ordered company feed and cites the reviewed proposal", async (t) => {
+  const request = parseAssistantDomainRead("What changed in our workbooks?", farmEnabled)
+  assert.deepEqual(request, { kind: "workbook_activity" })
+  assert.equal(parseAssistantDomainRead("Update our workbooks", farmEnabled), undefined)
+  if (request?.kind !== "workbook_activity") return
+  const workbookId = "a".repeat(32)
+  const proposalId = "b".repeat(32)
+  const page = {
+    organizationId: "77", companyId: "10", hasMore: false,
+    events: [{ workbookId, proposalId, name: "Sales ledger", position: "2", kind: "review_prepared",
+      revision: 1, occurredAt: "2026-01-01T10:00:00.000000Z" }],
+  }
+  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
+    const route = new URL(String(url), "https://erp.example.test")
+    assert.equal(route.pathname, "/api/sales-workbook-activity")
+    assert.equal(route.searchParams.get("companyId"), "10")
+    return Response.json(page)
+  })
+  const options = { organizationId: 77, companyId: 10, locale: "en" }
+  const answer = await readAssistantDomainRead(request, options)
+  assert.match(answer.content, /Revision prepared for review/)
+  assert.match(answer.sources[0]?.href ?? "", new RegExp(proposalId))
+  assert.equal((await readAssistantDomainRead(request, { ...options, organizationId: 78 })).sources.length, 0)
+  page.events.push(page.events[0]!)
+  assert.equal((await readAssistantDomainRead(request, options)).sources.length, 0)
+})
+
+test("preparing a named workbook resolves exactly one scoped original and returns the immutable review", async t => {
+  const { requestedWorkbookReview, prepareAssistantWorkbook } = await import("./assistant-workbook-review")
+  const book = "a".repeat(32), proposal = "b".repeat(32), digest = "f".repeat(64)
+  const selector = requestedWorkbookReview('Prepare workbook "Daily Orders" for review')
+  assert.deepEqual(selector, { name: "Daily Orders" })
+  assert.equal(requestedWorkbookReview('Prepare workbook "Daily Orders" and publish'), undefined)
+  assert.deepEqual(requestedWorkbookReview(`Check Sales workbook #${book}`), { id: book })
+  const scope = { companyId: 7, organizationId: 8 }
+  const page = { companyId: "7", organizationId: "8", workbooks: [{ id: book, name: "Daily Orders", revision: 3 }], hasMore: false }
+  const base = { workbookId: book, sourceSha256: digest, expectedRevision: 3 }
+  const review = { ...base, proposalId: proposal, rows: [{ state: "changed" }, { state: "conflict" }] }
+  let prepared = 0
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "https://erp.example.test")
+    if (url.pathname === "/api/sales-workbook-directory") {
+      assert.equal(url.searchParams.get("companyId"), "7")
+      assert.equal(url.searchParams.get("search"), "Daily Orders")
+      return Response.json(page)
+    }
+    assert.equal(url.pathname, "/api/ai/workbooks/prepare")
+    assert.equal(init?.method, "POST")
+    assert.deepEqual(JSON.parse(String(init?.body)), { companyId: 7, workbookId: book })
+    prepared++
+    return Response.json({ ...base, status: "prepared", proposal: review })
+  })
+  const reply = await prepareAssistantWorkbook(selector!, scope)
+  assert.match(reply.content, /1 changed/)
+  assert.match(reply.content, /1 conflicting/)
+  assert.equal(reply.sources[0]?.href, `/settings?section=imports&workbookId=${book}&companyId=7&proposalId=${proposal}#guided-import`)
+  page.hasMore = true
+  const ambiguous = await prepareAssistantWorkbook(selector!, scope)
+  assert.match(ambiguous.content, /Choose the workbook/)
+  assert.equal(prepared, 1)
+  page.hasMore = false
+  page.companyId = "9"
+  await assert.rejects(prepareAssistantWorkbook(selector!, scope), /scope changed/)
+  assert.equal(prepared, 1)
+  review.sourceSha256 = "e".repeat(64)
+  await assert.rejects(prepareAssistantWorkbook({ id: book }, scope), /does not match/)
+})

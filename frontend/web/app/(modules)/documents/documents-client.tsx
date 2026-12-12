@@ -1604,7 +1604,9 @@ function DocumentsClientLoaded({
 
   return (
     <>
-      {operatingCompanyId ? <div className="mb-3 flex justify-end"><Link href={guideLibraryHref(String(operatingCompanyId))} className="text-sm text-primary underline underline-offset-4">{t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}</Link></div> : null}
+      {operatingCompanyId ? <div className="mb-3 flex justify-end gap-4">
+        {templatePermissionsReady && checkPermission("sale_order", "read").allowed && <Link href={`/documents/workbooks?companyId=${operatingCompanyId}`} className="text-sm text-primary underline underline-offset-4">{t("workbookActivity.title", { defaultValue: "Connected Sales workbooks" })}</Link>}
+        <Link href={guideLibraryHref(String(operatingCompanyId))} className="text-sm text-primary underline underline-offset-4">{t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}</Link></div> : null}
       <DocumentUploadReceipts rows={uploadReceipts.rows} error={uploadReceipts.error} onResume={uploadReceipts.resume} />
       {processingToolbarError ? (
         <p className="text-sm text-destructive mb-2" role="alert">

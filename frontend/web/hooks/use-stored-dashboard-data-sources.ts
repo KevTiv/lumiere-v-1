@@ -17,6 +17,13 @@ import { useModuleSubscription, useSubscriptionCache } from '@lumiere/stdb/live'
 import { apiFetch } from '@lumiere/query-hooks/http'
 import { stdbQueryKey } from '@lumiere/query-hooks/hooks/stdb'
 import {
+  exactSaleOrderId,
+  fetchSaleOrderCustomFields,
+  type SaleOrderCustomField,
+  type SaleOrderCustomFields,
+} from '../lib/sale-order-custom-fields'
+import type { StoredDashboardCustomDimensions } from '@lumiere/ui/lib/stored-dashboard-resolver'
+import {
   fetchStoredDashboardResource,
   type StoredDashboardIncompleteReason,
 } from './stored-dashboard-resource'
@@ -88,10 +95,17 @@ function indexStateForResource(
 export function useStoredDashboardDataSources(
   organizationId: bigint,
   models: string[],
-  options?: { companyId?: string; identity?: string; enabled?: boolean },
+  options?: {
+    companyId?: string
+    identity?: string
+    enabled?: boolean
+    includeSaleOrderCustomFields?: boolean
+  },
 ): {
   dataSources: StoredDashboardDataSources
   sourceStates: StoredDashboardSourceStates
+  customDimensions: StoredDashboardCustomDimensions
+  saleOrderCustomFields: SaleOrderCustomField[]
   isLoading: boolean
   isRefreshing: boolean
   issue: StoredDashboardSourceIssue | null
@@ -136,18 +150,76 @@ export function useStoredDashboardDataSources(
     })),
   })
 
+  const salesQuery = queries[resourceKeys.indexOf('sale-orders')]
+  const companyId = options?.companyId
+  const hasCustomFields = Boolean(
+    enabled && companyId && options?.includeSaleOrderCustomFields && salesQuery,
+  )
+  const orderIds = useMemo(() => {
+    if (!hasCustomFields || salesQuery?.data?.complete !== true) return null
+    const ids = salesQuery.data.rows.map((row) => exactSaleOrderId(row.id))
+    return ids.every((id) => id !== null) && new Set(ids).size === ids.length ? ids : null
+  }, [hasCustomFields, salesQuery?.data])
+  const customQuery = useQuery({
+    queryKey: [
+      ...stdbQueryKey('record-custom-field-values', organizationId),
+      'dashboard-sale-order-fields',
+      options?.identity ?? session.identity ?? null,
+      companyId,
+      orderIds,
+    ],
+    queryFn: ({ signal }) => {
+      if (!companyId || !orderIds) throw new Error('Sales custom fields require complete company-scoped order data.')
+      return fetchSaleOrderCustomFields(companyId, orderIds, signal)
+    },
+    enabled: hasCustomFields && orderIds !== null && !salesQuery?.error,
+    staleTime: 0,
+    refetchInterval: 30_000,
+    retry: shouldRetryStoredDashboardSource,
+  })
+  const customData = hasCustomFields && orderIds && !salesQuery?.error && !customQuery.error
+    ? customQuery.data
+    : undefined
+  const saleOrderCustomFields = useMemo(
+    () => customData?.fields.filter(({ type }) => type === 'Text' || type === 'Select' || type === 'Radio') ?? [],
+    [customData],
+  )
+  const customDimensions = useMemo((): StoredDashboardCustomDimensions => {
+    if (!hasCustomFields) return {}
+    const state = !orderIds && !salesQuery?.isLoading
+      ? { status: 'unavailable' as const, rowCount: 0, message: 'Sales custom fields require complete company-scoped order data.' }
+      : storedDashboardSourceState({
+          isLoading: Boolean(salesQuery?.isLoading || customQuery.isLoading),
+          error: customQuery.error,
+          rowCount: saleOrderCustomFields.length,
+        })
+    const entry = { fields: saleOrderCustomFields.map(({ key }) => key), state }
+    return Object.fromEntries(models
+      .filter((model) => resourceKeysForDashboardModels([model]).includes('sale-orders'))
+      .flatMap((model) => dashboardModelLookupKeys(model).map((key) => [key, entry])))
+  }, [hasCustomFields, orderIds, salesQuery?.isLoading, customQuery.isLoading, customQuery.error, saleOrderCustomFields, models])
+  const salesFieldsByOrder = useMemo(() => {
+    const values = new Map<string, Record<string, SaleOrderCustomFields["values"][number]["value"]>>()
+    const keys = new Set(saleOrderCustomFields.map(({ key }) => key))
+    for (const { recordId, key, value } of customData?.values ?? []) {
+      if (!keys.has(key)) continue
+      const current = values.get(recordId) ?? {}
+      current[key] = value
+      values.set(recordId, current)
+    }
+    return values
+  }, [customData, saleOrderCustomFields])
+
   const dataSources = useMemo(() => {
     const sources: StoredDashboardDataSources = {}
     for (const key of CURRENCY_SOURCE_KEYS) sources[key] = !enabled || currencies.error ? [] : currencies.data ?? []
 
     resourceKeys.forEach((resourceKey, index) => {
-      indexRowsForResource(
-        sources,
-        resourceKey,
-        !enabled || queries[index]?.error
-          ? []
-          : (queries[index]?.data?.rows ?? []),
-      )
+      const rows = !enabled || queries[index]?.error ? [] : queries[index]?.data?.rows ?? []
+      indexRowsForResource(sources, resourceKey,
+        resourceKey === 'sale-orders' && salesFieldsByOrder.size
+          ? rows.map((row) => ({ ...row, ...salesFieldsByOrder.get(String(row.id)) }))
+          : rows)
     })
 
     for (const model of models) {
@@ -160,7 +232,7 @@ export function useStoredDashboardDataSources(
     }
 
     return sources
-  }, [enabled, resourceKeys, queries, models, currencies.data, currencies.error])
+  }, [enabled, resourceKeys, queries, models, currencies.data, currencies.error, salesFieldsByOrder])
 
   const sourceStates = useMemo(() => {
     const states: StoredDashboardSourceStates = {}
@@ -225,7 +297,7 @@ export function useStoredDashboardDataSources(
   )
   const isRefreshing =
     isManualRetrying ||
-    (!isLoading && (queries.some((query) => query.isFetching) || currencies.isFetching))
+    (!isLoading && (queries.some((query) => query.isFetching) || currencies.isFetching || customQuery.isFetching))
   const issue = storedDashboardSourceIssue(
     queries.find((query) => query.error != null)?.error,
   )
@@ -233,11 +305,15 @@ export function useStoredDashboardDataSources(
     if (!enabled) return
     setIsManualRetrying(true)
     try {
-      await Promise.all([...queries.map((query) => query.refetch()), currencies.refetch()])
+      await Promise.all([
+        ...queries.map((query) => query.refetch()),
+        currencies.refetch(),
+        ...(hasCustomFields && orderIds ? [customQuery.refetch()] : []),
+      ])
     } finally {
       setIsManualRetrying(false)
     }
   }
 
-  return { dataSources, sourceStates, isLoading, isRefreshing, issue, retry }
+  return { dataSources, sourceStates, customDimensions, saleOrderCustomFields, isLoading, isRefreshing, issue, retry }
 }

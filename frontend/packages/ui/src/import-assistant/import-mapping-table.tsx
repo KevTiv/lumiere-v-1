@@ -1,6 +1,7 @@
 "use client"
 
 import { useTranslation } from "@lumiere/i18n"
+import { isCustomImportMappingTarget } from "@lumiere/erp-shared/csv-import-transform"
 import type { ImportAnalyzeResponse } from "@lumiere/query-hooks/hooks/ai-import-mapping"
 
 import { Badge } from "../components/badge"
@@ -24,8 +25,12 @@ const SKIP_VALUE = "__skip__"
 
 function targetOptions(analysis: ImportAnalyzeResponse): string[] {
   const options = new Set<string>()
-  for (const mapping of analysis.mappings) options.add(mapping.target_field)
-  for (const field of analysis.unmapped_target_fields) options.add(field)
+  for (const mapping of analysis.mappings) {
+    if (!isCustomImportMappingTarget(mapping.target_field)) options.add(mapping.target_field)
+  }
+  for (const field of analysis.unmapped_target_fields) {
+    if (!isCustomImportMappingTarget(field)) options.add(field)
+  }
   options.add("metadata")
   for (const suggestion of analysis.metadata_suggestions) {
     options.add(`metadata.extra.${suggestion.metadata_key}`)
@@ -46,6 +51,9 @@ export type ImportMappingTableProps = {
   mapping: Record<string, string>
   onMappingChange: (mapping: Record<string, string>) => void
   viewportLabel?: string
+  customFieldOptions?: readonly { key: string; label: string }[]
+  disabled?: boolean
+  skipLabel?: string
 }
 
 export function ImportMappingTable({
@@ -54,6 +62,9 @@ export function ImportMappingTable({
   mapping,
   onMappingChange,
   viewportLabel,
+  customFieldOptions = [],
+  disabled = false,
+  skipLabel,
 }: ImportMappingTableProps) {
   const { t } = useTranslation()
   const targetFieldOptions = targetOptions(analysis)
@@ -87,6 +98,7 @@ export function ImportMappingTable({
                 <TableCell>
                   <Select
                     value={mapping[header] ?? SKIP_VALUE}
+                    disabled={disabled}
                     onValueChange={(value) =>
                       onMappingChange({ ...mapping, [header]: value })
                     }
@@ -95,10 +107,15 @@ export function ImportMappingTable({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={SKIP_VALUE}>{t("common.importAssistant.skipColumn")}</SelectItem>
+                      <SelectItem value={SKIP_VALUE}>{skipLabel ?? t("common.importAssistant.skipColumn")}</SelectItem>
                       {targetFieldOptions.map((option) => (
                         <SelectItem key={option} value={option}>
                           {option}
+                        </SelectItem>
+                      ))}
+                      {customFieldOptions.map(({ key, label }) => (
+                        <SelectItem key={key} value={key}>
+                          {t("settings.import.customFieldOption", { label, fieldKey: key })}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -126,7 +143,7 @@ export function mappingRecordFromAnalysis(
 ): Record<string, string> {
   const mapping: Record<string, string> = {}
   for (const item of analysis.mappings) {
-    mapping[item.source_column] = item.target_field
+    if (!isCustomImportMappingTarget(item.target_field)) mapping[item.source_column] = item.target_field
   }
   for (const suggestion of analysis.metadata_suggestions) {
     if (mapping[suggestion.source_column]) continue

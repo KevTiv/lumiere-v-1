@@ -382,6 +382,18 @@ async fn main() -> anyhow::Result<()> {
             get(routes::skill_bindings::get_bindings),
         )
         .route(
+            "/v1/internal/harness/sales-workbooks/:id/prepare",
+            post(routes::workbook_actions::prepare),
+        )
+        .route(
+            "/v1/internal/harness/sales-workbooks/:id/preview-writeback",
+            post(routes::workbook_actions::preview_writeback).layer(DefaultBodyLimit::max(4096)),
+        )
+        .route(
+            "/v1/internal/harness/sales-workbook-activity",
+            get(routes::workbook_activity::get_activity),
+        )
+        .route(
             "/v1/harness/governed/readiness",
             post(routes::harness_skills::post_governed_readiness),
         )

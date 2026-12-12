@@ -82,6 +82,31 @@ describe("stored dashboard resolver", () => {
     expect(blocked.widgets[0].data.onCategoryClick).toBeUndefined()
   })
 
+  it("counts orders by an authorized custom dimension and refuses revoked chart fields", () => {
+    const key = "custom:sales_channel"
+    const chart = { ...baseWidget, widgetType: "Chart", groupBy: key, chartType: "bar", aggregation: "count" }
+    const rows = [
+      { id: 1, [key]: "Market", "custom:region": "East" },
+      { id: 2, [key]: "Market", "custom:region": "West" },
+      { id: 3, [key]: "Wholesale" },
+    ]
+    const resolve = (fields: string[]) => resolveStoredDashboard(
+      [chart], [1], { sale_order: rows },
+      { customDimensions: { sale_order: { fields, state: { status: "ready", rowCount: fields.length } } } },
+    )
+    expect(resolve([key]).widgets[0]).toMatchObject({
+      type: "bar-chart",
+      data: { values: [{ category: "Market", Value: 2 }, { category: "Wholesale", Value: 1 }] },
+    })
+    rows[0]![key] = "Wholesale"
+    const changed = resolve([key])
+    expect(changed.widgets[0]).toMatchObject({
+      type: "bar-chart",
+      data: { values: [{ category: "Wholesale", Value: 2 }, { category: "Market", Value: 1 }] },
+    })
+    expect(resolve([])).toMatchObject({ state: "unavailable", widgets: [] })
+  })
+
   it.each([
     ["malformed JSON", "{", "invalid-filter"],
     ["non-object JSON", "[]", "invalid-filter"],

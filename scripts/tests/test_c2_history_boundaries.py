@@ -87,7 +87,8 @@ class HistoryBoundaryTests(unittest.TestCase):
         owner = self.data["conditional_outcomes"][0]
         self.assertIn((owner["source"], owner["function"]), calls)
         self.assertFalse(any(row["operation"] == owner["operation"] for row in self.data["reducers"]))
-        self.assertEqual(len(owner["targets"]), 5)
+        self.assertEqual(set(owner["targets"]), {"product", "contact", "stock_location", "account_move",
+                                                  "account_move_line", "sale_order"})
 
     def test_conditional_import_scope_cannot_expand_to_all_csv_targets(self):
         self.data["conditional_outcomes"][0]["targets"].append("budget")
@@ -101,8 +102,15 @@ class HistoryBoundaryTests(unittest.TestCase):
 
     def test_conditional_source_guard_must_match_declared_targets(self):
         source = self.data["conditional_outcomes"][0]["source"]
-        self.replace(source, '"product" | "contact"', '"budget" | "contact"')
+        selector = 'job.table_name.as_str(),\n        '
+        self.replace(source, selector + '"product"', selector + '"budget"')
         with self.assertRaisesRegex(checker.CoverageError, "unadmitted target"):
+            checker._validate_conditional_outcomes(self.root, self.data, self.locked, set())
+
+    def test_sales_requires_custom_import_marker_or_workbook_receipt(self):
+        source = self.data["conditional_outcomes"][0]["source"]
+        self.replace(source, "!= Some(1)", "== Some(1)")
+        with self.assertRaisesRegex(checker.CoverageError, "marked custom import or workbook receipt"):
             checker._validate_conditional_outcomes(self.root, self.data, self.locked, set())
 
     def test_conditional_import_requires_exact_sealed_provenance(self):

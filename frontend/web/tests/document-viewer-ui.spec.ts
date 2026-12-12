@@ -269,10 +269,16 @@ async function expectDialogFitsViewport(page: Page, dialog: Locator) {
   if (!viewport) throw new Error("Test requires a fixed viewport")
   const bounds = await dialog.boundingBox()
   if (!bounds) throw new Error("Dialog is outside the viewport")
-  expect(bounds.x).toBeGreaterThanOrEqual(0)
-  expect(bounds.y).toBeGreaterThanOrEqual(0)
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width)
-  expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height)
+  // Chromium can report fractional coordinates at the viewport edges.
+  const subpixelTolerance = 0.5
+  expect(bounds.x).toBeGreaterThanOrEqual(-subpixelTolerance)
+  expect(bounds.y).toBeGreaterThanOrEqual(-subpixelTolerance)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(
+    viewport.width + subpixelTolerance,
+  )
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(
+    viewport.height + subpixelTolerance,
+  )
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - innerWidth,

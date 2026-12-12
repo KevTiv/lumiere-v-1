@@ -31,8 +31,14 @@ export interface StoredDashboardResolverOptions {
   startMs?: number
   endMs?: number
   sourceStates?: StoredDashboardSourceStates
+  customDimensions?: StoredDashboardCustomDimensions
   onDrillTarget?: (target: StoredDashboardDrillTarget) => void
 }
+
+export type StoredDashboardCustomDimensions = Record<string, {
+  fields: readonly string[]
+  state: StoredDashboardSourceState
+}>
 
 export type StoredDashboardResolutionState =
   | "ready"
@@ -717,6 +723,23 @@ export function resolveStoredDashboard(
           message: "A chart widget requires a group-by field.",
         })
         return
+      }
+      if (groupBy.startsWith("custom:")) {
+        const dimensions = options?.customDimensions?.[model]
+        if (dimensions && dimensions.state.status !== "ready" && dimensions.state.status !== "empty") {
+          const issue = sourceIssue(widgetId, model, dimensions.state)
+          if (issue) issues.push(issue)
+          return
+        }
+        if (aggregationResult.value !== "count" || !dimensions?.fields.includes(groupBy)) {
+          issues.push({
+            kind: "source-unavailable",
+            widgetId,
+            model,
+            message: "The chart’s custom Sales field is unavailable.",
+          })
+          return
+        }
       }
       const groups = new Map<string, Record<string, unknown>[]>()
       for (const sourceRow of sourceRows) {

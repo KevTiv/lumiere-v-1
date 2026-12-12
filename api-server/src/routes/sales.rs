@@ -6,7 +6,7 @@ use axum::{
     body::Bytes,
     extract::{Path, State},
     http::HeaderMap,
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use serde_json::{json, Value};
@@ -20,6 +20,7 @@ use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::{require_org, resolve_session};
 
 mod creations;
+mod custom_fields;
 
 fn value_as_u64(v: &Value) -> Option<u64> {
     v.as_u64()
@@ -143,6 +144,7 @@ async fn sale_order_delete(
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/sales/order-creations/:receipt", get(creations::get))
+        .route("/sales/order-custom-fields", post(custom_fields::read))
         .route(
             "/sales/orders/:id",
             get(sale_order_get)

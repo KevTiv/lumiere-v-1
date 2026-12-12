@@ -268,6 +268,7 @@ function ScopedWorkspace({
         <LegacyWorkspace
           organizationId={organizationId}
           initialReviewId={initialReviewId}
+          workbookSearch={syncUrl ? urlSearch : undefined}
         />
       )}
     </div>
@@ -301,14 +302,21 @@ function SavedImportEntries({
 function LegacyWorkspace({
   organizationId,
   initialReviewId,
+  workbookSearch,
 }: {
   organizationId: number
   initialReviewId?: string
+  workbookSearch?: string
 }) {
   const wizard = useRef<GuidedImportWizardHandle>(null)
   const [continuationBlock, setContinuationBlock] =
     useState<GuidedImportContinuationBlock>(null)
   const [reviewId, setReviewId] = useState<string | undefined>(initialReviewId)
+  const search = new URLSearchParams(workbookSearch)
+  const requestedWorkbook = search.get("workbookId")
+  const initialWorkbookId = requestedWorkbook && /^[a-f0-9]{32}$/.test(requestedWorkbook) ? requestedWorkbook : undefined
+  const requestedProposal = search.get("proposalId")
+  const initialWorkbookProposalId = requestedProposal && /^[a-f0-9]{32}$/.test(requestedProposal) ? requestedProposal : undefined
   return (
     <div
       id="guided-import"
@@ -316,8 +324,12 @@ function LegacyWorkspace({
       className="flex min-w-0 scroll-mt-6 flex-col gap-8"
     >
       <GuidedImportWizard
+        key={initialWorkbookId}
         ref={wizard}
         organizationId={organizationId}
+        connectedWorkbooks
+        initialWorkbookId={initialWorkbookId}
+        initialWorkbookProposalId={initialWorkbookProposalId}
         onReviewSaved={setReviewId}
         onContinuationBlockChange={setContinuationBlock}
       />
