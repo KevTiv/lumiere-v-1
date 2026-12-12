@@ -28,12 +28,13 @@ import { WorkspaceKpiStrip } from "@lumiere/ui/pages/workspace-kpi-strip"
 import { RecordInspectorHeader, WorkspaceSplitView } from "@lumiere/ui/pages/workspace-split-view"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { useAuthorizedPeople } from "@/lib/use-authorized-people"
 import { identityKey } from "../crm/my-activities"
-import { distributorElapsedDays, distributorFollowup } from "./distributor-followup"
+import { useOperationalDay } from "../../../components/operational-followups"
+import { distributorElapsedDays, distributorFollowup, overdueDispatches } from "./distributor-followup"
 import { OrderHandoffLinks, orderHref } from "../../../components/order-handoff-links"
 
 function updateWorklistUrl(updates: Record<string, string>) {
@@ -62,10 +63,14 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
     credit_hold: t("distributor.hold"),
   }
 
+  const today = useOperationalDay()
   const searchParams = useSearchParams()
   const search = searchParams.get("q") ?? ""
   const requestedStage = searchParams.get("stage") ?? ""
-  const stage = Object.hasOwn(STAGE_LABELS, requestedStage) ? requestedStage : ""
+  const canCheckDispatches = usePermission("stock_picking", "read").allowed
+  const onlyLate = canCheckDispatches && requestedStage === "overdue-dispatches"
+  const stage = onlyLate || Object.hasOwn(STAGE_LABELS, requestedStage) ? requestedStage : ""
+  const overdueLabel = t("operationalWorkspaces.p2.delivery.overdue", { defaultValue: "Overdue dispatches" })
   const sort = searchParams.get("sort") ?? ""
   const selection = searchParams.get("exception")
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -98,6 +103,13 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
     ).filter((row) => row.exceptions.length > 0)
   }, [sourceState.status, orders.rows, pickings.rows, invoices.rows, holds.rows, organizationId, companyId])
 
+  const late = useMemo(
+    () => canCheckDispatches && permissionsReady === true
+      ? overdueDispatches(exceptionRows, { organizationId, companyId }, orders.rows, pickings.rows, today)
+      : new Map<bigint, string>(),
+    [canCheckDispatches, permissionsReady, exceptionRows, organizationId, companyId, orders.rows, pickings.rows, today],
+  )
+
   const customerNames = useMemo(
     () => new Map(contacts.rows.flatMap((contact) =>
       contacts.state.status === "ready" && parseStrictU64(contact.organizationId) === organizationId &&
@@ -111,7 +123,7 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
   const orderName = (row: OrderToCashRow) => row.reference || t("distributor.orderLabel", { id: String(row.orderId) })
   const searchTerm = search.trim().toLocaleLowerCase()
   const visibleRows = exceptionRows.filter((row) =>
-    (!stage || row.stage === stage) &&
+    (onlyLate ? late.has(row.orderId) : !stage || row.stage === stage) &&
     (!searchTerm || [String(row.orderId), orderName(row), customerName(row)].some((value) => value.toLocaleLowerCase().includes(searchTerm))),
   )
   if (sort === "newest") visibleRows.reverse()
@@ -181,7 +193,12 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
         <div className="flex flex-wrap gap-1">
           {row.exceptions.map((exception) => (
             <Badge key={exception} variant="destructive" data-testid={`distributor-o2c-exception-${row.orderId}-${exception}`}>
-              {EXCEPTION_LABELS[exception]}
+              {exception === "delivery_incomplete" && late.has(row.orderId)
+                ? t("operationalWorkspaces.p2.delivery.late", {
+                    defaultValue: "Dispatch overdue · {{date}} UTC",
+                    date: late.get(row.orderId),
+                  })
+                : EXCEPTION_LABELS[exception]}
             </Badge>
           ))}
         </div>
@@ -237,6 +254,20 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
         <CardHeader>
           <CardTitle>{t("distributor.worklist")}</CardTitle>
           <CardDescription>{t("distributor.worklistHint")}</CardDescription>
+          {sourceState.status === "ready" && (late.size > 0 || onlyLate) && (
+            <CardAction>
+              <Button
+                type="button"
+                variant={onlyLate ? "secondary" : "outline"}
+                size="sm"
+                className="pointer-coarse:min-h-11"
+                aria-pressed={onlyLate}
+                onClick={() => updateWorklistUrl({ stage: onlyLate ? "" : "overdue-dispatches", exception: "" })}
+              >
+                {overdueLabel}
+              </Button>
+            </CardAction>
+          )}
         </CardHeader>
         <CardContent className="min-w-0 space-y-3">
           {sourceState.status === "denied" && (
@@ -282,6 +313,7 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="all">{t("distributor.allStages")}</SelectItem>
+                            {(late.size > 0 || onlyLate) && <SelectItem value="overdue-dispatches">{overdueLabel}</SelectItem>}
                             {Object.entries(STAGE_LABELS).map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
                           </SelectContent>
                         </Select>

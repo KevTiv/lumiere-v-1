@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { formattingLocale, useTranslation } from "@lumiere/i18n"
 import { sourceReviewHistoryHref } from "@lumiere/query-hooks/hooks/source-review-navigation"
@@ -16,7 +16,7 @@ import type { SavedImportRuns } from "./saved-import-operator"
 import type { SavedImportScope } from "./use-saved-import-task"
 
 type Run = SavedImportRuns["runs"][number]
-type Outcome = "verified" | "exceptions"
+type Outcome = "verified" | "held" | "conflict"
 type TraceNode = RecordGraphNode & (
   | { kind: "file"; file: ChatImportTask["files"][number] }
   | { kind: "task" }
@@ -31,6 +31,7 @@ export function SavedImportTrace({
   scope,
   task,
   progress,
+  initialHeldRunId,
   onOpenSources,
   onOpenReview,
   onOpenResults,
@@ -38,12 +39,17 @@ export function SavedImportTrace({
   scope: SavedImportScope
   task: ChatImportTask
   progress?: SavedImportRuns
+  initialHeldRunId?: string
   onOpenSources: () => void
   onOpenReview: (id: string, filter?: "needs_review") => void
   onOpenResults: () => void
 }) {
   const { t, i18n } = useTranslation()
-  const [selectedNodeId, setSelectedNodeId] = useState<string>()
+  const [selectedNodeId, setSelectedNodeId] = useState(initialHeldRunId ? `held:${initialHeldRunId}` : undefined)
+  const detail = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (initialHeldRunId) detail.current?.focus()
+  }, [initialHeldRunId])
   const runs = progress?.runs.filter((run) => run.adapter === "shop_sales") ?? []
   const taskNodeId = `task:${task.requestId}`
   const panels: TraceNode[] = [
@@ -79,24 +85,19 @@ export function SavedImportTrace({
         ? new Intl.DateTimeFormat(formattingLocale(i18n.language), { dateStyle: "medium", timeStyle: "short" }).format(created)
         : null
       const status = t(`settings.importTrace.runStatus.${run.status}`)
-      const verified: TraceNode[] = run.verifiedRowCount > 0 ? [{
-        id: `verified:${run.id}`,
-        title: t("settings.importTrace.verified", { count: run.verifiedRowCount }),
-        column: 4,
-        tone: "positive",
-        kind: "outcome",
-        outcome: "verified",
-        run,
-      }] : []
-      const exceptions: TraceNode[] = run.heldRows + run.failedRows > 0 ? [{
-        id: `exceptions:${run.id}`,
-        title: t("settings.importTrace.exceptions", { held: run.heldRows, failed: run.failedRows }),
-        column: 4,
-        tone: run.failedRows > 0 ? "danger" : "warning",
-        kind: "outcome",
-        outcome: "exceptions",
-        run,
-      }] : []
+      const outcomes: TraceNode[] = []
+      const addOutcome = (outcome: Outcome, title: string, tone: RecordGraphNode["tone"]) => {
+        outcomes.push({ id: `${outcome}:${run.id}`, title, subtitle: date ?? undefined, column: 4, tone, kind: "outcome", outcome, run })
+      }
+      if (run.verifiedRowCount > 0) {
+        addOutcome("verified", t("settings.importTrace.verified", { count: run.verifiedRowCount }), "positive")
+      }
+      if (run.heldRows > 0) {
+        addOutcome("held", t("settings.importTrace.held", { count: run.heldRows }), "warning")
+      }
+      if (run.failedRows > 0) {
+        addOutcome("conflict", t("settings.importTrace.conflicts", { count: run.failedRows }), "danger")
+      }
       return [{
         id: `run:${run.id}`,
         title: t("settings.importTrace.shopSalesRun"),
@@ -104,13 +105,12 @@ export function SavedImportTrace({
         column: 3,
         kind: "run",
         run,
-      }, ...verified, ...exceptions]
+      }, ...outcomes]
     }),
   ]
-  const selected = panels.find((node) => node.id === selectedNodeId)
-    ?? panels.find((node) => node.kind === "run")
-    ?? panels.find((node) => node.kind === "review")
-    ?? panels[0]
+  const selected = selectedNodeId
+    ? panels.find((node) => node.id === selectedNodeId)
+    : panels.find((node) => node.kind === "run") ?? panels.find((node) => node.kind === "review") ?? panels[0]
   const selectedRun = selected?.kind === "run" || selected?.kind === "outcome" ? selected.run : undefined
   const selectedReview = selected?.kind === "review" ? selected.review : undefined
   const trace = useQuery({
@@ -192,7 +192,7 @@ export function SavedImportTrace({
   })
 
   const selectedRows = selected?.kind === "outcome"
-    ? rows.filter((row) => (row.recordId ? "verified" : "exceptions") === selected.outcome)
+    ? rows.filter((row) => (row.recordId ? "verified" : row.status) === selected.outcome)
     : rows
   return (
     <section className="space-y-4" data-testid="saved-import-trace">
@@ -248,7 +248,7 @@ export function SavedImportTrace({
           </>
         )}
         {selectedRun && (
-          <>
+          <div ref={detail} tabIndex={-1} className="space-y-3" role="group" aria-label={selected.title}>
             {trace.isPending && <p role="status">{t("common.loading")}</p>}
             {trace.isError && (
               <div className="flex flex-wrap items-center gap-2">
@@ -267,9 +267,10 @@ export function SavedImportTrace({
             <Button size="sm" variant="outline" type="button" onClick={onOpenResults}>
               {t("settings.importOperator.openResults")}
             </Button>
-          </>
+          </div>
         )}
       </section>}
+      {selectedNodeId && !selected && <p role="status">{t("settings.importWorkflow.receiptRowsUnavailable")}</p>}
     </section>
   )
 }

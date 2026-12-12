@@ -42,6 +42,14 @@ const slot: StorageSlot = {
   positionEstimated: true,
 }
 
+it("opens the plan on the requested location even when its slot ID differs", () => {
+  render(<WarehouseViewer zones={[zone]} slots={[slot]} items={[]} initialFloorLocationId="101" />)
+  expect(screen.queryByTestId("warehouse-3d-canvas")).toBeNull()
+  expect(screen.getByRole("button", { name: /Receiving · Row 1/ }).getAttribute("aria-pressed")).toBe("true")
+  fireEvent.click(screen.getByRole("button", { name: "3D" }))
+  expect(screen.getByTestId("scene-selected-slot").textContent).toBe("bin-1")
+})
+
 it("keeps the selected bin across views and opens its authorized lot", () => {
   const openLot = vi.fn()
   render(

@@ -6,7 +6,7 @@ import { useTranslation } from "@lumiere/i18n"
 import { Badge } from "@lumiere/ui/components/badge"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useImportReviewCheckpoint } from "./use-import-review-checkpoint"
-import { savedImportGoal, savedImportOperatorState, savedImportQueueLabel } from "./saved-import-operator"
+import { heldShopSalesRunId, savedImportGoal, savedImportOperatorState, savedImportQueueLabel } from "./saved-import-operator"
 import { useSavedImportRuns } from "./use-saved-import-runs"
 import { ChatDecisionCard } from "@lumiere/ui"
 import { importTaskNextView } from "@lumiere/ui/ai-chat/import-task-status-card"
@@ -116,6 +116,7 @@ export function SavedImportWorkspace({
     if (task) onTaskFocus?.(task)
   }, [task, onTaskFocus])
   const [reviewId, setReviewId] = useState(initialReviewId)
+  const [heldRunId, setHeldRunId] = useState<string>()
   useEffect(() => setReviewId(initialReviewId), [initialReviewId])
   const [executionView, setExecutionView] = useState<"preview" | "results">(
     view === "results" ? "results" : "preview",
@@ -244,6 +245,7 @@ export function SavedImportWorkspace({
   ) => {
     if (nextView === "preview" || nextView === "results")
       setExecutionView(nextView)
+    if (nextView !== "trace") setHeldRunId(undefined)
     if (nextReviewId) setReviewId(nextReviewId)
     onNavigate(nextView, nextReviewId, filter)
     if (focus) heading.current?.focus()
@@ -315,6 +317,7 @@ export function SavedImportWorkspace({
     trace: t("settings.importTrace.title"),
   }[action]
   const canTrace = allowImport && task.reviews.length > 0
+  const heldRun = canTrace && view !== "trace" ? heldShopSalesRunId(runProgress) : undefined
   const canOpenStage = canReview && ((action !== "preview" && action !== "results") || allowImport)
   const showPrimary = action === "check" || action === "handoff" ||
     (canOpenStage && (action === "prepare" || action === "resume" || action !== view))
@@ -398,6 +401,20 @@ export function SavedImportWorkspace({
           {action !== "check" && <Button type="button" variant="outline" disabled={saved.busy} onClick={checkSavedResult}>
             {t("common.refresh", { defaultValue: "Refresh" })}
           </Button>}
+          {heldRun && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saved.busy}
+              data-testid="saved-import-trace-held"
+              onClick={() => {
+                setHeldRunId(heldRun)
+                navigate("trace")
+              }}
+            >
+              {t("settings.importTrace.traceHeld")}
+            </Button>
+          )}
           {showPrimary && <Button
             type="button"
             disabled={saved.busy || (action === "check" && (workflow.isFetching || runs.isFetching))}
@@ -760,6 +777,7 @@ export function SavedImportWorkspace({
         {canTrace && view === "trace" && (
           <TabsContent value="trace">
             <SavedImportTrace
+              initialHeldRunId={heldRunId}
               scope={scope}
               task={task}
               progress={runProgress}

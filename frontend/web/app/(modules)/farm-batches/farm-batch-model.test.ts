@@ -4,7 +4,7 @@ import { pinnedSourceReview } from "@lumiere/query-hooks/hooks/source-review-nav
 import { getProductSurfaceForPathname, isFirstOrgRouteAdmitted } from "@lumiere/ui/lib/product-surface-catalog"
 import { i18n, resources } from "../../../../packages/i18n/src/config"
 import { processingRunLinks, processingPosition, processingReturnHref } from "./farm-processing-navigation"
-import { farmPageCursors, farmPageHref } from "./farm-pagination"
+import { farmPageCursors, farmPageHref, farmSnapshotHref } from "./farm-pagination"
 import { farmEventPrefill } from "./farm-assistant-prefill"
 import { farmPerformanceSeries } from "./farm-performance"
 import { farmAgeCutoff, farmAgeObservation, farmMarginEstimate } from "./farm-age-comparison"
@@ -134,9 +134,14 @@ test("farm import and pinned provenance stay inside the admitted Farm Batches pr
 test("list cursors survive a detail round trip and step back to each prior page", () => {
   const scope = JSON.stringify([12, "4097"])
   const cursors = ["63", "43", "23"]
-  const detail = new URL(farmPageHref(scope, cursors, "/farm-batches/21"), "https://example.test")
-  detail.searchParams.set("view", "metrics")
-  detail.searchParams.set("asOf", "2026-11-01")
+  const href = farmPageHref(scope, cursors, "/farm-batches/21")
+  const detail = new URL(farmSnapshotHref(href, "2026-11-01", "metrics"), "https://example.test")
+  assert.equal(detail.searchParams.get("view"), "metrics")
+  assert.equal(detail.searchParams.get("asOf"), "2026-11-01")
+  const datedEvent = new URL(farmSnapshotHref(href, "2026-11-01", "history", "44"), detail)
+  assert.equal(datedEvent.searchParams.get("eventId"), "44")
+  assert.deepEqual(farmPageCursors(datedEvent.searchParams, scope), cursors)
+  assert.equal(farmSnapshotHref("/farm-batches/21", "2026-11-01", "history"), "/farm-batches/21?asOf=2026-11-01&view=history")
   const list = new URL(farmPageHref(scope, farmPageCursors(detail.searchParams, scope)), detail)
   assert.equal(list.pathname, "/farm-batches")
   assert.equal(list.searchParams.has("view"), false)

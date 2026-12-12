@@ -118,7 +118,9 @@ test.describe("Gate UI — workflows and approvals", { tag: ["@gate-ui", "@p0"] 
 
     await openWorkflowVersionRow(page, seeded.versionId)
     await expect(page.getByTestId("workflow-version-simulate")).toBeVisible()
-    await page.getByTestId("workflow-version-diagram-toggle").click()
+    const diagramToggle = page.getByTestId("workflow-version-diagram-toggle")
+    await expect(diagramToggle).toHaveAccessibleName("View diagram")
+    await diagramToggle.click()
     const diagram = page.getByTestId("workflow-version-diagram")
     await expect(diagram).toContainText("Start")
     await expect(diagram).toContainText("End")
@@ -132,6 +134,13 @@ test.describe("Gate UI — workflows and approvals", { tag: ["@gate-ui", "@p0"] 
     await expect(diagram.getByTestId("workflow-simulation-path")).toBeVisible()
     await expect(page.getByTestId("workflow-row-dialog-versions").getByRole("status").filter({ hasText: "Simulation completed." }))
       .toHaveText("Simulation completed.")
+
+    await expect(diagram).toContainText("Last simulated step")
+    await diagramToggle.click()
+    await expect(diagramToggle).toHaveAttribute("aria-expanded", "false")
+    await expect(diagram.getByTestId("record-graph")).toHaveCount(0)
+    await expect(diagram.getByTestId("workflow-simulation-path")).toBeVisible()
+    await expect(diagram).toContainText("Last simulated step")
 
     const replayed: string[] = []
     const watchReplay = (response: import("@playwright/test").Response) => {

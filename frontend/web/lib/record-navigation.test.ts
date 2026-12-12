@@ -62,6 +62,23 @@ test('sales record links round-trip repeated route filters and strip action para
   assert.equal(recordListRoute(record.searchParams.get('returnTo'), fallback), '/sales?tab=orders&filter=state%3Asale&filter=teamId%3A3');
 });
 
+test('a scoped Sales KPI is preserved on orders only', () => {
+  const fallback = '/sales?tab=orders';
+  const list = '/sales?tab=orders&kpi=7.11.deliveryRisk&period=all';
+  assert.equal(recordListRoute(list, fallback), list);
+  assert.equal(recordListRoute(list + '&kpi=7.11.deliveryRisk', fallback), fallback);
+  assert.equal(recordListRoute(fallback + '&kpi=/settings', fallback), fallback);
+  assert.equal(recordListRoute('/purchasing?tab=orders&kpi=7.11.deliveryRisk', '/purchasing?tab=orders'), '/purchasing?tab=orders');
+});
+
+test('purchasing order links preserve repeated filters and the selected period', () => {
+  const fallback = '/purchasing?tab=orders';
+  const query = 'tab=orders&filter=partnerId%3A4&filter=state%3Apurchase&period=all&periodTimeZone=Africa%2FKigali';
+  const list = listRouteFromQuery(fallback, query + '&activationForm=create');
+  const record = new URL(recordHrefWithListRoute('/purchasing/orders/12', list), 'https://example.test');
+  assert.equal(recordListRoute(record.searchParams.get('returnTo'), fallback), '/purchasing?' + query);
+});
+
 test('the warehouse transfer returns to the originating workspace and tab', () => {
   const fallback = '/warehouse?tab=transfers';
   assert.equal(listRouteFromQuery(fallback, 'tab=transfers&filter=state%3Aassigned'), '/warehouse?tab=transfers&filter=state%3Aassigned');

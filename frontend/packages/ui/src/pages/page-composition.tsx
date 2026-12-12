@@ -57,6 +57,7 @@ import {
   type PageWidgetWidth,
 } from "../lib/page-composition"
 import type { ModuleDataState } from "../lib/module-data-state"
+import { InsightLayoutContext } from "./module-insight-actions"
 import { PageCompositionGallery } from "./page-composition-gallery"
 import {
   PageCompositionSortableWidget,
@@ -594,7 +595,7 @@ export function PageComposition({
     scopeNote &&
     (editing || widgets.some((widget) => widget.source === "saved"))
 
-  return (
+  const page = (
     <div
       ref={rootRef}
       className={cn("space-y-4", className)}
@@ -838,8 +839,9 @@ export function PageComposition({
                   pageWidgetWidthClasses[placement.width],
                 )}
                 data-placement-id={placement.id}
+                data-builtin-widget-id={placement.source === "builtin" ? placement.widgetId : undefined}
                 data-saved-widget-id={placement.source === "saved" ? placement.widgetId : undefined}
-                tabIndex={focusPlacement?.id === placement.id ? -1 : undefined}
+                tabIndex={placement.source === "builtin" || focusPlacement?.id === placement.id ? -1 : undefined}
               >
                 <PageCompositionWidgetBody
                   item={itemsByKey.get(pageWidgetKey(placement))}
@@ -894,5 +896,10 @@ export function PageComposition({
       </span>
       {guard}
     </div>
+  )
+  return (
+    <InsightLayoutContext.Provider value={editing || isLoading ? null : rootRef}>
+      {page}
+    </InsightLayoutContext.Provider>
   )
 }

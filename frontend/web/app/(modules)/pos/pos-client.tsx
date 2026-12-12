@@ -37,8 +37,9 @@ import {
 } from "@/lib/form-lookup"
 import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { usePosLoyaltyPrograms } from "@lumiere/query-hooks/hooks/sales"
+import { NewTabLink } from "../../../components/new-tab-link"
 import { usePOS } from "./use-pos"
-import { isPosSessionOpen, posSessionCanClose, posSessionHref, registerSetup } from "./pos-session"
+import { isPosSessionOpen, posHourlySalesHref, posSessionCanClose, posSessionHref, registerSetup } from "./pos-session"
 import { posSessionOwner } from "./pos-checkout"
 import { useModuleTab } from "@/hooks/use-module-tab"
 import { ModulePageComposition, usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
@@ -131,6 +132,10 @@ function PosClientLoaded({
   )
   const setupReady = companyId > 0n && !!identity && permissionsReady !== false && pos.isHydrated
   const setupFailed = !!(pos.sessionReadError || pos.configReadError)
+  const hourlyHref = activeTab === "register" && setupReady && !setupFailed && permissionsReady === true &&
+    checkPermission("pos_session", "read").allowed && checkPermission("pos_order", "read").allowed
+    ? posHourlySalesHref(pos.register.sessionId)
+    : undefined
   const nextAction = setupReady && !setupFailed && setup.action && canRun(setup.action) ? setup.action : null
   const configOptions = useMemo(() => {
     const fromApi = posConfigRowsToSelectOptions(posAction === "openSession" ? setup.available : pos.configs)
@@ -204,7 +209,20 @@ function PosClientLoaded({
       data-testid="module-view-pos"
       data-hydrated={pos.isHydrated ? "true" : "false"}
     >
-      <DashboardHeader secondaryAction={slot} title={moduleConfig.title} description={moduleConfig.description} />
+      <DashboardHeader
+        title={moduleConfig.title}
+        description={moduleConfig.description}
+        secondaryAction={
+          <>
+            {hourlyHref && (
+              <NewTabLink href={hourlyHref}>
+                {t("operationalWorkspaces.p2.pos.reviewSales", { defaultValue: "Hourly sales" })}
+              </NewTabLink>
+            )}
+            {slot}
+          </>
+        }
+      />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col">
         <TabsList>

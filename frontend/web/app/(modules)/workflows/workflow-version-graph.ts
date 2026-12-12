@@ -24,6 +24,7 @@ export interface WorkflowDiagramTransition {
 }
 
 interface WorkflowTraceStep {
+  sequence?: number
   kind?: unknown
   nodeKey?: string | null
   edgeKey?: string | null
@@ -32,12 +33,21 @@ interface WorkflowTraceStep {
 export function workflowSimulationPath(steps: readonly WorkflowTraceStep[]) {
   const nodes = new Set<string>()
   const edges = new Set<string>()
-  for (const step of steps) {
+  let lastNodeKey: string | undefined
+  let lastSequence = 0
+  for (const [index, step] of steps.entries()) {
     const tag = enumTag(step.kind)
-    if (tag === "NodeEntered" && step.nodeKey) nodes.add(step.nodeKey)
+    if (tag === "NodeEntered" && step.nodeKey) {
+      nodes.add(step.nodeKey)
+      const sequence = step.sequence ?? index + 1
+      if (sequence > lastSequence) {
+        lastNodeKey = step.nodeKey
+        lastSequence = sequence
+      }
+    }
     if (tag === "EdgeTaken" && step.edgeKey) edges.add(step.edgeKey)
   }
-  return { nodes, edges }
+  return { nodes, edges, lastNodeKey }
 }
 
 function text(value: unknown): string | null {

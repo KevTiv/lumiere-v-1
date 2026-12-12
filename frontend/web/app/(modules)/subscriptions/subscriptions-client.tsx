@@ -1041,20 +1041,25 @@ function SubscriptionsClientLoaded({
 
   const canImportPlans = checkPermission("subscription_plan", "create").allowed
   const canImportSubscriptions = checkPermission("subscription", "create").allowed
+  const calendarTitle = t("operationalWorkspaces.p3.calendar", { defaultValue: "Billing calendar" })
+  const billingCalendar = activeCompanyReady === true && dataState.subscriptions.status === "ready" &&
+    operatingCompanyId > 0n && permissionsReady === true && checkPermission("subscription", "read").allowed
+    ? [createPageContentSection({
+        id: "subscription-billing-calendar",
+        title: calendarTitle,
+        shortcut: calendarTitle,
+        content: <BillingCalendarPanel key={String(operatingCompanyId)} rows={subscriptions} locale={locale}
+          scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+          currencies={currencyCodeMap(currenciesRead.state.status === "ready" ? currencies : [])} />,
+      })]
+    : []
   const dashboardSections = [
     createPageContentSection({
       id: "subscription-overview",
       title: t("subscriptions.workflow.needsAttention"),
       content: <SubscriptionOverview scope={{ organizationId: orgId, companyId: operatingCompanyId }} subscriptions={{ rows: subscriptions, state: dataState.subscriptions }} dueToBill={{ rows: dueToBill, state: dataState["due-to-bill"] }} pastDue={{ rows: pastDue, state: dataState["past-due"] }} canCreate={permissionsReady !== false && checkPermission("subscription", "create").allowed && dataState.subscriptions.status === "ready"} onCreate={() => setCreateOpen(true)} />,
     }),
-    ...(activeCompanyReady === true && dataState.subscriptions.status === "ready" && operatingCompanyId > 0n && permissionsReady === true &&
-      checkPermission("subscription", "read").allowed ? [createPageContentSection({
-        id: "subscription-billing-calendar",
-        title: t("operationalWorkspaces.p3.calendar", { defaultValue: "Billing calendar" }),
-        content: <BillingCalendarPanel key={String(operatingCompanyId)} rows={subscriptions} locale={locale}
-          scope={{ organizationId: orgId, companyId: operatingCompanyId }}
-          currencies={currencyCodeMap(currenciesRead.state.status === "ready" ? currencies : [])} />,
-      })] : []),
+    ...billingCalendar,
     ...(dataState.subscriptions.status === "ready" ? liveSections.filter((section) => section.id === "sub-charts") : []),
     createPageContentSection({
       id: "subscription-history-basis",
@@ -1081,10 +1086,15 @@ function SubscriptionsClientLoaded({
     })] : []),
   ]
 
+  const workspace = withDashboardSections({
+    ...config,
+    tabs: config.tabs.map((tab) => tab.id === "subscriptions" ? { ...tab, insightSections: billingCalendar } : tab),
+  }, dashboardSections)
+
   return (
     <CurrencyFormatProvider currencies={currencies} rowCurrencyKey="currencyId">
     <EntityLabelsProvider value={entityLabels}>
-      <ModuleView config={withDashboardSections(config, dashboardSections)} data={data} dataState={dataState} activeTab={activeTab} onActiveTabChange={setActiveTab} onFormSubmit={handleFormSubmit} isPending={isFormMutationPending}
+      <ModuleView config={workspace} data={data} dataState={dataState} activeTab={activeTab} onActiveTabChange={setActiveTab} onFormSubmit={handleFormSubmit} isPending={isFormMutationPending}
         dashboardContent={invalidHistoryPeriod ? <InvalidHistoryPeriod onClear={() => setHistoryPeriod("all")} /> : undefined}
         dashboardTimeRange={historyPeriod}
         onDashboardTimeRangeChange={setHistoryPeriod}

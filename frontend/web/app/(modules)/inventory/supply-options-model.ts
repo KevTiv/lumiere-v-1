@@ -143,6 +143,22 @@ export function supplierOptions(
     .sort((a, b) => a.arrival.localeCompare(b.arrival) || a.vendor.localeCompare(b.vendor))
 }
 
+/** No active rule requires no reserve. A malformed rule cannot support a stock decision. */
+export function stockMinimum(input: StockAvailabilityInput, rules: Rows, locationId = input.locationId) {
+  let minimum = 0
+  for (const rule of rules) {
+    if (!inScope(rule, input) || rule.active === false) continue
+    const product = id(field(rule, "productId"))
+    const location = id(field(rule, "locationId"))
+    if (!product || !location) return null
+    if (product !== input.productId || location !== locationId) continue
+    const threshold = field(rule, "productMinQty")
+    if (!id(rule.id) || rule.active !== true || !validQuantity(threshold)) return null
+    minimum = Math.max(minimum, threshold)
+  }
+  return minimum
+}
+
 /** Only configured resupply warehouses can donate. Retain the minimum throughout the entire horizon. */
 export function transferOptions(
   { input, shortfall }: SourcingRequest,
@@ -173,17 +189,8 @@ export function transferOptions(
         !source.name.trim()
       )
         return []
-      let minimum = 0
-      for (const rule of data.rules) {
-        if (!inScope(rule, input) || rule.active === false) continue
-        const product = id(field(rule, "productId"))
-        const location = id(field(rule, "locationId"))
-        if (!product || !location) return []
-        if (product !== input.productId || location !== locationId) continue
-        const threshold = field(rule, "productMinQty")
-        if (rule.active !== true || !validQuantity(threshold)) return []
-        minimum = Math.max(minimum, threshold)
-      }
+      const minimum = stockMinimum(input, data.rules, locationId)
+      if (minimum === null) return []
       const projection = projectStockAvailability({ ...input, locationId, quantity: 0 })
       if (!projection) return []
       // A transfer can leave today only from currently free stock. Preserve capacity for

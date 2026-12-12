@@ -1,3 +1,4 @@
+import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import { variantTag } from '@lumiere/erp-workflows';
 
 type Row = Record<string, unknown>;
@@ -21,6 +22,11 @@ export function registerSetup(
 /** Where a POS session's page lives. */
 export function posSessionHref(session: Row): string | undefined {
   return session.id == null ? undefined : `/pos/sessions/${String(session.id)}`;
+}
+
+export function posHourlySalesHref(sessionId: string): string | undefined {
+  const id = parseStrictU64(sessionId);
+  return id ? `${posSessionHref({ id })}?tab=orders&view=hourly` : undefined;
 }
 
 /** New → opening control → open → closing control → closed. */

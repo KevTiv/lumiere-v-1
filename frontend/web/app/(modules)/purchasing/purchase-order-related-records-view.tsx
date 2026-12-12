@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { useTranslation } from '@lumiere/i18n';
+import { useOrderSelection } from '../../../components/order-flow-actions';
 import { RecordGraphInspector } from '@/lib/record-graph/record-graph-inspector';
 import type { projectPurchaseOrderRelatedRecords } from './purchase-order-related-records';
 
@@ -11,6 +12,7 @@ interface Props {
   onSelect: (id: string | null) => void;
   orderDetails?: ReactNode;
   extraSourcesUnavailable?: boolean;
+  loading?: boolean;
 }
 
 export function PurchaseOrderRelatedRecords({
@@ -19,6 +21,7 @@ export function PurchaseOrderRelatedRecords({
   onSelect,
   orderDetails,
   extraSourcesUnavailable,
+  loading,
 }: Props) {
   const { t } = useTranslation();
   const title = t('purchasing.relatedRecords.title', {
@@ -35,7 +38,12 @@ export function PurchaseOrderRelatedRecords({
       defaultValue: 'Payment',
     }),
   };
-  const selected = graph.records.find(({ id }) => id === selectedId);
+  const selected = useOrderSelection(
+    graph.records,
+    selectedId,
+    !loading,
+    onSelect,
+  );
   return (
     <section className="space-y-3" data-testid="purchase-order-related-records">
       {extraSourcesUnavailable ? (

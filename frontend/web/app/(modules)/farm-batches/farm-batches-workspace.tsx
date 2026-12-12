@@ -23,7 +23,7 @@ import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { Plus, Upload } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { farmPageCursors, farmPageHref } from "./farm-pagination"
+import { farmPageCursors, farmPageHref, farmSnapshotHref } from "./farm-pagination"
 import { FarmNativeLinks } from "./farm-native-links"
 import { FarmMetricsView } from "./farm-metric-view"
 import { FarmAgeComparison } from "./farm-age-comparison-panel"
@@ -227,9 +227,17 @@ function FarmList({
         }
         secondaryAction={
           <>
-            {comparison && !pinned && (
-              <Button type="button" variant="outline" aria-expanded={showComparison}
-                onClick={() => setShowComparison((current) => !current)}>
+            {comparison && !!query.data?.data.length && (
+              <Button
+                type="button"
+                variant="outline"
+                aria-expanded={pinned ? undefined : showComparison}
+                onClick={() => {
+                  if (!pinned) return setShowComparison((current) => !current)
+                  pinned.focus({ preventScroll: true })
+                  pinned.scrollIntoView({ block: "nearest" })
+                }}
+              >
                 {comparisonTitle}
               </Button>
             )}
@@ -273,7 +281,17 @@ function FarmList({
                   </TableCell>
                   <TableCell>{farmDateLabel(batch.startDate, locale)}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {batch.liveHeadcount.toLocaleString(locale)}
+                    {farmDate(query.data.asOf) && farmRecordId(batch.id) ? (
+                      <Link
+                        className={`${linkClass} inline-flex items-center gap-2 pointer-coarse:min-h-11`}
+                        prefetch={false}
+                        href={farmSnapshotHref(detailHref(batch.id), query.data.asOf, "metrics")}
+                      >
+                        {batch.liveHeadcount.toLocaleString(locale)}
+                        <span className="text-xs text-primary">{t("farmBatches.metrics")}</span>
+                        <span className="sr-only">{batch.reference}</span>
+                      </Link>
+                    ) : batch.liveHeadcount.toLocaleString(locale)}
                   </TableCell>
                 </TableRow>
               ))}
@@ -328,7 +346,7 @@ function FarmList({
           sections={[createPageContentSection({
             id: "farm-age-comparison",
             title: comparisonTitle,
-            content: <div ref={setPinned}>{comparison ?? t("farmBatches.metricsAreUnavailableForThisBatch")}</div>,
+            content: <div ref={setPinned} tabIndex={-1}>{comparison ?? t("farmBatches.metricsAreUnavailableForThisBatch")}</div>,
           })]}
         />
       )}

@@ -1,6 +1,7 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useId, useMemo, useState } from "react"
+import { Workflow } from "lucide-react"
 import type { TFunction } from "i18next"
 import { skipToken, useQuery } from "@tanstack/react-query"
 import { Button } from "@lumiere/ui"
@@ -15,6 +16,9 @@ interface WorkflowVersionDiagramProps {
   workflowNodes: readonly WorkflowNodeReadRow[]
   workflowEdges: readonly WorkflowEdgeReadRow[]
   state: ModuleDataState
+  expanded: boolean
+  onExpandedChange: (open: boolean) => void
+  outdated: boolean
   simulation: WorkflowSimulationReference | null
   traceScope: string | null
   t: TFunction
@@ -30,13 +34,17 @@ export function WorkflowVersionDiagram({
   workflowEdges,
   state,
   simulation,
+  expanded,
+  onExpandedChange,
+  outdated,
   traceScope,
   t,
 }: WorkflowVersionDiagramProps) {
+  const diagramId = useId()
   const [selected, setSelected] = useState<{ type: "node" | "edge"; key: string } | null>(null)
   const { isPending, isError, isSuccess, data, refetch } = useQuery({
     queryKey: ["workflow-simulation-trace", traceScope, versionId, simulation?.key, simulation?.revision],
-    queryFn: simulation
+    queryFn: simulation && state.status === "ready"
       ? ({ signal }) => readWorkflowSimulationTrace(versionId, simulation, signal)
       : skipToken,
     retry: false,
@@ -51,11 +59,13 @@ export function WorkflowVersionDiagram({
     () => graph.nodes.map((node) => ({
       id: node.key,
       title: node.name,
-      subtitle: kindLabel(node.kind),
+      subtitle: trace?.nodes.has(node.key)
+        ? [kindLabel(node.kind), t("workflows.diagram.visited", { defaultValue: "Visited" })].filter(Boolean).join(" · ")
+        : kindLabel(node.kind),
       column: node.column,
       tone: trace ? (trace.nodes.has(node.key) ? "positive" : "muted") : undefined,
     })),
-    [graph.nodes, trace],
+    [graph.nodes, t, trace],
   )
   const edges = useMemo<RecordGraphEdge[]>(
     () => graph.edges.map(({ key, source, target, signal, hasCondition }) => ({
@@ -93,12 +103,33 @@ export function WorkflowVersionDiagram({
     )
   }
 
+  const lastStep = graph.nodes.find((node) => node.key === trace?.lastNodeKey)
   const step = selected?.type === "node" ? graph.nodes.find((node) => node.key === selected.key) : null
   const transition = selected?.type === "edge" ? graph.edges.find((edge) => edge.key === selected.key) : null
   const nodeLabel = (key: string) => graph.nodes.find((node) => node.key === key)?.name ?? key
 
   return (
     <div className="min-w-0 space-y-3" data-testid="workflow-version-diagram">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          type="button"
+          size="sm"
+          aria-controls={expanded ? diagramId : undefined}
+          aria-expanded={expanded}
+          data-testid="workflow-version-diagram-toggle"
+          onClick={() => onExpandedChange(!expanded)}
+        >
+          <Workflow aria-hidden />
+          {expanded ? t("workflows.diagram.hide") : t("workflows.diagram.view")}
+        </Button>
+        {lastStep && (
+          <span className="min-w-0 break-words text-sm font-medium">
+            {t("workflows.diagram.lastStep", { name: lastStep.name })}
+          </span>
+        )}
+      </div>
+      {outdated && <p role="status" className="text-sm text-muted-foreground">{t("workflows.diagram.outdatedTrace")}</p>}
       {simulation && isPending ? (
         <p role="status">{t("workflows.diagram.traceLoading", { defaultValue: "Loading simulation path…" })}</p>
       ) : null}
@@ -121,64 +152,68 @@ export function WorkflowVersionDiagram({
           })}
         </p>
       ) : null}
-      <RecordGraph
-        ariaLabel={t("workflows.diagram.label", { defaultValue: "Workflow version diagram" })}
-        nodes={nodes}
-        edges={edges}
-        selectedNodeId={step?.key}
-        selectedEdgeId={transition?.key}
-        onSelectNode={(key) => setSelected({ type: "node", key })}
-        onSelectEdge={(key) => setSelected({ type: "edge", key })}
-      />
-      {step || transition ? (
-        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-md border p-3 break-words">
-          <dt className="text-muted-foreground">{t("workflows.diagram.key", { defaultValue: "Key" })}</dt>
-          <dd>{step?.key ?? transition?.key}</dd>
-          {step ? (
-            <>
-              <dt className="text-muted-foreground">{t("workflows.diagram.step", { defaultValue: "Step" })}</dt>
-              <dd>{step.name}</dd>
-              {step.kind ? (
+      {expanded && (
+        <div id={diagramId} className="min-w-0 space-y-3">
+          <RecordGraph
+            ariaLabel={t("workflows.diagram.label", { defaultValue: "Workflow version diagram" })}
+            nodes={nodes}
+            edges={edges}
+            selectedNodeId={step?.key}
+            selectedEdgeId={transition?.key}
+            onSelectNode={(key) => setSelected({ type: "node", key })}
+            onSelectEdge={(key) => setSelected({ type: "edge", key })}
+          />
+          {step || transition ? (
+            <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-md border p-3 break-words">
+              <dt className="text-muted-foreground">{t("workflows.diagram.key", { defaultValue: "Key" })}</dt>
+              <dd>{step?.key ?? transition?.key}</dd>
+              {step ? (
                 <>
-                  <dt className="text-muted-foreground">{t("workflows.diagram.kind", { defaultValue: "Type" })}</dt>
-                  <dd>{kindLabel(step.kind)}</dd>
+                  <dt className="text-muted-foreground">{t("workflows.diagram.step", { defaultValue: "Step" })}</dt>
+                  <dd>{step.name}</dd>
+                  {step.kind ? (
+                    <>
+                      <dt className="text-muted-foreground">{t("workflows.diagram.kind", { defaultValue: "Type" })}</dt>
+                      <dd>{kindLabel(step.kind)}</dd>
+                    </>
+                  ) : null}
+                  {step.split && step.split !== "None" ? (
+                    <>
+                      <dt className="text-muted-foreground">{t("workflows.diagram.split", { defaultValue: "Split" })}</dt>
+                      <dd>{step.split}</dd>
+                    </>
+                  ) : null}
+                  {step.join && step.join !== "None" ? (
+                    <>
+                      <dt className="text-muted-foreground">{t("workflows.diagram.join", { defaultValue: "Join" })}</dt>
+                      <dd>{step.join}</dd>
+                    </>
+                  ) : null}
+                </>
+              ) : transition ? (
+                <>
+                  <dt className="text-muted-foreground">{t("workflows.diagram.from", { defaultValue: "From" })}</dt>
+                  <dd>{nodeLabel(transition.source)}</dd>
+                  <dt className="text-muted-foreground">{t("workflows.diagram.to", { defaultValue: "To" })}</dt>
+                  <dd>{nodeLabel(transition.target)}</dd>
+                  {transition.signal ? (
+                    <>
+                      <dt className="text-muted-foreground">{t("workflows.diagram.signal", { defaultValue: "Signal" })}</dt>
+                      <dd>{transition.signal}</dd>
+                    </>
+                  ) : null}
+                  {transition.hasCondition ? (
+                    <>
+                      <dt className="text-muted-foreground">{t("workflows.diagram.condition", { defaultValue: "Condition" })}</dt>
+                      <dd>{t("workflows.diagram.conditionConfigured", { defaultValue: "Configured" })}</dd>
+                    </>
+                  ) : null}
                 </>
               ) : null}
-              {step.split && step.split !== "None" ? (
-                <>
-                  <dt className="text-muted-foreground">{t("workflows.diagram.split", { defaultValue: "Split" })}</dt>
-                  <dd>{step.split}</dd>
-                </>
-              ) : null}
-              {step.join && step.join !== "None" ? (
-                <>
-                  <dt className="text-muted-foreground">{t("workflows.diagram.join", { defaultValue: "Join" })}</dt>
-                  <dd>{step.join}</dd>
-                </>
-              ) : null}
-            </>
-          ) : transition ? (
-            <>
-              <dt className="text-muted-foreground">{t("workflows.diagram.from", { defaultValue: "From" })}</dt>
-              <dd>{nodeLabel(transition.source)}</dd>
-              <dt className="text-muted-foreground">{t("workflows.diagram.to", { defaultValue: "To" })}</dt>
-              <dd>{nodeLabel(transition.target)}</dd>
-              {transition.signal ? (
-                <>
-                  <dt className="text-muted-foreground">{t("workflows.diagram.signal", { defaultValue: "Signal" })}</dt>
-                  <dd>{transition.signal}</dd>
-                </>
-              ) : null}
-              {transition.hasCondition ? (
-                <>
-                  <dt className="text-muted-foreground">{t("workflows.diagram.condition", { defaultValue: "Condition" })}</dt>
-                  <dd>{t("workflows.diagram.conditionConfigured", { defaultValue: "Configured" })}</dd>
-                </>
-              ) : null}
-            </>
+            </dl>
           ) : null}
-        </dl>
-      ) : null}
+        </div>
+      )}
     </div>
   )
 }

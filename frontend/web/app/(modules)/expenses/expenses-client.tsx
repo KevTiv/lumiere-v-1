@@ -599,36 +599,46 @@ function ExpensesClientLoaded({
     router, orgId, operatingCompanyId,
   ])
 
+  const expenseInsights = useMemo(() => {
+    if (operatingCompanyId <= 0n || expensesRead.state.status !== "ready" ||
+      permissionsReady !== true || !checkPermission("hr_expense", "read").allowed) return []
+    return [
+      createPageContentSection({
+        id: "expense-pattern-review",
+        title: t("operationalWorkspaces.p1.expenseReview", { defaultValue: "Review expense patterns" }),
+        shortcut: t("operationalWorkspaces.p1.expenseShortcut", { defaultValue: "Review expenses" }),
+        content: (
+          <ExpensePatternsPanel
+            orgId={orgId}
+            companyId={operatingCompanyId}
+            rows={expensesRaw}
+            employees={moduleQueryState(employeesQuery).status === "ready" && checkPermission("hr_employee", "read").allowed && checkPermission("hr_department", "read").allowed ? employees : []}
+            currencies={moduleQueryState(currenciesQuery).status === "ready" ? currencies : []}
+            locale={locale}
+            onReview={(id) => {
+              const row = expenses.find((expense) => String(expense.id) === id)
+              if (row && companyWorkflowRows([row], orgId, operatingCompanyId).length) setRowAction({ tabId: "expenses", row })
+            }}
+          />
+        ),
+      }),
+    ]
+  }, [expensesRead.state.status, permissionsReady, checkPermission, expensesRaw, expenses,
+    orgId, operatingCompanyId, employeesQuery, employees, currenciesQuery, currencies, locale, t])
+
   const config = useMemo(
     () =>
       ({
         ...moduleConfig,
         tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
+          if (tab.type === "dashboard") {
+            return { ...tab, insightSections: [...(tab.insightSections ?? []), ...expenseInsights] }
+          }
           if (tab.id === "expenses" && tab.entityConfig) {
             return {
               ...tab,
               createForm: expenseFormConfig,
-              insightSections: [
-                ...(tab.insightSections ?? []),
-                createPageContentSection({
-                  id: "expense-pattern-review",
-                  title: t("operationalWorkspaces.p1.expenseReview", { defaultValue: "Review expense patterns" }),
-                  content: expensesRead.state.status === "ready" && permissionsReady === true && checkPermission("hr_expense", "read").allowed ? (
-                    <ExpensePatternsPanel
-                      orgId={orgId}
-                      companyId={operatingCompanyId}
-                      rows={expensesRaw}
-                      employees={moduleQueryState(employeesQuery).status === "ready" && checkPermission("hr_employee", "read").allowed && checkPermission("hr_department", "read").allowed ? employees : []}
-                      currencies={moduleQueryState(currenciesQuery).status === "ready" ? currencies : []}
-                      locale={locale}
-                      onReview={(id) => {
-                        const row = expenses.find((expense) => String(expense.id) === id)
-                        if (row && companyWorkflowRows([row], orgId, operatingCompanyId).length) setRowAction({ tabId: "expenses", row })
-                      }}
-                    />
-                  ) : <p role="status">{t("common.recordsUnavailable")}</p>,
-                }),
-              ],
+              insightSections: [...(tab.insightSections ?? []), ...expenseInsights],
               entityConfig: withInlineEdits(
                 addCsvToolbar(tab.entityConfig, [
                   {
@@ -809,8 +819,7 @@ function ExpensesClientLoaded({
     [
       liveSections,
       moduleConfig,
-      expensesRead.state.status, permissionsReady, checkPermission, expensesRaw, expenses,
-      orgId, operatingCompanyId, employeesQuery, employees, currenciesQuery, currencies, locale,
+      expenseInsights,
       expenseFormConfig,
       expenseSheetFormConfig,
       t,

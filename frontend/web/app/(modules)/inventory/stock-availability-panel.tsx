@@ -27,6 +27,7 @@ import {
   type StockFocus,
 } from "./stock-availability-selection"
 import { SupplyOptions } from "./supply-options"
+import { stockMinimum } from "./supply-options-model"
 import {
   availabilitySourceState,
   useAvailabilitySource,
@@ -117,6 +118,17 @@ export function StockAvailabilityPanel({ scope, focus }: { scope: AvailabilitySc
         }
       : null
   const result = input && projectStockAvailability(input)
+  // Product-level rules cannot be applied to a single variant balance.
+  const readMinimum =
+    !!result &&
+    !hasVariants &&
+    permissionsReady === true &&
+    checkPermission("replenishment_rule", "read").allowed
+  const rules = useAvailabilitySource("replenishment-rules", scope, readMinimum)
+  const minimum =
+    input && readMinimum && rules.data && availabilitySourceState([rules]).status === "ready"
+      ? stockMinimum(input, rules.data.rows)
+      : null
   const unavailable =
     !productOptions.length ||
     !locationOptions.length ||
@@ -138,11 +150,12 @@ export function StockAvailabilityPanel({ scope, focus }: { scope: AvailabilitySc
             type="button"
             size="sm"
             variant="outline"
-            onClick={() =>
+            onClick={() => {
               sources.forEach((source) => {
                 void source.refetch()
               })
-            }
+              if (readMinimum) void rules.refetch()
+            }}
           >
             {t("operationalWorkspaces.availability.refresh", { defaultValue: "Refresh" })}
           </Button>
@@ -293,7 +306,7 @@ export function StockAvailabilityPanel({ scope, focus }: { scope: AvailabilitySc
                   })}
                 </p>
               ) : input && result ? (
-                <StockResult input={input} result={result} unit={product.unit} />
+                <StockResult input={input} result={result} unit={product.unit} minimum={minimum} />
               ) : (
                 <p role="status">
                   {t("operationalWorkspaces.availability.incomplete", {
@@ -314,7 +327,9 @@ function StockResult({
   input,
   result,
   unit,
+  minimum,
 }: {
+  minimum: number | null
   input: StockAvailabilityInput
   result: StockAvailability
   unit: string
@@ -351,6 +366,15 @@ function StockResult({
         ))}
       </dl>
       <div aria-live="polite">
+        {minimum !== null && minimum > 0 && result.available + 1e-9 < minimum && (
+          <p className="font-medium text-destructive">
+            {t("operationalWorkspaces.availability.belowMinimum", {
+              defaultValue: "Below minimum now · {{available}} available, {{minimum}} required",
+              available: amount(result.available),
+              minimum: amount(minimum),
+            })}
+          </p>
+        )}
         {result.eligibleThroughDueDate < result.available && (
           <p>
             {t("operationalWorkspaces.availability.eligible", {

@@ -405,7 +405,7 @@ function Coverage({ title, ...scope }: WarehouseScope & { title: string }) {
   )
 }
 
-/** Register optional sections only. Queries are mounted when an operator places a panel. */
+/** Queries mount only when the operator opens or places a panel. */
 export function useWarehouseOperationsSections({
   organizationId,
   companyId,
@@ -426,6 +426,7 @@ export function useWarehouseOperationsSections({
             createPageContentSection({
               id: "warehouse-picking-workload",
               title: scheduleTitle,
+              shortcut: scheduleTitle,
               content: (
                 <Schedule
                   key={String(organizationId) + "/" + String(companyId)}
@@ -443,6 +444,7 @@ export function useWarehouseOperationsSections({
             createPageContentSection({
               id: "warehouse-stock-cover",
               title: stockTitle,
+              shortcut: stockTitle,
               content: <Coverage title={stockTitle} organizationId={organizationId} companyId={companyId} />,
             }),
           ]

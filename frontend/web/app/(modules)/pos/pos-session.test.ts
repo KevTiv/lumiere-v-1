@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { cashDifference, isPosSessionOpen, posSessionHref, posSessionStatusBar, registerSetup } from './pos-session';
+import { cashDifference, isPosSessionOpen, posHourlySalesHref, posSessionHref, posSessionStatusBar, registerSetup } from './pos-session';
 
 const t = (_key: string, options?: Record<string, unknown>) => String(options?.defaultValue ?? _key);
 
@@ -44,4 +44,11 @@ test('the cash difference is counted minus opening, rounded to cents', () => {
   assert.equal(cashDifference({ cashRegisterBalanceStart: 100, cashRegisterBalanceEndReal: 250.456 }), 150.46);
   assert.equal(cashDifference({ cash_register_balance_start: 10, cash_register_balance_end_real: 5 }), -5);
   assert.equal(cashDifference({}), null);
+});
+
+test('hourly sales opens the selected session in its order view and requires an exact id', () => {
+  assert.equal(posHourlySalesHref('9007199254740993'), '/pos/sessions/9007199254740993?tab=orders&view=hourly');
+  for (const id of ['', '0', '3?tab=overview', '1/2', '18446744073709551616']) {
+    assert.equal(posHourlySalesHref(id), undefined);
+  }
 });

@@ -3,6 +3,7 @@ import test from "node:test"
 import { StoredDashboardSourceQueryError } from "../../../hooks/stored-dashboard-source-state"
 import { availabilitySourceState } from "./use-availability-source"
 import {
+  floorPlanTarget,
   planningLocations,
   planningProducts,
   planningVariants,
@@ -134,4 +135,33 @@ test("incomplete or denied joins cannot use cached quantities, even while anothe
     error: new StoredDashboardSourceQueryError("stock-quants", 403, "Denied"),
   }
   assert.deepEqual(availabilitySourceState([denied, { ...source, isPending: true }]), { status: "denied" })
+})
+
+test("floor plans open only for a unique active zone in the current company", () => {
+  const root = { ...scope, id: 15, active: true }
+  const bin = { ...scope, id: quant.id, locationId: root.id, active: true }
+  const warehouse = { ...scope, id: 45, active: true }
+  const zone = {
+    id: 2,
+    warehouseId: 45,
+    locationId: root.id,
+    organizationId: scope.organizationId,
+    isActive: true,
+  }
+  const resolve = (zones: (typeof zone)[], locations = [root, bin], warehouses = [warehouse]) =>
+    floorPlanTarget(bin.id, locations, warehouses, zones, scope)
+  assert.deepEqual(resolve([zone]), { warehouseId: "45", locationId: bin.id })
+  assert.deepEqual(floorPlanTarget(root.id, [root], [warehouse], [zone], scope), {
+    warehouseId: "45",
+    locationId: "15",
+  })
+  assert.equal(resolve([]), null)
+  assert.equal(resolve([zone, { ...zone, id: 3 }]), null)
+  assert.equal(resolve([{ ...zone, isActive: false }]), null)
+  assert.equal(resolve([{ ...zone, organizationId: 8n }]), null)
+  assert.equal(resolve([zone], [root, { ...bin, companyId: 4098n }]), null)
+  assert.equal(resolve([zone], [root, { ...bin, active: false }]), null)
+  assert.equal(resolve([zone], [root, bin], [{ ...warehouse, companyId: 4098n }]), null)
+  assert.equal(resolve([zone], [bin]), null)
+  assert.equal(floorPlanTarget(Number(bin.id), [root, bin], [warehouse], [zone], scope), null)
 })

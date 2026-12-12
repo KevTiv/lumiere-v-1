@@ -26,6 +26,11 @@ export function ProposalFollowupPanel({
       title={t("operationalWorkspaces.p3.proposals", { defaultValue: "Proposal follow-up" })}
       groups={[
         {
+          id: "deadlines",
+          label: t("operationalWorkspaces.p3.deadlines", { defaultValue: "Overdue or due within 14 days" }),
+          rows: work.deadlines,
+        },
+        {
           id: "orders",
           label: t("operationalWorkspaces.p3.needsOrder", { defaultValue: "Awaiting order" }),
           rows: work.orders,
@@ -34,11 +39,6 @@ export function ProposalFollowupPanel({
           id: "approvals",
           label: t("operationalWorkspaces.p3.approval", { defaultValue: "Awaiting approval" }),
           rows: work.approvals,
-        },
-        {
-          id: "deadlines",
-          label: t("operationalWorkspaces.p3.deadlines", { defaultValue: "Overdue or due within 14 days" }),
-          rows: work.deadlines,
         },
       ]}
       note={

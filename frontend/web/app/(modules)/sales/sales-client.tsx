@@ -2,10 +2,12 @@
 
 import { createPageContentSection } from '@lumiere/ui/lib/page-composition';
 import { CustomerActivityPanel } from './customer-activity-panel';
+import { customerActivity } from './customer-activity';
+import { useOperationalDay } from '../../../components/operational-followups';
 import { OrderSummaryNotices } from './order-summary-notices';
 import { saleOrderListFieldAliases } from '@lumiere/ui/lib/sales-entity-configs';
 import { ModuleBackfillRecords, useCanReadModuleBackfill } from "../../../components/module-backfill-records"
-import { resolveModuleHistoryFilter } from "@lumiere/ui/lib/module-history-filter"
+import { filterModuleHistoryRows, resolveModuleHistoryFilter } from "@lumiere/ui/lib/module-history-filter"
 import { moduleBackfillEmptyHref, moduleBackfillTabs } from "@/lib/module-backfill-navigation"
 import { ModuleWorkView } from "../../../components/work-board/module-work-view"
 import { moduleWorkBoardTabId } from "@lumiere/ui/lib/module-types"
@@ -221,8 +223,8 @@ import { useRuntimeListConfig } from '@lumiere/ui/forms';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
 import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
-import { currencyCodeMap, type KpiTileDef } from '@lumiere/ui/lib/kpi-tiles';
-import { saleOrderKpis } from './sale-order-kpis';
+import { currencyCodeMap } from '@lumiere/ui/lib/kpi-tiles';
+import { saleOrderKpiHref, saleOrderKpiSelection, saleOrderKpis } from './sale-order-kpis';
 import { useModuleTab } from '@/hooks/use-module-tab';
 import { recordOptions as linkedRecordOptions, withLinkedPickers } from '@/lib/linked-options';
 import { CommissionPlansTab } from './commission-plans-tab';
@@ -1550,6 +1552,20 @@ function SalesClientLoaded({
     () => resolveModuleHistoryFilter('sales', 'orders', orderPeriod, { timeZone: orderTimeZone }),
     [orderPeriod, orderTimeZone],
   );
+  const activityAllowed = orderFieldsEnabled && operatingCompanyId > 0n && orderFieldCompany === String(operatingCompanyId);
+  const canReadLines = activityAllowed && orderLinesRead.state.status === 'ready' && checkPermission('sale_order_line', 'read').allowed;
+  const canReadContacts = activityAllowed && contactsRead.state.status === 'ready' && checkPermission('contact', 'read').allowed;
+  const operationalDay = useOperationalDay();
+  const activity = useMemo(() => activityAllowed ? customerActivity({
+    orgId,
+    companyId: operatingCompanyId,
+    history: orderHistory,
+    orders,
+    lines: canReadLines ? orderLines : null,
+    contacts: canReadContacts ? contacts : [],
+  }, Date.now()) : null, [
+    activityAllowed, orgId, operatingCompanyId, orderHistory, orders, canReadLines, orderLines, canReadContacts, contacts, operationalDay,
+  ]);
   const orderSummaryHref = moduleBackfillEmptyHref('sales', {
     canRead: canReadBackfill,
     status: ordersRead.state.status,
@@ -2223,21 +2239,17 @@ function SalesClientLoaded({
               ...tab,
               insightSections: [
                 ...(tab.insightSections ?? []),
-                createPageContentSection({
+                ...(activityAllowed ? [createPageContentSection({
                   id: 'sales-customer-activity',
                   title: t('operationalWorkspaces.p1.salesActivity', { defaultValue: 'Customer orders and delivery risks' }),
-                  content: ordersRead.state.status === 'ready' && permissionsReady === true && checkPermission('sale_order', 'read').allowed ? (
-                    <CustomerActivityPanel
-                      orgId={orgId}
-                      companyId={operatingCompanyId}
-                      history={orderHistory}
-                      orders={orders}
-                      orderHref={orderHref}
-                      lines={orderLinesRead.state.status === 'ready' && checkPermission('sale_order_line', 'read').allowed ? orderLines : null}
-                      contacts={contactsRead.state.status === 'ready' && checkPermission('contact', 'read').allowed ? contacts : []}
-                    />
-                  ) : <p role="status">{t('common.recordsUnavailable')}</p>,
-                }),
+                  shortcut: t('operationalWorkspaces.p1.customerActivity', { defaultValue: 'Customer activity' }),
+                  content: <CustomerActivityPanel
+                    model={activity}
+                    companyId={operatingCompanyId}
+                    orderHref={orderHref}
+                    canReadLines={canReadLines}
+                  />,
+                })] : []),
               ],
               entityConfig: saleOrdersWithBoard(
                 t, ordersEntityConfig, saleOrderPrimaryLabel, orderCustomPivotGroups(orderFields?.fields ?? []),
@@ -2517,7 +2529,7 @@ function SalesClientLoaded({
     [
       moduleConfig,
       liveSections,
-      orderHref, orderHistory, orderLinesRead.state.status, contactsRead.state.status, contacts, permissionsReady, checkPermission,
+      orderHref, activityAllowed, activity, canReadLines, permissionsReady, checkPermission,
       saleOrderFormConfig,
       addSaleOrderLineFormConfig,
       editSaleOrderLineFormConfig,
@@ -2643,20 +2655,24 @@ function SalesClientLoaded({
   );
 
   const { locale } = useCurrencyFormat()
-  const kpiStrips = useMemo<Record<string, { tiles: KpiTileDef[]; loading?: boolean }>>(
-    () => ({
-      orders: {
-        tiles: saleOrderKpis(data.orders, {
-          t,
-          now: new Date(),
-          locale,
-          currencyCodeById: currencyCodeMap(currencies as Record<string, unknown>[]),
-        }),
-        loading: ordersLoading,
+  const orderQuery = searchParams.toString();
+  const kpiStrips = useMemo(() => ({
+    orders: {
+      tiles: saleOrderKpis(filterModuleHistoryRows(data.orders, orderHistory), {
+        t,
+        now: new Date(),
+        locale,
+        currencyCodeById: currencyCodeMap(currencies as Record<string, unknown>[]),
+      }, activity && canReadLines ? { orgId, companyId: operatingCompanyId, overdue: activity.overdue } : undefined),
+      loading: ordersLoading,
+      selection: {
+        key: saleOrderKpiSelection(orderQuery, orgId, operatingCompanyId),
+        onChange: (key: string | null) => router.replace(
+          saleOrderKpiHref(orderQuery, orgId, operatingCompanyId, key), { scroll: false },
+        ),
       },
-    }),
-    [data.orders, currencies, ordersLoading, t, locale],
-  );
+    },
+  }), [data.orders, orderHistory, currencies, ordersLoading, t, locale, activity, canReadLines, orgId, operatingCompanyId, orderQuery, router]);
 
   const dataState = {
     dashboard: mergeModuleStates([

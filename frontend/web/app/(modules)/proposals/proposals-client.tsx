@@ -457,18 +457,22 @@ function ProposalsClientLoaded({
           })
   }, [activeCount, submittedCount, awardedCount, pipelineValueLabel, canCreate, canReview, reviewCount, moduleConfig, proposalCreateForm, setActiveTab, t])
 
+  const proposalInsights = useMemo(() => {
+    if (!companyReady || !canReview || proposalsRead.state.status !== "ready") return []
+    const title = t("operationalWorkspaces.p3.proposals", { defaultValue: "Proposal follow-up" })
+    return [createPageContentSection({
+      id: "proposal-followups",
+      title,
+      shortcut: title,
+      content: <ProposalFollowupPanel rows={proposalsRead.rows} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+        onConvert={canConvert && !isPending ? setConvertProposalId : undefined} />,
+    })]
+  }, [companyReady, canReview, proposalsRead.state.status, proposalsRead.rows, t, orgId, operatingCompanyId, canConvert, isPending])
+
   const config = useMemo(
     (): ModuleConfig => ({
       ...moduleConfig,
-      tabs: withDashboardSections(moduleConfig, [
-        ...liveSections,
-        ...(companyReady && canReview && proposalsRead.state.status === "ready" ? [createPageContentSection({
-          id: "proposal-followups",
-          title: t("operationalWorkspaces.p3.proposals", { defaultValue: "Proposal follow-up" }),
-          content: <ProposalFollowupPanel rows={proposalsRead.rows} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
-            onConvert={canConvert && !isPending ? setConvertProposalId : undefined} />,
-        })] : []),
-      ]).tabs.map((tab) => {
+      tabs: withDashboardSections(moduleConfig, [...liveSections, ...proposalInsights]).tabs.map((tab) => {
         if (tab.id === "proposals" || tab.id === "proposal-review") {
           const reviewing = tab.id === "proposal-review"
           const entityConfig = proposalsTableConfig(t, {
@@ -485,6 +489,7 @@ function ProposalsClientLoaded({
           return {
             ...tab,
             ...(!reviewing && {
+              insightSections: proposalInsights,
               createForm: proposalCreateForm,
               createPermission: { resource: "proposal", action: "create" as const },
             }),
@@ -514,7 +519,7 @@ function ProposalsClientLoaded({
         return tab
       }),
     }),
-    [liveSections, moduleConfig, proposalCreateForm, proposalRowActions, t, orgId, operatingCompanyId, saleOrders, saleOrdersLoading, saleOrdersError, companyReady, canReview, proposalsRead.state.status, proposalsRead.rows, canConvert, isPending],
+    [liveSections, moduleConfig, proposalCreateForm, proposalRowActions, t, orgId, operatingCompanyId, saleOrders, saleOrdersLoading, saleOrdersError, proposalInsights],
   )
 
   const data = useMemo(

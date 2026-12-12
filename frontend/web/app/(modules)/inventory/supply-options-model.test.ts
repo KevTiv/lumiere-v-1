@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {
   estimatedDelivery,
+  stockMinimum,
   supplierOptions,
   transferOptions,
   type SourcingRequest,
@@ -114,6 +115,23 @@ test("cross-company, inactive, redacted, expired or unconvertible offers cannot 
   assert.deepEqual(supplierOptions(request, { ...suppliers, contacts: [{ ...vendor, companyId: "22" }] }), [])
   assert.deepEqual(supplierOptions(request, { ...suppliers, products: [{ ...product, uomPoId: "12" }] }), [])
   assert.deepEqual(supplierOptions({ ...request, shortfall: 0 }, suppliers), [])
+})
+
+test("only active, verified minimums for the same product, location and company apply", () => {
+  const rule = { ...sources.rules[0]!, locationId: request.input.locationId }
+  const minimum = (change: Record<string, unknown>) => stockMinimum(request.input, [{ ...rule, ...change }])
+  assert.equal(stockMinimum(request.input, []), 0)
+  assert.equal(stockMinimum(request.input, [rule, { ...rule, id: "34", productMinQty: 4 }]), 4)
+  assert.equal(minimum({ active: false }), 0)
+  assert.equal(minimum({ companyId: "22" }), 0)
+  assert.equal(minimum({ organizationId: "8" }), 0)
+  assert.equal(minimum({ productId: "42" }), 0)
+  assert.equal(minimum({ locationId: "20" }), 0)
+  assert.equal(minimum({ active: undefined }), null)
+  assert.equal(minimum({ id: undefined }), null)
+  for (const invalid of [-1, NaN, Infinity, undefined, "5"]) {
+    assert.equal(minimum({ productMinQty: invalid }), null)
+  }
 })
 
 test("a transfer protects the donor minimum and existing commitments on its actual route", () => {

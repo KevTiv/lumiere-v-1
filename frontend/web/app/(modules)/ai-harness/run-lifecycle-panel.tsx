@@ -212,18 +212,29 @@ function LifecycleResult({ data, companyId, loading, submit, openRun }: { data: 
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <CardHeader><div className="flex flex-wrap items-center gap-2"><CardTitle className="text-base"><Link className="underline-offset-4 hover:underline" href={lifecycleRunHref(companyId, data.runId)}>{t("aiHarness.runLifecycle.runNumber", { id: data.runId })}</Link></CardTitle><Badge>{runStatusLabel(t, data.state)}</Badge>{!continuation ? <Badge variant="destructive">{t("aiHarness.runLifecycle.noContinuation")}</Badge> : null}</div></CardHeader>
+        <CardHeader>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <CardTitle className="text-base">
+              <Link className="underline-offset-4 hover:underline" href={lifecycleRunHref(companyId, data.runId)}>
+                {t("aiHarness.runLifecycle.runNumber", { id: data.runId })}
+              </Link>
+            </CardTitle>
+            <Badge>{runStatusLabel(t, data.state)}</Badge>
+            {!continuation && <Badge variant="destructive">{t("aiHarness.runLifecycle.noContinuation")}</Badge>}
+            <RunLineagePanel
+              key={data.runId}
+              data={data}
+              onOpenRun={openRun}
+              onCompareRun={continuation ? (rightRunId) => {
+                void submit({ kind: "compare", continuation, rightRunId, idempotencyKey: crypto.randomUUID() })
+              } : undefined}
+            />
+          </div>
+        </CardHeader>
       </Card>
 
       <p className="text-sm leading-6 text-muted-foreground">{t("aiHarness.ux.lifecycle.nextStep", { defaultValue: "Review the output and any open questions before choosing an action below. Actions run only when you explicitly submit them; a missing continuation keeps controls unavailable." })}</p>
       <RunObservation observation={observation} />
-      <RunLineagePanel
-        data={data}
-        onOpenRun={openRun}
-        onCompareRun={continuation ? (rightRunId) => {
-          void submit({ kind: "compare", continuation, rightRunId, idempotencyKey: crypto.randomUUID() })
-        } : undefined}
-      />
       <HarnessInspector title={t("aiHarness.inspector.continuation", { defaultValue: "Technical inspector: run checkpoint" })}>
         <Badge variant="outline">{t("aiHarness.runLifecycle.authenticatedSession")}</Badge>
         {continuation ? <dl className="grid min-w-0 gap-2 text-sm">

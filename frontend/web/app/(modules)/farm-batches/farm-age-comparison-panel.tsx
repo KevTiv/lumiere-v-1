@@ -17,6 +17,7 @@ import {
   type FarmMetric,
 } from "./farm-batch-model"
 import { farmAgeCutoff, farmAgeObservation } from "./farm-age-comparison"
+import { farmSnapshotHref } from "./farm-pagination"
 import { FarmSelect } from "./farm-forms"
 
 interface ComparisonProps {
@@ -81,12 +82,6 @@ export function FarmAgeComparison({
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 })
   const measured = (metric: FarmMetric<number>, format = number) =>
     metric.status === "available" ? format.format(metric.value) : "—"
-  const href = (id: string, asOf: string, eventId?: string) => {
-    const path = detailHref(id)
-    const params = new URLSearchParams({ asOf, view: eventId ? "history" : "metrics" })
-    if (eventId) params.set("eventId", eventId)
-    return `${path}${path.includes("?") ? "&" : "?"}${params}`
-  }
   const points = queries.flatMap(({ data }) => (data ? [data] : []))
   const loading = queries.some((query) => query.isPending || query.isFetching)
   const columns = points.map(({ sample, recordedFeedKg, metrics, cutoff }, index) => {
@@ -94,12 +89,18 @@ export function FarmAgeComparison({
     const cost = metrics.costPerSellableKg
     const cells = [
       sample ? (
-        <Link className={linkClass} href={href(id, cutoff, sample.id)}>
+        <Link className={linkClass} href={farmSnapshotHref(detailHref(id), cutoff, "history", sample.id)}>
           {number.format(sample.meanKg)} kg ·{" "}
           {t("farmBatches.animals", { countLabel: number.format(sample.count) })}
         </Link>
       ) : (
-        "—"
+        <Link
+          className={linkClass}
+          prefetch={false}
+          href={farmSnapshotHref(detailHref(id), cutoff, "history")}
+        >
+          {t("operationalWorkspaces.p1.reviewWeights", { defaultValue: "Check weigh-ins" })}
+        </Link>
       ),
       recordedFeedKg == null ? "—" : `${number.format(recordedFeedKg)} kg`,
       measured(metrics.mortalityRate, percent),
@@ -179,7 +180,10 @@ export function FarmAgeComparison({
                     <TableHead>{t("farmBatches.metrics")}</TableHead>
                     {points.map(({ cutoff }, index) => (
                       <TableHead className="text-right" key={pair[index]!.id}>
-                        <Link className={linkClass} href={href(pair[index]!.id, cutoff)}>
+                        <Link
+                          className={linkClass}
+                          href={farmSnapshotHref(detailHref(pair[index]!.id), cutoff, "metrics")}
+                        >
                           {pair[index]!.reference} · {farmDateLabel(cutoff, locale)}
                         </Link>
                       </TableHead>

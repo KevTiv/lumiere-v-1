@@ -384,6 +384,9 @@ export type DashboardWidget =
   | TabbedTableWidget
 
 export interface DashboardSection {
+  /** Optional worklist action for a single built-in panel. Never persisted. */
+  shortcut?: string
+  onShortcut?: () => void
   id: string
   title?: string
   widgets: DashboardWidget[]

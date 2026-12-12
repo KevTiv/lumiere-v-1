@@ -18,6 +18,46 @@ function text(value: unknown) {
   return typeof value === "string" ? value.trim() : ""
 }
 
+/** Match the floor renderer's zone roots and immediate child locations. Never guess a warehouse. */
+export function floorPlanTarget(
+  location: unknown,
+  locations: readonly QueryRow[],
+  activeWarehouses: readonly QueryRow[],
+  zones: readonly QueryRow[],
+  scope: AvailabilityScope,
+) {
+  const locationId = key(location)
+  if (!locationId) return null
+  const belongs = (row: QueryRow) =>
+    parseStrictU64(getRowField(row, "organizationId")) === scope.organizationId
+  const inCompany = (row: QueryRow) => parseStrictU64(getRowField(row, "companyId")) === scope.companyId
+  const available = locations.filter(
+    (row) =>
+      belongs(row) && (getRowField(row, "companyId") === null || inCompany(row)) && row.active === true,
+  )
+  const matches = available.filter((row) => key(row.id) === locationId)
+  if (matches.length !== 1) return null
+  const parent = key(getRowField(matches[0]!, "locationId"))
+  const roots = new Set([locationId])
+  if (parent && available.some((row) => key(row.id) === parent)) roots.add(parent)
+  const warehouseIds = new Set(
+    activeWarehouses
+      .filter((row) => belongs(row) && inCompany(row) && row.active === true)
+      .map((row) => key(row.id)),
+  )
+  const candidates = zones.filter(
+    (zone) =>
+      belongs(zone) &&
+      getRowField(zone, "isActive") === true &&
+      key(zone.id) &&
+      roots.has(key(getRowField(zone, "locationId"))) &&
+      warehouseIds.has(key(getRowField(zone, "warehouseId"))),
+  )
+  if (candidates.length !== 1) return null
+  const warehouseId = key(getRowField(candidates[0]!, "warehouseId"))
+  return warehouseId ? { warehouseId, locationId } : null
+}
+
 /** A record sheet supplies only a reference. Resolve its current dimensions from the scoped read. */
 export function resolveStockFocus(focus: StockFocus, quants: readonly QueryRow[], scope: AvailabilityScope) {
   const id = key(focus.id)

@@ -47,7 +47,9 @@
       "noSales": "Aucune vente confirmée sur cette période.",
       "salesTotal": "Volume commandé et prix unitaire net moyen pondéré",
       "line": "Ligne n° {{id}}",
-      "margin": "Les prix sont hors taxes et tiennent compte des remises. La marge exige un coût unitaire historique et une devise vérifiés."
+      "margin": "Les prix sont hors taxes et tiennent compte des remises. La marge exige un coût unitaire historique et une devise vérifiés.",
+      "checkStock": "Vérifier le stock",
+      "belowMinimum": "Sous le seuil minimal · {{available}} disponibles, {{minimum}} requis"
     },
     "warehouse": {
       "partial": "Les données sont incomplètes. Actualisez la page pour vérifier tous les enregistrements.",
@@ -97,7 +99,8 @@
       "item": "Produit {{id}}",
       "currency": "Devise {{id}}",
       "delta": "Variation de {{amount}}",
-      "receipt": "Réception {{name}} · {{day}}"
+      "receipt": "Réception {{name}} · {{day}}",
+      "shortcut": "Performance des fournisseurs"
     },
     "p1": {
       "compareAge": "Comparer les lots par âge",
@@ -140,7 +143,11 @@
       "onTimeNet": "Solde net à l’échéance",
       "scenarioNet": "Solde net estimé",
       "scenarioBalance": "Solde bancaire de {{opening}} au {{date}} plus solde net estimé = {{closing}}",
-      "deferred": "Au-delà de 30 jours"
+      "deferred": "Au-delà de 30 jours",
+      "customerActivity": "Activité des clients",
+      "expenseShortcut": "Examiner les dépenses",
+      "agingShortcut": "Balance âgée et trésorerie prévisionnelle",
+      "reviewWeights": "Vérifier les pesées"
     },
     "p2": {
       "pos": {
@@ -152,7 +159,9 @@
         "sales": "Ventes",
         "average": "Panier moyen",
         "clear": "Effacer le filtre horaire",
-        "lines": "Lignes par ticket"
+        "lines": "Lignes par ticket",
+        "reviewSales": "Ventes par heure",
+        "noSales": "Aucun ticket payé parmi les commandes chargées."
       },
       "fleet": {
         "title": "Inspections et frais d’entretien",
@@ -162,7 +171,8 @@
         "attention": "À vérifier",
         "passed": "Conforme",
         "interval": "Intervalle entre entretiens",
-        "rate": "Coût d’entretien / km"
+        "rate": "Coût d’entretien / km",
+        "review": "Vérifier les inspections"
       },
       "delivery": {
         "schedule": "Livraison prévue",
@@ -174,7 +184,9 @@
         "orderOwner": "Responsable de la commande",
         "openInvoice": "Consulter la facture à régler",
         "openDelivery": "Consulter la livraison en attente",
-        "proof": "Vérifier la livraison effectuée"
+        "proof": "Vérifier la livraison effectuée",
+        "overdue": "Expéditions en retard",
+        "late": "Expédition en retard · {{date}} UTC"
       },
       "manufacturing": {
         "title": "Besoins communs en composants",
@@ -186,7 +198,8 @@
         "backlog": "Charge des postes de travail",
         "backlogHint": "Les minutes prévues couvrent les opérations en attente et prêtes des ordres lancés. Les opérations en cours sont comptées séparément.",
         "incomplete": "Impossible de rattacher les opérations au plan de production actuel.",
-        "noWork": "Aucune opération à terminer sur les ordres lancés."
+        "noWork": "Aucune opération à terminer sur les ordres lancés.",
+        "checkMaterials": "Vérifier les composants"
       }
     },
     "p3": {
@@ -527,7 +540,8 @@
       "description": "Consultez les points de reprise, les reprises, les questions en attente et les exécutions créées à partir de demandes de suivi.",
       "promotedFollowUp": "Exécution de suivi",
       "openFollowUp": "Ouvrir l’exécution de suivi",
-      "partial": "Seule une partie de l’activité de cette exécution est disponible."
+      "partial": "Seule une partie de l’activité de cette exécution est disponible.",
+      "activity": "Activité de l’exécution"
     },
     "platformProfile": {
       "tab": "Profil IA",
@@ -740,7 +754,9 @@
     "relationship": "De {{source}} à {{target}}",
     "zoomIn": "Agrandir",
     "zoomOut": "Réduire",
-    "fit": "Ajuster le diagramme à la fenêtre"
+    "fit": "Ajuster le diagramme à la fenêtre",
+    "branch": "Liens directs de {{title}}. Ouvrez la liste pour voir tous les enregistrements.",
+    "viewFlow": "Voir le flux"
   },
   "workflows": {
     "diagram": {
@@ -763,7 +779,11 @@
       "condition": "Condition",
       "conditional": "Conditionnelle",
       "conditionConfigured": "Configurée",
-      "outdatedTrace": "Cette simulation porte sur une révision antérieure. Relancez-la pour examiner le parcours actuel."
+      "outdatedTrace": "Cette simulation porte sur une révision antérieure. Relancez-la pour examiner le parcours actuel.",
+      "view": "Voir le diagramme",
+      "hide": "Masquer le diagramme",
+      "lastStep": "Dernière étape simulée · {{name}}",
+      "visited": "Étape visitée"
     }
   },
   "common": {
@@ -3622,7 +3642,15 @@
       "loading": "Chargement des enregistrements associés…",
       "partial": "Certains enregistrements associés sont indisponibles.",
       "paymentUnavailable": "Certains liens vers les paiements n’ont pas pu être vérifiés.",
-      "openBalance": "Solde restant dû"
+      "openBalance": "Solde restant dû",
+      "pendingBackorder": "reliquat en attente",
+      "pendingBackorders": "reliquats en attente",
+      "outstanding": "à encaisser",
+      "deliveryPending": "livraison en attente",
+      "deliveriesPending": "livraisons en attente",
+      "delivered": "livré(s)",
+      "paidInvoice": "facture réglée",
+      "paidInvoices": "factures réglées"
     },
     "workspace": {
       "deliveryDestination": {
@@ -4054,6 +4082,10 @@
       "title": "Document de devis",
       "download": "Télécharger le PDF",
       "close": "Fermer"
+    },
+    "kpi": {
+      "deliveryRisk": "Livraisons à risque",
+      "deliveryRiskHint": "Commandes chargées avec des articles restant à livrer après la date prévue"
     }
   },
   "calendar": {
@@ -5699,6 +5731,11 @@
         "title": "Mon profil",
         "description": "Votre nom, votre langue et votre fuseau horaire."
       }
+    },
+    "importTrace": {
+      "traceHeld": "Retracer les lignes en attente",
+      "held": "Lignes en attente · {{count}}",
+      "conflicts": "Conflits · {{count}}"
     }
   },
   "reports": {
@@ -6242,7 +6279,8 @@
   },
   "pageComposition": {
     "addBelow": "Ajouter un widget en dessous",
-    "addBelowNamed": "Ajouter un widget sous {{title}}"
+    "addBelowNamed": "Ajouter un widget sous {{title}}",
+    "moreInsights": "Autres analyses"
   },
   "inventory": {
     "warehouseSetup": {

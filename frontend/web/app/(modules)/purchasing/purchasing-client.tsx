@@ -18,6 +18,9 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import type { QueryResourceState } from "@lumiere/api-client"
 import { useModuleTab } from "@/hooks/use-module-tab"
+import { useSearchParams } from "next/navigation"
+import { listRouteFromQuery, recordHrefWithListRoute } from "@/lib/record-list-route"
+import { moduleTabHref } from "@lumiere/erp-shared/record-links"
 import { useTranslation } from "@lumiere/i18n"
 import { toast } from "sonner"
 import { useErpSession } from "@lumiere/erp-session"
@@ -396,8 +399,15 @@ function PurchasingClientLoaded({
   const { orgId } = orgBigInts(organizationId)
   const { askForm, cancelForm, formDialog } = useFormDialog()
 
+  const searchParams = useSearchParams()
+  const ordersHref = moduleTabHref("purchasing", "orders")
+  const ordersReturnHref = listRouteFromQuery(ordersHref, searchParams.toString())
+  const orderHref = useCallback((order: Parameters<typeof purchaseOrderRecordHref>[0]) => {
+    const href = purchaseOrderRecordHref(order)
+    return href && recordHrefWithListRoute(href, ordersReturnHref === ordersHref ? undefined : ordersReturnHref)
+  }, [ordersHref, ordersReturnHref])
   const purchaseOrdersTableRuntime = useRuntimeListConfig({
-    base: purchaseOrdersTableConfig(t).view as EntityTableConfig,
+    base: purchaseOrdersTableConfig(t, { recordHref: orderHref }).view as EntityTableConfig,
     fieldAliases: purchaseOrderListFieldAliases,
     moduleId: "purchasing",
     formId: "new-purchase-order",
@@ -1102,7 +1112,7 @@ function PurchasingClientLoaded({
       statusBadgeLabels: status.badgeLabels,
       detailConfig,
       auditTableName: "purchase_order",
-      openHref: purchaseOrderRecordHref,
+      openHref: orderHref,
       discussion: {
         attachments: (record) => (
           <RecordDocumentAttachments
@@ -1163,7 +1173,7 @@ function PurchasingClientLoaded({
         },
       ],
     }
-  }, [t, lines, vendorLabelById, orgId, operatingCompanyId, stockPickings, accountMoves, receiptQuery.isError, receiptQuery.isPending, billQuery.isError, billQuery.isPending])
+  }, [t, orderHref, lines, vendorLabelById, orgId, operatingCompanyId, stockPickings, accountMoves, receiptQuery.isError, receiptQuery.isPending, billQuery.isError, billQuery.isPending])
 
   const purchaseRequisitionFormConfig = useMemo(
     () =>
@@ -1400,7 +1410,7 @@ function PurchasingClientLoaded({
   )
 
   const ordersEntityConfig = useMemo((): EntityViewConfig => {
-    const base = purchaseOrdersTableConfig(t, { onEmptyAction: openCreatePurchaseOrder, recordHref: purchaseOrderRecordHref })
+    const base = purchaseOrdersTableConfig(t, { onEmptyAction: openCreatePurchaseOrder, recordHref: orderHref })
     const runtimeView = purchaseOrdersTableRuntime
     return {
       ...base,
@@ -1535,6 +1545,7 @@ function PurchasingClientLoaded({
   }, [
     t,
     purchaseOrdersTableRuntime,
+    orderHref,
     openCreatePurchaseOrder,
     editPurchaseOrderFormConfig,
     purchasingWorkflow.orderActions,
@@ -2211,12 +2222,13 @@ function PurchasingClientLoaded({
   ])
 
   const vendorInsights = useMemo(() => {
-    if (!permissionsReady || !["purchase_order", "purchase_order_line"].every((key) => checkPermission(key, "read").allowed)) {
+    if (operatingCompanyId <= 0n || !permissionsReady || !["purchase_order", "purchase_order_line"].every((key) => checkPermission(key, "read").allowed)) {
       return []
     }
     return [createPageContentSection({
       id: "purchasing-vendor-performance",
       title: t("operationalWorkspaces.purchasing.title"),
+      shortcut: t("operationalWorkspaces.purchasing.shortcut", { defaultValue: "Vendor performance" }),
       content: (
         <VendorPerformancePanel
           key={String(orgId) + "/" + String(operatingCompanyId)}
@@ -2236,6 +2248,9 @@ function PurchasingClientLoaded({
         ...moduleConfig,
         tabs: [
           ...withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
+            if (tab.type === "dashboard") {
+              return { ...tab, insightSections: [...(tab.insightSections ?? []), ...vendorInsights] }
+            }
             if (tab.id === "orders" && tab.type === "entity") {
               return {
                 ...tab,

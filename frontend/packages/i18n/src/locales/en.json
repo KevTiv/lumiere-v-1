@@ -47,7 +47,9 @@
       "noSales": "No confirmed sales in this period.",
       "salesTotal": "Ordered volume and weighted average net unit price",
       "line": "Line #{{id}}",
-      "margin": "Prices exclude tax and include discounts. Margin requires a verified historical unit cost and currency."
+      "margin": "Prices exclude tax and include discounts. Margin requires a verified historical unit cost and currency.",
+      "checkStock": "Check stock",
+      "belowMinimum": "Below minimum now · {{available}} available, {{minimum}} required"
     },
     "warehouse": {
       "partial": "The source is incomplete. Refresh to check all records.",
@@ -97,7 +99,8 @@
       "item": "Product {{id}}",
       "currency": "Currency {{id}}",
       "delta": "Change {{amount}}",
-      "receipt": "Receipt {{name}} · {{day}}"
+      "receipt": "Receipt {{name}} · {{day}}",
+      "shortcut": "Vendor performance"
     },
     "p1": {
       "compareAge": "Compare batches by age",
@@ -140,7 +143,11 @@
       "onTimeNet": "Net on time",
       "scenarioNet": "Projected net",
       "scenarioBalance": "Bank balance {{opening}} through {{date}} plus projected net = {{closing}}",
-      "deferred": "Beyond 30 days"
+      "deferred": "Beyond 30 days",
+      "customerActivity": "Customer activity",
+      "expenseShortcut": "Review expenses",
+      "agingShortcut": "Aging and cash outlook",
+      "reviewWeights": "Check weigh-ins"
     },
     "p2": {
       "pos": {
@@ -152,7 +159,9 @@
         "sales": "Sales",
         "average": "Average ticket",
         "clear": "Clear hour filter",
-        "lines": "Lines per ticket"
+        "lines": "Lines per ticket",
+        "reviewSales": "Hourly sales",
+        "noSales": "No paid tickets in the loaded orders."
       },
       "fleet": {
         "title": "Inspections and service costs",
@@ -162,7 +171,8 @@
         "attention": "Needs attention",
         "passed": "Passed",
         "interval": "Service interval",
-        "rate": "Service cost / km"
+        "rate": "Service cost / km",
+        "review": "Review inspections"
       },
       "delivery": {
         "schedule": "Delivery scheduled",
@@ -174,7 +184,9 @@
         "orderOwner": "Order owner",
         "openInvoice": "Review outstanding invoice",
         "openDelivery": "Review pending delivery",
-        "proof": "Check completed delivery"
+        "proof": "Check completed delivery",
+        "overdue": "Overdue dispatches",
+        "late": "Dispatch overdue · {{date}} UTC"
       },
       "manufacturing": {
         "title": "Shared material demand",
@@ -186,7 +198,8 @@
         "backlog": "Work center backlog",
         "backlogHint": "Planned minutes include pending and ready work on released orders. Work in progress is counted separately.",
         "incomplete": "Work orders could not be matched to the current production plan.",
-        "noWork": "No unfinished work on released orders."
+        "noWork": "No unfinished work on released orders.",
+        "checkMaterials": "Check materials"
       }
     },
     "p3": {
@@ -704,7 +717,9 @@
     "relationship": "{{source}} to {{target}}",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "fit": "Fit diagram to view"
+    "fit": "Fit diagram to view",
+    "branch": "Direct links for {{title}}. Open List to see all records.",
+    "viewFlow": "View flow"
   },
   "common": {
     "importMenu": "Import",
@@ -9104,7 +9119,15 @@
       "loading": "Loading linked records…",
       "partial": "Some linked records are unavailable.",
       "paymentUnavailable": "Some payment links could not be verified.",
-      "openBalance": "Open balance"
+      "openBalance": "Open balance",
+      "pendingBackorder": "backorder pending",
+      "pendingBackorders": "backorders pending",
+      "outstanding": "outstanding",
+      "deliveryPending": "delivery pending",
+      "deliveriesPending": "deliveries pending",
+      "delivered": "delivered",
+      "paidInvoice": "paid invoice",
+      "paidInvoices": "paid invoices"
     },
     "order": {
       "handoffs": "Deliveries & invoices",
@@ -10056,7 +10079,9 @@
       "revenueThisMonth": "Confirmed order value this month",
       "toInvoice": "Orders to invoice",
       "missingAmounts": "{{count}} orders have no valid amount",
-      "unresolvedCurrencies": "{{count}} orders excluded because their currency is unavailable"
+      "unresolvedCurrencies": "{{count}} orders excluded because their currency is unavailable",
+      "deliveryRisk": "Delivery at risk",
+      "deliveryRiskHint": "Loaded orders past their delivery deadline with goods outstanding"
     },
     "quotationDocument": {
       "action": "Create quotation PDF",
@@ -13708,7 +13733,11 @@
       "condition": "Condition",
       "conditional": "Conditional",
       "conditionConfigured": "Configured",
-      "outdatedTrace": "This simulation used an earlier revision. Run a new simulation to inspect the current path."
+      "outdatedTrace": "This simulation used an earlier revision. Run a new simulation to inspect the current path.",
+      "view": "View diagram",
+      "hide": "Hide diagram",
+      "lastStep": "Last simulated step · {{name}}",
+      "visited": "Visited"
     },
     "workflows": {
       "title": "Workflows",
@@ -15525,7 +15554,8 @@
       "description": "Review recorded checkpoints, resumes, pending questions and runs created from follow-ups.",
       "promotedFollowUp": "Follow-up run",
       "openFollowUp": "Open follow-up run",
-      "partial": "Only part of this run’s activity is available."
+      "partial": "Only part of this run’s activity is available.",
+      "activity": "Run activity"
     },
     "runLifecycle": {
       "accessDenied": "Access denied",
@@ -16229,7 +16259,10 @@
         "matched": "Matched to an existing sale",
         "held": "Held",
         "conflict": "Conflicting saved record"
-      }
+      },
+      "traceHeld": "Trace held rows",
+      "held": "Held rows · {{count}}",
+      "conflicts": "Conflicts · {{count}}"
     },
     "importOperator": {
       "needsMe": "Needs me",
@@ -20745,7 +20778,8 @@
     "insights": "Page insights",
     "savedWidgetScope": "Saved widgets follow the operating company and date range, with their own model, date field and filters. Currency and queue selections above apply to the built-in insights.",
     "insightScope": "Widgets use the operating company and their own filters. A date range applies to each widget’s configured date field.",
-    "overviewScope": "Saved widgets follow the operating company and selected date range. Open work and other current-state totals use the period stated on each built-in section."
+    "overviewScope": "Saved widgets follow the operating company and selected date range. Open work and other current-state totals use the period stated on each built-in section.",
+    "moreInsights": "More insights"
   },
   "farmBatches": {
     "farmBatches": "Farm Batches",

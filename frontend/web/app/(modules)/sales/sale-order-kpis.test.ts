@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { saleOrderKpis } from './sale-order-kpis';
+import { saleOrderKpiHref, saleOrderKpiSelection, saleOrderKpis } from './sale-order-kpis';
 import { customerActivity } from './customer-activity';
+import { resolveModuleHistoryFilter } from '@lumiere/ui/lib/module-history-filter';
 
 const t = (_key: string, options?: Record<string, unknown>) => String(options?.defaultValue ?? _key);
 const now = new Date(2026, 9, 15, 12);
@@ -96,4 +97,43 @@ test('repeat orders and late deliveries use company-scoped confirmed records and
   assert.deepEqual(customerActivity({ ...params, lines: excluded.map((patch) => ({ ...line, ...patch })) }, at)?.overdue, []);
   assert.equal(customerActivity({ ...params, orders: [...params.orders, { ...base, id }] }, at), null);
   assert.equal(customerActivity({ ...params, history: { status: 'invalid', reason: 'invalid-period' } }, at), null);
+});
+
+test('delivery risk counts only the scoped overdue rows shown in the active period', () => {
+  const scope = { organizationId: 7n, companyId: 11n };
+  const id = '9007199254740993';
+  const base = { ...scope, id, partnerId: '44', dateOrder: '2026-03-10', state: 'Sale', commitmentDate: '2026-03-14' };
+  const orders = [
+    base, { ...base, companyId: 12n }, { ...base, organizationId: 8n },
+    { ...base, id: '2', dateOrder: '2026-02-20' },
+    { ...base, id: '3', commitmentDate: '2026-03-15' },
+    { ...base, id: '4', commitmentDate: null },
+  ];
+  const lines = orders.map(({ id }) => ({
+    ...scope, orderId: id, isService: false, isDownpayment: false, productUomQty: 4, qtyDelivered: 3, state: 'Confirmed',
+  }));
+  const history = resolveModuleHistoryFilter('sales', 'orders', 'custom:2026-03-01:2026-03-15', { timeZone: 'UTC' });
+  const result = customerActivity({ orgId: 7n, companyId: 11n, history, contacts: [], orders, lines }, Date.parse('2026-03-15'));
+  assert.ok(result);
+  const risk = { orgId: 7n, companyId: 11n, overdue: result.overdue };
+  const filter = tile(saleOrderKpis(orders, ctx, risk), 'deliveryRisk');
+  assert.equal(filter.value, 1);
+  assert.deepEqual(orders.filter(filter.matches!), [base]);
+  assert.equal(tile(saleOrderKpis([], ctx, risk), 'deliveryRisk'), undefined);
+  assert.equal(tile(saleOrderKpis(orders, ctx), 'deliveryRisk'), undefined);
+});
+
+test('selection survives an order return and ignores other companies, organizations and duplicate keys', () => {
+  const query = 'filter=currencyId:2&filter=partnerId:44&period=all';
+  const list = new URL(saleOrderKpiHref(query, 7n, 11n, 'deliveryRisk'), 'https://example.test');
+  assert.equal(list.pathname, '/sales');
+  assert.equal(list.searchParams.get('tab'), 'orders');
+  assert.equal(saleOrderKpiSelection(list.search, 7n, 11n), 'deliveryRisk');
+  assert.equal(saleOrderKpiSelection(list.search, 7n, 12n), null);
+  assert.equal(saleOrderKpiSelection(list.search, 8n, 11n), null);
+  assert.equal(saleOrderKpiSelection(list.search + '&kpi=7.11.revenue', 7n, 11n), null);
+  const cleared = new URL(saleOrderKpiHref(list.search, 7n, 11n, null), list);
+  assert.equal(cleared.searchParams.has('kpi'), false);
+  assert.equal(cleared.searchParams.get('period'), 'all');
+  assert.deepEqual(cleared.searchParams.getAll('filter'), ['currencyId:2', 'partnerId:44']);
 });

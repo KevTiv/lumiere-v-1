@@ -120,6 +120,7 @@ function FleetClientLoaded({
             ...(tab.insightSections ?? []),
             createPageContentSection({
               id: "fleet-readiness",
+              shortcut: t("operationalWorkspaces.p2.fleet.review", { defaultValue: "Review inspections" }),
               title: t("operationalWorkspaces.p2.fleet.title", { defaultValue: "Inspections and service costs" }),
               content: <FleetReadinessPanel workspace={workspace} />,
             }),

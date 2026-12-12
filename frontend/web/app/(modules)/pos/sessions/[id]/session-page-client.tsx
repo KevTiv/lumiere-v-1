@@ -293,6 +293,7 @@ function PosSessionPageLoaded({
                   <ModuleDataNotice state={{ status: 'denied' }} />
                 ) : operatingCompanyId ? (
                   <PosSessionOrders
+                    showHourly={searchParams.get('view') === 'hourly'}
                     key={`${orgId}:${operatingCompanyId}:${id}`}
                     scope={{
                       organizationId: orgId,

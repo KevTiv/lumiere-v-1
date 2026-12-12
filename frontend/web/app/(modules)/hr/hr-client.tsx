@@ -1127,16 +1127,21 @@ function HrClientLoaded({
           ? { ...group, tabIds: [...group.tabIds, "leave-review"] }
           : group),
         tabs: [
-          ...withDashboardSections(moduleConfig, [...liveSections, createPageContentSection({
-            id: "hr-history-basis",
-            title: t("hr.dashboard.historyBasisTitle"),
-            content: <p className="text-sm text-muted-foreground">{t("hr.dashboard.historyBasis")}</p>,
-          }), ...(canReadAbsences ? [createPageContentSection({
-            id: "approved-absences",
-            title: t("operationalWorkspaces.p3.absences", { defaultValue: "Approved absences" }),
-            content: <AbsenceCalendarPanel key={workspaceScopeKey} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
-              employees={employees} leaves={leaves} />,
-          })] : [])]).tabs.flatMap((tab): ModuleTab | ModuleTab[] => {
+          ...withDashboardSections(moduleConfig, [
+            ...liveSections.flatMap((section) => section.id === "hr-kpis" && canReadAbsences
+              ? [section, createPageContentSection({
+                  id: "approved-absences",
+                  title: t("operationalWorkspaces.p3.absences", { defaultValue: "Approved absences" }),
+                  content: <AbsenceCalendarPanel key={workspaceScopeKey} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+                    employees={employees} leaves={leaves} />,
+                })]
+              : [section]),
+            createPageContentSection({
+              id: "hr-history-basis",
+              title: t("hr.dashboard.historyBasisTitle"),
+              content: <p className="text-sm text-muted-foreground">{t("hr.dashboard.historyBasis")}</p>,
+            }),
+          ]).tabs.flatMap((tab): ModuleTab | ModuleTab[] => {
           if (tab.id === "recruitment") return []
           if (tab.id === "departments" && tab.entityConfig) {
             return {
@@ -1526,6 +1531,7 @@ function HrClientLoaded({
               ...tab,
               insightSections: canReadCapacity ? [...(tab.insightSections ?? []), createPageContentSection({
                 id: "team-capacity",
+                shortcut: t("operationalWorkspaces.p3.capacity", { defaultValue: "Team capacity" }),
                 title: t("operationalWorkspaces.p3.capacity", { defaultValue: "Team capacity" }),
                 content: <HrCapacityPanel key={workspaceScopeKey} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
                   employees={employees} />,

@@ -461,11 +461,25 @@ function ManufacturingClientLoaded({
       ({
         ...moduleConfig,
         tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((staticTab) => {
-          const tab = withManufacturingLiveCreateForm(staticTab, {
+          let tab = withManufacturingLiveCreateForm(staticTab, {
             orders: moFormConfig,
             boms: bomFormConfig,
             workcenters: workcenterFormConfig,
           })
+          if (canCheckDemand && (tab.id === "dashboard" || tab.id === "orders")) {
+            tab = {
+              ...tab,
+              insightSections: [
+                ...(tab.insightSections ?? []),
+                createPageContentSection({
+                  id: "manufacturing-material-demand",
+                  title: t("operationalWorkspaces.p2.manufacturing.title", { defaultValue: "Shared material demand" }),
+                  shortcut: t("operationalWorkspaces.p2.manufacturing.checkMaterials", { defaultValue: "Check materials" }),
+                  content: <ProductionDemandPanel scope={{ organizationId: orgId, companyId: operatingCompanyId }} />,
+                }),
+              ],
+            }
+          }
           if (tab.id === "cost-settings") return { ...tab, customContent: <ManufacturingCostSettings organizationId={orgId} companyId={operatingCompanyId} /> }
           if (tab.id === "orders" && tab.entityConfig && tab.entityConfig.view.mode === "table") {
             // The row opens the action form; the order's name opens its page.
@@ -473,14 +487,6 @@ function ManufacturingClientLoaded({
             return {
               ...tab,
               createForm: moFormConfig,
-              insightSections: canCheckDemand ? [
-                ...(tab.insightSections ?? []),
-                createPageContentSection({
-                  id: "manufacturing-material-demand",
-                  title: t("operationalWorkspaces.p2.manufacturing.title", { defaultValue: "Shared material demand" }),
-                  content: <ProductionDemandPanel scope={{ organizationId: orgId, companyId: operatingCompanyId }} />,
-                }),
-              ] : tab.insightSections,
               entityConfig: manufacturingOrdersWithBoard(t, {
                 ...tab.entityConfig,
                 view: {
@@ -556,6 +562,7 @@ function ManufacturingClientLoaded({
                 ...(tab.insightSections ?? []),
                 createPageContentSection({
                   id: "manufacturing-workcenter-backlog",
+                  shortcut: t("operationalWorkspaces.p2.manufacturing.backlog", { defaultValue: "Work center backlog" }),
                   title: t("operationalWorkspaces.p2.manufacturing.backlog", { defaultValue: "Work center backlog" }),
                   content: (
                     <WorkcenterBacklogPanel

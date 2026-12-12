@@ -1128,7 +1128,7 @@ function ProjectsClientLoaded({
   const dashboardSections = useMemo(() => {
     const at = liveSections.findIndex((section) => section.id === "proj-kpis") + 1
     return [
-      ...liveSections.slice(0, at), ...productivitySections, ...liveSections.slice(at),
+      ...liveSections.slice(0, at),
       ...(showCapacity ? [createPageContentSection({
         id: "team-capacity",
         title: t("operationalWorkspaces.p3.capacity", { defaultValue: "Team capacity" }),
@@ -1136,6 +1136,8 @@ function ProjectsClientLoaded({
           employees={employees} snapshots={capacity} allocations={showBookings ? allocations : undefined}
           projects={showBookings ? projects : undefined} />,
       })] : []),
+      ...productivitySections,
+      ...liveSections.slice(at),
     ]
   }, [liveSections, productivitySections, showCapacity, t, workspaceScopeKey, orgId, operatingCompanyId, employees, capacity, showBookings, allocations, projects])
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { orderToCashRows } from "@lumiere/query-hooks/hooks/order-to-cash"
-import { distributorElapsedDays, distributorFollowup } from "./distributor-followup"
+import { distributorElapsedDays, distributorFollowup, overdueDispatches } from "./distributor-followup"
 
 const scope = { organizationId: 7n, companyId: 9n }
 const order = { ...scope, id: 8, userId: "sales", state: "Sale", confirmationDate: "2026-03-19" }
@@ -67,4 +67,34 @@ test("uses scoped timestamps and omits the pending owner if a split cannot be or
   assert.equal(redacted?.kind, "confirmed")
   assert.equal(redacted?.href, null)
   assert.equal(distributorFollowup(row, scope, [order, order], pickings, []), null)
+})
+
+test("overdue dispatches use the exact pending handoff and roll over on its next UTC date", () => {
+  const pickings = [
+    delivered,
+    pending,
+    { ...pending, id: 8, state: "cancelled", scheduledDate: "2026-03-20" },
+    { ...pending, id: 9, isReturn: true, scheduledDate: "2026-03-19" },
+    { ...pending, id: 10, companyId: 13n, scheduledDate: "2026-03-19" },
+    { ...pending, id: 11, scheduledDate: "2026-03-28" },
+  ]
+  const rows = orderToCashRows([order], pickings, [], [], scope, now)
+  assert.equal(overdueDispatches(rows, scope, [order], pickings, "2026-03-23").size, 0)
+  assert.deepEqual([...overdueDispatches(rows, scope, [order], pickings, "2026-03-24")], [[8n, "2026-03-23"]])
+  assert.equal(overdueDispatches(rows, scope, [order, order], pickings, "2026-03-24").size, 0)
+})
+
+test("missing status, missing dates and ambiguous split shipments never flag dispatches", () => {
+  for (const pickings of [
+    [],
+    [delivered],
+    [{ ...pending, state: "" }],
+    [{ ...pending, state: "draft" }],
+    [{ ...pending, scheduledDate: "" }],
+    [pending, pending],
+    [pending, { ...pending, id: 14, scheduledDate: "" }],
+  ]) {
+    const rows = orderToCashRows([order], pickings, [], [], scope, now)
+    assert.equal(overdueDispatches(rows, scope, [order], pickings, "2026-04-04").size, 0)
+  }
 })

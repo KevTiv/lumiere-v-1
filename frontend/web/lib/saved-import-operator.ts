@@ -43,6 +43,13 @@ export function parseSavedImportRuns(payload: unknown, taskId: string): SavedImp
   return result
 }
 
+/** Runs arrive newest first. A successful retry supersedes older held receipts. */
+export function heldShopSalesRunId(progress?: SavedImportRuns): string | undefined {
+  if (!progress || progress.coverage.complete) return undefined
+  const run = progress.runs.find((entry) => entry.adapter === "shop_sales")
+  return run && run.heldRows > 0 ? run.id : undefined
+}
+
 export function savedImportOperatorState({
   task, progress, workflow, pendingAnswer = false, runCheckFailed = false, canPrepare = false, nextView = "sources",
 }: {

@@ -113,6 +113,7 @@ interface Warehouse3DProviderProps {
   zones: Zone[]
   slots: StorageSlot[]
   items: StockItem[]
+  initialSlotId?: string
   onMoveItem?: (itemId: string) => void
   onUpdateQuantity?: (itemId: string, quantity: number) => void
   onRemoveItem?: (itemId: string) => void
@@ -123,11 +124,12 @@ export function Warehouse3DProvider({
   zones,
   slots,
   items,
+  initialSlotId,
   onMoveItem,
   onUpdateQuantity,
   onRemoveItem,
 }: Warehouse3DProviderProps) {
-  const [uiState, dispatch] = useReducer(uiReducer, initialUIState)
+  const [uiState, dispatch] = useReducer(uiReducer, { ...initialUIState, selectedSlotId: initialSlotId ?? null })
 
   const setSelectedItem = useCallback((id: string | null) => {
     const item = id === null ? undefined : items.find((item) => item.id === id)

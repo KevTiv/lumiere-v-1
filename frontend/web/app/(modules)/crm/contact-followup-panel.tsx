@@ -46,7 +46,7 @@ export function ContactFollowupPanel({
   if (!canRead) return null
   const includeSales = canReadSales && sales.state.status === "ready"
   const work = contactFollowups(contact, scope, activities, includeSales ? sales.rows : [], today)
-  if (!work) return null
+  if (!work || !(work.overdue.length || work.planned.length || work.history.length)) return null
   return (
     <OperationalFollowups
       title={t("operationalWorkspaces.p3.contact", { defaultValue: "Contact follow-up" })}

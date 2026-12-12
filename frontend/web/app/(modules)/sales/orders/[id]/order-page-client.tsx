@@ -1,10 +1,11 @@
 'use client';
 
+import { OrderFlowActions, useOrderTabs } from '../../../../../components/order-flow-actions';
 import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
 import { useCallback, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { FileText, ListOrdered, MoreHorizontal, PackagePlus, Truck } from 'lucide-react';
 import { useRBAC } from '@lumiere/ui/lib/rbac-context';
 import { companyCustomerDestination } from '@/lib/first-sale-readiness';
@@ -24,7 +25,6 @@ import {
   RecordPage,
   RecordWorkflowActions,
   SaleOrderLineGrid,
-  SmartButtons,
   StatusBar,
   buildModuleTabHref,
   useFormDialog,
@@ -67,7 +67,6 @@ import { useAccountMoves, useAccountPayments } from '@lumiere/query-hooks/hooks/
 import { useContacts, type Contact } from '@lumiere/query-hooks/hooks/crm';
 
 import { useStockLocations, useProducts, useStockPickings } from '@lumiere/query-hooks/hooks/inventory';
-import { orderHandoffs } from '@lumiere/query-hooks/hooks/order-to-cash';
 import {
   useAccrueSaleCommission,
   useApplyOmnichannelAllocation,
@@ -109,7 +108,7 @@ import { saleOrderStatusBar } from '../../sale-order-status';
 import { parseCommissionRatePercent } from '../../sales-ops-panel';
 import { optionRowsForOrder } from '../../commission-plans';
 import { saleOrderNextStep, nextStepActionIds } from '../../sale-order-next-step';
-import { projectSaleOrderRelatedRecords } from '../../sale-order-related-records';
+import { projectSaleOrderRelatedRecords, saleOrderFlowSummary } from '../../sale-order-related-records';
 import { SaleOrderNextAction, SaleOrderWorkspace } from '../../sale-order-workspace';
 import { OrderSummaryNotices } from '../../order-summary-notices';
 import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
@@ -132,8 +131,8 @@ const INLINE_ERROR_TRANSITIONS: ReadonlySet<string> = new Set([
   'sales.order.update',
 ]);
 
+const EMPTY_ROWS: never[] = [];
 const TAB_IDS = ['overview', 'lines', 'options', 'handoffs', 'discussion', 'audit'] as const;
-type TabId = (typeof TAB_IDS)[number];
 
 const SaleOrderRelatedRecords = dynamic(
   () => import('../../sale-order-related-records-view').then((module) => module.SaleOrderRelatedRecords),
@@ -159,7 +158,7 @@ function SaleOrderPageLoaded({
   const { t } = useTranslation();
   const { locale } = useCurrencyFormat();
   const router = useRouter();
-  const pathname = usePathname();
+  const { activeTab, setActiveTab, selectRelatedRecord } = useOrderTabs(TAB_IDS);
   const searchParams = useSearchParams();
   const ordersHref = buildModuleTabHref('sales', 'orders');
   const ordersReturnHref = recordListRoute(searchParams.get('returnTo'), ordersHref);
@@ -177,13 +176,13 @@ function SaleOrderPageLoaded({
   const linesQuery = useSaleOrderLines(orgId, initialOrderLines);
   const { data: orderLines = [] } = linesQuery;
   const stockPickingsQuery = useStockPickings(orgId, initialStockPickings);
-  const stockPickings = stockPickingsQuery.isSuccess && !stockPickingsQuery.isError ? stockPickingsQuery.data ?? [] : [];
+  const stockPickings = stockPickingsQuery.isSuccess && !stockPickingsQuery.isError ? stockPickingsQuery.data ?? EMPTY_ROWS : EMPTY_ROWS;
   const accountMovesQuery = useAccountMoves(orgId);
-  const accountMoves = accountMovesQuery.isSuccess && !accountMovesQuery.isError ? accountMovesQuery.data ?? [] : [];
+  const accountMoves = accountMovesQuery.isSuccess && !accountMovesQuery.isError ? accountMovesQuery.data ?? EMPTY_ROWS : EMPTY_ROWS;
   const accountPaymentsQuery = useAccountPayments(orgId);
-  const accountPayments = accountPaymentsQuery.isSuccess && !accountPaymentsQuery.isError ? accountPaymentsQuery.data ?? [] : [];
+  const accountPayments = accountPaymentsQuery.isSuccess && !accountPaymentsQuery.isError ? accountPaymentsQuery.data ?? EMPTY_ROWS : EMPTY_ROWS;
   const returnOrdersQuery = useReturnOrders(orgId);
-  const returnOrders = returnOrdersQuery.isSuccess && !returnOrdersQuery.isError ? returnOrdersQuery.data ?? [] : [];
+  const returnOrders = returnOrdersQuery.isSuccess && !returnOrdersQuery.isError ? returnOrdersQuery.data ?? EMPTY_ROWS : EMPTY_ROWS;
   const { data: contacts = [] } = useContacts(orgId, initialContacts);
   const productRowsQuery = useProducts(orgId);
   const productRows = productRowsQuery.isSuccess && !productRowsQuery.isError ? productRowsQuery.data ?? [] : [];
@@ -263,6 +262,15 @@ function SaleOrderPageLoaded({
     () => (orders as unknown as OrderRow[]).find((row) => String(row.id) === orderId),
     [orders, orderId],
   );
+  const relatedRecords = useMemo(
+    () => projectSaleOrderRelatedRecords(order ?? {}, { organizationId: orgId, companyId: operatingCompanyId }, {
+      pickings: stockPickings,
+      returns: returnOrders,
+      moves: accountMoves,
+      payments: accountPayments,
+    }),
+    [order, orgId, operatingCompanyId, stockPickings, returnOrders, accountMoves, accountPayments],
+  );
   const lines = useMemo(
     () => linesOfOrder(orderLines as unknown as OrderRow[], orderId),
     [orderLines, orderId],
@@ -300,27 +308,6 @@ function SaleOrderPageLoaded({
     returnHref: ordersReturnHref === ordersHref ? undefined : ordersReturnHref,
     labelOf: (row) => saleOrderPrimaryLabel(row as never) || String(row.id),
   });
-
-  const requestedTab = searchParams.get('tab');
-  const activeTab: TabId = (TAB_IDS as readonly string[]).includes(requestedTab ?? '')
-    ? (requestedTab as TabId)
-    : 'overview';
-  const setActiveTab = useCallback(
-    (tab: string) => {
-      const next = new URLSearchParams(searchParams.toString());
-      if (tab === 'overview') next.delete('tab');
-      else next.set('tab', tab);
-      const query = next.toString();
-      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-    },
-    [pathname, router, searchParams],
-  );
-  const selectRelatedRecord = (recordId: string | null) => {
-    const next = new URLSearchParams(searchParams.toString());
-    if (recordId) next.set('relatedRecord', recordId);
-    else next.delete('relatedRecord');
-    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
-  };
 
   const report = useCallback((error: unknown, title: string) => {
     showWorkflowToast({
@@ -426,15 +413,6 @@ function SaleOrderPageLoaded({
   const status = saleOrderStatusBar(order, t);
   const editable = (state === 'Draft' || state === 'Sent') && !isSaleOrderLocked(record) && linesQuery.isSuccess;
   const rate = parseCommissionRatePercent(order);
-  const handoffs = orderHandoffs(
-    BigInt(orderId),
-    { organizationId: orgId, companyId: operatingCompanyId },
-    stockPickings as never,
-    accountMoves as never,
-    returnOrders as never,
-    accountPayments as never,
-  );
-
   const createReturnLabel = t('sales.order.createReturn', { defaultValue: 'Create return' });
   const createReturn = async () => {
     const values = await askForm({
@@ -595,6 +573,19 @@ function SaleOrderPageLoaded({
     },
   ].filter((action) => action.show);
 
+  const { handoffs } = relatedRecords;
+  const hasFlow = relatedRecords.edges.length > 0;
+  const summary = saleOrderFlowSummary(relatedRecords, currenciesQuery.isSuccess ? currenciesQuery.data : [], locale);
+  const deliveryLabel = {
+    backorder: summary.deliveryCount === 1 ? t('sales.relatedRecords.pendingBackorder') : t('sales.relatedRecords.pendingBackorders'),
+    pending: summary.deliveryCount === 1 ? t('sales.relatedRecords.deliveryPending') : t('sales.relatedRecords.deliveriesPending'),
+    delivered: t('sales.relatedRecords.delivered'),
+    delivery: t('sales.order.deliveries', { defaultValue: 'Deliveries' }),
+  }[summary.deliveryKind];
+  const invoiceLabel = summary.outstanding ? t('sales.relatedRecords.outstanding')
+    : summary.paid ? (summary.invoiceCount === 1 ? t('sales.relatedRecords.paidInvoice') : t('sales.relatedRecords.paidInvoices'))
+    : t('sales.order.invoices', { defaultValue: 'Invoices' });
+
   const linesReady = linesQuery.isSuccess && !linesQuery.isError;
   const linesUnavailable = t('sales.workspace.linesReadFailed', { defaultValue: 'Order lines are unavailable. Wait for loading to finish or refresh to try again.' });
   const step = saleOrderNextStep(record, lines, linesReady);
@@ -610,7 +601,8 @@ function SaleOrderPageLoaded({
     ? () => void runWorkflowAction(recommendedAction, record)
     : step === 'add-products' ? () => setActiveTab('lines')
     : step === 'approval' ? () => router.push(approvalInboxHref('sale_order', orderId))
-    : step === 'delivery' || step === 'review' ? () => setActiveTab('handoffs')
+    : step === 'delivery' ? () => selectRelatedRecord(summary.deliveryId)
+    : step === 'review' ? () => selectRelatedRecord(null)
     : undefined;
   const destinationMissing = canReadLocations && locationsQuery.isSuccess && !locationsQuery.isError &&
     locationsQuery.fetchStatus === 'idle' && String(order.companyId) === String(operatingCompanyId) &&
@@ -676,14 +668,6 @@ function SaleOrderPageLoaded({
     try { return new Intl.NumberFormat(locale, { style: 'currency', currency: code }).format(Number(raw)); }
     catch { return t('sales.workspace.amountUnavailable', { defaultValue: 'Unavailable' }); }
   };
-  const relatedRecords = activeTab === 'handoffs'
-    ? projectSaleOrderRelatedRecords(order, { organizationId: orgId, companyId: operatingCompanyId }, {
-        pickings: stockPickings,
-        returns: returnOrders,
-        moves: accountMoves,
-        payments: accountPayments,
-      })
-    : null;
   const lineState = moduleQueryState(linesQuery);
   const deliveryState = moduleQueryState(stockPickingsQuery);
   const invoiceState = moduleQueryState(accountMovesQuery);
@@ -723,8 +707,9 @@ function SaleOrderPageLoaded({
         navigation={navigation}
         smartButtons={
           <div className="space-y-4">
-          <SmartButtons
+          <OrderFlowActions
             testIdPrefix="sale-order"
+            onViewFlow={hasFlow && activeTab !== 'handoffs' ? () => selectRelatedRecord(null) : undefined}
             buttons={[
               {
                 id: 'lines',
@@ -743,23 +728,23 @@ function SaleOrderPageLoaded({
               },
               {
                 id: 'deliveries',
-                label: t('sales.order.deliveries', { defaultValue: 'Deliveries' }),
-                count: handoffs.pickings.length,
+                label: deliveryLabel,
+                count: summary.deliveryCount,
                 icon: <Truck className="h-4 w-4" />,
-                onClick: () => setActiveTab('handoffs'),
+                onClick: () => selectRelatedRecord(summary.deliveryId),
                 hideWhenZero: true,
               },
               {
                 id: 'invoices',
-                label: t('sales.order.invoices', { defaultValue: 'Invoices' }),
-                count: handoffs.invoices.length,
+                label: invoiceLabel,
+                count: summary.outstanding ?? summary.invoiceCount,
                 icon: <FileText className="h-4 w-4" />,
-                onClick: () => setActiveTab('handoffs'),
+                onClick: () => selectRelatedRecord(summary.invoiceId),
                 hideWhenZero: true,
               },
             ]}
           />
-          {nextAction}
+          {step === 'review' && hasFlow && !transitionError ? null : nextAction}
           </div>
         }
         actions={
@@ -852,14 +837,14 @@ function SaleOrderPageLoaded({
           {
             id: 'handoffs',
             label: t('sales.relatedRecords.title', { defaultValue: 'Related records' }),
-            content: relatedRecords && relatedRecords.records.length > 0 ? (
+            content: hasFlow || searchParams.has('relatedRecord') ? (
               <SaleOrderRelatedRecords
                 graph={relatedRecords}
                 selectedId={searchParams.get('relatedRecord')}
                 onSelect={selectRelatedRecord}
                 formatBalance={money}
-                status={handoffQueries.some((query) => query.isError) ? 'partial'
-                  : handoffQueries.some((query) => !query.isSuccess) ? 'loading' : 'ready'}
+                status={handoffQueries.some((query) => query.isPending) ? 'loading'
+                  : relatedRecords.incompleteInvoices || handoffQueries.some((query) => query.isError) ? 'partial' : 'ready'}
               />
             ) : handoffLinks,
           },

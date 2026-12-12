@@ -1,4 +1,4 @@
-const listQueryKeys = new Set(["tab", "filter", "period", "periodTimeZone", "ownerQueue"]);
+const listQueryKeys = new Set(["tab", "filter", "period", "periodTimeZone", "ownerQueue", "kpi"]);
 
 /** Accept list state only from the same module and tab as the record's return link. */
 export function validRecordListRoute(value: string | null, fallback: string): string | undefined {
@@ -14,6 +14,8 @@ export function validRecordListRoute(value: string | null, fallback: string): st
 
   for (const key of params.keys()) {
     if (!listQueryKeys.has(key)) return undefined;
+    if (key === "kpi" && (listPath !== "/sales" || expectedTab !== "orders" ||
+      params.getAll(key).length !== 1 || !/^[1-9]\d{0,19}\.[1-9]\d{0,19}\.[a-zA-Z]{1,32}$/.test(params.get(key)!))) return undefined;
   }
   return `${listPath}?${params.toString()}`;
 }

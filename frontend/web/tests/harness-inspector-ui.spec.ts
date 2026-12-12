@@ -57,6 +57,39 @@ test("reopens the scoped lifecycle record from its URL and denies a company outs
   expect(inspected).toHaveLength(reopenedRequests)
 })
 
+test("Run activity opens only recorded follow-ups from the inspected run", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const reads: number[] = []
+  await page.route("**/api/ai/**", (route) => {
+    if (!route.request().url().endsWith("/runs/lifecycle")) return route.fulfill({ status: 404 })
+    const { companyId, intent } = route.request().postDataJSON()
+    expect(companyId).toBe(7)
+    expect(intent.kind).toBe("inspect")
+    reads.push(intent.runId)
+    return route.fulfill({ json: {
+      runId: intent.runId, state: "parked",
+      ...(intent.runId === 42 && {
+        events: [{ id: 8, kind: "checkpoint", cursor: 9 }],
+        queuedInputs: [{ id: 1, status: "promoted", promotedRunId: 46 }],
+      }),
+    } })
+  })
+
+  await page.goto("/harness-inspector?tab=run-lifecycle&companyId=7&runId=42")
+  const toggle = page.getByRole("button", { name: "Run activity", exact: true })
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await expect(page.getByTestId("record-graph")).toHaveCount(0)
+  await toggle.click()
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  await page.getByTestId("record-graph").getByRole("button", { name: /Run #46/ }).click()
+  expect(reads.every((id) => id === 42)).toBe(true)
+  await page.getByRole("button", { name: "Open follow-up run", exact: true }).click()
+  await expect(page.getByRole("link", { name: "Run #46", exact: true })).toBeVisible()
+  expect(reads.at(-1)).toBe(46)
+  await expect(toggle).toHaveCount(0)
+  await noPageOverflow(page)
+})
+
 for (const width of [320, 390]) {
   test.describe(`AI inspector at ${width}px`, () => {
     test.use({ viewport: { width, height: 844 } })

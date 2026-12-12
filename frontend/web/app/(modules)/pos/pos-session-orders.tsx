@@ -24,12 +24,14 @@ interface Props {
   orderIds: unknown
   orderCount: unknown
   scope: Parameters<typeof posHourlySales>[1]
+  showHourly?: boolean
   currencyId?: bigint
 }
 
-export function PosSessionOrders({ orderIds, orderCount, scope, currencyId }: Props) {
+export function PosSessionOrders({ orderIds, orderCount, scope, currencyId, showHourly = false }: Props) {
   const { t } = useTranslation()
   const { money, codeFor, locale } = useCurrencyFormat()
+  const [hourlyOpen, setHourlyOpen] = useState(showHourly)
   const [selected, setSelected] = useState<string | null>(null)
   const query = usePosOrders(scope.organizationId, scope.companyId)
   if (query.error)
@@ -71,7 +73,12 @@ export function PosSessionOrders({ orderIds, orderCount, scope, currencyId }: Pr
         </p>
       ) : (
         buckets.length > 0 && (
-          <details className="rounded-lg border px-3" data-testid="pos-hourly-sales">
+          <details
+            className="rounded-lg border px-3"
+            data-testid="pos-hourly-sales"
+            open={hourlyOpen}
+            onToggle={(event) => setHourlyOpen(event.currentTarget.open)}
+          >
             <summary className="cursor-pointer py-2 text-sm font-medium">{label}</summary>
             <Table viewportLabel={label}>
               <TableHeader>
@@ -121,6 +128,13 @@ export function PosSessionOrders({ orderIds, orderCount, scope, currencyId }: Pr
             </Table>
           </details>
         )
+      )}
+      {showHourly && buckets?.length === 0 && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("operationalWorkspaces.p2.pos.noSales", {
+            defaultValue: "No paid tickets in the loaded orders.",
+          })}
+        </p>
       )}
       {active && (
         <Button type="button" variant="outline" size="sm" onClick={() => setSelected(null)}>

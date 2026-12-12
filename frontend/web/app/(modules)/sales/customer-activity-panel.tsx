@@ -5,16 +5,21 @@ import { Button } from "@lumiere/ui/components/button"
 import { TablePager, usePagedRows } from "@lumiere/ui/components/table-pager"
 import { useCurrencyFormat } from "@lumiere/ui/lib/currency-context"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
-import { customerActivity, type CustomerActivityInput } from "./customer-activity"
+import type { customerActivity } from "./customer-activity"
 
-type Props = CustomerActivityInput & { orderHref: (order: { id: string }) => string | undefined }
+interface Props {
+  model: ReturnType<typeof customerActivity>
+  companyId: bigint
+  canReadLines: boolean
+  orderHref: (order: { id: string }) => string | undefined
+}
 
 export function CustomerActivityPanel(props: Props) {
   const { t } = useTranslation()
   const { locale } = useCurrencyFormat()
   const [delays, setDelays] = useState(false)
-  const model = customerActivity(props, Date.now())
-  const showDelays = delays && props.lines !== null
+  const { model } = props
+  const showDelays = delays && props.canReadLines
   const repeats = usePagedRows(model?.repeats ?? [], props.companyId, 6)
   const late = usePagedRows(model?.overdue ?? [], props.companyId, 6)
   if (!model) return <p role="status">{t("common.recordsUnavailable")}</p>
@@ -43,7 +48,7 @@ export function CustomerActivityPanel(props: Props) {
         >
           {t("operationalWorkspaces.p1.repeats", { defaultValue: "Repeat customers" })} · {repeats.total}
         </Button>
-        {props.lines !== null && (
+        {props.canReadLines && (
           <Button
             type="button"
             size="sm"

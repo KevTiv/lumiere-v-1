@@ -361,6 +361,15 @@ export function EntityTable({
     groupBy: view.groupBy,
   })
 
+  const singleKey =
+    selectedCount === 1 && selectedRows.length === 1 ? getRowField(selectedRows[0]!, rowKey) : null
+  const onSingleSelectionChange = config.onSingleSelectionChange
+  useLayoutEffect(() => {
+    if (!onSingleSelectionChange) return
+    onSingleSelectionChange(singleKey)
+    return () => onSingleSelectionChange(null)
+  }, [onSingleSelectionChange, singleKey])
+
   const groupFilter = groupableFilters.find((filter) => filter.key === view.groupBy)
   const groupCounts = useMemo(
     () => (view.groupBy ? countRowsBy(sorted, view.groupBy) : null),
@@ -514,7 +523,7 @@ export function EntityTable({
   const rowsAreInteractive = Boolean(onRowClick || selectionToggleOnRowClick)
   // Rows can be ticked individually, and the whole page at once, whenever the table has actions
   // that run on a selection.
-  const showSelectColumn = selectionActions.length > 0 || config.selectable === true
+  const showSelectColumn = selectionActions.length > 0 || config.selectable === true || !!onSingleSelectionChange
   const selectColumnCount = showSelectColumn ? 1 : 0
   const rowActionColumnCount = rowActions.length > 0 ? 1 : 0
   const hasColumnLayouts = columns.some((column) => column.layout)

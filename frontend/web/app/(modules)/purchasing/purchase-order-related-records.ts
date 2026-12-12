@@ -147,3 +147,12 @@ export function projectPurchaseOrderRelatedRecords(
     paymentNotice: paymentHandoffs.paymentNotice,
   };
 }
+
+/** Multiple choices stay visible together. A unique source can open its inspector directly. */
+export function purchaseFlowTarget(result?: CrossRecordLinks): string | null {
+  if (result?.status !== 'ready' || result.links.length !== 1) return null;
+  const [link] = result.links;
+  if (!link || (link.kind !== 'receipt' && link.kind !== 'bill')) return null;
+  const id = parseStrictU64(link.id);
+  return id ? `${link.kind}:${id}` : null;
+}

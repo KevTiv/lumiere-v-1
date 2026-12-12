@@ -108,3 +108,47 @@ export function distributorElapsedDays(date: number, now: number) {
   const day = 86_400_000
   return Math.floor(date / day) - Math.floor(now / day)
 }
+
+function indexByOrder<T>(rows: readonly T[], key: (row: T) => unknown) {
+  const groups = new Map<bigint, T[]>()
+  for (const row of rows) {
+    const id = parseStrictU64(key(row))
+    if (!id) continue
+    const group = groups.get(id)
+    if (group) group.push(row)
+    else groups.set(id, [row])
+  }
+  return groups
+}
+
+const scheduledStates = new Set(["waiting", "confirmed", "assigned", "done"])
+
+/** Use the inspector's verified pending transfer. A missing schedule is never proof of lateness. */
+export function overdueDispatches(
+  rows: readonly OrderToCashRow[],
+  scope: OrderToCashScope,
+  orders: readonly Order[],
+  pickings: readonly Delivery[],
+  today: string,
+) {
+  const late = new Map<bigint, string>()
+  if (!rows.length) return late
+  const byId = indexByOrder(orders, (order) => order.id)
+  const bySale = indexByOrder(pickings, (picking) => picking.saleId ?? picking.sale_id)
+  const startOfDay = Date.parse(today)
+  for (const row of rows) {
+    if (row.stage !== "to_deliver" || row.handoffs.pickings.some(({ state }) => !scheduledStates.has(state)))
+      continue
+    const next = distributorFollowup(
+      row,
+      scope,
+      byId.get(row.orderId) ?? [],
+      bySale.get(row.orderId) ?? [],
+      [],
+    )
+    if (next?.kind === "scheduled" && next.date != null && next.date < startOfDay) {
+      late.set(row.orderId, new Date(next.date).toISOString().slice(0, 10))
+    }
+  }
+  return late
+}

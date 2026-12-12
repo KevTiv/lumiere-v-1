@@ -3,7 +3,7 @@ import test from "node:test"
 import type { ChatImportTask } from "./chat-import-task"
 import { parseShopSalesTrace } from "./durable-import-contract"
 import type { ImportWorkflow } from "./import-workflow"
-import { parseSavedImportRuns, savedImportOperatorState } from "./saved-import-operator"
+import { heldShopSalesRunId, parseSavedImportRuns, savedImportOperatorState } from "./saved-import-operator"
 
 const taskId = "a".repeat(32)
 const review = { id: "12", title: "Source rows", targetEntity: "product", total: 4, pending: 0, confirmed: 4, excluded: 0 }
@@ -79,6 +79,17 @@ test("explicit exclusions close verified work and older run evidence may exceed 
 const runId = "b".repeat(64)
 const batchId = "71"
 const recordId = "9007199254740993"
+
+test("the held-row shortcut points at the newest Shop Sales receipt only", () => {
+  const progress = run("partial", 1)
+  const sale = { ...progress.runs[0]!, adapter: "shop_sales", heldRows: 2, failedRows: 1 }
+  const other = { ...sale, id: "c".repeat(64), adapter: "tracked_master_data" }
+  assert.equal(heldShopSalesRunId({ ...progress, runs: [other, sale] }), runId)
+  assert.equal(heldShopSalesRunId({ ...progress, runs: [other] }), undefined)
+  assert.equal(heldShopSalesRunId({ ...progress, runs: [{ ...sale, id: "d".repeat(64), heldRows: 0 }, sale] }), undefined)
+  assert.equal(heldShopSalesRunId({ ...progress, runs: [sale], coverage: run("verified", 4).coverage }), undefined)
+  assert.equal(heldShopSalesRunId(), undefined)
+})
 
 test("Shop Sales trace keeps pinned source revisions and omits unverified destinations", () => {
   const reason = "The source appears to duplicate an existing sale."

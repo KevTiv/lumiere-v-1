@@ -1,11 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
+import { GitBranch } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
 import { RecordGraph, type RecordGraphNode } from "@/lib/record-graph/record-graph"
 import { eventKindLabel, questionStatusLabel, runStatusLabel } from "./enum-labels"
-import { HarnessInspector } from "./harness-inspector"
 import type { RunLifecycleView } from "./run-lifecycle"
 import { recordedRunLineage } from "./run-lineage"
 
@@ -19,6 +19,7 @@ export function RunLineagePanel({
   onCompareRun?: (id: number) => void
 }) {
   const { t } = useTranslation()
+  const activityId = useId()
   const [open, setOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const items = recordedRunLineage(data)
@@ -55,14 +56,22 @@ export function RunLineagePanel({
   const selected = items.find((item) => item.id === selectedId)
   const edges = items.map((item) => ({ id: item.id, source: rootId, target: item.id }))
   return (
-    <HarnessInspector
-      title={title}
-      description={t("aiHarness.runLineage.description")}
-      open={open}
-      onOpenChange={setOpen}
-    >
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-expanded={open}
+        aria-controls={open ? activityId : undefined}
+        data-testid="run-activity-toggle"
+        onClick={() => setOpen((value) => !value)}
+      >
+        <GitBranch aria-hidden />
+        {t("aiHarness.runLineage.activity")}
+      </Button>
       {open && (
-        <div className="space-y-3">
+        <div id={activityId} className="min-w-0 w-full space-y-3">
+          <p className="text-sm text-muted-foreground">{t("aiHarness.runLineage.description")}</p>
           <RecordGraph
             ariaLabel={title}
             nodes={nodes}
@@ -97,6 +106,6 @@ export function RunLineagePanel({
           {data.truncated && <p className="text-sm text-muted-foreground">{t("aiHarness.runLineage.partial")}</p>}
         </div>
       )}
-    </HarnessInspector>
+    </>
   )
 }

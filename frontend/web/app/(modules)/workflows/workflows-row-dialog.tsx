@@ -329,33 +329,20 @@ export function WorkflowsRowDialog({
                   {description}
                 </p>
               ) : null}
-              <details
-                open={diagramOpen}
-                className="rounded border p-3"
-                onToggle={(event) => setDiagramOpen(event.currentTarget.open)}
-              >
-                <summary className="cursor-pointer font-medium" data-testid="workflow-version-diagram-toggle">
-                  {t("workflows.diagram.title", { defaultValue: "Diagram" })}
-                </summary>
-                {diagramOpen ? (
-                  <div className="mt-3">
-                    {simulation && simulation.revision !== draftRevision ? (
-                      <p role="status" className="mb-2 text-sm text-muted-foreground">
-                        {t("workflows.diagram.outdatedTrace")}
-                      </p>
-                    ) : null}
-                    <WorkflowVersionDiagram
-                      traceScope={traceScope}
-                      versionId={id}
-                      workflowNodes={workflowNodes}
-                      workflowEdges={workflowEdges}
-                      state={diagramState}
-                      simulation={canReadWorkflows && simulation?.revision === draftRevision ? simulation : null}
-                      t={t}
-                    />
-                  </div>
-                ) : null}
-              </details>
+              {canReadWorkflows && (
+                <WorkflowVersionDiagram
+                  traceScope={traceScope}
+                  versionId={id}
+                  workflowNodes={workflowNodes}
+                  workflowEdges={workflowEdges}
+                  state={diagramState}
+                  simulation={simulation?.revision === draftRevision ? simulation : null}
+                  outdated={!!simulation && simulation.revision !== draftRevision}
+                  expanded={diagramOpen}
+                  onExpandedChange={setDiagramOpen}
+                  t={t}
+                />
+              )}
               {isPublished &&
               canStartWorkflow &&
               operatingCompanyId != null &&

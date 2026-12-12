@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useTranslation } from "@lumiere/i18n";
 import { buttonVariants } from "@lumiere/ui/components/button";
@@ -10,6 +10,7 @@ import {
 } from "@lumiere/ui/pages/workspace-split-view";
 import {
   RecordGraph,
+  type GraphView,
   type RecordGraphNode,
   type RecordGraphProps,
 } from "./record-graph";
@@ -35,7 +36,19 @@ export function RecordGraphInspector({
 }: Props) {
   const { t } = useTranslation();
   const selected = nodes.find(({ id }) => id === selectedNodeId);
-  const close = () => onSelectNode(null);
+  // Split view remounts the graph when the inspector opens or closes.
+  const [view, setView] = useState<GraphView>();
+  const restoreId = useRef<string | null>(null);
+  const close = () => {
+    restoreId.current = selected?.id ?? null;
+    onSelectNode(null);
+  };
+  const restoreFocus = useCallback((button: HTMLButtonElement | null) => {
+    if (button && button.value === restoreId.current) {
+      restoreId.current = null;
+      button.focus({ preventScroll: true });
+    }
+  }, []);
   return (
     <WorkspaceSplitView
       listDefaultSize={68}
@@ -47,6 +60,9 @@ export function RecordGraphInspector({
           ariaLabel={ariaLabel}
           nodes={nodes}
           edges={edges}
+          preferredView={view}
+          onViewChange={setView}
+          nodeButtonRef={selected ? undefined : restoreFocus}
           selectedNodeId={selected?.id}
           onSelectNode={onSelectNode}
         />

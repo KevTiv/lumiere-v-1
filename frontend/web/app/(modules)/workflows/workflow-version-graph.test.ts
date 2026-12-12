@@ -76,6 +76,17 @@ test("highlights only the recorded transitions taken by each simulation", () => 
   }
 })
 
+test("shows the last step reached by sequence even when a simulation revisits an earlier node", () => {
+  const trace = workflowSimulationPath([
+    { sequence: 1, kind: "NodeEntered", nodeKey: "start" },
+    { sequence: 5, kind: "NodeEntered", nodeKey: "start" },
+    { sequence: 3, kind: "NodeEntered", nodeKey: "review" },
+    { sequence: 6, kind: "EdgeEvaluated", nodeKey: "approve" },
+  ])
+  assert.equal(trace.lastNodeKey, "start")
+  assert.equal(workflowSimulationPath([]).lastNodeKey, undefined)
+})
+
 test("the simulation bookmark is isolated by actor, organization, company and version", () => {
   const scope = simulationScope("owner", 1, 4097, "9")
   assert.ok(scope)

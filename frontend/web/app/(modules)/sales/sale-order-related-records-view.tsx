@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslation } from '@lumiere/i18n';
+import { useOrderSelection } from '../../../components/order-flow-actions';
 import type { RecordGraphNode } from '@/lib/record-graph/record-graph';
 import { RecordGraphInspector } from '@/lib/record-graph/record-graph-inspector';
 import type { projectSaleOrderRelatedRecords } from './sale-order-related-records';
@@ -35,6 +36,12 @@ export function SaleOrderRelatedRecords({
   const title = t('sales.relatedRecords.title', {
     defaultValue: 'Related records',
   });
+  const selected = useOrderSelection(
+    graph.records,
+    selectedId,
+    status !== 'loading',
+    onSelect,
+  );
   if (graph.records.length === 0) return null;
 
   const kindLabels = {
@@ -57,7 +64,6 @@ export function SaleOrderRelatedRecords({
     record.title || `${kindLabels[record.kind]} #${record.recordId}`;
   const recordSubtitle = (record: RelatedRecords['records'][number]) =>
     [kindLabels[record.kind], record.state].filter(Boolean).join(' · ');
-  const selected = graph.records.find(({ id }) => id === selectedId);
 
   return (
     <section className="space-y-3" data-testid="sale-order-related-records">
@@ -74,7 +80,7 @@ export function SaleOrderRelatedRecords({
           })}
         </p>
       ) : null}
-      {graph.paymentNotice ? (
+      {graph.handoffs.paymentNotice ? (
         <p role="status" className="text-sm text-muted-foreground">
           {t('sales.relatedRecords.paymentUnavailable', {
             defaultValue: 'Some payment links could not be verified.',

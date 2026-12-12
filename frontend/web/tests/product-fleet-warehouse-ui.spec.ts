@@ -751,7 +751,7 @@ test("Fleet operators without setup rights can see the blocker without a setup a
   expect(fixture.dispatches).toHaveLength(0);
 });
 
-async function operationalWarehouseFixture(page: Page) {
+async function operationalWarehouseFixture(page: Page, mainMinimum?: number) {
   await page.clock.setFixedTime(new Date("2026-12-12T10:00:00Z"));
   const scope = { organizationId: "7", companyId: "11" };
   const location = { ...scope, active: true, usage: "internal", scrapLocation: false };
@@ -831,6 +831,9 @@ async function operationalWarehouseFixture(page: Page) {
     ],
     "replenishment-rules": [
       { ...scope, id: "7", productId: "41", locationId: "120", productMinQty: 2, active: true },
+      ...(mainMinimum === undefined
+        ? []
+        : [{ ...scope, id: "8", productId: "41", locationId: "119", productMinQty: mainMinimum, active: true }]),
     ],
     contacts: [
       { ...scope, id: "81", name: "Valley Feeds", isVendor: true },
@@ -878,6 +881,63 @@ async function operationalWarehouseFixture(page: Page) {
   });
   return writes;
 }
+
+test("Check stock opens from Products with or without a selection and preserves the catalog", async ({ page }) => {
+  test.setTimeout(150_000);
+  const writes = await operationalWarehouseFixture(page);
+  await page.goto("/products");
+  const shortcut = page.getByRole("button", { name: "Check stock", exact: true });
+  const panel = page.getByTestId("stock-availability");
+  await expect(shortcut).toBeInViewport();
+  await expect(panel).toHaveCount(0);
+  await shortcut.click();
+  await expect(panel).toHaveCount(1);
+  const product = panel.getByRole("combobox", { name: /Product/ });
+  await expect(product).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(shortcut).toBeFocused();
+
+  const row = page.getByTestId("entity-row-41");
+  await row.getByRole("checkbox").check();
+  await shortcut.click();
+  await expect(product).toBeDisabled();
+  await expect(product).toContainText("Broiler feed");
+  await panel.getByRole("combobox", { name: /Location/ }).click();
+  await page.getByText("Main store").last().click();
+  await panel.getByLabel(/Additional demand/).fill("12");
+  await expect(panel).toContainText("4 bag short");
+  await expect(panel).not.toContainText("Below minimum");
+  await page.keyboard.press("Escape");
+  await expect(row).toHaveCount(1);
+  await expect(row.getByRole("checkbox")).toBeChecked();
+  await page.getByRole("button", { name: "More insights" }).click();
+  await page.getByTestId("insight-open-product-sales-history").click();
+  await expect(page.getByRole("region", { name: "Sales history" })).toContainText("SO-123");
+  await page.keyboard.press("Escape");
+  await row.getByRole("checkbox").uncheck();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(shortcut).toBeInViewport();
+  await shortcut.click();
+  await expect(product).toBeEnabled();
+  await expect(product).not.toContainText("Broiler feed");
+  expect(writes).toEqual([]);
+});
+
+test("Warehouse Check stock preselects the checked position and its location", async ({ page }) => {
+  test.setTimeout(150_000);
+  const writes = await operationalWarehouseFixture(page, 10);
+  await page.goto("/warehouse-company-scope");
+  await page.getByTestId("entity-row-111").getByRole("checkbox").check();
+  await page.getByTestId("insight-open-stock-availability").click();
+  const panel = page.getByTestId("stock-availability");
+  await expect(panel.getByRole("combobox", { name: /Location/ })).toContainText("Main store");
+  await expect(panel.getByRole("combobox", { name: /Location/ })).toBeDisabled();
+  await expect(panel).toContainText("Below minimum now · 8 bag available, 10 bag required");
+  await panel.getByLabel(/Additional demand/).fill("12");
+  await panel.getByRole("button", { name: "Compare sources" }).click();
+  await expect(panel.getByTestId("supply-options")).toContainText("114,000");
+  expect(writes).toEqual([]);
+});
 
 test("Warehouse shortage comparison protects donor stock and compares order totals without writes", async ({
   page,
