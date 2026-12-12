@@ -202,7 +202,8 @@ export default function RecordGraphCanvas({
           source: edge.source,
           target: edge.target,
           label: edge.label,
-          type: "smoothstep",
+          // Bézier branches separate at the source, keeping sibling labels clear.
+          type: "default",
           style: {
             stroke: color,
             strokeWidth: selected ? 3 : highlighted ? 2.5 : 1.5,

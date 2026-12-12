@@ -69,6 +69,14 @@ test("Sales opens a linked invoice from the order, then supports pointer and key
   await expect(backorder).toBeFocused()
   await backorder.press("Enter")
   await expect(inspector).toContainText("WH/OUT/0043")
+  const graph = page.getByTestId("record-graph")
+  await graph.getByRole("button", { name: "List", exact: true }).click()
+  const listed = graph.getByRole("button", { name: /WH\/OUT\/0043/ })
+  await expect(listed).toHaveAttribute("aria-pressed", "true")
+  await inspector.getByRole("button", { name: "Close inspector" }).click()
+  await expect(listed).toBeFocused()
+  await listed.press("Space")
+  await expect(inspector).toContainText("WH/OUT/0043")
 })
 
 test.describe("Touch order flow", () => {
