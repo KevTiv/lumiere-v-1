@@ -10,7 +10,6 @@ import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import {
   Button,
   EntityDetail,
-  EntityView,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -26,7 +25,6 @@ import {
   mergeFieldDefaultValues,
   mergeSelectOptionsForFields,
   posFormConfigs,
-  posOrdersTableConfig,
   type FormConfig,
 } from '@lumiere/ui';
 import { Badge } from '@lumiere/ui/components/badge';
@@ -39,14 +37,13 @@ import {
   usePosConfigs,
   usePosSessions,
 } from '@lumiere/query-hooks/hooks/pos';
-import { usePosOrders } from '@lumiere/query-hooks/hooks/pos-orders';
-import { filterPosOrdersBySession } from '@lumiere/query-hooks/hooks/pos-orders-pages';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
 import type { PosConfig, PosSession } from '@lumiere/stdb/types';
 import { usePosModuleSubscription } from '@/lib/module-subscription-hooks';
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
-import { posOrderDisplayRow } from '../../pos-order-rows';
+import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
+import { PosSessionOrders } from '../../pos-session-orders';
 import { cashDifference, isPosSessionOpen, posSessionCanClose, posSessionStatusBar } from '../../pos-session';
 import { posSessionOwner } from '../../pos-checkout';
 
@@ -88,19 +85,15 @@ function PosSessionPageLoaded({
   const configRead = usePosConfigs(orgId, initialConfigs);
   const sessionRead = usePosSessions(orgId, initialSessions);
   const configs = useMemo(() => (configRead.data ?? []).filter((config) =>
-    activeCompanyReady && operatingCompanyId != null && parseStrictU64(config.companyId) === operatingCompanyId,
-  ), [configRead.data, activeCompanyReady, operatingCompanyId]);
+    activeCompanyReady && operatingCompanyId != null && parseStrictU64(config.organizationId) === orgId && parseStrictU64(config.companyId) === operatingCompanyId,
+  ), [configRead.data, activeCompanyReady, operatingCompanyId, orgId]);
   const sessions = useMemo(() => (sessionRead.data ?? []).filter((row) =>
-    configs.some((config) => String(config.id) === String(row.configId)),
-  ), [sessionRead.data, configs]);
-  const orders = usePosOrders(orgId, operatingCompanyId);
+    parseStrictU64(row.organizationId) === orgId && configs.some((config) => String(config.id) === String(row.configId)),
+  ), [sessionRead.data, configs, orgId]);
+  const canReadOrders = permissionsReady === true && checkPermission('pos_order', 'read').allowed;
   const canWrite = permissionsReady !== false && checkPermission('pos_session', 'write').allowed;
   const canClose = canWrite && checkPermission('pos_session', 'close').allowed;
   const canOpen = permissionsReady !== false && checkPermission('pos_session', 'create').allowed;
-  const sessionOrders = useMemo(
-    () => filterPosOrdersBySession(orders.rows, sessionId).map(posOrderDisplayRow),
-    [orders.rows, sessionId],
-  );
   const closeSession = useClosePosSession(orgId, operatingCompanyId);
   const computeTotals = useComputePosSessionTotals(orgId);
   const openSession = useOpenPosSession(orgId);
@@ -294,45 +287,24 @@ function PosSessionPageLoaded({
                 <p className="text-sm text-muted-foreground" data-testid="pos-session-orders-note">
                   {t('pos.orders.linesUnavailable', { defaultValue: 'Order lines and payments are not available here.' })}
                 </p>
-                {orders.error ? (
-                  <Empty data-testid="pos-session-orders-error">
-                    <EmptyHeader>
-                      <EmptyTitle>{t('pos.orders.error', { defaultValue: 'Orders could not be loaded' })}</EmptyTitle>
-                      <EmptyDescription>{orders.error.message}</EmptyDescription>
-                    </EmptyHeader>
-                    <EmptyContent>
-                      <Button variant="outline" size="sm" onClick={orders.refetch}>
-                        {t('common.retry', { defaultValue: 'Retry' })}
-                      </Button>
-                    </EmptyContent>
-                  </Empty>
-                ) : orders.isLoading ? (
+                {!permissionsReady ? (
                   <Skeleton className="h-40 w-full" />
-                ) : (
-                  <>
-                    <EntityView config={posOrdersTableConfig(t)} data={sessionOrders.map((order) => ({ ...order, currencyId }))} />
-                    {orders.hasNextPage ? (
-                      <div className="flex items-center gap-3">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={orders.isFetchingNextPage}
-                          data-testid="pos-session-orders-load-more"
-                          onClick={orders.fetchNextPage}
-                        >
-                          {orders.isFetchingNextPage
-                            ? t('common.loading', { defaultValue: 'Loading...' })
-                            : t('pos.orders.loadMore', { defaultValue: 'Load more' })}
-                        </Button>
-                        {sessionOrders.length === 0 ? (
-                          <span className="text-sm text-muted-foreground">
-                            {t('pos.orders.loadMoreHint', { defaultValue: 'No orders for this session in the pages loaded so far.' })}
-                          </span>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </>
-                )}
+                ) : !canReadOrders ? (
+                  <ModuleDataNotice state={{ status: 'denied' }} />
+                ) : operatingCompanyId ? (
+                  <PosSessionOrders
+                    key={`${orgId}:${operatingCompanyId}:${id}`}
+                    scope={{
+                      organizationId: orgId,
+                      companyId: operatingCompanyId,
+                      sessionId: id,
+                      configId: parseStrictU64(configId) ?? 0n,
+                    }}
+                    currencyId={currencyId}
+                    orderIds={session.orderIds ?? session.order_ids}
+                    orderCount={session.orderCount ?? session.order_count}
+                  />
+                ) : null}
               </div>
             ),
           },

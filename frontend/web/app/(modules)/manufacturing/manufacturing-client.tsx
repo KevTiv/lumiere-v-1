@@ -1,4 +1,8 @@
 "use client"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { WorkcenterBacklogPanel } from "./workcenter-backlog-panel"
+import { ProductionDemandPanel } from "./production-demand-panel"
+import { useErpSession } from "@lumiere/erp-session"
 import { useWarehouseChoice } from "@/lib/use-warehouse-choice"
 import { withFormChoiceSetup } from "@lumiere/ui/lib/form-choice-setup"
 
@@ -12,6 +16,7 @@ import { useModuleTab } from "@/hooks/use-module-tab"
 import { useTranslation } from "@lumiere/i18n"
 import {
   ModuleView,
+  useRBAC,
   FormModal,
   CsvImportModal,
   CSV_IMPORT_CONTRACTS,
@@ -122,6 +127,12 @@ function ManufacturingClientLoaded({
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
   const hasActiveCompany = operatingCompanyId > 0n
+  const { checkPermission, permissionsReady } = useRBAC()
+  const { activeCompanyReady } = useErpSession()
+  const canPlan = (...resources: string[]) => permissionsReady === true && activeCompanyReady && hasActiveCompany &&
+    ["mrp_production", ...resources].every((resource) => checkPermission(resource, "read").allowed)
+  const canCheckDemand = canPlan("mrp_bom", "mrp_bom_line", "stock_quant", "product", "uom")
+  const canCheckBacklog = canPlan("mrp_workorder", "mrp_workcenter")
   const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
   const [rowPick, setRowPick] = useState<{ tabId: string; row: Record<string, unknown> } | null>(null)
   const [resultLinks, setResultLinks] = useState<ManufacturingResultLink[]>([])
@@ -462,6 +473,14 @@ function ManufacturingClientLoaded({
             return {
               ...tab,
               createForm: moFormConfig,
+              insightSections: canCheckDemand ? [
+                ...(tab.insightSections ?? []),
+                createPageContentSection({
+                  id: "manufacturing-material-demand",
+                  title: t("operationalWorkspaces.p2.manufacturing.title", { defaultValue: "Shared material demand" }),
+                  content: <ProductionDemandPanel scope={{ organizationId: orgId, companyId: operatingCompanyId }} />,
+                }),
+              ] : tab.insightSections,
               entityConfig: manufacturingOrdersWithBoard(t, {
                 ...tab.entityConfig,
                 view: {
@@ -530,6 +549,24 @@ function ManufacturingClientLoaded({
               ]),
             }
           }
+          if (tab.id === "workorders" && canCheckBacklog) {
+            return {
+              ...tab,
+              insightSections: [
+                ...(tab.insightSections ?? []),
+                createPageContentSection({
+                  id: "manufacturing-workcenter-backlog",
+                  title: t("operationalWorkspaces.p2.manufacturing.backlog", { defaultValue: "Work center backlog" }),
+                  content: (
+                    <WorkcenterBacklogPanel
+                      state={mergeModuleStates([productionsRead.state, workordersRead.state, workcentersRead.state])}
+                      sources={{ organizationId: orgId, companyId: operatingCompanyId, productions, workorders, workcenters }}
+                    />
+                  ),
+                }),
+              ],
+            }
+          }
           if (tab.id === "workcenters" && tab.entityConfig) {
             return {
               ...tab,
@@ -547,7 +584,11 @@ function ManufacturingClientLoaded({
           return tab
         }),
       }) as ModuleConfig,
-    [moduleConfig, liveSections, moFormConfig, bomFormConfig, workcenterFormConfig, t, orgId, operatingCompanyId],
+    [
+      moduleConfig, liveSections, moFormConfig, bomFormConfig, workcenterFormConfig, t, orgId, operatingCompanyId,
+      canCheckDemand, canCheckBacklog, productions, workorders, workcenters,
+      productionsRead.state, workordersRead.state, workcentersRead.state,
+    ],
   )
 
   const data = useMemo(

@@ -1,5 +1,6 @@
 "use client"
 
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { useTranslation } from "@lumiere/i18n"
 
 import Link from "next/link"
@@ -30,6 +31,9 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
+import { useAuthorizedPeople } from "@/lib/use-authorized-people"
+import { identityKey } from "../crm/my-activities"
+import { distributorElapsedDays, distributorFollowup } from "./distributor-followup"
 import { OrderHandoffLinks, orderHref } from "../../../components/order-handoff-links"
 
 function updateWorklistUrl(updates: Record<string, string>) {
@@ -96,9 +100,11 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
 
   const customerNames = useMemo(
     () => new Map(contacts.rows.flatMap((contact) =>
-      String(contact.organizationId) === String(organizationId) ? [[String(contact.id), contact.name] as const] : [],
+      contacts.state.status === "ready" && parseStrictU64(contact.organizationId) === organizationId &&
+      (contact.companyId === null || parseStrictU64(contact.companyId) === companyId)
+        ? [[String(contact.id), contact.name] as const] : [],
     )),
-    [contacts.rows, organizationId],
+    [contacts.rows, contacts.state.status, organizationId, companyId],
   )
   const customerName = (row: OrderToCashRow) =>
     row.partnerId == null ? "—" : customerNames.get(String(row.partnerId)) || t("distributor.partnerLabel", { id: String(row.partnerId) })
@@ -112,6 +118,11 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
   if (sort === "stage") visibleRows.sort((left, right) => STAGE_LABELS[left.stage].localeCompare(STAGE_LABELS[right.stage]))
   const pager = usePagedRows(visibleRows, `${search}:${stage}:${sort}`)
   const selected = visibleRows.find((row) => selection === `${companyId}:${row.orderId}`)
+  const followup = selected && permissionsReady === true ? distributorFollowup(selected, { organizationId, companyId }, orders.rows, pickings.rows, invoices.rows) : null
+  const canOpenDocument = usePermission(followup?.kind === "invoice" ? "module:accounting" : "module:inventory", "read").allowed
+  const ownerId = identityKey(followup?.owner)
+  const people = useAuthorizedPeople(Number(organizationId), Boolean(ownerId))
+  const owner = ownerId && people.options.find((person) => person.value === ownerId)?.label
   const inspect = (row: OrderToCashRow) => updateWorklistUrl({ exception: `${companyId}:${row.orderId}` })
   const closeInspector = () => updateWorklistUrl({ exception: "" })
 
@@ -316,6 +327,33 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
                     onClose={closeInspector}
                   />
                   <p className="text-sm">{selected.exceptions.map((exception) => EXCEPTION_LABELS[exception]).join(", ")}</p>
+                  {followup && (
+                    <div className="space-y-1 text-sm" data-testid="distributor-next-step">
+                      {followup.date != null && (
+                        <p>
+                          {followup.kind === "scheduled" ? t("operationalWorkspaces.p2.delivery.schedule", { defaultValue: "Delivery scheduled" })
+                            : followup.kind === "delivered" ? t("operationalWorkspaces.p2.delivery.done", { defaultValue: "Delivery completed" })
+                            : followup.kind === "invoice" ? t("operationalWorkspaces.p2.delivery.due", { defaultValue: "Payment due" })
+                            : t("operationalWorkspaces.p2.delivery.confirmed", { defaultValue: "Order confirmed" })}
+                          {" · "}{new Date(followup.date).toISOString().slice(0, 10)} UTC
+                          {" · "}{new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(distributorElapsedDays(followup.date, Date.now()), "day")}
+                        </p>
+                      )}
+                      {owner && <p className="wrap-anywhere text-muted-foreground">
+                        {followup.kind === "scheduled" ? t("operationalWorkspaces.p2.delivery.assignee", { defaultValue: "Delivery assignee" })
+                          : followup.kind === "invoice" ? t("operationalWorkspaces.p2.delivery.invoiceOwner", { defaultValue: "Invoice owner" })
+                          : t("operationalWorkspaces.p2.delivery.orderOwner", { defaultValue: "Order owner" })}
+                        {" · "}{owner}
+                      </p>}
+                      {canOpenDocument && followup.href && (
+                        <Link className="text-primary hover:underline" href={followup.href}>
+                          {followup.kind === "invoice" ? t("operationalWorkspaces.p2.delivery.openInvoice", { defaultValue: "Review outstanding invoice" })
+                            : followup.kind === "scheduled" ? t("operationalWorkspaces.p2.delivery.openDelivery", { defaultValue: "Review pending delivery" })
+                            : t("operationalWorkspaces.p2.delivery.proof", { defaultValue: "Check completed delivery" })}
+                        </Link>
+                      )}
+                    </div>
+                  )}
                   <Link className="text-sm text-primary hover:underline" href={orderHref(selected.orderId)} data-testid={`distributor-o2c-order-${selected.orderId}`}>
                     {t("distributor.openOrder")}
                   </Link>
