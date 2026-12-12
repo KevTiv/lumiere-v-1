@@ -606,7 +606,7 @@
     },
     {
       "path": "api-server/src/routes/import.rs",
-      "sha256": "16d5e3553362ec546bde61f237e21bfd1a07ff7d01f2a613121caa89a60c38e0"
+      "sha256": "12452baa57b1a865dc74be07dce9cdda7107b4b486afc10a8a27869e7f7124ab"
     },
     {
       "path": "api-server/src/routes/import_reviews/farm_import.rs",
@@ -2304,7 +2304,7 @@
       "surface": "settings",
       "source": "api-server/src/routes/import.rs",
       "function": "read_exact_outcome",
-      "line": 1392,
+      "line": 1438,
       "owner": "source-review/import API",
       "authority": "existing-service-owner-not-a-new-native-operation",
       "history_policy": "review-store-or-exact-native-receipt-owner-review-required",
