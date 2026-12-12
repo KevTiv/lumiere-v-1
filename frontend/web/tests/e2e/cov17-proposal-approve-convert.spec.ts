@@ -1,20 +1,18 @@
-import { expect, test, type Page, type Request, type Response } from "@playwright/test"
+import { expect, test, type Page, type Request } from "@playwright/test"
 
 import {
-  selectModuleTab,
   callReducerBff,
   callReducerOwner,
   fetchContactIdByName,
   fetchDefaultCompanyId,
   fetchProductIdByName,
   fetchSessionOrganizationId,
-  gotoModule,
   scalarQueryId,
-  selectEntityRowById,
   signIn,
   smokeName,
 } from "./helpers"
 import { matchesOperationResponse } from "./operation-response"
+import { approveProposal, awardProposal, selectProposal } from "./proposal-actions"
 import { actorIdentity, canonicalRow, sessionActor } from "./sod-evidence"
 
 // COV-17 — see docs/plan/erp-cov17-proposal-approve-convert-status.md.
@@ -71,27 +69,6 @@ async function saleOrderScope(page: Page, saleOrderId: number) {
     organizationId: scalarQueryId(row.organizationId ?? row.organization_id),
     companyId: scalarQueryId(row.companyId ?? row.company_id),
   }))
-}
-
-async function selectProposal(page: Page, proposalId: number) {
-  await gotoModule(page, "/proposals", "proposals")
-  await selectModuleTab(page, "proposals", "proposals")
-  await selectEntityRowById(page, proposalId)
-}
-
-/** Select one proposal and click Award; returns the approve response and, if it follows, the status response. */
-async function awardViaUi(page: Page, proposalId: number) {
-  await selectProposal(page, proposalId)
-  const action = page.getByTestId("entity-action-award-proposal")
-  await expect(action).toBeEnabled()
-  const statusResponse: Promise<Response | null> = page
-    .waitForResponse((candidate) => matchesOperationResponse(candidate, "update_proposal_status"), { timeout: 30_000 })
-    .catch(() => null)
-  const [approve] = await Promise.all([
-    page.waitForResponse((candidate) => matchesOperationResponse(candidate, "approve_proposal"), { timeout: 30_000 }),
-    action.click(),
-  ])
-  return { approve, status: approve.ok() ? await statusResponse : null }
 }
 
 test.describe("COV-17 exact proposal award and conversion", { tag: ["@p0", "@cov17"] }, () => {
@@ -206,22 +183,31 @@ test.describe("COV-17 exact proposal award and conversion", { tag: ["@p0", "@cov
 
     // ── Operator path ───────────────────────────────────────────────────────
     // The author cannot approve their own proposal; it stays Submitted.
-    const selfAward = await awardViaUi(page, ownProposal)
-    expect(selfAward.approve.status()).toBe(422)
+    const selfApproval = await approveProposal(page, ownProposal)
+    expect(selfApproval.status()).toBe(422)
+    await expect(page.getByTestId("entity-action-award-proposal")).toBeDisabled()
     expect(await proposalSnapshot(page, ownProposal)).toEqual(snapshot(ownProposal, "submitted"))
     expect(await canonicalRow(page, "proposals", ownProposal)).toEqual(ownRow)
 
-    // A second person approves and awards.
-    const award = await awardViaUi(page, othersProposal)
-    expect(award.approve.ok()).toBe(true)
-    expect(award.status?.ok()).toBe(true)
+    // Approval records a second person while the proposal remains Submitted.
+    const approval = await approveProposal(page, othersProposal)
+    expect(approval.ok()).toBe(true)
+    await expect(async () => {
+      const row = await canonicalRow(page, "proposals", othersProposal)
+      expect(actorIdentity(row.awardApprovedBy ?? row.award_approved_by)).toBe(approverIdentity)
+    }).toPass({ timeout: 30_000 })
+    expect(await proposalSnapshot(page, othersProposal)).toEqual(snapshot(othersProposal, "submitted"))
+
+    // Award is a separate action on that exact approved proposal.
+    const award = await awardProposal(page, othersProposal)
+    expect(award.ok()).toBe(true)
     const effect = snapshot(othersProposal, "awarded")
     await expect.poll(() => proposalSnapshot(page, othersProposal), { timeout: 30_000 }).toEqual(effect)
     const awardedRow = await canonicalRow(page, "proposals", othersProposal)
     expect(actorIdentity(awardedRow.awardApprovedBy ?? awardedRow.award_approved_by)).toBe(approverIdentity)
     expect(actorIdentity(awardedRow.createUid ?? awardedRow.create_uid)).not.toBe(approverIdentity)
 
-    for (const request of [award.approve.request(), award.status!.request()]) {
+    for (const request of [approval.request(), award.request()]) {
       const stale = await replay(page, request)
       expect(stale.status()).toBe(422)
       expect(await proposalSnapshot(page, othersProposal)).toEqual(effect)
@@ -260,7 +246,7 @@ test.describe("COV-17 exact proposal award and conversion", { tag: ["@p0", "@cov
     const readerPage = await readerContext.newPage()
     try {
       await signIn(readerPage, "fixture.reader@example.test", PERSONA_PASSWORD)
-      for (const request of [award.approve.request(), award.status!.request(), converted.request()]) {
+      for (const request of [approval.request(), award.request(), converted.request()]) {
         const beforeDenial = await canonicalRow(page, "proposals", othersProposal)
         const denied = await replay(readerPage, request)
         expect(denied.status()).toBe(403)

@@ -227,32 +227,41 @@ for (const viewport of [{ width: 320, height: 844 }, { width: 390, height: 844 }
       await expect(page.getByText("Synthetic draft captured", { exact: true })).toBeVisible()
     })
 
-    test("document review spaces the panes and keeps the draft next action reachable", { tag: ["@aside-fit", "@dialog-fit"] }, async ({ page }, testInfo) => {
-      await page.getByRole("button", { name: "Review invoice", exact: true }).click()
-      const dialog = page.getByTestId("invoice-detail-modal")
-      await expect(dialog).toContainText("INV/2026/0103")
-      await expect(dialog).toContainText("Acme Corporation")
-      await expect(dialog).toContainText("EUR")
-      const panes = dialog.locator('[data-slot="modal-split-layout"]')
-      const paneGap = (sideBySide: boolean) => panes.evaluate((layout, horizontal) => {
-        const preview = layout.querySelector('[data-slot="modal-split-main"]')!.getBoundingClientRect()
-        const actions = layout.querySelector('[data-slot="modal-split-aside"]')!.getBoundingClientRect()
-        return horizontal ? actions.left - preview.right : actions.top - preview.bottom
-      }, sideBySide)
-      await expect(panes).toHaveCSS("gap", "16px")
-      if (viewport.width === 1440) {
-        await expect.poll(() => paneGap(true)).toBeCloseTo(16, 0)
-        // A constrained host stacks even though the desktop viewport is unchanged.
-        await dialog.evaluate((node) => node.style.setProperty("max-width", "36rem"))
-      }
-      await expect.poll(() => paneGap(false)).toBeCloseTo(16, 0)
-      await expect(page.getByTestId("invoice-detail-post-draft")).toBeVisible()
-      await expectNoHorizontalOverflow(page)
-      await page.screenshot({ path: testInfo.outputPath(`invoice-review-${viewport.width}.png`), fullPage: true })
-      await page.getByTestId("invoice-detail-post-draft").click()
-      await page.keyboard.press("Escape")
-      await expect(page.getByText("Synthetic posting requested", { exact: true })).toBeVisible()
-    })
+    for (const density of hasTouch ? ["comfortable"] : ["compact", "comfortable"]) {
+      test(`document review spaces the panes and keeps the draft next action reachable in ${density}`, { tag: ["@aside-fit", "@dialog-fit"] }, async ({ page }, testInfo) => {
+        if (!hasTouch && density === "comfortable") {
+          await page.getByTestId("workspace-account-menu").click()
+          await page.getByTestId("workspace-density-comfortable").click()
+          await page.keyboard.press("Escape")
+        }
+        await expect(page.locator("html")).toHaveAttribute("data-density", density)
+        const expectedGap = density === "compact" ? 12 : 16
+        await page.getByRole("button", { name: "Review invoice", exact: true }).click()
+        const dialog = page.getByTestId("invoice-detail-modal")
+        await expect(dialog).toContainText("INV/2026/0103")
+        await expect(dialog).toContainText("Acme Corporation")
+        await expect(dialog).toContainText("EUR")
+        const panes = dialog.locator('[data-slot="modal-split-layout"]')
+        const paneGap = (sideBySide: boolean) => panes.evaluate((layout, horizontal) => {
+          const preview = layout.querySelector('[data-slot="modal-split-main"]')!.getBoundingClientRect()
+          const actions = layout.querySelector('[data-slot="modal-split-aside"]')!.getBoundingClientRect()
+          return horizontal ? actions.left - preview.right : actions.top - preview.bottom
+        }, sideBySide)
+        await expect(panes).toHaveCSS("gap", `${expectedGap}px`)
+        if (viewport.width === 1440) {
+          await expect.poll(() => paneGap(true)).toBeCloseTo(expectedGap, 0)
+          // A constrained host stacks even though the desktop viewport is unchanged.
+          await dialog.evaluate((node) => node.style.setProperty("max-width", "36rem"))
+        }
+        await expect.poll(() => paneGap(false)).toBeCloseTo(expectedGap, 0)
+        await expect(page.getByTestId("invoice-detail-post-draft")).toBeVisible()
+        await expectNoHorizontalOverflow(page)
+        await page.screenshot({ path: testInfo.outputPath(`invoice-review-${viewport.width}-${density}.png`), fullPage: true })
+        await page.getByTestId("invoice-detail-post-draft").click()
+        await page.keyboard.press("Escape")
+        await expect(page.getByText("Synthetic posting requested", { exact: true })).toBeVisible()
+      })
+    }
 
     if (viewport.width < 768) {
       test("mobile drawer closes on Escape, returns focus, and closes after navigation", async ({ page }) => {
