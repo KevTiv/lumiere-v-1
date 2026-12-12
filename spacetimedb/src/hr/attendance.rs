@@ -4,6 +4,8 @@ use spacetimedb::{reducer, ReducerContext, SpacetimeType, Table, Timestamp};
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::hr::employees::hr_employee;
 use crate::hr::leaves::{hr_leave, HrLeave};
+use crate::hr::wfm::refresh_existing_hr_forecasts;
+use crate::projects::capacity::refresh_employee_schedule;
 use crate::types::HrLeaveState;
 
 // ── Tables ────────────────────────────────────────────────────────────────────
@@ -30,7 +32,7 @@ pub struct HrAttendance {
     pub created_at: Timestamp,
 }
 
-/// Basic work schedule stub (hours per week; pack-keyed holidays later).
+/// Weekly hours distributed over the company calendar before holidays and leave.
 #[spacetimedb::table(
     accessor = hr_work_schedule,
     public,
@@ -72,6 +74,7 @@ pub struct CreateWorkScheduleParams {
 
 fn assert_employee_in_company(
     ctx: &ReducerContext,
+    organization_id: u64,
     company_id: u64,
     employee_id: u64,
 ) -> Result<(), String> {
@@ -81,7 +84,7 @@ fn assert_employee_in_company(
         .id()
         .find(&employee_id)
         .ok_or("Employee not found")?;
-    if employee.company_id != company_id {
+    if employee.organization_id != organization_id || employee.company_id != company_id {
         return Err("Employee does not belong to this company".to_string());
     }
     Ok(())
@@ -124,7 +127,7 @@ pub fn create_attendance_punch(
     params: CreateAttendancePunchParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_attendance", "create")?;
-    assert_employee_in_company(ctx, company_id, params.employee_id)?;
+    assert_employee_in_company(ctx, organization_id, company_id, params.employee_id)?;
 
     if params.source.trim().is_empty() {
         return Err("Attendance source cannot be empty".to_string());
@@ -155,6 +158,8 @@ pub fn create_attendance_punch(
         source: source.clone(),
         created_at: ctx.timestamp,
     });
+
+    refresh_existing_hr_forecasts(ctx, organization_id, company_id, params.employee_id);
 
     write_audit_log_v2(
         ctx,
@@ -192,13 +197,13 @@ pub fn create_work_schedule(
     params: CreateWorkScheduleParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_work_schedule", "create")?;
-    assert_employee_in_company(ctx, company_id, params.employee_id)?;
+    assert_employee_in_company(ctx, organization_id, company_id, params.employee_id)?;
 
     if params.name.trim().is_empty() {
         return Err("Schedule name cannot be empty".to_string());
     }
-    if params.work_hours_per_week < 0.0 {
-        return Err("work_hours_per_week cannot be negative".to_string());
+    if !params.work_hours_per_week.is_finite() || params.work_hours_per_week < 0.0 {
+        return Err("Weekly hours must be finite and nonnegative".to_string());
     }
 
     let row = ctx.db.hr_work_schedule().insert(HrWorkSchedule {
@@ -211,6 +216,10 @@ pub fn create_work_schedule(
         is_active: params.is_active,
         created_at: ctx.timestamp,
     });
+
+    if row.is_active {
+        refresh_employee_schedule(ctx, organization_id, company_id, row.employee_id);
+    }
 
     write_audit_log_v2(
         ctx,

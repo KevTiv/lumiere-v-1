@@ -6339,7 +6339,10 @@
       "confirmExternal": "J’ai déjà encaissé les paiements hors espèces.",
       "pendingOrder": "Vérifiez la vente de {{amount}} avant tout nouvel encaissement.",
       "checkReceipt": "Vérifier le reçu",
-      "retry": "Réessayer la même vente"
+      "retry": "Réessayer la même vente",
+      "postReceipts": "Comptabiliser les ventes et les retours et mettre à jour le stock à la caisse",
+      "integrated": "La validation du paiement met à jour le stock et le journal.",
+      "standalone": "Cette caisse enregistre uniquement les reçus. Le stock et la comptabilité sont gérés séparément."
     },
     "register": {
       "allTerminals": "Afficher tous les terminaux",
@@ -6366,6 +6369,22 @@
           "warehouse": "Entrepôt"
         }
       }
+    },
+    "refund": {
+      "title": "Enregistrer un retour",
+      "changed": "Le retour a changé. Rouvrez le reçu pour le vérifier.",
+      "unverified": "Aucun remboursement correspondant n’a été vérifié. Contrôlez la caisse avant de réessayer.",
+      "explain": "Reçu nº {{id}}. Choisissez des unités entières. Les articles retournés réintègrent le stock disponible. Aucun virement ne sera effectué.",
+      "saved": "Remboursement enregistré sur le reçu {{ticket}}.",
+      "storage": "Le stockage de récupération est indisponible. Vérifiez la session avant de continuer.",
+      "unavailable": "Aucune unité vérifiée ne peut être retournée dans les 30 jours suivant la vente.",
+      "session": "Ouvrez une seule session sur la caisse d’origine pour ce retour.",
+      "remaining": "{{left}} à retourner au maximum",
+      "total": "Total remboursé",
+      "confirm": "J’ai vérifié les articles retournés et les montants déjà remboursés par chaque moyen de paiement.",
+      "pending": "Vérifiez d’abord le reçu enregistré. Ne remboursez pas une seconde fois.",
+      "retry": "Réessayer le même retour",
+      "record": "Enregistrer le remboursement"
     }
   },
   "projects": {

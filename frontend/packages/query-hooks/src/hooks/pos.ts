@@ -428,6 +428,13 @@ export function useCreatePosOrder(organizationId: bigint) {
         throw new Error(message);
       }
     },
-    onSuccess: () => invalidatePosQueries(qc, organizationId),
+    onSuccess: async () => {
+      invalidatePosQueries(qc, organizationId);
+      const key = rqBigIntKey(organizationId);
+      await Promise.all(['pos-orders', 'stock-quants', 'stock-pickings', 'stock-moves',
+        'products', 'account-moves', 'account-move-lines'].map((resource) =>
+          qc.invalidateQueries({ queryKey: [resource, key] }),
+      ));
+    },
   });
 }

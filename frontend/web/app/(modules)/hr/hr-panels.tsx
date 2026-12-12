@@ -3,6 +3,7 @@
 import { useMemo } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import type { QueryRows } from "@lumiere/query-hooks/http"
+import { hrLeaveStateTag } from "@lumiere/query-hooks/hooks/hr-leave-approval"
 import { StatCard, StatCardGrid } from "@lumiere/ui/components/stat-card"
 import { CalendarClock, CalendarRange, Coins, FileOutput, Globe2, Plug, TrendingUp } from "lucide-react"
 
@@ -211,7 +212,7 @@ export function LeaveApprovalTimelinePanel({
 }: {
   record: Record<string, unknown>
 }) {
-  const state = fieldOrDash(record, "state", "State")
+  const state = hrLeaveStateTag(record.state ?? record.State) || "—"
   const steps = [
     { label: "Created", detail: fieldOrDash(record, "createdAt", "created_at") },
     { label: "Manager", detail: fieldOrDash(record, "managerId", "manager_id") },
@@ -222,6 +223,12 @@ export function LeaveApprovalTimelinePanel({
 
   return (
     <div className="space-y-3" data-testid="hr-leave-approval-timeline">
+      {state === "Validated" && (
+        <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm" role="note">
+          Approved leave reduces project capacity on working days. Cancellation is unavailable here.
+          Contact HR if these dates need correcting.
+        </p>
+      )}
       {steps.map((step) => (
         <div key={step.label} className="rounded-md border border-border px-3 py-2 text-sm">
           <div className="font-medium">{step.label}</div>
@@ -229,7 +236,7 @@ export function LeaveApprovalTimelinePanel({
         </div>
       ))}
       <p className="text-xs text-muted-foreground">
-        Full mutation history is on the Audit tab.
+        The Audit tab shows the full history of changes.
       </p>
     </div>
   )

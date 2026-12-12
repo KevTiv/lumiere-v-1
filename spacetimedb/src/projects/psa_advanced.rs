@@ -28,7 +28,7 @@ use crate::core::cold_tier_identity::{
 use crate::core::organization::company_id_from_scope;
 use crate::helpers::{check_permission, next_doc_number, write_audit_log_v2, AuditLogParams};
 use crate::hr::employees::hr_employee;
-use crate::projects::capacity::{capacity_period, project_capacity};
+use crate::projects::capacity::{capacity_period, project_capacity, write_capacity_snapshot};
 use crate::projects::milestones::project_milestone;
 use crate::projects::project_accounting::{
     project_margin_snapshot, project_subcontractor_cost, refresh_project_margin_snapshot,
@@ -678,7 +678,7 @@ pub fn refresh_capacity_forecast(
     if period_end < period_start {
         return Err("Forecast end must be on or after the start".into());
     }
-    let employee_ids: Vec<u64> = if let Some(eid) = params.employee_id {
+    let employees: Vec<_> = if let Some(eid) = params.employee_id {
         let employee = ctx
             .db
             .hr_employee()
@@ -688,23 +688,24 @@ pub fn refresh_capacity_forecast(
         if employee.organization_id != organization_id || employee.company_id != company_id {
             return Err("Employee does not belong to this company".into());
         }
-        vec![eid]
+        vec![(eid, employee.resource_id)]
     } else {
         ctx.db
             .hr_employee()
             .employee_by_company()
             .filter(&company_id)
             .filter(|e| e.organization_id == organization_id && e.is_active)
-            .map(|e| e.id)
+            .map(|e| (e.id, e.resource_id))
             .collect()
     };
 
-    for eid in &employee_ids {
+    for &(eid, resource_id) in &employees {
+        write_capacity_snapshot(ctx, organization_id, company_id, Some(eid), resource_id);
         refresh_capacity_forecast_for_employee(
             ctx,
             organization_id,
             company_id,
-            *eid,
+            eid,
             period_start,
             period_end,
         );
@@ -716,12 +717,12 @@ pub fn refresh_capacity_forecast(
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "capacity_forecast_snapshot",
-            record_id: employee_ids.first().copied().unwrap_or(0),
+            record_id: employees.first().map_or(0, |&(id, _)| id),
             action: "UPDATE",
             old_values: None,
             new_values: Some(
                 serde_json::json!({
-                    "employee_count": employee_ids.len(),
+                    "employee_count": employees.len(),
                     "period_start": format!("{:?}", period_start),
                     "period_end": format!("{:?}", period_end),
                 })

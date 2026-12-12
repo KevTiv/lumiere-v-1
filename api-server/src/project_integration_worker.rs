@@ -9,6 +9,10 @@
 
 use crate::integration_worker::{self, IntegrationWorkerSpec};
 
+// Never include the manual provider probe in the deployed worker.
+#[cfg(test)]
+mod google_calendar_sandbox;
+
 /// Start the project integration worker.
 pub async fn serve() -> anyhow::Result<()> {
     integration_worker::serve(IntegrationWorkerSpec {

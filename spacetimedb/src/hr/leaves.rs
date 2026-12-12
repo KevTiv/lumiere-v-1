@@ -7,7 +7,7 @@ use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Times
 use crate::core::business_changes::write_business_audit;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::hr::employees::hr_employee;
-use crate::projects::capacity::refresh_employee_capacity;
+use crate::projects::capacity::refresh_employee_schedule;
 use crate::types::HrLeaveState;
 use crate::workflow::action_registry::{
     GuardedActionInput, GuardedActionKey, GUARDED_ACTION_SCHEMA_VERSION,
@@ -610,7 +610,7 @@ pub fn approve_leave_impl(
     ctx.db.hr_leave().id().update(updated);
 
     if new_state == HrLeaveState::Validated {
-        refresh_employee_capacity(ctx, organization_id, company_id, employee_id);
+        refresh_employee_schedule(ctx, organization_id, company_id, employee_id);
     }
 
     write_business_audit(
@@ -667,7 +667,9 @@ pub fn refuse_leave(
     match leave.state {
         HrLeaveState::Confirm | HrLeaveState::ValidatedOne => {}
         HrLeaveState::Validated => {
-            return Err("Validated leave cannot be refused; use a reverse workflow".to_string());
+            return Err(
+                "Approved leave cannot be refused. Cancellation is unavailable.".to_string(),
+            );
         }
         HrLeaveState::Refused => return Err("Leave is already refused".to_string()),
         HrLeaveState::Draft => {
@@ -688,7 +690,7 @@ pub fn refuse_leave(
         state: HrLeaveState::Refused,
         ..leave
     });
-    refresh_employee_capacity(ctx, organization_id, company_id, leave.employee_id);
+    refresh_employee_schedule(ctx, organization_id, company_id, leave.employee_id);
     write_business_audit(
         ctx,
         organization_id,
@@ -755,7 +757,7 @@ pub fn reset_leave_to_draft(
         second_approver_id: None,
         ..leave
     });
-    refresh_employee_capacity(ctx, organization_id, company_id, leave.employee_id);
+    refresh_employee_schedule(ctx, organization_id, company_id, leave.employee_id);
     write_business_audit(
         ctx,
         organization_id,

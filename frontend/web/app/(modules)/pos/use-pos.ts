@@ -28,9 +28,9 @@ import {
   usePosTerminals,
   useUpdatePosTerminal,
 } from '@lumiere/query-hooks/hooks/pos';
-import type { CreatePosConfigParams } from '@lumiere/stdb/types';
+import { toCreatePosConfigParams } from '@lumiere/erp-shared/pos-create-params';
 
-import { posCheckoutTotals, posSessionOwner } from './pos-checkout';
+import { canPostPosProduct, posCheckoutTotals, posSessionOwner } from './pos-checkout';
 import { manualTenderKind, type RegisterMethod, type PosTender } from '@lumiere/erp-shared/pos-tenders';
 import { useRegisterCheckout } from './use-register-checkout';
 
@@ -57,6 +57,7 @@ export interface UsePOSReturn {
     setSessionId: (id: string) => void;
     paymentMethods: RegisterMethod[];
     amountScale: number;
+    postReceipts: boolean;
     currency: string | null;
 
     productsLoading: boolean;
@@ -223,9 +224,11 @@ export function usePOS(
     closePosSession.isPending ||
     computePosSessionTotals.isPending;
 
+  const postReceipts = registerConfig?.updateStockQuantities === 'real_time';
   const liveProducts = useMemo(() => {
     if (!registerConfig || registerConfig.usePricelist) return [];
     return productRows.flatMap((row) => {
+      if (postReceipts && !canPostPosProduct(row)) return [];
       if (!row.active || !row.availableInPos || !row.saleOk || !parseStrictU64(row.uomId)
           || String(row.currencyId) !== String(registerConfig.currencyId)
           || (registerConfig.restrictCateg && !registerConfig.ifaceAvailableCategIds?.some(
@@ -253,7 +256,7 @@ export function usePOS(
       if (!Number.isFinite(price) || price < 0) return [];
       return [toPosProduct(row, taxRate, price)];
     });
-  }, [productRows, registerConfig, taxes.data, amountScale]);
+  }, [productRows, registerConfig, taxes.data, amountScale, postReceipts]);
 
   const filteredProducts = useMemo(
     () =>
@@ -428,55 +431,16 @@ export function usePOS(
         if (!method) throw new Error('Choose an active payment method from this company.');
         paymentMethodIds.add(method);
       }
-      const params: CreatePosConfigParams = {
-        name,
-        warehouseId,
-        journalId,
-        pricelistId,
-        currencyId,
-        stockLocationId,
-        pickingTypeId,
-        paymentMethodIds: [...paymentMethodIds],
-        invoiceJournalId: undefined,
-        tipProductId: undefined,
-        ifaceStartCategId: undefined,
-        ifaceAvailableCategIds: [],
-        fposId: undefined,
-        teamId: undefined,
-        crmTeamId: undefined,
-        routeId: undefined,
-        partnerId: undefined,
-        analyticAccountId: undefined,
-        trustedConfigIds: [],
-        receiptHeader: undefined,
-        receiptFooter: undefined,
-        proxyIp: undefined,
-        availablePricelistIds: [],
-        moduleConfig: {
-          moduleAccount: true,
-          moduleInvoice: false,
-          modulePosHr: false,
-          modulePosRestaurant: false,
-          modulePosDiscount: false,
-          modulePosLoyalty: false,
-          modulePosMercury: false,
-          modulePosReprint: false,
-          modulePosRestaurantAppointment: false,
-          modulePosRestaurantPreparationDisplay: false,
-          modulePosStripe: false,
-          modulePosSix: false,
-          modulePosAdyen: false,
-          modulePosPaytm: false,
-          modulePosVantiv: false,
-          modulePosIngenico: false,
-          isPosbox: false,
-          ifaceTaxIncluded: false,
-          taxRegimeSelection: false,
-          taxRegime: false,
+      const params = toCreatePosConfigParams(
+        {
+          name,
+          paymentMethodIds: [...paymentMethodIds],
+          postReceipts: data.postReceipts === true,
           cashControl: setupPaymentMethods.some(({ id, kind }) => kind === 'cash' && paymentMethodIds.has(BigInt(id))),
-          autoValidateTerminalPayment: false,
         },
-      };
+        { warehouseId, journalId, pricelistId, currencyId, stockLocationId, pickingTypeId },
+      );
+      if (!params) throw new Error('Choose a name for the register.');
       await createPosConfig.mutateAsync(params);
     });
 
@@ -533,6 +497,7 @@ export function usePOS(
   );
 
   const { handlePaymentComplete, registerState } = useRegisterCheckout({
+    postReceipts,
     organizationId, companyId, identity: identity ?? '', sessionId: parseStrictU64(registerSession?.id) ?? 0n,
     currency, scale: amountScale, total, cart, products: productRows, liveProducts, methods: paymentMethods,
     enabled: canCreateOrder && !!registerConfig && !productsError && !sessionReadError &&
@@ -572,6 +537,7 @@ export function usePOS(
       paymentMethods,
       currency,
       amountScale,
+      postReceipts,
       ...registerState,
       productsLoading,
       productsError: productsError?.message ?? null,

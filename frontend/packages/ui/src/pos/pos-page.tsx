@@ -216,6 +216,7 @@ export interface POSPageProps {
     checkoutError: string | null
     needsReconciliation: boolean
     amountScale: number
+    postReceipts?: boolean
     pendingTotal?: number
     checkReceipt: () => Promise<void>
     retryCheckout?: () => Promise<void>
@@ -429,6 +430,11 @@ export function POSPage({
           ) : !register.canCharge && register.sessionId && !register.needsReconciliation ? (
             <p className="text-xs text-muted-foreground">{t("pos.register.checkoutUnavailable", { defaultValue: "Checkout unavailable. Confirm your permissions and the session’s currency and payment methods." })}</p>
           ) : null}
+          {register.sessionId && register.canCharge && (
+            <p className="text-xs text-muted-foreground">
+              {register.postReceipts ? t("pos.payment.integrated") : t("pos.payment.standalone")}
+            </p>
+          )}
           {register.needsReconciliation && register.sessionId ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <p className="w-full">{t("pos.payment.pendingOrder", { amount: fmt(register.pendingTotal ?? 0) })}</p>

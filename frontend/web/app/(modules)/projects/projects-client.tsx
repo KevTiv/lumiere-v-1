@@ -461,6 +461,20 @@ function ProjectsClientLoaded({
   const linkSubcontractor = useLinkSubcontractorCost(orgId, operatingCompanyId)
   const createProjectIntent = useCreateProjectIntegrationIntent(orgId)
   const refreshForecast = useRefreshCapacityForecast(orgId, operatingCompanyId)
+  const canRefreshCapacity = permissionsReady !== false && operatingCompanyId > 0n &&
+    session.activeCompanyReady !== false && checkPermission("capacity_forecast_snapshot", "write").allowed
+  const refreshCapacity = useCallback(() => {
+    refreshForecast.mutate(
+      { employeeId: null, periodStart: null, periodEnd: null, metadata: null },
+      {
+        onError: (error) => showWorkflowToast({
+          kind: "error",
+          title: "Capacity forecast refresh failed",
+          description: error.message,
+        }),
+      },
+    )
+  }, [refreshForecast])
   const refreshEvm = useRefreshProjectEarnedValue(orgId, operatingCompanyId)
   const updateProject = useUpdateProject(orgId, operatingCompanyId)
   const updateTask = useUpdateTask(orgId, operatingCompanyId)
@@ -656,6 +670,8 @@ function ProjectsClientLoaded({
           capacity={capacity as Record<string, unknown>[]}
           employeeSkills={hrEmployeeSkills as Record<string, unknown>[]}
           skills={hrSkills as Record<string, unknown>[]}
+          refreshing={refreshForecast.isPending}
+          onRefreshCapacity={canRefreshCapacity ? refreshCapacity : undefined}
           onBookAllocation={() =>
             setLifecycleModal({
               type: "resourceAllocation",
@@ -673,6 +689,9 @@ function ProjectsClientLoaded({
       capacity,
       hrEmployeeSkills,
       hrSkills,
+      refreshForecast.isPending,
+      canRefreshCapacity,
+      refreshCapacity,
       allocationFormConfig,
       t,
     ],
@@ -726,22 +745,8 @@ function ProjectsClientLoaded({
                 form: integrationIntentFormConfig,
               })
             }
-            onRefreshForecast={async () => {
-              try {
-                await refreshForecast.mutateAsync({
-                  employeeId: null,
-                  periodStart: null,
-                  periodEnd: null,
-                  metadata: null,
-                })
-              } catch (error) {
-                showWorkflowToast({
-                  kind: "error",
-                  title: "Capacity forecast refresh failed",
-                  description: error instanceof Error ? error.message : String(error),
-                })
-              }
-            }}
+            onRefreshForecast={canRefreshCapacity ? refreshCapacity : undefined}
+            refreshing={refreshForecast.isPending}
             onRefreshEvm={async () => {
               try {
                 await refreshEvm.mutateAsync({
@@ -769,7 +774,9 @@ function ProjectsClientLoaded({
       changeOrderFormConfig,
       subcontractorFormConfig,
       integrationIntentFormConfig,
-      refreshForecast,
+      refreshForecast.isPending,
+      canRefreshCapacity,
+      refreshCapacity,
       refreshEvm,
       organizationId,
     ],

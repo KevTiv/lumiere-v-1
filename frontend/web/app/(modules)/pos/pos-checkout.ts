@@ -7,6 +7,8 @@ import type { CreatePosOrderParams, Product } from '@lumiere/stdb/types';
 import type { POSCartItem, POSOrder } from '@lumiere/ui/lib/finance-types';
 import type { PosTender } from '@lumiere/erp-shared/pos-tenders';
 import { posOrderDisplayRow } from './pos-order-rows';
+import { unwrapSome } from '@lumiere/erp-shared/form-coercion';
+import { verifiedPosting } from './pos-refund';
 
 type PosReceiptRow = Parameters<typeof posOrderDisplayRow>[0];
 type PosActor = { userId?: unknown; user_id?: unknown };
@@ -23,6 +25,17 @@ export function posActorHex(value: unknown): string {
 export function posSessionOwner(row: PosActor, identity: string | null | undefined): boolean {
   const actor = posActorHex(identity);
   return actor !== '' && actor === posActorHex(row.userId ?? row.user_id);
+}
+
+/** Hide unsupported products before the cashier takes an external payment.
+ * The database still rechecks the price, tax rules and inventory on submit. */
+export function canPostPosProduct(product: Pick<Product, 'type' | 'tracking' | 'taxesId' | 'listPrice'>) {
+  if (!(Number(product.listPrice) > 0) || !Array.isArray(product.taxesId) || product.taxesId.length > 1)
+    return false;
+  return (
+    product.type === 'service' ||
+    (['product', 'storable', 'consumable', 'consu'].includes(product.type) && product.tracking === 'none')
+  );
 }
 
 function grossAmount(item: POSCartItem, scale: number) {
@@ -111,12 +124,13 @@ export type ReceiptInput = {
   cart: readonly POSCartItem[];
   paymentMethod: POSOrder['paymentMethod'];
   tenders: NonNullable<POSOrder['tenders']>;
+  posting?: { originalId?: bigint };
 };
 
 export function resolvePosReceipt(rows: readonly PosReceiptRow[], input: ReceiptInput): POSOrder | null {
   const matches = rows.filter(
     (row) =>
-      (row.posReference ?? row.pos_reference) === input.checkoutKey &&
+      unwrapSome(row.posReference ?? row.pos_reference) === input.checkoutKey &&
       parseStrictU64(row.sessionId ?? row.session_id) === input.sessionId &&
       parseStrictU64(row.companyId ?? row.company_id) === input.companyId &&
       posSessionOwner({ userId: row.userId ?? row.user_id }, input.identity),
@@ -137,7 +151,8 @@ export function resolvePosReceipt(rows: readonly PosReceiptRow[], input: Receipt
     !Array.isArray(ids) ||
     ids.length !== input.tenders.length ||
     ids.some((id) => !parseStrictU64(id)) ||
-    new Set(ids.map(String)).size !== ids.length
+    new Set(ids.map(String)).size !== ids.length ||
+    (input.posting && !verifiedPosting(order, input.posting.originalId))
   )
     return null;
   const display = posOrderDisplayRow(order);
@@ -171,7 +186,7 @@ export async function readPosReceipt(input: ReceiptInput, recovering = false): P
     const { rows, nextCursor } = parsePosOrdersPage(await response.json());
     const receipt = resolvePosReceipt(rows, input);
     if (receipt) return receipt;
-    if (rows.some((row) => (row.posReference ?? row.pos_reference) === input.checkoutKey)) {
+    if (rows.some((row) => unwrapSome(row.posReference ?? row.pos_reference) === input.checkoutKey)) {
       throw new Error('The saved order differs from this checkout. Review the session orders.');
     }
     if (recovering) {

@@ -14073,7 +14073,10 @@
       "confirmExternal": "I have already collected the non-cash payments.",
       "pendingOrder": "Confirm the saved sale of {{amount}} before collecting another payment.",
       "checkReceipt": "Check receipt",
-      "retry": "Retry same sale"
+      "retry": "Retry same sale",
+      "postReceipts": "Post sales and returns to accounting and inventory at checkout",
+      "integrated": "This register posts stock and journal entries when you record payment.",
+      "standalone": "This register records receipts only. Stock and accounting are handled separately."
     },
     "receipt": {
       "title": "Receipt",
@@ -14224,7 +14227,13 @@
       "orders": "Orders",
       "cashMovement": "Closing cash less opening cash",
       "recordedSales": "Recorded sales total",
-      "unavailable": "Session could not be loaded"
+      "unavailable": "Session could not be loaded",
+      "netCash": "Net cash payments",
+      "expectedCash": "Expected drawer cash",
+      "variance": "Cash variance",
+      "legacyDrawer": "This historical session has no verified cash breakdown.",
+      "unverifiedDrawer": "The cash breakdown could not be verified. Review the session audit.",
+      "methodTotals": "Net payments by method"
     },
     "orders": {
       "columns": {
@@ -14242,7 +14251,8 @@
       "loadMore": "Load more",
       "loadMoreHint": "No orders for this session in the pages loaded so far.",
       "searchPlaceholder": "Search orders",
-      "title": "Orders"
+      "title": "Orders",
+      "denied": "You do not have access to receipts."
     },
     "register": {
       "allTerminals": "Show all terminals",
@@ -14259,6 +14269,51 @@
       "readFailed": "Could not load registers or sessions. Check your access and reload.",
       "askManager": "Ask your manager to help set up a register or open a session.",
       "reviewSetup": "Review existing sessions in Administration before opening a new one."
+    },
+    "refund": {
+      "title": "Record a return",
+      "changed": "The return changed. Reopen the receipt to review it.",
+      "unverified": "No matching refund was verified. Check the register before retrying.",
+      "explain": "Receipt #{{id}}. Select whole units. Returned goods go back into available stock. No money is transferred here.",
+      "saved": "Refund recorded on receipt {{ticket}}.",
+      "storage": "Recovery storage is unavailable. Check the session before continuing.",
+      "unavailable": "There are no verified units available to return within 30 days of sale.",
+      "session": "Open one session on the original register to record this return.",
+      "remaining": "{{left}} available to return",
+      "total": "Refund total",
+      "confirm": "I checked the returned items and the amounts already refunded by each method.",
+      "pending": "Check the saved receipt first. Do not refund the customer again.",
+      "retry": "Retry the same return",
+      "record": "Record refund"
+    },
+    "effects": {
+      "unknown": "Unverified",
+      "mismatch": "Link mismatch",
+      "notRequired": "Not required",
+      "posted": "Posted",
+      "notPosted": "Not posted",
+      "noEntry": "Missing entry link",
+      "delivered": "Delivered",
+      "restocked": "Restocked",
+      "pending": "Transfer incomplete",
+      "noTransfer": "Missing transfer link",
+      "checkStock": "No link · check if stock was required",
+      "issued": "Invoiced",
+      "invoicePending": "Invoice unresolved",
+      "invoiceUnknown": "Invoice status unknown",
+      "sale": "Sale",
+      "legacy": "Historical",
+      "refund": "Refund",
+      "receipt": "Receipt",
+      "accounting": "Accounting",
+      "stock": "Inventory",
+      "noIssues": "No loaded receipts need review.",
+      "checking": "Checking receipt links…",
+      "summary": "{{review}} of {{loaded}} loaded receipts need review",
+      "reviewOnly": "Needs review only",
+      "failed": "Some linked records could not be loaded.",
+      "limited": "Some linked records are unavailable with your current access.",
+      "partial": "This report covers only the receipts loaded so far."
     }
   },
   "aiChat": {

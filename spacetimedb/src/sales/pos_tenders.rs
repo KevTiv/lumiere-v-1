@@ -143,9 +143,11 @@ pub(super) fn checkout_keys<'a>(
         }
         let reference = reference.unwrap_or_default();
         if let Some(manual_key) = reference.strip_prefix("pos:") {
-            let (uuid, ordinal) = manual_key
-                .split_once(':')
+            // Only updated clients can explicitly request native stock and ledger posting.
+            let (token, ordinal) = manual_key
+                .rsplit_once(':')
                 .ok_or("Invalid POS checkout key")?;
+            let uuid = token.strip_prefix("post:").unwrap_or(token);
             if uuid.len() != 36
                 || !uuid.bytes().enumerate().all(|(i, b)| match i {
                     8 | 13 | 18 | 23 => b == b'-',
@@ -155,7 +157,7 @@ pub(super) fn checkout_keys<'a>(
             {
                 return Err("Invalid POS checkout key or tender index".into());
             }
-            let key = format!("pos:{uuid}");
+            let key = format!("pos:{token}");
             if !manual_methods.insert(method_id) {
                 return Err("Use each payment method only once per POS checkout".into());
             }
@@ -256,6 +258,12 @@ mod tests {
     fn all_manual_tenders_share_one_stable_order_reference() {
         let first = Some("pos:744fff44-1ba1-4412-b1e5-f7a6cff7654b:0");
         let second = Some("pos:744fff44-1ba1-4412-b1e5-f7a6cff7654b:1");
+        let posting = Some("pos:post:744fff44-1ba1-4412-b1e5-f7a6cff7654b:0");
+        assert_eq!(
+            checkout_keys([(1, posting)]).unwrap(),
+            ["pos:post:744fff44-1ba1-4412-b1e5-f7a6cff7654b"]
+        );
+        assert!(checkout_keys([(1, posting), (2, second)]).is_err());
         assert_eq!(
             checkout_keys([(1, first), (2, second)]).unwrap(),
             ["pos:744fff44-1ba1-4412-b1e5-f7a6cff7654b"]

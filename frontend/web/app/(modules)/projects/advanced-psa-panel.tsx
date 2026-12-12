@@ -3,6 +3,7 @@
 import { Button } from "@lumiere/ui/components/button"
 import { Table, TableBody } from "@lumiere/ui/components/table"
 
+import { capacityPeriod } from "./capacity-view"
 import { projectIntegrationRow } from "./project-integration-intent"
 
 type Row = Record<string, unknown>
@@ -66,6 +67,7 @@ export function AdvancedPsaPanel({
   onLinkSubcontractor,
   onNewIntent,
   onRefreshForecast,
+  refreshing,
   onRefreshEvm,
 }: {
   forecast: Row[]
@@ -75,7 +77,8 @@ export function AdvancedPsaPanel({
   onNewChangeOrder: () => void
   onLinkSubcontractor: () => void
   onNewIntent: () => void
-  onRefreshForecast: () => void
+  onRefreshForecast?: () => void
+  refreshing?: boolean
   onRefreshEvm: () => void
 }) {
   return (
@@ -90,9 +93,11 @@ export function AdvancedPsaPanel({
         <Button type="button" size="sm" variant="outline" onClick={onNewIntent}>
           Save integration request
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onRefreshForecast}>
-          Refresh forecast
-        </Button>
+        {onRefreshForecast && (
+          <Button type="button" size="sm" variant="ghost" disabled={refreshing} onClick={onRefreshForecast}>
+            {refreshing ? "Refreshing…" : "Refresh forecast"}
+          </Button>
+        )}
         <Button type="button" size="sm" variant="ghost" onClick={onRefreshEvm}>
           Refresh EVM
         </Button>
@@ -100,15 +105,17 @@ export function AdvancedPsaPanel({
 
       <MetricTable
         title="Capacity forecast"
+        description="Available hours exclude holidays, approved leave and work already logged. Remaining hours also exclude outstanding bookings and pipeline work."
         testId="psa-forecast-table"
         columns={[
           { key: "employeeId", label: "Employee" },
+          { key: "period", label: "Dates (UTC)" },
           { key: "availableHours", label: "Available" },
-          { key: "allocatedHours", label: "Allocated" },
+          { key: "allocatedHours", label: "Still booked" },
           { key: "pipelineHours", label: "Pipeline" },
           { key: "forecastRemainingHours", label: "Remaining" },
         ]}
-        rows={forecast}
+        rows={forecast.map((row) => ({ ...row, period: capacityPeriod(row) }))}
       />
 
       <MetricTable

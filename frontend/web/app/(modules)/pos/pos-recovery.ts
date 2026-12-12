@@ -6,7 +6,7 @@ import { posActorHex } from './pos-checkout';
 
 const positiveId = z.string().regex(/^[1-9]\d*$/);
 const checkpoint = z.object({
-  key: z.string().regex(/^pos:[a-f0-9-]{36}$/),
+  key: z.string().regex(/^pos:(?:post:)?[a-f0-9-]{36}$/),
   fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
   total: z.number().finite().positive(),
   change: z.number().finite().nonnegative(),

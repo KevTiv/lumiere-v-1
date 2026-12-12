@@ -272,6 +272,20 @@ pub fn create_pos_config(
     let company_id =
         crate::core::organization::company_id_from_scope(ctx, organization_id, Some(company_id))?;
 
+    // Older clients set module_account on every register without posting.
+    // Only configurations created under this contract opt into the new path.
+    let integrated = params.module_config.module_account;
+    if integrated {
+        if params.module_config.module_invoice || params.invoice_journal_id.is_some() {
+            return Err("Direct POS posting cannot also issue an invoice".into());
+        }
+        if params.journal_id == 0 || params.payment_method_ids.is_empty() {
+            return Err("Integrated POS requires a sales journal and payment methods".into());
+        }
+        if !params.available_pricelist_ids.is_empty() {
+            return Err("Integrated POS requires the current product list price".into());
+        }
+    }
     for method_id in &params.payment_method_ids {
         let method = ctx
             .db
@@ -351,7 +365,7 @@ pub fn create_pos_config(
         stock_location_id: params.stock_location_id,
         partner_id: params.partner_id,
         analytic_account_id: params.analytic_account_id,
-        update_stock_quantities: "manual".to_string(),
+        update_stock_quantities: if integrated { "real_time" } else { "manual" }.to_string(),
         auto_validate_terminal_payment: params.module_config.auto_validate_terminal_payment,
         trusted_config_ids: params.trusted_config_ids,
         payment_method_ids: params.payment_method_ids,
@@ -362,7 +376,7 @@ pub fn create_pos_config(
         create_date: ctx.timestamp,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
-        metadata: None,
+        metadata: integrated.then(|| serde_json::json!({"posEffects": 1}).to_string()),
     });
 
     write_audit_log_v2(

@@ -56,3 +56,11 @@ test("throws on duplicate leave ids", () => {
     AmbiguousOperationEffectError,
   )
 })
+
+test("reset readback requires the saved request to be in draft", () => {
+  const draft = resolveLeaveStateEffect([row(5n, 1n, 3n, { draft: [] })], 1n, 3n, 5n, ["Draft"])
+  assert.deepEqual(draft, { resource: "leave-requests", id: "5" })
+  for (const state of ["Validated", "ValidatedOne", "Confirm", "Refused"]) {
+    assert.equal(resolveLeaveStateEffect([row(5n, 1n, 3n, state)], 1n, 3n, 5n, ["Draft"]), null)
+  }
+})

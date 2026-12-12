@@ -713,7 +713,7 @@ pub fn test_create_pos_order_records_ordered_commit(ctx: &ReducerContext) -> Res
                 && commit.correlation_id == format!("pos-session:{}:order:{}", session.id, order.id)
         })
         .collect();
-    if commits.len() != 1 || commits[0].row_change_count != 7 {
+    if commits.len() != 1 || commits[0].row_change_count != 8 {
         return Err(format!(
             "POS order commit count mismatch: {} / {:?}",
             commits.len(),
@@ -744,6 +744,7 @@ pub fn test_create_pos_order_records_ordered_commit(ctx: &ReducerContext) -> Res
             "pos_payment",
             "pos_loyalty_card",
             "iot_action",
+            "accounting_operation_receipt",
         ]
     {
         return Err(format!("POS order commit row order mismatch: {tables:?}"));

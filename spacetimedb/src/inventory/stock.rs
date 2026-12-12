@@ -2993,7 +2993,17 @@ pub fn create_stock_picking(
     organization_id: u64,
     params: CreateStockPickingParams,
 ) -> Result<(), String> {
-    create_stock_picking_internal(ctx, organization_id, params, true).map(|_| ())
+    create_stock_picking_for_user(ctx, organization_id, params).map(|_| ())
+}
+
+/// Native callers that must link the exact inserted picking retain the same
+/// permission checks as the public reducer, without looking up a mutable name.
+pub(super) fn create_stock_picking_for_user(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: CreateStockPickingParams,
+) -> Result<StockPicking, String> {
+    create_stock_picking_internal(ctx, organization_id, params, true)
 }
 
 /// Scheduler-owned picking creation with all normal relation/company

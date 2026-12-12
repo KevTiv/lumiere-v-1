@@ -148,7 +148,9 @@ test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, (
       const attachment = page.locator('[data-testid="record-attachments-panel"]:visible')
       const name = `${smokeName("bill-source-review")}.${kind}`
       const bytes = kind === "png" ? png : tinyPdf()
-      await attachment.getByTestId("record-attachments-file").setInputFiles({
+      const fileInput = attachment.getByTestId("record-attachments-file")
+      await expect(fileInput).toBeEnabled()
+      await fileInput.setInputFiles({
         name,
         mimeType: kind === "png" ? "image/png" : "application/pdf",
         buffer: bytes,

@@ -19,8 +19,10 @@ use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Times
 
 use crate::core::organization::company_id_from_scope;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::hr::attendance::hr_work_schedule;
 use crate::hr::employees::{hr_employee, hr_resource};
 use crate::hr::leaves::hr_leave;
+use crate::hr::wfm::{hr_capacity_forecast, refresh_existing_hr_forecasts};
 use crate::projects::project_accounting::{
     refresh_employee_utilisation, resource_utilisation_snapshot,
 };
@@ -267,7 +269,7 @@ pub struct SeedPackHolidaysParams {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-const MICROS_PER_DAY: i64 = 86_400_000_000;
+pub(crate) const MICROS_PER_DAY: i64 = 86_400_000_000;
 const DEFAULT_PERIOD_DAYS: i64 = 28;
 
 fn dates(from: Timestamp, to: Timestamp) -> Period {
@@ -294,8 +296,10 @@ fn working_dates(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
+    employee_id: Option<u64>,
     resource_id: Option<u64>,
-) -> (Calendar, Option<u64>) {
+    window: Period,
+) -> (Calendar, Option<u64>, f64) {
     let calendar = ctx
         .db
         .working_calendar()
@@ -309,7 +313,22 @@ fn working_dates(
         .filter(|r| r.organization_id == organization_id && r.time_efficiency.is_finite())
         .map(|r| (r.time_efficiency / 100.0).clamp(0.0, 2.0))
         .unwrap_or(1.0);
-    let mut holidays: Vec<_> = ctx
+    let weekly_hours = employee_id.and_then(|eid| {
+        ctx.db
+            .hr_work_schedule()
+            .work_schedule_by_employee()
+            .filter(&eid)
+            .filter(|s| {
+                s.organization_id == organization_id
+                    && s.company_id == company_id
+                    && s.is_active
+                    && s.work_hours_per_week.is_finite()
+                    && s.work_hours_per_week >= 0.0
+            })
+            .max_by_key(|s| (s.created_at, s.id))
+            .map(|s| s.work_hours_per_week)
+    });
+    let holidays = ctx
         .db
         .public_holiday()
         .holiday_by_org()
@@ -324,13 +343,13 @@ fn working_dates(
                 }
         })
         .map(|h| {
-            h.holiday_date
-                .to_micros_since_unix_epoch()
-                .div_euclid(MICROS_PER_DAY)
-        })
-        .collect();
-    holidays.sort_unstable();
-    holidays.dedup();
+            (
+                h.holiday_date
+                    .to_micros_since_unix_epoch()
+                    .div_euclid(MICROS_PER_DAY),
+                h.is_recurring,
+            )
+        });
     let weekdays = calendar
         .as_ref()
         .map(|c| {
@@ -345,15 +364,54 @@ fn working_dates(
             ]
         })
         .unwrap_or([true, true, true, true, true, false, false]);
-    let hours_per_day = calendar.map_or(8.0, |c| c.hours_per_day) * efficiency;
-    (
-        Calendar {
-            weekdays,
-            hours_per_day,
-            holidays,
-        },
-        calendar_id,
-    )
+    let calendar = Calendar::new(
+        weekdays,
+        calendar.as_ref().map_or(8.0, |c| c.hours_per_day),
+        weekly_hours,
+        efficiency,
+        holidays,
+    );
+    let leave = if let Some(eid) = employee_id {
+        let approved = ctx
+            .db
+            .hr_leave()
+            .leave_by_employee()
+            .filter(&eid)
+            .filter(|l| {
+                l.organization_id == organization_id
+                    && l.company_id == company_id
+                    && l.state == HrLeaveState::Validated
+                    && l.deleted_at.is_none()
+            })
+            .map(|l| (dates(l.date_from, l.date_to), l.number_of_days));
+        calendar.leave_hours(window, approved)
+    } else {
+        0.0
+    };
+    (calendar, calendar_id, leave)
+}
+
+/// HR reports scheduled hours and approved leave without charging project commitments.
+pub(crate) fn scheduled_and_leave_hours(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    employee_id: u64,
+    resource_id: Option<u64>,
+    period_start: Timestamp,
+    period_end: Timestamp,
+) -> (f64, f64) {
+    let window = dates(period_start, period_end);
+    let (calendar, _, leave) = working_dates(
+        ctx,
+        organization_id,
+        company_id,
+        Some(employee_id),
+        resource_id,
+        window,
+    );
+    let gross = calendar.hours(window);
+    (gross, leave.min(gross))
 }
 
 fn resolve_employee_resource(
@@ -432,23 +490,16 @@ pub(super) fn working_time(
     let mut billable = 0.0;
     let mut non_billable = 0.0;
     let window = dates(period.0, period.1);
-    let (calendar, calendar_id) = working_dates(ctx, organization_id, company_id, resource_id);
-    let mut leave = 0.0;
+    let (calendar, calendar_id, leave) = working_dates(
+        ctx,
+        organization_id,
+        company_id,
+        employee_id,
+        resource_id,
+        window,
+    );
     let mut actuals = Vec::new();
     if let Some(eid) = employee_id {
-        leave = ctx
-            .db
-            .hr_leave()
-            .leave_by_employee()
-            .filter(&eid)
-            .filter(|l| {
-                l.organization_id == organization_id
-                    && l.company_id == company_id
-                    && l.state == HrLeaveState::Validated
-                    && l.deleted_at.is_none()
-            })
-            .map(|l| calendar.leave_hours(window, dates(l.date_from, l.date_to), l.number_of_days))
-            .sum();
         actuals = ctx
             .db
             .project_timesheet()
@@ -562,8 +613,8 @@ pub(super) fn project_capacity(
     )
 }
 
-/// Recompute the rolling window and preserve any separately requested forecast dates.
-pub fn recompute_resource_capacity(
+/// Refresh just the rolling window when explicitly rebuilding a forecast.
+pub(super) fn write_capacity_snapshot(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
@@ -619,7 +670,17 @@ pub fn recompute_resource_capacity(
     } else {
         snapshots.insert(snapshot);
     }
+}
 
+/// Recompute the rolling window and preserve any separately requested forecast dates.
+pub fn recompute_resource_capacity(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    employee_id: Option<u64>,
+    resource_id: Option<u64>,
+) {
+    write_capacity_snapshot(ctx, organization_id, company_id, employee_id, resource_id);
     if let Some(eid) = employee_id {
         if let Some(forecast) = ctx
             .db
@@ -670,7 +731,21 @@ pub(crate) fn refresh_employee_capacity(
     }
 }
 
-fn refresh_calendar_dependents(ctx: &ReducerContext, organization_id: u64, company_id: u64) {
+pub(crate) fn refresh_employee_schedule(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    employee_id: u64,
+) {
+    refresh_employee_capacity(ctx, organization_id, company_id, employee_id);
+    refresh_existing_hr_forecasts(ctx, organization_id, company_id, employee_id);
+}
+
+pub(crate) fn refresh_calendar_dependents(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+) {
     let targets: std::collections::BTreeSet<_> = ctx
         .db
         .resource_capacity_snapshot()
@@ -696,6 +771,14 @@ fn refresh_calendar_dependents(ctx: &ReducerContext, organization_id: u64, compa
             .filter(|s| s.organization_id == organization_id)
             .map(|s| s.employee_id),
     );
+    employees.extend(
+        ctx.db
+            .hr_capacity_forecast()
+            .hr_capacity_by_company()
+            .filter(&company_id)
+            .filter(|s| s.organization_id == organization_id)
+            .map(|s| s.employee_id),
+    );
     for (employee, resource) in targets {
         if let Some(eid) = employee {
             employees.insert(eid);
@@ -704,7 +787,7 @@ fn refresh_calendar_dependents(ctx: &ReducerContext, organization_id: u64, compa
         }
     }
     for eid in employees {
-        refresh_employee_capacity(ctx, organization_id, company_id, eid);
+        refresh_employee_schedule(ctx, organization_id, company_id, eid);
     }
 }
 
@@ -950,6 +1033,26 @@ pub fn update_working_calendar(
     Ok(())
 }
 
+fn validate_holiday_calendar(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    calendar_id: Option<u64>,
+) -> Result<(), String> {
+    if let Some(cid) = calendar_id {
+        let cal = ctx
+            .db
+            .working_calendar()
+            .id()
+            .find(&cid)
+            .ok_or("Working calendar not found")?;
+        if cal.organization_id != organization_id || cal.company_id != company_id {
+            return Err("Calendar does not belong to this company".to_string());
+        }
+    }
+    Ok(())
+}
+
 #[reducer]
 pub fn create_public_holiday(
     ctx: &ReducerContext,
@@ -965,17 +1068,7 @@ pub fn create_public_holiday(
     if params.pack_key.trim().is_empty() {
         return Err("pack_key is required".to_string());
     }
-    if let Some(cid) = params.calendar_id {
-        let cal = ctx
-            .db
-            .working_calendar()
-            .id()
-            .find(&cid)
-            .ok_or("Working calendar not found")?;
-        if cal.organization_id != organization_id || cal.company_id != company_id {
-            return Err("Calendar does not belong to this company".to_string());
-        }
-    }
+    validate_holiday_calendar(ctx, organization_id, company_id, params.calendar_id)?;
 
     let row = ctx.db.public_holiday().insert(PublicHoliday {
         id: 0,
@@ -1057,6 +1150,7 @@ pub fn update_public_holiday(
         write_date: ctx.timestamp,
         ..existing
     };
+    validate_holiday_calendar(ctx, organization_id, company_id, updated.calendar_id)?;
     ctx.db.public_holiday().id().update(updated.clone());
 
     write_audit_log_v2(
@@ -1087,6 +1181,7 @@ pub fn seed_pack_holidays(
     check_permission(ctx, organization_id, "public_holiday", "create")?;
     let _ = company_id_from_scope(ctx, organization_id, Some(company_id))?;
 
+    validate_holiday_calendar(ctx, organization_id, company_id, params.calendar_id)?;
     let keys: Vec<String> = if params.pack_keys.is_empty() {
         vec!["au".into(), "nz".into(), "za".into(), "sg".into()]
     } else {
@@ -1105,8 +1200,10 @@ pub fn seed_pack_holidays(
             .filter(&organization_id)
             .any(|h| {
                 h.company_id == company_id
+                    && h.calendar_id == params.calendar_id
                     && h.pack_key.eq_ignore_ascii_case(pack)
                     && h.name == name
+                    && h.holiday_date.to_micros_since_unix_epoch() == micros
             });
         if already {
             continue;
@@ -1149,7 +1246,9 @@ pub fn seed_pack_holidays(
             metadata: None,
         },
     );
-    refresh_calendar_dependents(ctx, organization_id, company_id);
+    if created > 0 {
+        refresh_calendar_dependents(ctx, organization_id, company_id);
+    }
     Ok(())
 }
 
@@ -1416,6 +1515,6 @@ pub fn refresh_resource_capacity(
     if emp.organization_id != organization_id || emp.company_id != company_id {
         return Err("Employee does not belong to this company".to_string());
     }
-    refresh_employee_capacity(ctx, organization_id, company_id, employee_id);
+    refresh_employee_schedule(ctx, organization_id, company_id, employee_id);
     Ok(())
 }

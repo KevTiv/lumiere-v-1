@@ -11,7 +11,7 @@ use crate::core::organization::{company_id_from_scope, organization};
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::hr::employees::hr_employee;
 use crate::hr::leaves::{hr_leave_type, HrLeaveType};
-use crate::projects::capacity::{public_holiday, PublicHoliday};
+use crate::projects::capacity::{public_holiday, refresh_calendar_dependents, PublicHoliday};
 
 // ── Tables ────────────────────────────────────────────────────────────────────
 
@@ -265,8 +265,10 @@ fn seed_holidays_for_pack(
             .filter(&organization_id)
             .any(|h| {
                 h.company_id == company_id
+                    && h.calendar_id.is_none()
                     && h.pack_key.eq_ignore_ascii_case(pack)
                     && h.name == name
+                    && h.holiday_date.to_micros_since_unix_epoch() == micros
             });
         if already {
             continue;
@@ -385,6 +387,10 @@ pub fn seed_hr_country_pack_overlays(
         if params.seed_holidays {
             holidays_created += seed_holidays_for_pack(ctx, organization_id, company_id, pack_key);
         }
+    }
+
+    if holidays_created > 0 {
+        refresh_calendar_dependents(ctx, organization_id, company_id);
     }
 
     write_audit_log_v2(
