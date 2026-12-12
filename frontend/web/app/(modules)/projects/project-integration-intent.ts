@@ -1,4 +1,5 @@
-import { parseStrictU64 } from "@lumiere/erp-shared/u64";
+import { deliveryProjectId, projectDeliveryState, type DeliveryProjection, type DeliveryScope } from "@lumiere/query-hooks/hooks/project-delivery";
+import type { TFunction } from "i18next";
 
 const requestTypes = new Map([
   ["payroll_export", "Payroll export"],
@@ -6,47 +7,32 @@ const requestTypes = new Map([
   ["e_invoice", "E-invoice"],
 ]);
 
-type IntentProjection = {
-  [K in
-    | "status"
-    | "payload"
-    | "intentType"
-    | "intent_type"
-    | "projectId"
-    | "project_id"
-    | "idempotencyKey"
-    | "idempotency_key"
-    | "attemptCount"
-    | "attempt_count"
-    | "lastError"
-    | "last_error"
-    | "appliedAt"
-    | "applied_at"
-    | "resultRef"
-    | "result_ref"]?: unknown;
-};
-
-/** Project integrations have no verified receipt source yet. Even historical
- * "applied" values without a visible stub can come from the old worker.
- * Only project safe display fields, never provider errors, payloads or refs.
- */
-export function projectIntegrationRow(row: IntentProjection) {
+/** Use a fixed display projection. Never render payloads, errors, or receipt references. */
+export function projectIntegrationRow(row: DeliveryProjection, scope?: DeliveryScope, t?: TFunction) {
   const type = row.intentType ?? row.intent_type;
   const key = row.idempotencyKey ?? row.idempotency_key;
-  const attempts = row.attemptCount ?? row.attempt_count;
-  const error = row.lastError ?? row.last_error;
-  const unsent =
-    row.status === "unavailable" &&
-    (attempts == null || parseStrictU64(attempts) === 0n) &&
-    (error == null || error === "provider_unavailable") &&
-    (row.appliedAt ?? row.applied_at) == null &&
-    (row.resultRef ?? row.result_ref) == null;
-
-  return {
+  const fields = {
     intentType: typeof type === "string" ? requestTypes.get(type) : undefined,
-    projectId: parseStrictU64(row.projectId ?? row.project_id),
+    projectId: deliveryProjectId(row),
     idempotencyKey: typeof key === "string" ? key : undefined,
-    status: unsent ? "Provider unavailable" : "Review required",
-    result: unsent ? "Saved without sending" : "Delivery unverified",
   };
+  const message = (key: string, text: string) => t?.(`projects.delivery.${key}`, { defaultValue: text }) ?? text;
+  switch (projectDeliveryState(row, scope)) {
+    case "unsent":
+      return {
+        ...fields,
+        status: (row.lastError ?? row.last_error) === "provider_unavailable"
+          ? "Provider unavailable"
+          : message("notSent", "Not sent"),
+        result: message("saved", "Saved without sending"),
+      };
+    case "queued":
+      return { ...fields, status: message("queued", "Queued"), result: message("waiting", "Awaiting pickup") };
+    case "claimed":
+      return { ...fields, status: message("claimed", "Processing"), result: message("checking", "Checking provider acceptance") };
+    case "verified":
+      return { ...fields, status: message("verified", "Verified"), result: message("accepted", "Provider accepted") };
+    case "review":
+      return { ...fields, status: message("review", "Review required"), result: message("unverified", "Delivery unverified") };
+  }
 }

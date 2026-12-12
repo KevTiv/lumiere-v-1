@@ -194,6 +194,7 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::bootstrap::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib tenant_services::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib integration_worker::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib project_integration_worker::
 
       - name: Work board authorization and pagination tests
         run: |
@@ -445,6 +446,7 @@ jobs:
       - name: Register, production, project and period close regressions
         run: |
           spacetime call lumiere-ci-contracts run_pos_order_finalize_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_hr_wave_a_test --server local -y --no-config
           spacetime call lumiere-ci-contracts run_manufacturing_actual_cost_valuation_test --server local -y --no-config
           spacetime call lumiere-ci-contracts run_manufacturing_tracked_output_test --server local -y --no-config
           spacetime call lumiere-ci-contracts run_projects_wave_c_test --server local -y --no-config

@@ -592,5 +592,15 @@ pub fn test_paid_pos_effects(ctx: &ReducerContext) -> Result<(), String> {
     {
         return Err("Drawer receipt did not net the refund".into());
     }
+    let vat_account = account(ctx, &fixture, "POSVAT", Kind::Liability, Group::Liability)?;
+    crate::accounting_tests::vat_test::assert_pos_vat(
+        ctx,
+        &fixture,
+        config.id,
+        vat_account,
+        checkout(4, 2.0, None),
+        checkout(5, -1.0, None),
+    )?;
+    super::pos_session_close_test::assert_drawer_controls(ctx, &fixture, config.id)?;
     Ok(())
 }

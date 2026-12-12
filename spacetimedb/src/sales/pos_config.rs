@@ -376,7 +376,8 @@ pub fn create_pos_config(
         create_date: ctx.timestamp,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
-        metadata: integrated.then(|| serde_json::json!({"posEffects": 1}).to_string()),
+        metadata: integrated
+            .then(|| serde_json::json!({"posEffects": 1, "cashVarianceLimit": 0.0}).to_string()),
     });
 
     write_audit_log_v2(

@@ -133,13 +133,12 @@ export const posFormConfigs = (t: TFunction): Record<PosFormAction, FormConfig> 
   closeSession: {
     id: "pos-close-session",
     title: t("pos.admin.forms.closeSession.title"),
-    submitLabel: t("pos.admin.forms.closeSession.submit"),
+    submitLabel: t("common.continue", { defaultValue: "Continue" }),
     sections: [
       {
         id: "session",
         fields: [
-          { id: "session-id", type: "select", name: "sessionId", label: t("pos.admin.forms.fields.session"), required: true, width: "1/2", options: [] },
-          { id: "closing-balance", type: "money", name: "closingBalance", label: t("pos.admin.forms.fields.closingBalance"), width: "1/2" },
+          { id: "session-id", type: "select", name: "sessionId", label: t("pos.admin.forms.fields.session"), required: true, options: [] },
         ],
       },
     ],

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { reportAccountingBasis, reportBasisKey, reportDisplayName, reportPeriod, reportWorkspaceHref, reportCanDownload, reportTag, scopedReports, selectedReport } from "./report-workspace-model"
+import { reportAccountingBasis, reportBasisKey, reportDisplayName, reportPeriod, reportWorkspaceHref, reportCanDownload, reportTag, scopedReports, selectedReport, vatReportColumns, vatReportDates } from "./report-workspace-model"
 
 const report = { id: "9007199254740993", organizationId: "7", companyId: "8", state: { tag: "Generated" } }
 
@@ -64,4 +64,34 @@ test("report identity and metadata never expose object coercion or invented iden
   assert.equal(reportDisplayName({ name: {}, id: undefined }, "Unavailable"), "Unavailable")
   assert.equal(reportTag({ tag: "PreviousPeriod" }), "previousperiod")
   assert.equal(reportTag({ posted: [], metadata: "unknown" }), "")
+})
+
+test("VAT returns show signed refunds, including projected HTTP boxes and zero payable", () => {
+  const data = JSON.stringify({
+    boxes: {
+      box_01_taxable_supplies: -20,
+      box_02_vat_due_on_sales: -4.2,
+      box_04_vat_deductible: 1.8,
+      box_71_vat_payable: 0,
+      box_72_vat_refundable: 6,
+    },
+  })
+  assert.equal(reportTag({ vat_return: [] }), "vatreturn")
+  assert.equal(reportTag({ tag: "VatReturn" }), "vatreturn")
+  assert.deepEqual(vatReportColumns({ some: data }), {
+    box01TaxableSupplies: -20,
+    box02VatDue: -4.2,
+    netVat: -6,
+  })
+  assert.equal(vatReportColumns("invalid").netVat, null)
+  assert.equal(vatReportColumns('{"boxes":{"box_71_vat_payable":3}}').netVat, 3)
+})
+
+test("VAT date ranges keep the final microsecond and exact locked period", () => {
+  assert.deepEqual(vatReportDates("2026-03-01", "2026-03-31"), {
+    dateFrom: "2026-03-01T00:00:00.000000Z",
+    dateTo: "2026-03-31T23:59:59.999999Z",
+  })
+  const locked = { dateFrom: "2026-03-01T13:15:00.000032Z", dateTo: "2026-03-20T14:00:00.000056Z" }
+  assert.deepEqual(vatReportDates("2026-03-01", "2026-03-31", locked), locked)
 })

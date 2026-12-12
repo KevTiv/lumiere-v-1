@@ -13,6 +13,8 @@ import { POSPage } from "@lumiere/ui/pos/pos-page"
 import {
   DashboardHeader,
   EntityView,
+  entityTableConfigFromView,
+  useCurrencyFormat,
   FormModal,
   MissingOrganization,
   mergeFieldDefaultValues,
@@ -37,8 +39,10 @@ import {
 } from "@/lib/form-lookup"
 import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { usePosLoyaltyPrograms } from "@lumiere/query-hooks/hooks/sales"
+import { cashVarianceLimit, configInUse, drawerDecision } from "@lumiere/query-hooks/hooks/pos-drawer"
+import { CloseSessionForm, VarianceLimitForm } from "./pos-drawer-actions"
 import { usePOS } from "./use-pos"
-import { isPosSessionOpen, posSessionCanClose, posSessionHref, registerSetup } from "./pos-session"
+import { canManageDrawer, isPosSessionOpen, posSessionCanClose, posSessionHref, registerSetup } from "./pos-session"
 import { posSessionOwner } from "./pos-checkout"
 import { useModuleTab } from "@/hooks/use-module-tab"
 import { ModulePageComposition, usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
@@ -82,11 +86,15 @@ function PosClientLoaded({
   const { t } = useTranslation()
   const { orgId } = orgBigInts(organizationId)
   const { identity } = useErpSession()
-  const { permissionsReady, checkPermission } = useRBAC()
+  const rbac = useRBAC()
+  const { permissionsReady, checkPermission } = rbac
   const terminalParam = useSearchParams().get("terminal")
   const moduleConfig = useMemo(() => posModuleConfig(t), [t])
   const { activeTab, setActiveTab } = useModuleTab("register", moduleConfig.tabs.map((tab) => tab.id))
   const [posAction, setPosAction] = useState<PosFormAction | null>(null)
+  const [countId, setCountId] = useState<string>()
+  const [limitId, setLimitId] = useState<string>()
+  const { money } = useCurrencyFormat()
   const pos = usePOS(
     orgId,
     companyId,
@@ -103,7 +111,13 @@ function PosClientLoaded({
   const focusedTerminal = terminalId ? pos.terminals.find((terminal) => parseStrictU64(terminal.id) === terminalId) : undefined
   const terminalRows = terminalParam == null ? pos.terminals : focusedTerminal ? [focusedTerminal] : []
   const writeSession = checkPermission("pos_session", "write").allowed
-  const closeSessions = pos.sessions.filter((session) => posSessionCanClose(session) && posSessionOwner(session, identity))
+  const configs = new Map(pos.configs.map(config => [String(config.id), config]))
+  const countable = pos.sessions.filter(session => posSessionCanClose(session, configs.get(String(session.configId))))
+  const closeSessions = countable.filter(session => posSessionOwner(session, identity))
+  const pending = pos.sessions.filter(session => drawerDecision(session)?.status === "pending")
+  const countSession = closeSessions.find(session => String(session.id) === countId)
+  const countConfig = countSession && configs.get(String(countSession.configId))
+  const limitConfig = limitId && configs.get(limitId)
   const actionPermissions: Record<PosFormAction, readonly [Resource, Action]> = {
     createTerminal: ["pos_terminal", "create"],
     updateTerminal: ["pos_terminal", "write"],
@@ -131,6 +145,33 @@ function PosClientLoaded({
   )
   const setupReady = companyId > 0n && !!identity && permissionsReady !== false && pos.isHydrated
   const setupFailed = !!(pos.sessionReadError || pos.configReadError)
+  const manageLimit = setupReady && !setupFailed && canManageDrawer(rbac)
+  const configTable = posConfigsAdminTableConfig(t)
+  const configView = entityTableConfigFromView(configTable.view)
+  configTable.view = {
+    ...configView,
+    columns: [...configView.columns, {
+      key: "cashVarianceLimit",
+      label: t("pos.drawer.limit", { defaultValue: "Cash variance limit" }),
+      sortable: false,
+      render(_value, row) {
+        const config = configs.get(String(row.id))
+        const limit = config && cashVarianceLimit(config)
+        if (!config || limit == null) return "—"
+        const busy = configInUse(pos.sessions, config.id)
+        return (
+          <div className="flex flex-wrap items-center gap-2">
+            {money(limit, config.currencyId)}
+            {manageLimit && (busy
+              ? <span className="text-xs text-muted-foreground">{t("pos.drawer.locked", { defaultValue: "Close active sessions to edit" })}</span>
+              : <Button size="sm" variant="outline" onClick={() => setLimitId(String(config.id))}>
+                  {t("pos.drawer.editLimit", { defaultValue: "Edit limit" })}
+                </Button>)}
+          </div>
+        )
+      },
+    }],
+  }
   const nextAction = setupReady && !setupFailed && setup.action && canRun(setup.action) ? setup.action : null
   const configOptions = useMemo(() => {
     const fromApi = posConfigRowsToSelectOptions(posAction === "openSession" ? setup.available : pos.configs)
@@ -139,10 +180,10 @@ function PosClientLoaded({
   }, [pos.configs, posAction, setup.available, t])
 
   const sessionOptions = useMemo(() => {
-    const fromApi = posSessionRowsToSelectOptions(pos.sessions)
+    const fromApi = posSessionRowsToSelectOptions(countable)
     if (fromApi.length > 0) return fromApi
     return [{ value: "", label: t("pos.admin.sessions.emptyMessage"), disabled: true }]
-  }, [pos.sessions, t])
+  }, [countable, t])
 
   const posActionForm = useMemo((): FormConfig | null => {
     if (!posAction) return null
@@ -180,8 +221,14 @@ function PosClientLoaded({
       }
       await pos.openSession(data)
     }
-    else if (posAction === "computeTotals") await pos.computeSessionTotals(data)
-    else if (posAction === "closeSession") await pos.closeSession(data)
+    else if (posAction === "computeTotals" || posAction === "closeSession") {
+      const options = posAction === "computeTotals" ? countable : closeSessions
+      if (setupFailed || !options.some(row => String(row.id) === String(data.sessionId))) {
+        throw new Error(t("pos.register.configChanged"))
+      }
+      if (posAction === "computeTotals") await pos.computeSessionTotals(data)
+      else setCountId(String(data.sessionId))
+    }
     setPosAction(null)
   }
 
@@ -267,8 +314,13 @@ function PosClientLoaded({
                         key={action}
                         size="sm"
                         variant={action === nextAction && !pos.register.sessions.length ? "default" : "outline"}
-                        disabled={pos.isPosLifecyclePending || (action === "openSession" && nextAction !== "openSession")}
-                        onClick={() => setPosAction(action)}
+                        disabled={pos.isPosLifecyclePending || (action === "openSession" && nextAction !== "openSession") ||
+                          (action === "closeSession" && (setupFailed || closeSessions.length === 0)) ||
+                          (action === "computeTotals" && (setupFailed || countable.length === 0))}
+                        onClick={() => {
+                          if (action === "closeSession" && closeSessions.length === 1) setCountId(String(closeSessions[0]!.id))
+                          else setPosAction(action)
+                        }}
                       >
                         {posFormConfigs(t)[action].title}
                       </Button>
@@ -286,6 +338,16 @@ function PosClientLoaded({
                   ) : null}
                 </div>
                 ) : null}
+              {setupReady && !setupFailed && pending.length > 0 && (
+                <section className="space-y-2 rounded-lg border p-4 text-sm" data-testid="pos-pending-drawers">
+                  <h3 className="font-medium">{t("pos.drawer.pending", { defaultValue: "Awaiting manager review" })}</h3>
+                  {pending.map(row => (
+                    <Link key={String(row.id)} className="block text-primary underline" href={posSessionHref(row)!}>
+                      {row.name} · {configs.get(String(row.configId))?.name}
+                    </Link>
+                  ))}
+                </section>
+              )}
               {terminalParam != null ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <p>{focusedTerminal?.name ?? t("pos.register.terminalUnavailable", { defaultValue: "The linked terminal is unavailable in this company." })}</p>
@@ -298,7 +360,7 @@ function PosClientLoaded({
                 <EntityView config={posTerminalsAdminTableConfig(t)} data={terminalRows} />
               )}
               {pos.configReadError ? <p role="alert">{pos.configReadError}</p> : (
-                <EntityView config={posConfigsAdminTableConfig(t)} data={pos.configs} />
+                <EntityView config={configTable} data={pos.configs} />
               )}
               {pos.sessionReadError || pos.configReadError ? <p role="alert">{pos.sessionReadError ?? pos.configReadError}</p> : (
                 <EntityView config={posSessionsAdminTableConfig(t, { recordHref: posSessionHref })} data={pos.sessions} />
@@ -308,9 +370,19 @@ function PosClientLoaded({
         </TabsContent>
       </Tabs>
 
+      {countConfig && countSession && canRun("closeSession") && !setupFailed && (
+        <CloseSessionForm organizationId={orgId} companyId={companyId} config={countConfig} session={countSession}
+          dismiss={() => setCountId(undefined)} />
+      )}
+      {limitConfig && manageLimit && (
+        <VarianceLimitForm organizationId={orgId} companyId={companyId} config={limitConfig}
+          busy={configInUse(pos.sessions, limitConfig.id)} dismiss={() => setLimitId(undefined)} />
+      )}
       {posAction && posActionForm && canRun(posAction) ? (
         <FormModal
           open
+          showSubmitSuccessToast={posAction !== "closeSession"}
+          draft={posAction !== "closeSession" && posAction !== "computeTotals"}
           onOpenChange={(open) => !open && setPosAction(null)}
           config={posActionForm}
           isPending={pos.isPosLifecyclePending}

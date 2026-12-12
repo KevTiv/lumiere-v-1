@@ -32,7 +32,6 @@ import { Badge } from '@lumiere/ui/components/badge';
 import { Skeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import {
-  useClosePosSession,
   useComputePosSessionTotals,
   useOpenPosSession,
   usePosConfigs,
@@ -46,6 +45,7 @@ import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { SessionOrders } from './session-orders';
 import { isPosSessionOpen, posSessionCanClose, posSessionStatusBar } from '../../pos-session';
 import { drawerSummary } from '../../pos-effects';
+import { CloseSessionForm, DrawerReview } from '../../pos-drawer-actions';
 import { DrawerMethods } from './drawer-methods';
 import { posSessionOwner } from '../../pos-checkout';
 
@@ -95,14 +95,12 @@ function PosSessionPageLoaded({
   const canWrite = permissionsReady !== false && checkPermission('pos_session', 'write').allowed;
   const canClose = canWrite && checkPermission('pos_session', 'close').allowed;
   const canOpen = permissionsReady !== false && checkPermission('pos_session', 'create').allowed;
-  const closeSession = useClosePosSession(orgId, operatingCompanyId);
   const computeTotals = useComputePosSessionTotals(orgId);
   const openSession = useOpenPosSession(orgId);
 
-  const [closing, setClosing] = useState(false);
+  const [closingId, setClosingId] = useState<string>();
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
-  const [closeError, setCloseError] = useState<string | null>(null);
 
   const session = useMemo(
     () => sessions.find((row) => String(row.id) === sessionId),
@@ -183,22 +181,10 @@ function PosSessionPageLoaded({
   const status = posSessionStatusBar(session, t);
   const open = isPosSessionOpen(session);
   const drawer = drawerSummary(session);
-  const canCloseThisSession = canClose && posSessionCanClose(session) && posSessionOwner(session, identity);
-  const currencyId = configs.find((config) => String(config.id) === String(session.configId))?.currencyId;
-
-  const closeForm: FormConfig = {
-    id: 'pos-close-session-page',
-    title: t('pos.admin.forms.closeSession.title'),
-    submitLabel: t('pos.admin.forms.closeSession.submit'),
-    sections: [
-      {
-        id: 'session',
-        fields: [
-          { id: 'closing-balance', type: 'number', name: 'closingBalance', label: t('pos.admin.forms.fields.closingBalance'), width: 'full' },
-        ],
-      },
-    ],
-  };
+  const config = configs.find((row) => String(row.id) === String(session.configId));
+  const canCount = !!config && posSessionCanClose(session, config);
+  const canCloseThisSession = canClose && canCount && posSessionOwner(session, identity);
+  const currencyId = config?.currencyId;
 
   const configId = String(session.configId ?? '');
   const openForm: FormConfig = mergeFieldDefaultValues(
@@ -253,7 +239,7 @@ function PosSessionPageLoaded({
               companyId={operatingCompanyId} label={label} activeTab={activeTab} />
             {open ? (
               <>
-                {canWrite ? <Button
+                {canWrite && canCount ? <Button
                   variant="outline"
                   size="sm"
                   disabled={computeTotals.isPending}
@@ -270,7 +256,7 @@ function PosSessionPageLoaded({
                 >
                   {t('pos.admin.forms.computeTotals.title')}
                 </Button> : null}
-                {canCloseThisSession ? <Button size="sm" data-testid="pos-session-close" onClick={() => setClosing(true)}>
+                {canCloseThisSession ? <Button size="sm" data-testid="pos-session-close" onClick={() => setClosingId(sessionId)}>
                   {t('pos.admin.forms.closeSession.title')}
                 </Button> : null}
               </>
@@ -289,6 +275,10 @@ function PosSessionPageLoaded({
             label: t('common.overview', { defaultValue: 'Overview' }),
             content: (
               <div className="space-y-4">
+                {config && operatingCompanyId && (
+                  <DrawerReview key={`${sessionId}:${identity}`} session={session} config={config}
+                    organizationId={orgId} companyId={operatingCompanyId} />
+                )}
                 <EntityDetail config={detailConfig} data={{
                   ...session, configName, currencyId,
                   countedCash: status.current === 'closed' ? session.cashRegisterBalanceEndReal : null,
@@ -369,30 +359,10 @@ function PosSessionPageLoaded({
         />
       ) : null}
 
-      {closing && canCloseThisSession ? (
-        <FormModal
-          open
-          onOpenChange={(next) => {
-            if (!next) {
-              setClosing(false);
-              setCloseError(null);
-            }
-          }}
-          config={closeForm}
-          isPending={closeSession.isPending}
-          closeOnSubmit={false}
-          submitError={closeError}
-          onSubmit={async (formData) => {
-            setCloseError(null);
-            try {
-              await closeSession.mutateAsync({ sessionId: id, closingBalance: Number(formData.closingBalance) || 0 });
-              setClosing(false);
-            } catch (error) {
-              setCloseError(error instanceof Error ? error.message : String(error));
-            }
-          }}
-        />
-      ) : null}
+      {closingId === sessionId && canCloseThisSession && config && operatingCompanyId && (
+        <CloseSessionForm key={`${sessionId}:${identity}`} session={session} config={config}
+          organizationId={orgId} companyId={operatingCompanyId} dismiss={() => setClosingId(undefined)} />
+      )}
     </>
   );
 }

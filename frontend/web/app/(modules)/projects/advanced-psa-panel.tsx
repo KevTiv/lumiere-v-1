@@ -1,5 +1,7 @@
 "use client"
 
+import { useTranslation } from "@lumiere/i18n"
+import type { DeliveryScope } from "@lumiere/query-hooks/hooks/project-delivery"
 import { Button } from "@lumiere/ui/components/button"
 import { Table, TableBody } from "@lumiere/ui/components/table"
 
@@ -66,6 +68,8 @@ export function AdvancedPsaPanel({
   onNewChangeOrder,
   onLinkSubcontractor,
   onNewIntent,
+  onQueueDelivery,
+  deliveryScope,
   onRefreshForecast,
   refreshing,
   onRefreshEvm,
@@ -77,10 +81,13 @@ export function AdvancedPsaPanel({
   onNewChangeOrder: () => void
   onLinkSubcontractor: () => void
   onNewIntent: () => void
+  onQueueDelivery?: () => void
+  deliveryScope?: DeliveryScope
   onRefreshForecast?: () => void
   refreshing?: boolean
   onRefreshEvm: () => void
 }) {
+  const { t } = useTranslation()
   return (
     <div className="space-y-8 p-1" data-testid="advanced-psa-panel">
       <div className="flex flex-wrap gap-2">
@@ -93,6 +100,11 @@ export function AdvancedPsaPanel({
         <Button type="button" size="sm" variant="outline" onClick={onNewIntent}>
           Save integration request
         </Button>
+        {onQueueDelivery && (
+          <Button type="button" size="sm" variant="outline" onClick={onQueueDelivery}>
+            {t("projects.delivery.action", { defaultValue: "Queue delivery" })}
+          </Button>
+        )}
         {onRefreshForecast && (
           <Button type="button" size="sm" variant="ghost" disabled={refreshing} onClick={onRefreshForecast}>
             {refreshing ? "Refreshing…" : "Refresh forecast"}
@@ -148,7 +160,9 @@ export function AdvancedPsaPanel({
 
       <MetricTable
         title="Integration requests"
-        description="Provider connections are unavailable. Saving a request does not send data. Check earlier requests with the provider before resubmitting."
+        description={t("projects.delivery.overview", {
+          defaultValue: "Saving a request does not send data. Queue a new delivery to authorize sending. Check earlier requests with the provider before resubmitting.",
+        })}
         testId="psa-intents-table"
         columns={[
           { key: "intentType", label: "Type" },
@@ -157,7 +171,7 @@ export function AdvancedPsaPanel({
           { key: "idempotencyKey", label: "Key" },
           { key: "result", label: "Delivery" },
         ]}
-        rows={intents.map(projectIntegrationRow)}
+        rows={intents.map((row) => projectIntegrationRow(row, deliveryScope, t))}
       />
     </div>
   )

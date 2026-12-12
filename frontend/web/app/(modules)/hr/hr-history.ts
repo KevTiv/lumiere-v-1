@@ -1,4 +1,5 @@
 import { createHistoryBuckets, isHistoryTimestampInRange, resolveHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
+import { hrLeaveStateTag, isDeletedLeave } from "@lumiere/query-hooks/hooks/hr-leave-approval"
 import { stbTimestampMicros } from "@lumiere/erp-shared/stb-timestamp"
 
 /** Query timestamps are database microseconds; unknown dates stay unknown. */
@@ -36,6 +37,10 @@ export function headcountHistory(rows: readonly EmployeeHistory[], period: Histo
 }
 
 /** Leave usage and dated request comparisons use the leave's start, not its last edit. */
-export function leaveInHistory(row: { dateFrom?: unknown }, period: HistoryPeriod) {
+export function leaveInHistory(
+  row: { dateFrom?: unknown; state?: unknown; deletedAt?: unknown; deleted_at?: unknown },
+  period: HistoryPeriod,
+) {
+  if (isDeletedLeave(row) || hrLeaveStateTag(row.state) === "Cancelled") return false
   return isHistoryTimestampInRange(hrDateMs(row.dateFrom), resolveHistoryPeriod(period))
 }

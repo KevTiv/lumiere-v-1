@@ -1067,6 +1067,7 @@ pub enum HrLeaveState {
     Refused,
     Validated,
     ValidatedOne,
+    Cancelled,
 }
 
 #[derive(SpacetimeType, Clone, Debug, PartialEq)]

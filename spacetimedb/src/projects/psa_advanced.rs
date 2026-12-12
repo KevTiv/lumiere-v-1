@@ -1561,11 +1561,92 @@ pub fn recognize_project_revenue(
 
 // ── Integration intents ──────────────────────────────────────────────────────
 
+mod delivery;
+
 #[reducer]
 pub fn create_project_integration_intent(
     ctx: &ReducerContext,
     organization_id: u64,
     params: CreateProjectIntegrationIntentParams,
+) -> Result<(), String> {
+    save_project_intent(ctx, organization_id, params, false)
+}
+
+/// Only this command creates a sendable request. A saved draft, even with
+/// identical payload and metadata, can never be promoted by a worker.
+#[reducer]
+pub fn queue_project_delivery(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    project_id: u64,
+    intent_type: String,
+    idempotency_key: String,
+    payload: String,
+) -> Result<(), String> {
+    if !delivery::label(&idempotency_key, 128) {
+        return Err("Supply a project request key of 1 to 128 characters".into());
+    }
+    delivery::provider(&intent_type, &payload)?;
+    authorize_project_delivery(ctx, organization_id, company_id, ctx.sender(), &intent_type)?;
+    save_project_intent(
+        ctx,
+        organization_id,
+        CreateProjectIntegrationIntentParams {
+            company_id: Some(company_id),
+            project_id: Some(project_id),
+            intent_type,
+            idempotency_key,
+            payload,
+            metadata: None,
+        },
+        true,
+    )
+}
+
+/// Evaluate the original author again at claim time, including revocations
+/// which took effect while the request was waiting for a worker.
+fn authorize_project_delivery(
+    ctx: &ReducerContext,
+    org: u64,
+    company: u64,
+    actor: Identity,
+    kind: &str,
+) -> Result<(), String> {
+    crate::workflow::authorization::require_workflow_company_access(ctx, org, company, actor)?;
+    let profile = crate::core::users::find_user_profile_for_organization(ctx, actor, org)
+        .ok_or("Project delivery author is unavailable")?;
+    let roles = crate::core::permissions::effective_roles(ctx, org, actor)?;
+    let resource = match kind {
+        "calendar_sync" => "project_project",
+        "payroll_export" => "hr_payroll",
+        "e_invoice" => "account_move",
+        _ => return Err("Unknown project operation".into()),
+    };
+    for (resource, action) in [
+        ("project_integration_intent", "create"),
+        (resource, "write"),
+    ] {
+        if !crate::helpers::roles_allow_permission(
+            ctx,
+            org,
+            actor,
+            &roles,
+            profile.is_superuser,
+            resource,
+            action,
+        ) {
+            return Err("Insufficient permission for this project delivery".into());
+        }
+    }
+    Ok(())
+}
+
+fn save_project_intent(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: CreateProjectIntegrationIntentParams,
+    queue: bool,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "project_integration_intent", "create")?;
     let company_id = company_id_from_scope(ctx, organization_id, params.company_id)?;
@@ -1588,7 +1669,10 @@ pub fn create_project_integration_intent(
             .id()
             .find(&pid)
             .ok_or("Project not found")?;
-        if project.organization_id != organization_id || project.company_id != company_id {
+        if project.organization_id != organization_id
+            || project.company_id != company_id
+            || (queue && !project.active)
+        {
             return Err("Project does not belong to this company".to_string());
         }
     }
@@ -1600,7 +1684,15 @@ pub fn create_project_integration_intent(
         .filter(&params.idempotency_key)
         .find(|i| i.organization_id == organization_id && i.company_id == company_id)
     {
-        if existing.intent_type != intent_type
+        let is_delivery = matches!(
+            existing.status.as_str(),
+            "delivery_queued" | "delivery_claimed" | "verified"
+        ) || matches!(
+            existing.last_error.as_deref(),
+            Some("delivery_unverified" | "delivery_expired")
+        );
+        if queue != is_delivery
+            || existing.intent_type != intent_type
             || existing.project_id != params.project_id
             || existing.payload != params.payload
         {
@@ -1612,8 +1704,7 @@ pub fn create_project_integration_intent(
         return Ok(());
     }
 
-    // No project provider can issue a verified receipt yet. Keep the request for
-    // the operator without enqueuing a send that could fire when an adapter lands.
+    // Saving a request is deliberately independent of provider configuration.
     let row = ctx
         .db
         .project_integration_intent()
@@ -1623,11 +1714,16 @@ pub fn create_project_integration_intent(
             company_id,
             project_id: params.project_id,
             intent_type,
-            status: "unavailable".to_string(),
+            status: if queue {
+                "delivery_queued"
+            } else {
+                "unavailable"
+            }
+            .to_string(),
             idempotency_key: params.idempotency_key,
             payload: params.payload,
             result_ref: None,
-            last_error: Some("provider_unavailable".to_string()),
+            last_error: (!queue).then(|| "provider_unavailable".to_string()),
             attempt_count: 0,
             applied_at: None,
             create_uid: ctx.sender(),
@@ -1754,6 +1850,182 @@ pub fn fail_project_integration_intent(
     Ok(())
 }
 
+fn fresh_project_delivery(ctx: &ReducerContext, row: &ProjectIntegrationIntent) -> bool {
+    delivery::fresh(
+        ctx.timestamp.to_micros_since_unix_epoch(),
+        row.create_date.to_micros_since_unix_epoch(),
+    )
+}
+
+fn worker_delivery(
+    ctx: &ReducerContext,
+    org: u64,
+    company: u64,
+    id: u64,
+    provider: &str,
+    key: &str,
+) -> Result<ProjectIntegrationIntent, String> {
+    require_active_service_identity(ctx, org, PROJECT_INTEGRATION_WORKER_SERVICE)?;
+    crate::core::reconstruction::require_writes_unfenced(ctx, org)?;
+    let row = ctx
+        .db
+        .project_integration_intent()
+        .id()
+        .find(&id)
+        .filter(|row| row.organization_id == org && row.company_id == company)
+        .ok_or("Project delivery not found")?;
+    if delivery::provider(&row.intent_type, &row.payload)? != provider
+        || delivery::key(&row.intent_type, org, company, id) != key
+    {
+        return Err("Project delivery scope or provider mismatch".into());
+    }
+    Ok(row)
+}
+
+fn transition_delivery(
+    ctx: &ReducerContext,
+    mut row: ProjectIntegrationIntent,
+    status: &str,
+    fields: &[&str],
+) {
+    let old = std::mem::replace(&mut row.status, status.to_string());
+    row.write_date = ctx.timestamp;
+    row.write_uid = ctx.sender();
+    write_audit_log_v2(
+        ctx,
+        row.organization_id,
+        AuditLogParams {
+            company_id: Some(row.company_id),
+            table_name: "project_integration_intent",
+            record_id: row.id,
+            action: "UPDATE",
+            old_values: Some(serde_json::json!({"status":old}).to_string()),
+            new_values: Some(serde_json::json!({"status":status}).to_string()),
+            changed_fields: std::iter::once("status")
+                .chain(fields.iter().copied())
+                .map(str::to_string)
+                .collect(),
+            metadata: None,
+        },
+    );
+    ctx.db.project_integration_intent().id().update(row);
+}
+
+/// A claim is an exclusive authorization to initiate one network request.
+/// A duplicated call must fail, even if its arguments are byte-for-byte identical.
+#[reducer]
+pub fn claim_project_delivery(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    intent_id: u64,
+    provider_key: String,
+    delivery_id: String,
+) -> Result<(), String> {
+    let mut row = worker_delivery(
+        ctx,
+        organization_id,
+        company_id,
+        intent_id,
+        &provider_key,
+        &delivery_id,
+    )?;
+    if row.status != "delivery_queued"
+        || row.attempt_count != 0
+        || row.result_ref.is_some()
+        || row.applied_at.is_some()
+        || row.last_error.is_some()
+        || !fresh_project_delivery(ctx, &row)
+    {
+        return Err("Project delivery is expired or already claimed".into());
+    }
+    let project_id = row.project_id.ok_or("Delivery requires a project")?;
+    ctx.db
+        .project_project()
+        .id()
+        .find(&project_id)
+        .filter(|p| p.active && p.organization_id == organization_id && p.company_id == company_id)
+        .ok_or("Delivery project is no longer active in this company")?;
+    authorize_project_delivery(
+        ctx,
+        organization_id,
+        company_id,
+        row.create_uid,
+        &row.intent_type,
+    )?;
+    row.attempt_count = 1;
+    row.result_ref = Some(delivery_id);
+    transition_delivery(
+        ctx,
+        row,
+        "delivery_claimed",
+        &["attempt_count", "result_ref"],
+    );
+    Ok(())
+}
+
+#[reducer]
+pub fn record_project_delivery(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    intent_id: u64,
+    provider_key: String,
+    delivery_id: String,
+    status: String,
+    receipt: String,
+) -> Result<(), String> {
+    let mut row = worker_delivery(
+        ctx,
+        organization_id,
+        company_id,
+        intent_id,
+        &provider_key,
+        &delivery_id,
+    )?;
+    if row.attempt_count != 1 {
+        return Err("A single project delivery claim is required".into());
+    }
+    if row.status == "verified"
+        && status == "verified"
+        && row.applied_at.is_some()
+        && row.result_ref.as_deref() == Some(receipt.as_str())
+    {
+        return Ok(());
+    }
+    // A GET recovering a lost response may have raced the original worker.
+    // Accept its matching proof, but never downgrade or replace verified evidence.
+    let held =
+        row.status == "review_required" && row.last_error.as_deref() == Some("delivery_unverified");
+    if (row.status != "delivery_claimed" && !held)
+        || row.applied_at.is_some()
+        || row.result_ref.as_deref() != Some(delivery_id.as_str())
+    {
+        return Err("No matching open project delivery claim".into());
+    }
+    match status.as_str() {
+        "verified" if delivery::valid_receipt(&receipt, &delivery_id) => {
+            row.result_ref = Some(receipt);
+            row.applied_at = Some(ctx.timestamp);
+            row.last_error = None;
+            transition_delivery(
+                ctx,
+                row,
+                "verified",
+                &["result_ref", "applied_at", "last_error"],
+            );
+        }
+        "review_required" if receipt.is_empty() => {
+            if !held {
+                row.last_error = Some("delivery_unverified".into());
+                transition_delivery(ctx, row, "review_required", &["last_error"]);
+            }
+        }
+        _ => return Err("Invalid project delivery result".into()),
+    }
+    Ok(())
+}
+
 #[reducer]
 pub fn apply_pending_project_integration_intents(
     ctx: &ReducerContext,
@@ -1761,18 +2033,27 @@ pub fn apply_pending_project_integration_intents(
     limit: u32,
 ) -> Result<(), String> {
     require_active_service_identity(ctx, organization_id, PROJECT_INTEGRATION_WORKER_SERVICE)?;
+    crate::core::reconstruction::require_writes_unfenced(ctx, organization_id)?;
     let cap = if limit == 0 { 20 } else { limit.min(100) };
     let pending: Vec<_> = ctx
         .db
         .project_integration_intent()
         .proj_intent_by_org()
         .filter(&organization_id)
-        .filter(|i| i.status == "pending")
+        .filter(|i| {
+            i.status == "pending"
+                || (i.status == "delivery_queued" && !fresh_project_delivery(ctx, i))
+        })
         .take(cap as usize)
         .collect();
     // Quarantine legacy queue entries once. Preserve all prior evidence and never
     // replay a request whose provider outcome is uncertain.
     for mut intent in pending {
+        if intent.status == "delivery_queued" {
+            intent.last_error = Some("delivery_expired".into());
+            transition_delivery(ctx, intent, "unavailable", &["last_error"]);
+            continue;
+        }
         let mut changed_fields = vec!["status".to_string()];
         if is_unattempted_pending(&intent) {
             intent.status = "unavailable".to_string();

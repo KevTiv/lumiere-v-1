@@ -7,10 +7,11 @@ use axum::{body::to_bytes, extract::Request, http::Method, Json, Router};
 
 use super::*;
 
+const CALENDAR_NAME: &str = "Lumiere project integration sandbox";
 const TEST_ID: &str = "secondary123@group.calendar.google.com";
 
-fn sandbox() -> Sandbox {
-    Sandbox::new(TEST_ID.into(), "offline-test").expect("synthetic sandbox")
+fn sandbox() -> CalendarRequest {
+    sandbox_request(TEST_ID.into(), "offline-test").expect("synthetic sandbox")
 }
 
 fn calendar() -> Value {
@@ -35,10 +36,10 @@ fn rejects_primary_identifiers_and_missing_credentials() {
         "../other@group.calendar.google.com",
         "@group.calendar.google.com",
     ] {
-        assert!(Sandbox::new(id.into(), "offline-test").is_err());
+        assert!(sandbox_request(id.into(), "offline-test").is_err());
     }
-    assert!(Sandbox::new(TEST_ID.into(), "").is_err());
-    assert!(Sandbox::new(TEST_ID.into(), "not a token").is_err());
+    assert!(sandbox_request(TEST_ID.into(), "").is_err());
+    assert!(sandbox_request(TEST_ID.into(), "not a token").is_err());
 }
 
 #[test]
@@ -56,8 +57,18 @@ fn only_exact_confirmed_events_yield_receipts() {
         ("transparency", json!("opaque")),
         ("attendees", json!([{"email": "guest@example.test"}])),
         ("recurrence", json!(["RRULE:FREQ=DAILY"])),
+        ("recurringEventId", json!("parent")),
         ("reminders", json!({"useDefault":true})),
+        (
+            "reminders",
+            json!({"useDefault":false,"overrides":[{"method":"email","minutes":5}]}),
+        ),
         ("etag", Value::Null),
+        ("etag", json!("stub:legacy")),
+        ("etag", json!("synthetic-id")),
+        ("etag", json!(adapter.event_id)),
+        ("etag", json!("\"mock:123\"")),
+        ("etag", json!("x".repeat(201))),
         ("start", json!({"date": "2030-01-15"})),
         ("end", json!({"dateTime": "2030-01-15T10:16:00Z"})),
         (
@@ -73,7 +84,8 @@ fn only_exact_confirmed_events_yield_receipts() {
             "{field}"
         );
     }
-    let different = Sandbox::new("other@group.calendar.google.com".into(), "offline-test").unwrap();
+    let different =
+        sandbox_request("other@group.calendar.google.com".into(), "offline-test").unwrap();
     assert_ne!(adapter.event_id, different.event_id);
 }
 
@@ -84,7 +96,7 @@ enum Reply {
 }
 
 struct Fixture {
-    adapter: Sandbox,
+    adapter: CalendarRequest,
     calls: Arc<Mutex<Vec<(Method, String, Value)>>>,
 }
 
@@ -260,4 +272,101 @@ async fn wrong_calendar_or_uncertain_preflight_never_writes() {
         );
         assert_eq!(test.methods(), [Method::GET, Method::GET]);
     }
+}
+
+fn scoped() -> (GoogleCalendar, Delivery) {
+    let adapter = GoogleCalendar {
+        binding: Binding {
+            organization_id: 17,
+            company_id: 9,
+            calendar_id: TEST_ID.into(),
+            calendar_name: "Studio schedule".into(),
+        },
+        token: Token::Inline("offline-test".into()),
+    };
+    let intent = Delivery { id:29, organization_id:17, company_id:9, project_id:41, intent_type:"calendar_sync".into(), status:"delivery_queued".into(),
+        payload:json!({"summary":"Project milestone", "start":"2030-01-15T10:00:00Z", "end":"2030-01-15T10:15:00Z"}).to_string(),
+    };
+    (adapter, intent)
+}
+
+#[test]
+fn rejects_duplicate_calendar_ids_or_scope_and_credential_injection() {
+    let valid = json!({"organization_id":17,"company_id":9,"calendar_id":TEST_ID,"calendar_name":"Studio schedule"});
+    assert!(bindings("[]").unwrap().is_empty());
+    assert_eq!(bindings(&json!([valid]).to_string()).unwrap().len(), 1);
+    let mut other = valid.clone();
+    other["organization_id"] = json!(18);
+    assert!(bindings(&json!([valid, other]).to_string()).is_err());
+    let mut other = valid.clone();
+    other["calendar_id"] = json!("other@group.calendar.google.com");
+    assert!(bindings(&json!([valid, other]).to_string()).is_err());
+    other["access_token"] = json!("client-supplied");
+    assert!(bindings(&json!([other]).to_string()).is_err());
+}
+
+#[tokio::test]
+async fn production_request_requires_scoped_strict_event_and_exact_key() {
+    let (adapter, mut intent) = scoped();
+    let key = adapter.delivery_id(&intent);
+    assert_eq!(
+        key,
+        "634ed5977e03bb19e2ad7b8df9a58df74b7172c9a08d48399d7b4f1d3b2d5416"
+    );
+    assert!(adapter.request(&intent, "other").await.is_err());
+    intent.company_id = 10;
+    assert!(adapter.request(&intent, &key).await.is_err());
+    intent.company_id = 9;
+    let valid: Value = serde_json::from_str(&intent.payload).unwrap();
+    for (field, invalid) in [
+        ("start", json!("2030-01-15T10:00:00+00:00")),
+        ("end", json!("2030-01-15T09:00:00Z")),
+        ("summary", json!("\n")),
+        ("summary", json!("x".repeat(257))),
+        ("attendees", json!([])),
+        ("calendar_id", json!("primary")),
+        ("token", json!("client-supplied")),
+    ] {
+        let mut changed = valid.clone();
+        changed[field] = invalid;
+        intent.payload = changed.to_string();
+        assert!(adapter.request(&intent, &key).await.is_err(), "{field}");
+    }
+}
+
+#[tokio::test]
+async fn calendar_scope_marker_precedes_lookup_and_verified_event_readback() {
+    let (adapter, intent) = scoped();
+    let key = adapter.delivery_id(&intent);
+    let mut request = adapter.request(&intent, &key).await.unwrap();
+    let mut metadata = json!({"id": TEST_ID, "kind":"calendar#calendar", "summary":"Studio schedule",
+        "description":"lumiere:project:calendar:v1:17:8"});
+    let wrong = fixture([Reply::Json(metadata.clone())]).await;
+    request.calendar_url = wrong.adapter.calendar_url;
+    assert_eq!(
+        request.run(Action::CreateOnce).await.err(),
+        Some(Failure::WrongCalendar)
+    );
+    assert_eq!(wrong.calls.lock().unwrap().len(), 1);
+
+    metadata["description"] = json!("lumiere:project:calendar:v1:17:9");
+    let mut event = request.event();
+    event["kind"] = json!("calendar#event");
+    event["status"] = json!("confirmed");
+    event["etag"] = json!("\"revision-2\"");
+    let matched = fixture([
+        Reply::Json(metadata),
+        Reply::Status(StatusCode::NOT_FOUND),
+        Reply::Status(StatusCode::CONFLICT),
+        Reply::Json(event),
+    ])
+    .await;
+    request.calendar_url = matched.adapter.calendar_url;
+    let receipt = request.run(Action::CreateOnce).await.unwrap();
+    assert_eq!(receipt.event_id, key);
+    assert_eq!(receipt.etag, "\"revision-2\"");
+    let calls = matched.calls.lock().unwrap();
+    assert_eq!(calls[2].2["summary"], "Project milestone");
+    assert_eq!(calls[2].2["id"], key);
+    assert!(calls[2].2.get("attendees").is_none());
 }

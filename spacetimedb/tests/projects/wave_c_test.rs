@@ -222,16 +222,16 @@ pub fn test_capacity_after_leave_and_time(ctx: &ReducerContext) -> Result<(), St
         CreateWorkScheduleParams,
     };
     use crate::hr::leaves::{
-        approve_leave, create_leave_request, create_leave_type, hr_leave, hr_leave_type,
-        reset_leave_to_draft, submit_leave, CreateLeaveRequestParams, CreateLeaveTypeParams,
-        HrLeave,
+        approve_leave, cancel_approved_leave, create_leave_request, create_leave_type, hr_leave,
+        hr_leave_type, reset_leave_to_draft, submit_leave, CreateLeaveRequestParams,
+        CreateLeaveTypeParams,
     };
     use crate::hr::wfm::{
         hr_capacity_forecast, refresh_hr_capacity_forecast, RefreshHrCapacityForecastParams,
     };
     use crate::projects::capacity::{
-        create_public_holiday, delete_resource_allocation, refresh_resource_capacity,
-        update_resource_allocation, CreatePublicHolidayParams, UpdateResourceAllocationParams,
+        create_public_holiday, delete_resource_allocation, update_resource_allocation,
+        CreatePublicHolidayParams, UpdateResourceAllocationParams,
     };
     use crate::projects::project_accounting::{
         refresh_resource_utilisation, resource_utilisation_snapshot,
@@ -519,19 +519,7 @@ pub fn test_capacity_after_leave_and_time(ctx: &ReducerContext) -> Result<(), St
         },
     )?;
     check(32.0, 18.0, 6.0, 8.0)?;
-    // The existing HR workflow prevents an approver from refusing validated leave.
-    // Model an externally reversed (soft-deleted) row without relaxing that guard.
-    let leave = ctx
-        .db
-        .hr_leave()
-        .id()
-        .find(&leave_id)
-        .ok_or("missing approved leave")?;
-    ctx.db.hr_leave().id().update(HrLeave {
-        deleted_at: Some(ctx.timestamp),
-        ..leave
-    });
-    refresh_resource_capacity(ctx, org, company, employee_id)?;
+    cancel_approved_leave(ctx, org, company, leave_id, "Employee rescheduled".into())?;
     check(40.0, 18.0, 6.0, 16.0)?;
 
     create_public_holiday(

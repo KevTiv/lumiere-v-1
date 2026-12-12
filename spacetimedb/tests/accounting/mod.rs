@@ -20,6 +20,7 @@ pub mod posted_immutability_test;
 pub mod relational_integrity_test;
 pub mod tax_deadline_scheduler_test;
 pub mod trial_balance_test;
+pub mod vat_test;
 
 use spacetimedb::ReducerContext;
 

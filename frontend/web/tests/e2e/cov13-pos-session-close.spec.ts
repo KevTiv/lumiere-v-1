@@ -215,15 +215,34 @@ test.describe(
         await route.abort("failed")
       }, { times: 1 })
       await paymentDialog.getByRole("button", { name: "Record payment", exact: true }).click()
-      await expect(page.getByRole("button", { name: "Check receipt" })).toBeVisible()
-      await page.reload()
-      const sessionPicker = page.getByRole("combobox", { name: "Session", exact: true })
-      await expect(sessionPicker).toBeVisible()
-      if (await sessionPicker.isEnabled()) {
-        await sessionPicker.click()
-        await page.getByTestId(`pos-register-session-${openedSessionId}`).click()
+      const checkReceipt = page.getByRole("button", { name: "Check receipt" })
+      await expect(checkReceipt).toBeVisible()
+      // Force the pending checkout to restore before the payment method names.
+      const methods = Promise.withResolvers<void>()
+      await page.route("**/api/query/pos-payment-methods*", async (route) => {
+        await methods.promise
+        await route.continue()
+      })
+      try {
+        await page.reload({ waitUntil: "domcontentloaded" })
+        await expect(page.getByTestId("module-view-pos")).toHaveAttribute("data-hydrated", "true")
+        const sessionPicker = page.getByRole("combobox", { name: "Session", exact: true })
+        const pendingOrders = page.locator(`a[href="/pos/sessions/${openedSessionId}?tab=orders"]`)
+        // A single session restores automatically. Only choose when prompted.
+        await expect(async () => {
+          if (await sessionPicker.and(page.locator("[data-placeholder]:enabled")).isVisible()) {
+            const option = page.getByTestId(`pos-register-session-${openedSessionId}`)
+            if (!(await option.isVisible())) await sessionPicker.click({ timeout: 2_000 })
+            await option.click({ timeout: 2_000 })
+          }
+          await expect(pendingOrders).toBeVisible({ timeout: 2_000 })
+        }).toPass({ timeout: 30_000 })
+        await expect(checkReceipt).toBeDisabled()
+      } finally {
+        methods.resolve()
       }
-      await page.getByRole("button", { name: "Check receipt" }).click()
+      await expect(checkReceipt).toBeEnabled()
+      await checkReceipt.click()
       const receipt = page.getByRole("dialog", { name: "Receipt", exact: true })
       await expect(receipt).toContainText(/TICKET-/)
       await expect(receipt).toContainText("Mobile Money")

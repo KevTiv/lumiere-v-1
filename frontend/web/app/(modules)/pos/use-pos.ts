@@ -17,7 +17,6 @@ import { useProducts, useWarehouses } from '@lumiere/query-hooks/hooks/inventory
 import type { PosConfig, PosSession, PosTerminal, Product } from '@lumiere/stdb/types';
 import {
   useActivatePosConfig,
-  useClosePosSession,
   useComputePosSessionTotals,
   useCreatePosConfig,
   useCreatePosTerminal,
@@ -28,6 +27,7 @@ import {
   usePosTerminals,
   useUpdatePosTerminal,
 } from '@lumiere/query-hooks/hooks/pos';
+import { canCountDrawer } from '@lumiere/query-hooks/hooks/pos-drawer';
 import { toCreatePosConfigParams } from '@lumiere/erp-shared/pos-create-params';
 
 import { canPostPosProduct, posCheckoutTotals, posSessionOwner } from './pos-checkout';
@@ -56,6 +56,7 @@ export interface UsePOSReturn {
     sessionId: string;
     setSessionId: (id: string) => void;
     paymentMethods: RegisterMethod[];
+    paymentMethodsLoading: boolean;
     amountScale: number;
     postReceipts: boolean;
     currency: string | null;
@@ -90,7 +91,6 @@ export interface UsePOSReturn {
   activateConfig: (data: Record<string, unknown>) => Promise<void>;
   deactivateConfig: (data: Record<string, unknown>) => Promise<void>;
   openSession: (data: Record<string, unknown>) => Promise<void>;
-  closeSession: (data: Record<string, unknown>) => Promise<void>;
   computeSessionTotals: (data: Record<string, unknown>) => Promise<void>;
 }
 
@@ -156,7 +156,7 @@ export function usePOS(
   const { data: warehouses = [] } = useWarehouses(organizationId, undefined, readSetup, companyId);
   const { data: journals = [] } = useAccountJournals(organizationId, { enabled: readSetup });
   const { data: pricelists = [] } = usePricelists(organizationId);
-  const { data: paymentRows = [] } = usePosPaymentMethods(companyId);
+  const { data: paymentRows = [], isLoading: paymentMethodsLoading } = usePosPaymentMethods(companyId);
   const { data: currencies = [] } = useCurrencies();
   const [posLifecycleError, setPosLifecycleError] = useState<string | null>(
     null,
@@ -182,7 +182,7 @@ export function usePOS(
   const configs = configRows.filter((row) => parseStrictU64(row.companyId) === companyId);
   const sessions = sessionRows.filter((row) => configs.some((config) => String(config.id) === String(row.configId)));
   const registerSessions = sessions.filter((row) =>
-    variantTag(row.state).toLowerCase() === 'opened' && posSessionOwner(row, identity),
+    canCountDrawer(row) && posSessionOwner(row, identity),
   );
   const registerSession = registerSessions.find((row) => String(row.id) === selectedSessionId) ??
     (registerSessions.length === 1 ? registerSessions[0] : undefined);
@@ -211,7 +211,6 @@ export function usePOS(
   const activatePosConfig = useActivatePosConfig(organizationId);
   const deactivatePosConfig = useDeactivatePosConfig(organizationId);
   const openPosSession = useOpenPosSession(organizationId);
-  const closePosSession = useClosePosSession(organizationId, companyId);
   const computePosSessionTotals = useComputePosSessionTotals(organizationId);
 
   const isPosLifecyclePending =
@@ -221,7 +220,6 @@ export function usePOS(
     activatePosConfig.isPending ||
     deactivatePosConfig.isPending ||
     openPosSession.isPending ||
-    closePosSession.isPending ||
     computePosSessionTotals.isPending;
 
   const postReceipts = registerConfig?.updateStockQuantities === 'real_time';
@@ -475,17 +473,6 @@ export function usePOS(
     [openPosSession, requireNumericId, runLifecycle],
   );
 
-  const closeSession = useCallback(
-    (data: Record<string, unknown>) =>
-      runLifecycle(async () => {
-        await closePosSession.mutateAsync({
-          sessionId: requireNumericId(data.sessionId, 'Session ID'),
-          closingBalance: Number(data.closingBalance) || 0,
-        });
-      }),
-    [closePosSession, requireNumericId, runLifecycle],
-  );
-
   const computeSessionTotals = useCallback(
     (data: Record<string, unknown>) =>
       runLifecycle(async () => {
@@ -535,6 +522,7 @@ export function usePOS(
       sessionId: registerSession ? String(registerSession.id) : '',
       setSessionId,
       paymentMethods,
+      paymentMethodsLoading,
       currency,
       amountScale,
       postReceipts,
@@ -563,7 +551,6 @@ export function usePOS(
     activateConfig,
     deactivateConfig,
     openSession,
-    closeSession,
     computeSessionTotals,
   };
 }

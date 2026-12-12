@@ -39,6 +39,8 @@ use crate::sales::pos_config::{pos_config, pos_loyalty_program, pos_payment_meth
 use crate::types::{CardState, PaymentMethodType, PaymentStatus, PosOrderState, SessionState};
 use crate::workflow::authorization::require_workflow_company_access;
 
+#[path = "pos_close.rs"]
+mod pos_close;
 #[path = "pos_effects.rs"]
 mod pos_effects;
 use pos_effects::integrated_register;
@@ -589,6 +591,9 @@ pub fn open_pos_session(
     check_permission(ctx, organization_id, "pos_session", "create")?;
     let config = register_config(ctx, organization_id, config_id)?;
     let money = register_money(ctx, &config, true)?;
+    if integrated_register(&config) {
+        pos_close::variance_limit(ctx, &config, &money)?;
+    }
     let cash_register_balance_start = money.amount(money.count(cash_register_balance_start)?)?;
 
     let existing_session: Vec<_> = ctx
@@ -712,6 +717,9 @@ pub fn compute_pos_session_totals(
     }
     let config = register_config(ctx, organization_id, session.config_id)?;
     let money = register_money(ctx, &config, false)?;
+    if integrated_register(&config) && session.state == SessionState::ClosingControl {
+        return Err("Cannot change a drawer pending manager review".into());
+    }
     let total_entry_encoding =
         money.amount(drawer_entries(ctx, &session, &config, &money)?.cash)?;
 
@@ -732,110 +740,68 @@ pub fn close_pos_session(
     session_id: u64,
     cash_register_balance_end_real: f64,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "pos_session", "close")?;
-    let session = ctx
-        .db
-        .pos_session()
-        .id()
-        .find(&session_id)
-        .ok_or("Session not found")?;
-    if session.organization_id != organization_id {
-        return Err("Session does not belong to this organization".to_string());
-    }
-
-    let config = register_config(ctx, organization_id, session.config_id)?;
-
-    if session.user_id != ctx.sender() {
-        return Err("Only the session opener can close the session".to_string());
-    }
-
-    if session.state != SessionState::Opened && session.state != SessionState::ClosingControl {
-        return Err("Session must be in Opened or Closing Control state".to_string());
-    }
-
-    check_permission(ctx, organization_id, "pos_session", "write")?;
-    let money = register_money(ctx, &config, false)?;
-    let counted = money.count(cash_register_balance_end_real)?;
-    let cash_register_balance_end_real = money.amount(counted)?;
-    let totals = drawer_entries(ctx, &session, &config, &money)?;
-    let entries = totals.cash;
-    let mut methods = Vec::with_capacity(totals.by_method.len());
-    for (id, amount) in totals.by_method {
-        methods.push(serde_json::json!({"methodId": id.to_string(), "net": money.amount(amount)?}));
-    }
-    let cash_register_total_entry_encoding = money.amount(entries)?;
-    let expected = money
-        .count(session.cash_register_balance_start)?
-        .checked_add(entries)
-        .ok_or("Drawer overflow")?;
-    if expected < 0 {
-        return Err("Reconcile the negative drawer balance before closing".into());
-    }
-    let expected_balance = money.amount(expected)?;
-    let variance = money.amount(counted - expected)?;
-    let mut details = match session.metadata.as_deref() {
-        Some(value) => serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(value)
-            .map_err(|_| "Cannot preserve invalid POS session metadata")?,
-        None => serde_json::Map::new(),
-    };
-    details.insert("drawerVersion".to_string(), serde_json::json!(1));
-    details.insert(
-        "expectedBalance".to_string(),
-        serde_json::json!(expected_balance),
-    );
-    details.insert("variance".to_string(), serde_json::json!(variance));
-    details.insert("methods".to_string(), serde_json::Value::Array(methods));
-    let company_id = config.company_id;
-    let old_state = format!("{:?}", session.state);
-    ctx.db.pos_session().id().update(PosSession {
-        state: SessionState::Closed,
-        stop_at: Some(ctx.timestamp),
-        cash_register_balance_end_real,
-        write_uid: ctx.sender(),
-        write_date: ctx.timestamp,
-        cash_register_total_entry_encoding,
-        metadata: Some(serde_json::Value::Object(details).to_string()),
-        ..session
-    });
-
-    ctx.db.pos_config().id().update(PosConfig {
-        last_session_closing_cash: cash_register_balance_end_real,
-        last_session_closing_date: Some(ctx.timestamp),
-        write_uid: ctx.sender(),
-        write_date: ctx.timestamp,
-        ..config
-    });
-
-    write_business_audit(
+    pos_close::submit(
         ctx,
         organization_id,
-        "close_pos_session",
-        AuditLogParams {
-            company_id: Some(company_id),
-            table_name: "pos_session",
-            record_id: session_id,
-            action: "UPDATE",
-            old_values: Some(serde_json::json!({ "state": old_state }).to_string()),
-            new_values: Some(
-                serde_json::json!({
-                    "state": "Closed",
-                    "cash_register_balance_end_real": cash_register_balance_end_real,
-                    "cash_register_total_entry_encoding": cash_register_total_entry_encoding,
-                    "expected_balance": expected_balance,
-                    "variance": variance,
-                })
-                .to_string(),
-            ),
-            changed_fields: vec![
-                "state".to_string(),
-                "cash_register_balance_end_real".to_string(),
-                "cash_register_total_entry_encoding".to_string(),
-            ],
-            metadata: None,
-        },
-    )?;
+        session_id,
+        cash_register_balance_end_real,
+        None,
+    )
+}
 
-    Ok(())
+#[reducer]
+pub fn set_pos_cash_variance_limit(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    config_id: u64,
+    limit: f64,
+) -> Result<(), String> {
+    pos_close::set_limit(ctx, organization_id, company_id, config_id, limit)
+}
+
+#[reducer]
+pub fn request_pos_session_close(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    session_id: u64,
+    cash_register_balance_end_real: f64,
+    variance_reason: String,
+    request_id: String,
+) -> Result<(), String> {
+    pos_close::submit(
+        ctx,
+        organization_id,
+        session_id,
+        cash_register_balance_end_real,
+        Some(pos_close::Request {
+            company_id,
+            variance_reason,
+            request_id,
+        }),
+    )
+}
+
+#[reducer]
+pub fn review_pos_session_close(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    session_id: u64,
+    request_id: String,
+    approve: bool,
+    review_reason: String,
+) -> Result<(), String> {
+    pos_close::review(
+        ctx,
+        organization_id,
+        company_id,
+        session_id,
+        request_id,
+        approve,
+        review_reason,
+    )
 }
 
 fn pos_order_projection_changes(

@@ -594,6 +594,10 @@
       "name": "cancel_ai_embedding_job",
       "shape_fingerprint": "sha256:61f80ab3d154bd33891b5b4739ce5592b963dc41700648c5f69209ce22465413"
     },
+    "erp.cancel_approved_leave": {
+      "name": "cancel_approved_leave",
+      "shape_fingerprint": "sha256:da22ae6bf66dc3ebacd700be1aec7d8ca54466797239a123b4ed308869cb8053"
+    },
     "erp.cancel_budget": {
       "name": "cancel_budget",
       "shape_fingerprint": "sha256:489a0d7d4383c4bdbb8939cb077943a5ca66b98989952a0a0e89564e9da6a195"
@@ -717,6 +721,10 @@
     "erp.claim_hub_with_token": {
       "name": "claim_hub_with_token",
       "shape_fingerprint": "sha256:dd51f85d90d3a948fd786d1e2f2e77d8e53d9f0ab7b09ff025aabef6b54d5c49"
+    },
+    "erp.claim_project_delivery": {
+      "name": "claim_project_delivery",
+      "shape_fingerprint": "sha256:26f371c8aee6f32a9d33d4c94fe83d2c78b87ed509ba04f1d2949f3658f18472"
     },
     "erp.claim_queue_job": {
       "name": "claim_queue_job",
@@ -3246,6 +3254,10 @@
       "name": "queue_mail_from_template",
       "shape_fingerprint": "sha256:0554a4074fcdba9f9e42bb7d58887ffaf8140ca607e44e1db3d0e4f3abbf9620"
     },
+    "erp.queue_project_delivery": {
+      "name": "queue_project_delivery",
+      "shape_fingerprint": "sha256:827dd3e0be2de6a92dd73ad0d9b02dfaaa28691808704d0fc2f1e8096f7708a0"
+    },
     "erp.rate_subscription_usage_events": {
       "name": "rate_subscription_usage_events",
       "shape_fingerprint": "sha256:f175989ceab8c7a23d9985a084d41bc75198733500f4b743ff2f73c9d92530b9"
@@ -3465,6 +3477,10 @@
     "erp.record_privacy_consent": {
       "name": "record_privacy_consent",
       "shape_fingerprint": "sha256:1f7b33ef914fa30f6a4fd69ee70df8a06204491329104e8a0e96fcfbbfd752b0"
+    },
+    "erp.record_project_delivery": {
+      "name": "record_project_delivery",
+      "shape_fingerprint": "sha256:da7d9fe75ab6355dccacf6897a173120d71b196d8ac544032a509458a851f5ed"
     },
     "erp.record_proposal_bid_decision": {
       "name": "record_proposal_bid_decision",
@@ -3730,6 +3746,10 @@
       "name": "request_expense_policy_exception",
       "shape_fingerprint": "sha256:628ed92461861363397072a9b82bf7c700c0f838eadfb520131d65802cefd917"
     },
+    "erp.request_pos_session_close": {
+      "name": "request_pos_session_close",
+      "shape_fingerprint": "sha256:4f9a6ff2c1677c5b23721fcc07bf97899e1f34beefe50d459c4aa35711cfbd34"
+    },
     "erp.request_workflow_subject_snapshot": {
       "name": "request_workflow_subject_snapshot",
       "shape_fingerprint": "sha256:5495da63ae66197c23b96b11d0ce55bdc10d9c936aef805d4077b423c69e84c1"
@@ -3869,6 +3889,10 @@
     "erp.review_message_batch": {
       "name": "review_message_batch",
       "shape_fingerprint": "sha256:2699545202ed4be2a1b62be3b16bb9c3221d4cc1c1664a62e911d0eac2f4b8a2"
+    },
+    "erp.review_pos_session_close": {
+      "name": "review_pos_session_close",
+      "shape_fingerprint": "sha256:31fe41dccb037eaaf0c423917c866d4bac214302cd303c8daf5d1ba0d2eef3ee"
     },
     "erp.review_supplier_intake": {
       "name": "review_supplier_intake",
@@ -5105,6 +5129,10 @@
     "erp.set_member_access": {
       "name": "set_member_access",
       "shape_fingerprint": "sha256:f71c62a02309ec8fa82c1eacabdd7610a51727c5835782ba64cfeb85bb2948af"
+    },
+    "erp.set_pos_cash_variance_limit": {
+      "name": "set_pos_cash_variance_limit",
+      "shape_fingerprint": "sha256:49458cc4734e9b20dd1ca55da74844d45963ceae333b4d27a0f6414f0d12a1d9"
     },
     "erp.set_project_active": {
       "name": "set_project_active",
@@ -6600,6 +6628,14 @@
       "current_operations_fingerprint": "sha256:adf153496d4728fb6c04a442d78f4bc6fe619006fffcfdf8de471daf9e970dd6",
       "operation_count": 1536,
       "reason": "release on top of v0.3.188: add evaluate_ai_work_program_recipe; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.189",
+      "previous_ir_sha256": "sha256:cdf61804f9a84d64e47325901a485238b4b65f9e59665770eea6e7ad28b32093",
+      "previous_operations_fingerprint": "sha256:adf153496d4728fb6c04a442d78f4bc6fe619006fffcfdf8de471daf9e970dd6",
+      "current_operations_fingerprint": "sha256:aa54be9f1b779acba23aebdfbe13d6dc09afcfc0a106f98f32ee914ae33b2712",
+      "operation_count": 1543,
+      "reason": "release on top of v0.3.189: add cancel_approved_leave, claim_project_delivery, queue_project_delivery, record_project_delivery, request_pos_session_close, review_pos_session_close, set_pos_cash_variance_limit; change the shape of none"
     }
   ]
 }

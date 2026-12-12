@@ -157,7 +157,7 @@ mod amounts {
 // An actual refund resolves these keys in the posted source, never in today's
 // product or payment account mappings.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
-enum Source {
+pub(super) enum Source {
     Cash(u64),
     Clearing(u64),
     Revenue(u64),
@@ -760,8 +760,8 @@ fn source_accounts(
     Ok(accounts)
 }
 
-fn posting_key(order: &PosOrder) -> String {
-    format!("pos-entry:{}", order.id)
+pub(super) fn posting_key(order_id: u64) -> String {
+    format!("pos-entry:{order_id}")
 }
 
 fn create_entry(
@@ -769,7 +769,7 @@ fn create_entry(
     order: &PosOrder,
     original: Option<&PosOrder>,
 ) -> Result<u64, String> {
-    let key = posting_key(order);
+    let key = posting_key(order.id);
     let params = CreateAccountMoveParams {
         idempotency_key: key.clone(),
         company_id: Some(order.company_id),
@@ -955,7 +955,7 @@ pub(crate) fn posting_changes(
         json!({"sequence_key":sequence.sequence_key}),
         &sequence,
     )?);
-    let key = posting_key(order);
+    let key = posting_key(order.id);
     let id = receipt_id(
         order.organization_id,
         order.company_id,

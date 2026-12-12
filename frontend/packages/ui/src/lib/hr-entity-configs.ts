@@ -24,6 +24,7 @@ export const leaveRequestStatusBadges = (t: TFunction) => ({
     Confirm: "outline",
     ValidatedOne: "outline",
     Validated: "default",
+    Cancelled: "secondary",
     Refused: "destructive",
   },
   badgeLabels: {
@@ -31,6 +32,7 @@ export const leaveRequestStatusBadges = (t: TFunction) => ({
     Confirm: t("hr.leaveRequests.states.Confirm"),
     ValidatedOne: t("hr.leaveRequests.states.ValidatedOne"),
     Validated: t("hr.leaveRequests.states.Validated"),
+    Cancelled: t("hr.leaveCancellation.cancelled", { defaultValue: "Cancelled" }),
     Refused: t("hr.leaveRequests.states.Refused"),
   },
 }) as const
@@ -246,6 +248,7 @@ export const leaveRequestsTableConfig = (t: TFunction): EntityViewConfig => ({
           { value: "ValidatedOne", label: t("hr.leaveRequests.filters.state.options.ValidatedOne") },
           { value: "Validated", label: t("hr.leaveRequests.filters.state.options.Validated") },
           { value: "Refused", label: t("hr.leaveRequests.filters.state.options.Refused") },
+          { value: "Cancelled", label: t("hr.leaveCancellation.cancelled", { defaultValue: "Cancelled" }) },
         ],
       },
     ],

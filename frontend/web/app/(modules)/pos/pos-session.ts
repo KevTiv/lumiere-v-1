@@ -1,4 +1,6 @@
 import { variantTag } from '@lumiere/erp-workflows';
+import { canCountDrawer } from '@lumiere/query-hooks/hooks/pos-drawer';
+import type { RBACContext } from '@lumiere/ui/lib/rbac-types';
 
 type Row = Record<string, unknown>;
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -46,10 +48,14 @@ export function isPosSessionOpen(session: Row): boolean {
   return state === 'opened' || state === 'closingcontrol' || state === 'openingcontrol';
 }
 
-/** The reducer accepts close from these states only. */
-export function posSessionCanClose(session: Row): boolean {
-  const state = variantTag(session.state).toLowerCase();
-  return state === 'opened' || state === 'closingcontrol';
+/** A pending drawer can only be released by manager review. */
+export const posSessionCanClose = canCountDrawer;
+
+/** General cashier grants must not expose the independent drawer controls. */
+export function canManageDrawer({ checkPermission, isAdmin, permissionsReady }: Pick<RBACContext, 'checkPermission' | 'isAdmin' | 'permissionsReady'>) {
+  if (permissionsReady === false || !checkPermission('pos_config', 'write').allowed) return false;
+  const approval = checkPermission('pos_session', 'approve');
+  return approval.allowed && (isAdmin() || approval.rule?.resource === 'pos_session');
 }
 
 /** Cash counted at close minus cash at open, when the session has been counted. */

@@ -99,8 +99,7 @@ impl ScheduledService {
         &self.client
     }
 
-    /// Call one generated-contract reducer under this service's tenant scope.
-    pub(crate) async fn call(&self, reducer: &str, args: Value) -> anyhow::Result<()> {
+    fn check_placement(&self) -> anyhow::Result<()> {
         let current = self
             .placements
             .resolve(self.organization_id)
@@ -112,6 +111,24 @@ impl ScheduledService {
                 "scheduled service placement is stale or fenced"
             ));
         }
+        Ok(())
+    }
+
+    /// External work may outlive initial discovery. Recheck both the native
+    /// service identity and the placement fence immediately before dispatch.
+    pub(crate) async fn revalidate(&self) -> anyhow::Result<()> {
+        crate::service_identity::verify_registered_service_identity(
+            &self.client,
+            self.organization_id,
+            self.service_name,
+        )
+        .await?;
+        self.check_placement()
+    }
+
+    /// Call one generated-contract reducer under this service's tenant scope.
+    pub(crate) async fn call(&self, reducer: &str, args: Value) -> anyhow::Result<()> {
+        self.check_placement()?;
         if !self.permits(reducer) {
             return Err(anyhow::anyhow!(
                 "scheduled service '{}' cannot invoke reducer '{reducer}'",
@@ -168,9 +185,12 @@ fn service_permits(service_name: &str, reducer: &str) -> bool {
         crate::service_identity::HR_WORKER_SERVICE => {
             reducer == "apply_pending_hr_integration_intents"
         }
-        crate::service_identity::PROJECT_WORKER_SERVICE => {
-            reducer == "apply_pending_project_integration_intents"
-        }
+        crate::service_identity::PROJECT_WORKER_SERVICE => matches!(
+            reducer,
+            "apply_pending_project_integration_intents"
+                | "claim_project_delivery"
+                | "record_project_delivery"
+        ),
         _ => false,
     }
 }
@@ -213,6 +233,9 @@ fn validate_scheduled_operation_scope(
 /// Start a bounded polling worker and its internal health endpoint.
 pub async fn serve(spec: IntegrationWorkerSpec) -> anyhow::Result<()> {
     let config = Config::from_nonreporting_worker_env()?;
+    let deliveries = (spec.service_name == crate::service_identity::PROJECT_WORKER_SERVICE)
+        .then(crate::project_integration_worker::ProjectDeliveries::from_env)
+        .transpose()?;
     let token_env = format!("STDB_{}_WORKER_TOKEN", spec.env_prefix);
     let worker_token = config.require_dedicated_worker_token(&token_env)?;
     let port = std::env::var(format!("LUMIERE_{}_WORKER_PORT", spec.env_prefix))
@@ -260,6 +283,7 @@ pub async fn serve(spec: IntegrationWorkerSpec) -> anyhow::Result<()> {
                     batch,
                     reducer_name,
                     service_name,
+                    deliveries.as_ref(),
                 )
                 .await
             }
@@ -304,6 +328,7 @@ async fn process_batch(
     batch: u32,
     reducer_name: &str,
     service_name: &'static str,
+    deliveries: Option<&crate::project_integration_worker::ProjectDeliveries>,
 ) -> anyhow::Result<()> {
     let mut failures = 0;
     for organization_id in org_ids {
@@ -312,7 +337,11 @@ async fn process_batch(
                 ScheduledService::authorize(state, *organization_id, service_name).await?;
             service
                 .call(reducer_name, json!([organization_id, batch]))
-                .await
+                .await?;
+            if let Some(deliveries) = deliveries {
+                deliveries.dispatch(&service, batch).await?;
+            }
+            Ok::<_, anyhow::Error>(())
         }
         .await;
         if let Err(error) = result {
@@ -331,6 +360,7 @@ async fn process_batch(
 mod tests {
     use super::{readiness_status, service_permits, validate_scheduled_operation_scope};
     use axum::http::StatusCode;
+    use serde_json::json;
 
     #[test]
     fn integration_worker_is_unready_until_a_batch_succeeds() {
@@ -350,6 +380,39 @@ mod tests {
         );
         let unscoped = stdb_client::reducer_contract("apply_global_migrations").expect("contract");
         assert!(validate_scheduled_operation_scope(unscoped, &serde_json::json!([]), 7).is_err());
+    }
+
+    #[test]
+    fn project_delivery_operations_require_the_project_identity_and_bound_scope() {
+        let key = "a".repeat(64);
+        for (operation, args) in [
+            (
+                "claim_project_delivery",
+                json!([7, 11, 42, "google_calendar", key]),
+            ),
+            (
+                "record_project_delivery",
+                json!([7, 11, 42, "google_calendar", key, "verified", "revision-1"]),
+            ),
+        ] {
+            let contract = stdb_client::reducer_contract(operation).expect("delivery contract");
+            assert_eq!(contract.company_position, Some(1));
+            assert!(validate_scheduled_operation_scope(contract, &args, 7).is_ok());
+            assert!(validate_scheduled_operation_scope(contract, &args, 8).is_err());
+            stdb_client::ReducerCall::from_name(operation, args).expect("delivery arguments");
+            assert!(service_permits(
+                crate::service_identity::PROJECT_WORKER_SERVICE,
+                operation
+            ));
+            assert!(!service_permits(
+                crate::service_identity::HR_WORKER_SERVICE,
+                operation
+            ));
+            assert!(!service_permits(
+                crate::service_identity::EXPENSE_WORKER_SERVICE,
+                operation
+            ));
+        }
     }
 
     #[test]

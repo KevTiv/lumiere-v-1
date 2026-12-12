@@ -66,15 +66,23 @@ test("future hires do not extend all history and future-only ranges have no snap
   }
 })
 
-test("approved leave shows the cancellation limitation only after final approval", () => {
+test("approval timeline distinguishes eligible requests and retained cancellation history", () => {
   const timeline = (state: unknown) =>
     renderToStaticMarkup(createElement(LeaveApprovalTimelinePanel, { record: { state } }))
   for (const state of ["Validated", { tag: "Validated" }, { validated: [] }]) {
     const html = timeline(state)
-    assert.match(html, /Cancellation is unavailable here/)
+    assert.match(html, /A manager can cancel approved leave/)
     assert.doesNotMatch(html, /\[object Object\]/)
   }
-  for (const state of ["Draft", "Confirm", { tag: "ValidatedOne" }, "Refused"]) {
-    assert.doesNotMatch(timeline(state), /Cancellation is unavailable here/)
+  assert.match(timeline({ cancelled: [] }), /original approvals are retained/)
+  for (const state of ["Draft", "Confirm", { tag: "ValidatedOne" }, "Refused", "Cancelled"]) {
+    assert.doesNotMatch(timeline(state), /A manager can cancel approved leave/)
   }
+})
+
+test("cancelled and deleted leave do not add to usage", () => {
+  const dateFrom = stamp("2012-01-03T23:59:59Z")
+  assert.equal(leaveInHistory({ dateFrom, state: "Validated" }, period), true)
+  assert.equal(leaveInHistory({ dateFrom, state: { tag: "Cancelled" } }, period), false)
+  assert.equal(leaveInHistory({ dateFrom, state: "Validated", deleted_at: 4n }, period), false)
 })

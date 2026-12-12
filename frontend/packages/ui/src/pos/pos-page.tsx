@@ -210,6 +210,7 @@ export interface POSPageProps {
     sessionId: string
     setSessionId: (id: string) => void
     paymentMethods: readonly RegisterMethod[]
+    paymentMethodsLoading: boolean
     currency: string | null
     canCharge: boolean
     isCharging: boolean
@@ -438,7 +439,11 @@ export function POSPage({
           {register.needsReconciliation && register.sessionId ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <p className="w-full">{t("pos.payment.pendingOrder", { amount: fmt(register.pendingTotal ?? 0) })}</p>
-              <Button size="sm" disabled={register.isCharging} onClick={() => void register.checkReceipt()}>
+              <Button
+                size="sm"
+                disabled={register.isCharging || register.paymentMethodsLoading}
+                onClick={() => void register.checkReceipt()}
+              >
                 {t("pos.payment.checkReceipt")}
               </Button>
               {register.retryCheckout && (
