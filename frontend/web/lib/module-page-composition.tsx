@@ -68,6 +68,7 @@ import {
   queryBuilderDraftFromWidget,
   type QueryBuilderDraft,
 } from "@/app/(modules)/reports/query-builder-definition";
+import { useShopSalesFilters } from "../hooks/use-shop-sales-filters";
 import { useDashboardDrill } from "../hooks/use-dashboard-drill";
 import { useStoredDashboardDataSources } from "@/hooks/use-stored-dashboard-data-sources";
 import { usesSalesCustomDimension } from "./sale-order-custom-fields";
@@ -391,7 +392,7 @@ function ScopedModulePageHost({
     ],
     [displayedSavedIds, savedById],
   );
-  const { dataSources, sourceStates, customDimensions } = useStoredDashboardDataSources(
+  const { dataSources, sourceStates, customDimensions, canReadShopSales } = useStoredDashboardDataSources(
     BigInt(scope.organizationId),
     models,
     {
@@ -422,6 +423,7 @@ function ScopedModulePageHost({
       return null;
     }
   }, [historyBounds, rawPeriod, periodTimeZone]);
+  const shopSales = useShopSalesFilters(`${scopeKey}:${moduleId}:${pageId}`, dataSources, sourceStates, canReadShopSales && !!bounds);
   const drill = useDashboardDrill(scope.identity, scope.organizationId, scope.companyId);
   const resolution = useMemo(
     () =>
@@ -431,6 +433,7 @@ function ScopedModulePageHost({
         dataSources,
         {
           ...drill,
+          shopSalesFilters: shopSales.filters,
           timeZone: periodTimeZone,
           sourceStates,
           customDimensions,
@@ -438,7 +441,7 @@ function ScopedModulePageHost({
           endMs: bounds?.endMs ?? undefined,
         },
       ),
-    [savedRows, displayedSavedIds, dataSources, sourceStates, customDimensions, bounds, drill, periodTimeZone],
+    [savedRows, displayedSavedIds, dataSources, sourceStates, customDimensions, bounds, drill, periodTimeZone, shopSales.filters],
   );
   const renderedById = useMemo(
     () => new Map(resolution.widgets.map((widget) => [widget.id, widget])),
@@ -720,6 +723,7 @@ function ScopedModulePageHost({
         {!layout.error && displayedSavedIds.length > 0 && savedCatalogState.status === "error" && (
           <ModuleDataNotice state={savedCatalogState} />
         )}
+        {shopSales.controls}
         <PageComposition
           value={layout.error ? null : (layout.data?.layout?.widgets ?? null)}
           defaultValue={defaultValue}

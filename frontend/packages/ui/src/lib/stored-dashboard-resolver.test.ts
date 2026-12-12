@@ -505,3 +505,65 @@ describe("saved chart sources", () => {
     expect(result.widgets[0]).toMatchObject({ type: "kpi", data: { value: "RWF 750" } })
   })
 })
+
+describe("viewer-scoped Shop Sales", () => {
+  const daily = {
+    ...baseWidget, widgetType: "Chart", model: "shop_sales_rwf", groupBy: "day_product",
+    fields: ["amount_rwf"], configuration: strictBinding("sale_date", "amount_rwf"), limit: 1,
+  }
+  const drillScope = {
+    companyId: "4097", identity: "viewer", organizationId: "1", canRead: () => true,
+  }
+  const sale = {
+    id: "50", companyId: "4097", product: "Eggs", productKey: "id:1", shop: "A", amountRwf: 300,
+    saleDate: "2026-03-08", dayProduct: "2026-03-08 · Eggs",
+  }
+  const data = { shop_sales_rwf: [
+    sale,
+    { ...sale, id: "49", shop: "B" },
+    { ...sale, id: "48", product: "Milk", productKey: "id:2", amountRwf: 500, dayProduct: "2026-03-08 · Milk" },
+    { ...sale, id: "47", saleDate: "2026-03-09", dayProduct: "2026-03-09 · Eggs" },
+  ] }
+
+  it("uses the same dates, shop, amount and source IDs at either width, including groups beyond the chart limit", () => {
+    const options = {
+      drillScope, startMs: Date.parse(sale.saleDate), endMs: Date.parse("2026-03-09"),
+      shopSalesFilters: { shop: "A", productKey: "" },
+    }
+    for (const width of [4, 12]) {
+      const result = resolveStoredDashboard([{ ...daily, width }], [1], data, options)
+      const chart = result.widgets[0]!
+      expect(chart.width).toBe(width === 4 ? "1/3" : "full")
+      expect(chart.sourceRecords?.shopSales).toEqual({ visibleGroups: 1, totalRwf: 800 })
+      expect([...chart.sourceRecords!.byCategory.values()].flat().map((row) => row.id)).toEqual(["48", "50"])
+    }
+    const result = resolveStoredDashboard([daily], [1], data, {
+      ...options, shopSalesFilters: { shop: "A", productKey: "id:1" },
+    })
+    expect(result.widgets[0]?.sourceRecords?.byCategory.get(sale.dayProduct)?.map(({ id }) => id)).toEqual(["50"])
+    const intersection = resolveStoredDashboard([{ ...daily, domain: JSON.stringify({ shop: "B" }) }], [1], data, options)
+    expect(intersection.state).toBe("empty")
+    expect(intersection.widgets[0]?.sourceRecords).toBeUndefined()
+  })
+
+  it("drops cached Shop Sales when permission or operating company changes", () => {
+    for (const scope of [{ ...drillScope, canRead: () => false }, { ...drillScope, companyId: "2" }]) {
+      const result = resolveStoredDashboard([daily], [1], data, { drillScope: scope })
+      expect(result.state).toBe("denied")
+      expect(result.widgets).toEqual([])
+      expect(result.sourceStates.shop_sales_rwf?.rowCount).toBe(0)
+    }
+  })
+
+  it("never renders denied or incomplete source rows and suppresses denied counts", () => {
+    for (const status of ["denied", "partial"] as const) {
+      const result = resolveStoredDashboard([daily], [1], data, {
+        drillScope, sourceStates: { shop_sales_rwf: { status, rowCount: 4 } },
+      })
+      expect(result.state).toBe(status)
+      expect(result.widgets).toEqual([])
+      expect(storedDashboardExportGate(result).allowed).toBe(false)
+      if (status === "denied") expect(result.sourceStates.shop_sales_rwf?.rowCount).toBe(0)
+    }
+  })
+})

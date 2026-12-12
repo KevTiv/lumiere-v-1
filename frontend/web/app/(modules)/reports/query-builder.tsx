@@ -29,6 +29,7 @@ import {
   useCreateDashboardWidget,
 } from "@lumiere/query-hooks/hooks/reports"
 import { SHOP_SALES_MODEL } from "@lumiere/ui/lib/stored-dashboard-drill-target"
+import { useDashboardDrill } from "@/hooks/use-dashboard-drill"
 import { useStoredDashboardDataSources } from "@/hooks/use-stored-dashboard-data-sources"
 import { Plus, Save, Trash2 } from "lucide-react"
 import { queryBuilderSourceState } from "./query-builder-source-state"
@@ -178,6 +179,7 @@ export function QueryBuilder({
     [timeField, aggregation, aggField],
   )
 
+  const { drillScope } = useDashboardDrill(identity, organizationId.toString(), companyId?.toString())
   const previewResolution = useMemo(() => {
     if (!model || historyBounds === null) return null
     if (widgetKind === "chart" && !groupBy) return null
@@ -203,6 +205,7 @@ export function QueryBuilder({
     }
 
     return resolveStoredDashboard([syntheticRow], [0], dataSources, {
+      drillScope: model === SHOP_SALES_MODEL ? drillScope : undefined,
       sourceStates,
       customDimensions,
       timeZone,
@@ -227,6 +230,7 @@ export function QueryBuilder({
     customDimensions,
     historyBounds,
     timeZone,
+    drillScope,
     t,
   ])
 

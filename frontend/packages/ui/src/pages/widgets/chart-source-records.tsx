@@ -30,6 +30,16 @@ export function ChartSourceRecords({
   const records = selected === null ? undefined : source.byCategory.get(selected)
   return (
     <div className="mt-2 min-w-0 text-sm">
+      {source.shopSales && (
+        <p className="mb-2 text-xs text-muted-foreground" role="status">
+          {source.shopSales.totalRwf != null && t("reports.placement.total", {
+            total: source.shopSales.totalRwf.toLocaleString(),
+          })}
+          {source.shopSales.visibleGroups < categories.length && " " + t("reports.placement.groups", {
+            visible: source.shopSales.visibleGroups, total: categories.length,
+          })}
+        </p>
+      )}
       <div className="flex min-w-0 items-center gap-2">
         <label className="shrink-0 text-muted-foreground" htmlFor={id}>
           {t("reports.chartRecords.title")}

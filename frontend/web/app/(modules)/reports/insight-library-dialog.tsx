@@ -15,6 +15,7 @@ import {
 } from "@lumiere/ui/components/select"
 import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
+import { dashboardAudience } from "@/lib/dashboard-publication"
 import { dashboardUsesWidget } from "@/lib/dashboard-record-scope"
 import { QueryBuilder, type QueryBuilderStatus } from "./query-builder"
 import { queryBuilderDraftFromWidget } from "./query-builder-definition"
@@ -61,7 +62,7 @@ export function InsightLibraryDialog({
   const availableDashboards =
     canAttach && dashboardState.status === "ready"
       ? dashboards.filter(
-          (dashboard) => !dashboardUsesWidget(dashboard, widgetId),
+          (dashboard) => !dashboardUsesWidget(dashboard, widgetId) && dashboardAudience(dashboard as unknown as Record<string, unknown>),
         )
       : []
   const targetDashboard = availableDashboards.find(

@@ -1,6 +1,11 @@
 "use client"
 
 import { ErpModalBody, ErpModalContent, ErpModalHeader, ModalStack } from "@lumiere/ui/components/erp-modal"
+import { usePersonalDashboard } from "@/hooks/use-personal-dashboard"
+import { useShopSalesFilters } from "@/hooks/use-shop-sales-filters"
+import { SHOP_SALES_MODEL } from "@lumiere/ui/lib/stored-dashboard-drill-target"
+import { publishedDashboard, dashboardAudience, parseDashboardAudience } from "@/lib/dashboard-publication"
+import { DashboardLayoutEditor } from "./dashboard-layout-editor"
 import { useDashboardDrill } from "@/hooks/use-dashboard-drill"
 import { useCompanyHandoff } from "@/lib/use-company-handoff"
 import { serializeHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
@@ -174,7 +179,7 @@ import { ReportStart, ReportResult } from "./report-workspace"
 import { reportWorkspaceHref, scopedReports, selectedReport, reportCanDownload, reportTag } from "./report-workspace-model"
 import { statementKindForReportType } from "@lumiere/query-hooks/hooks/read-ui-rows"
 import { formatStatementAmount } from "./statement-tree"
-import { dashboardRecordIdInCompany } from "@/lib/dashboard-record-scope"
+import { dashboardRecordIdInCompany, dashboardUsesWidget } from "@/lib/dashboard-record-scope"
 
 export { REPORTS_UI_REDUCERS } from "@/lib/reports-ui-reducers"
 
@@ -283,6 +288,13 @@ function ReportsClientLoaded({
     [orgId, operatingCompanyId],
   )
   const insightScopeKey = `${identity ?? ""}:${insightScope.organizationId}:${insightScope.companyId}`
+  useEffect(() => {
+    setViewDashboardId(null)
+    setShareDashboardOpen(false)
+    setShareDashboardId(null)
+    setAddWidgetOpen(false)
+    setUpdateLayoutOpen(false)
+  }, [insightScopeKey])
   const canReadInsights = permissionsReady !== false &&
     Boolean(identity && operatingCompanyId) &&
     checkPermission("dashboard_widget", "read").allowed &&
@@ -365,39 +377,60 @@ function ReportsClientLoaded({
     [reportTemplates],
   )
 
+  const scopedWidgets = useMemo(() => canReadInsights
+    ? dashboardWidgets.filter((row) => dashboardRecordIdInCompany(row, insightScope) !== null) as unknown as DashboardRecord[]
+    : [], [canReadInsights, dashboardWidgets, insightScope])
+  const scopedDashboards = useMemo(() => insightDashboardState.status === "ready"
+    ? dashboards.filter((row) => dashboardRecordIdInCompany(row, insightScope) !== null) as unknown as DashboardRecord[]
+    : [], [insightDashboardState.status, dashboards, insightScope])
+  const sharing = scopedDashboards.find((row) => String(row.id) === shareDashboardId)
+  const currentAudience = sharing && dashboardAudience(sharing)
+  const canWriteDashboard = checkPermission("dashboard", "write").allowed
+  const attachableDashboards = useMemo(() => canWriteDashboard
+    ? scopedDashboards.filter((row) => dashboardAudience(row)).map((row) => ({
+      id: String(row.id), name: String(row.name ?? row.id),
+    }))
+    : [], [canWriteDashboard, scopedDashboards])
   const widgetSelectOptions = useMemo(
     () =>
-      dashboardWidgets.map((row) => ({
+      scopedWidgets.map((row) => ({
         value: String(row.id ?? ""),
         label: `${String(row.name ?? row.id)} (id ${String(row.id)})`,
       })),
-    [dashboardWidgets],
+    [scopedWidgets],
   )
 
-  const viewDashboard = useMemo(
-    () =>
-      viewDashboardId == null
-        ? null
-        : (dashboards.find((row) => String(row.id) === viewDashboardId) as
-          | Record<string, unknown>
-          | undefined) ?? null,
-    [dashboards, viewDashboardId],
+  const viewDashboard = scopedDashboards.find((row) => String(row.id) === viewDashboardId) ?? null
+  const layout = useMemo(() => viewDashboard ? publishedDashboard(viewDashboard, scopedWidgets) : null,
+    [viewDashboard, scopedWidgets])
+  const personal = usePersonalDashboard(
+    canReadInsights && checkPermission("module:reports", "read").allowed,
+    { ...insightScope, identity: identity ?? "" },
+    viewDashboardId, layout,
   )
+  const dashboardRows = personal.display?.widgets ?? []
+  const reloadDashboard = async () => {
+    const result = await dashboardsQuery.refetch()
+    if (result.error || !viewDashboardId) return null
+    const row = result.data?.find((item) => dashboardRecordIdInCompany(item, insightScope) === viewDashboardId)
+    return row ? publishedDashboard(row as unknown as DashboardRecord, scopedWidgets) : null
+  }
 
   const viewDashboardModels = useMemo(() => {
     if (!viewDashboard) return []
     return widgetModelsForDashboard(
       viewDashboard,
-      dashboardWidgets as unknown as DashboardRecord[],
+      dashboardRows,
     )
-  }, [viewDashboard, dashboardWidgets])
+  }, [viewDashboard, dashboardRows])
 
-  const customGroupSelected = dashboardWidgets.some((widget) =>
+  const customGroupSelected = dashboardRows.some((widget) =>
     ((viewDashboard?.widgetIds ?? viewDashboard?.widget_ids) as Array<unknown> | undefined)
       ?.some((id) => String(id) === String(widget.id))
     && usesSalesCustomDimension(widget),
   )
   const {
+    canReadShopSales,
     dataSources: storedDashboardDataSources,
     sourceStates: storedDashboardSourceStates,
     customDimensions: storedDashboardCustomDimensions,
@@ -408,13 +441,22 @@ function ReportsClientLoaded({
   } = useStoredDashboardDataSources(orgId, viewDashboardModels, {
     companyId: operatingCompanyId?.toString(),
     identity: identity ?? undefined,
-    enabled: Boolean(identity && operatingCompanyId),
+    enabled: Boolean(viewDashboard && canReadInsights),
     includeSaleOrderCustomFields: customGroupSelected,
   })
 
+  const shopSales = useShopSalesFilters(
+    `${insightScopeKey}:${viewDashboardId}`, storedDashboardDataSources, storedDashboardSourceStates, canReadShopSales,
+  )
+  const dashboardTimeZone = useMemo(() => {
+    const requested = searchParams?.get("periodTimeZone") ?? "UTC"
+    try {
+      return new Intl.DateTimeFormat("en", { timeZone: requested }).resolvedOptions().timeZone
+    } catch { return "UTC" }
+  }, [searchParams])
   const viewDashboardTimeRange = useMemo(
-    () => (viewDashboardRange === "all" ? undefined : timeRangeToMs(viewDashboardRange)),
-    [viewDashboardRange],
+    () => (viewDashboardRange === "all" ? undefined : timeRangeToMs(viewDashboardRange, new Date(), dashboardTimeZone)),
+    [viewDashboardRange, dashboardTimeZone],
   )
 
   const storedDashboardResolution = useMemo(() => {
@@ -423,26 +465,33 @@ function ReportsClientLoaded({
       | Array<bigint | number>
       | undefined
     return resolveStoredDashboard(
-      dashboardWidgets as unknown as Record<string, unknown>[],
+      dashboardRows,
       widgetIds ?? [],
       storedDashboardDataSources,
       {
         ...(viewDashboardTimeRange ?? {}),
         sourceStates: storedDashboardSourceStates,
+        shopSalesFilters: shopSales.filters,
+        timeZone: dashboardTimeZone,
         customDimensions: storedDashboardCustomDimensions,
         ...dashboardDrill,
       },
     )
-  }, [viewDashboard, dashboardWidgets, storedDashboardDataSources, storedDashboardSourceStates, storedDashboardCustomDimensions, viewDashboardTimeRange, dashboardDrill])
+  }, [viewDashboard, dashboardRows, shopSales.filters, dashboardTimeZone, storedDashboardDataSources, storedDashboardSourceStates, storedDashboardCustomDimensions, viewDashboardTimeRange, dashboardDrill])
 
   const storedDashboardExport = useMemo(
-    () => storedDashboardResolution
+    () => storedDashboardResolution && layout?.complete
       ? storedDashboardExportGate(storedDashboardResolution)
       : { allowed: false, reason: "No dashboard is selected." },
-    [storedDashboardResolution],
+    [storedDashboardResolution, layout?.complete],
   )
 
   const storedDashboardRef = useRef<HTMLDivElement>(null)
+  const exportWidgets = useMemo(() => dashboardRows.map((widget) =>
+    widget.model === SHOP_SALES_MODEL && shopSales.filters
+      ? { ...widget, domain: JSON.stringify({ saved: widget.domain ?? null, selection: shopSales.filters }) }
+      : widget,
+  ), [dashboardRows, shopSales.filters])
   const storedDashboardProvenance = useMemo(() => {
     if (!viewDashboard) return undefined
     return reportExportSourceProvenance({
@@ -451,15 +500,13 @@ function ReportsClientLoaded({
       dashboardId: (viewDashboard.id ?? "") as string | number | bigint,
       model: [...viewDashboardModels].sort().join(","),
       domain: JSON.stringify(
-        (dashboardWidgets as unknown as Record<string, unknown>[])
-          .filter((widget) => ((viewDashboard.widgetIds ?? viewDashboard.widget_ids) as Array<string | number | bigint> | undefined)
-            ?.some((id) => String(id) === String(widget.id)))
+        exportWidgets
           .map((widget) => ({ id: String(widget.id ?? ""), domain: widget.domain ?? null, configuration: widget.configuration ?? null })),
       ),
       ...(viewDashboardTimeRange ?? {}),
-      timeZone: "UTC", period: serializeHistoryPeriod(viewDashboardRange), endExclusive: true,
+      timeZone: dashboardTimeZone, period: serializeHistoryPeriod(viewDashboardRange), endExclusive: true,
     })
-  }, [dashboardWidgets, operatingCompanyId, orgId, viewDashboard, viewDashboardModels, viewDashboardTimeRange, viewDashboardRange])
+  }, [exportWidgets, dashboardTimeZone, operatingCompanyId, orgId, viewDashboard, viewDashboardModels, viewDashboardTimeRange, viewDashboardRange])
   const handleStoredDashboardExport = useCallback(async () => {
     if (!storedDashboardRef.current || !viewDashboard || !storedDashboardExport.allowed) return
     await exportDashboardToPng(
@@ -888,6 +935,8 @@ function ReportsClientLoaded({
           },
           {
             id: "add-widget",
+            permission: { resource: "dashboard", action: "write" },
+            isApplicable: ([row]) => canReadInsights && Boolean(row && dashboardRecordIdInCompany(row, insightScope) && dashboardAudience(row)),
             label: t("reports.actions.addWidget"),
             icon: Plus,
             requiresSelection: true,
@@ -900,6 +949,8 @@ function ReportsClientLoaded({
           },
           {
             id: "share-dashboard",
+            permission: { resource: "dashboard", action: "write" },
+            isApplicable: ([row]) => Boolean(row && dashboardRecordIdInCompany(row, insightScope) && dashboardAudience(row)),
             label: t("reports.actions.shareDashboard"),
             icon: Share2,
             requiresSelection: true,
@@ -913,7 +964,7 @@ function ReportsClientLoaded({
         ],
       },
     }
-  }, [t])
+  }, [t, canReadInsights, insightScope])
 
   const dashboardWidgetsEntityConfig = useMemo((): EntityViewConfig => {
     const base = dashboardWidgetsTableConfig(t)
@@ -938,6 +989,10 @@ function ReportsClientLoaded({
           },
           {
             id: "update-layout",
+            permission: { resource: "dashboard_widget", action: "write" },
+            isApplicable: ([row]) => canReadInsights && insightDashboardState.status === "ready"
+              && Boolean(row && dashboardRecordIdInCompany(row, insightScope))
+              && !dashboards.some((dashboard) => dashboardUsesWidget(dashboard, String(row?.id))),
             label: t("reports.actions.updateLayout"),
             icon: Grid3X3,
             requiresSelection: true,
@@ -951,7 +1006,7 @@ function ReportsClientLoaded({
         ],
       },
     }
-  }, [t, canReadInsights, insightScope, insightScopeKey])
+  }, [t, canReadInsights, insightScope, insightScopeKey, insightDashboardState.status, dashboards])
 
   const { locale } = useCurrencyFormat()
   const reportOutputConfig = useMemo((): EntityViewConfig => {
@@ -1203,7 +1258,7 @@ function ReportsClientLoaded({
               <QueryBuilder
                 organizationId={orgId}
                 companyId={operatingCompanyId}
-                dashboards={dashboards}
+                dashboards={attachableDashboards}
                 status={queryBuilderStatus}
                 onStatusChange={setQueryBuilderStatus}
               />
@@ -1234,7 +1289,7 @@ function ReportsClientLoaded({
       analyticsMetricFormConfig,
       reports,
       trialBalances,
-      dashboards,
+      attachableDashboards,
       queryBuilderStatus,
       companies,
       operatingCompanyId,
@@ -1257,10 +1312,10 @@ function ReportsClientLoaded({
       "report-templates": reportTemplates as unknown as Record<string, unknown>[],
       "scheduled-reports": scheduledReports as unknown as Record<string, unknown>[],
       "analytics-metrics": analyticsMetrics as unknown as Record<string, unknown>[],
-      dashboards: dashboards as unknown as Record<string, unknown>[],
-      "dashboard-widgets": dashboardWidgets as unknown as Record<string, unknown>[],
+      dashboards: scopedDashboards,
+      "dashboard-widgets": scopedWidgets,
     }),
-    [reports, filteredTrialBalances, reportTemplates, scheduledReports, analyticsMetrics, dashboards, dashboardWidgets],
+    [reports, filteredTrialBalances, reportTemplates, scheduledReports, analyticsMetrics, scopedDashboards, scopedWidgets],
   )
 
   const handleFormSubmit = async (
@@ -1565,15 +1620,6 @@ function ReportsClientLoaded({
             dashboardId: selectedDashboardId,
             widgetId,
           })
-          await updateWidgetLayout.mutateAsync({
-            widgetId,
-            layout: {
-              x: Number(formData.x ?? 0),
-              y: Number(formData.y ?? 0),
-              width: formData.width ?? "4",
-              height: Number(formData.height ?? 200),
-            },
-          })
           setAddWidgetOpen(false)
           setSelectedDashboardId(null)
         }}
@@ -1607,24 +1653,44 @@ function ReportsClientLoaded({
 
       {/* Share Dashboard Modal */}
       <FormModal
-        open={shareDashboardOpen}
+        open={shareDashboardOpen && !!currentAudience && canWriteDashboard}
         onOpenChange={(open) => {
           if (!open) {
             setShareDashboardOpen(false)
             setShareDashboardId(null)
           }
         }}
-        config={shareDashboardForm(t)}
+        config={{
+          ...mergeFieldDefaultValues(shareDashboardForm(t), {
+            userId: currentAudience?.expectedUsers.join(", ") ?? "",
+            teamId: currentAudience?.expectedGroups.join(", ") ?? "",
+          }),
+          description: t("reports.placement.shareHint"),
+          submitLabel: t("reports.placement.replace"),
+        }}
+        renderPreview={(values) => {
+          const next = parseDashboardAudience(values.userId, values.teamId)
+          if (!next || !currentAudience) return <p role="alert">{t("reports.placement.invalidAudience")}</p>
+          return <p role="status">{t("reports.placement.replaceImpact", {
+            oldUsers: currentAudience.expectedUsers.length, oldGroups: currentAudience.expectedGroups.length,
+            users: next.expectedUsers.length, groups: next.expectedGroups.length,
+          })}</p>
+        }}
         isPending={isFormMutationPending}
         onSubmit={async (formData) => {
-          if (shareDashboardId == null) return
-          const userIdRaw = formData.userId ? String(formData.userId).trim() : ""
-          const teamIdRaw = formData.teamId ? String(formData.teamId).trim() : ""
+          if (shareDashboardId == null || !currentAudience || !canWriteDashboard) return
+          const next = parseDashboardAudience(formData.userId, formData.teamId)
+          if (!next) throw new Error(t("reports.placement.invalidAudience"))
+          const result = await dashboardsQuery.refetch()
+          const fresh = result.data?.find((row) => dashboardRecordIdInCompany(row, insightScope) === shareDashboardId)
+          if (result.error || !fresh || JSON.stringify(dashboardAudience(fresh as unknown as DashboardRecord)) !== JSON.stringify(currentAudience)) {
+            throw new Error(t("reports.placement.reviewLatest"))
+          }
           await shareDashboard.mutateAsync({
             dashboardId: shareDashboardId,
             params: {
-              shareWith: userIdRaw !== "" ? [userIdRaw] : [],
-              shareWithGroups: teamIdRaw !== "" ? [teamIdRaw] : [],
+              shareWith: next.expectedUsers,
+              shareWithGroups: next.expectedGroups,
             },
           })
           setShareDashboardOpen(false)
@@ -1672,7 +1738,7 @@ function ReportsClientLoaded({
               {viewDashboard ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <div data-testid="stored-dashboard-time-range">
-                    <HistoryPeriodSelect value={viewDashboardRange} onChange={setViewDashboardRange} timeZone="UTC" />
+                    <HistoryPeriodSelect value={viewDashboardRange} onChange={setViewDashboardRange} timeZone={dashboardTimeZone} />
                   </div>
                   <Button
                     type="button"
@@ -1742,10 +1808,26 @@ function ReportsClientLoaded({
                       </Button>
                     </div>
                   ) : null}
+                  {layout && !layout.complete && !!((viewDashboard.widgetIds ?? viewDashboard.widget_ids) as unknown[] | undefined)?.length && (
+                    <p role="alert">{t("reports.placement.incomplete")}</p>
+                  )}
+                  {layout && viewDashboardId && operatingCompanyId && storedDashboardExport.allowed && (
+                    <DashboardLayoutEditor
+                      key={`${insightScopeKey}:${viewDashboardId}`}
+                      organizationId={orgId}
+                      companyId={operatingCompanyId}
+                      dashboardId={viewDashboardId}
+                      layout={layout}
+                      canPublish={canWriteDashboard}
+                      personal={personal}
+                      reload={reloadDashboard}
+                    />
+                  )}
+                  {shopSales.controls}
                   <StoredDashboardView
                     ref={storedDashboardRef}
                     dashboard={viewDashboard}
-                    widgets={dashboardWidgets as unknown as Record<string, unknown>[]}
+                    widgets={exportWidgets}
                     dataSources={storedDashboardDataSources}
                     sourceStates={storedDashboardSourceStates}
                     resolution={storedDashboardResolution ?? undefined}
