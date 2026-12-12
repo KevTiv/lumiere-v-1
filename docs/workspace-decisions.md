@@ -4,7 +4,7 @@ This branch integrates the workflow and workspace changes from #527 through #534
 
 ## Release dependencies
 
-- Generate and pin a matching immutable contracts release for `erp.create_reviewed_stock_draft`, `erp.publish_dashboard` and the Farm personal-page layout. The release workflow calculates the next version. The current 0.3.190 package predates both commands. The generated reducer checks in this repository belong to the application, while release packages come from the contracts workflow.
+- Contracts v0.3.192 includes `erp.create_reviewed_stock_draft`, `erp.publish_dashboard` and the Farm personal-page layout. Run `make check-codegen-pinned` after changing the pin to verify the generated contracts and operation history.
 - Apply application migration 61 before enabling the nine additional saved import targets. It expands the allowed entity names in the existing request table. Run the migration and workbook isolation suite on a Linux test database.
 - Keep the finance-alpha sidebar and first-organization admission rules intact. Messages, Helpdesk and IoT remain outside the rollout.
 
