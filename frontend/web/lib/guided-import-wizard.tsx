@@ -337,6 +337,8 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     catch { setWorkbookRecovery("unavailable"); return }
     if (!pointer || (initialWorkbookId && pointer.workbookId !== initialWorkbookId)) return
     const controller = new AbortController()
+    setWorkbookProposal(null)
+    setWorkbookConsent(false)
     setWorkbookRecovery("loading")
     void readSaleOrderWorkbookProposal(companyId, pointer, controller.signal).then(result => {
       if (controller.signal.aborted) return
@@ -764,15 +766,18 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     } finally { submitting.current = false; if (mounted.current) setBusy(false) }
   }
 
-  const submitWorkbook = async () => {
+  const submitWorkbook = async (reviewedWorkbookSha256?: string) => {
     if (!workbookProposal || !workbookConsent || workbookProposal.rows.some(({ state }) => state === "conflict") ||
         currentWork.current.busy || submitting.current) return
     const proposal = workbookProposal
     submitting.current = true
     setBusy(true); setError(null)
     try {
-      retainWorkbookProposalPointer(window.localStorage, sourceScopeKey, proposal)
-      const result = await applySaleOrderWorkbook(companyId, proposal)
+      // A linked proposal already has a durable recovery URL and may be open beside a different local draft.
+      if (initialWorkbookId !== proposal.workbookId || initialWorkbookProposalId !== proposal.proposalId) {
+        retainWorkbookProposalPointer(window.localStorage, sourceScopeKey, proposal)
+      }
+      const result = await applySaleOrderWorkbook(companyId, proposal, reviewedWorkbookSha256)
       if (!mounted.current) return
       clearWorkbookProposalPointer(window.localStorage, sourceScopeKey, proposal)
       setWorkbookReceipt(result)
@@ -1237,8 +1242,8 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
             </section>
           ) : null}
           {workbookProposal ? (
-            <GuidedWorkbookRevision preview={workbookProposal} consent={workbookConsent} setConsent={setWorkbookConsent}
-              apply={() => void submitWorkbook()} reset={discardWorkbookProposal} busy={operationBusy} />
+            <GuidedWorkbookRevision key={workbookProposal.proposalId} preview={workbookProposal} consent={workbookConsent} setConsent={setWorkbookConsent}
+              apply={(digest) => void submitWorkbook(digest)} reset={discardWorkbookProposal} busy={operationBusy} />
           ) : null}
           {savedWorkbook?.fileName && workbookRowKey && !workbookProposal ? (
             <section className="space-y-2">

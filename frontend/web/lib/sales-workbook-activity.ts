@@ -35,9 +35,32 @@ const page = z.object({
 export type WorkbookActivityEvent = z.infer<typeof activityEvent>
 
 export function workbookReviewHref(companyId: number, event: WorkbookActivityEvent): string {
-  const params = new URLSearchParams({ section: "imports", workbookId: event.workbookId, companyId: String(companyId) })
-  if (event.kind === "review_prepared" && event.reviewAvailable !== false && event.proposalId) params.set("proposalId", event.proposalId)
+  return workbookImportHref(companyId, event.workbookId,
+    event.kind === "review_prepared" && event.reviewAvailable !== false ? event.proposalId : null)
+}
+
+export function workbookImportHref(companyId: number | string, workbookId: string, proposalId?: string | null): string {
+  const params = new URLSearchParams({ section: "imports", workbookId, companyId: String(companyId) })
+  if (proposalId) params.set("proposalId", proposalId)
   return `/settings?${params}#guided-import`
+}
+
+const directoryPage = z.object({
+  organizationId: positiveDecimal, companyId: positiveDecimal, hasMore: z.boolean(),
+  workbooks: z.array(z.object({ id: identifier, name: z.string(), revision: z.number().int().positive() })).max(50),
+})
+
+export async function readWorkbookDirectory(
+  scope: { companyId: number; organizationId: number }, search: string, after = "", signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({ companyId: String(scope.companyId), search, after })
+  const response = await apiFetch(`/api/sales-workbook-directory?${params}`, { signal, cache: "no-store" })
+  if (!response.ok) throw new Error("Cannot read workbook directory")
+  const data = directoryPage.parse(await response.json())
+  if (data.companyId !== String(scope.companyId) || data.organizationId !== String(scope.organizationId)) {
+    throw new Error("Workbook directory scope changed")
+  }
+  return data
 }
 
 export async function readWorkbookActivity(organizationId: number, companyId: number, signal?: AbortSignal, after?: string) {

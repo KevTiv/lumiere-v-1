@@ -1,6 +1,7 @@
 //! Explicitly reviewed updates of the existing Drive file backing a connected sales workbook.
 mod access;
 mod attempt;
+pub(crate) mod automation;
 mod drive;
 mod ownership;
 #[cfg(test)]
@@ -19,6 +20,7 @@ use crate::{
     state::AppState,
     web_session::OrgSession,
 };
+pub(crate) use access::require_document;
 use access::Target;
 use axum::{
     extract::{DefaultBodyLimit, Path, Query, State},
@@ -27,6 +29,7 @@ use axum::{
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use deadpool_postgres::GenericClient;
+pub(crate) use drive::Snapshot;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -239,12 +242,40 @@ async fn pull(
     Query(q): Query<Scope>,
     s: OrgSession,
 ) -> Result<Json<Value>, ApiError> {
-    let book = Book::read(&state, &s, q.company_id, id).await?;
-    let target = book.binding(&db().await?).await?.ok_or_else(unlinked)?;
+    let (_, _, source) = pull_bound_snapshot(&state, &s, q.company_id, &id, None).await?;
+    Ok(Json(
+        json!({"name":source.name,"etag":source.etag,"sha256":source.sha256,"contentBase64":STANDARD.encode(source.bytes)}),
+    ))
+}
+
+/// Download only the document already linked to this authorized Sales workbook.
+pub(crate) async fn pull_bound_snapshot(
+    state: &AppState,
+    s: &OrgSession,
+    company: u64,
+    workbook_id: &str,
+    grant_lease: Option<&str>,
+) -> Result<(i32, u64, Snapshot), ApiError> {
+    let book = Book::read(state, s, company, workbook_id.to_owned()).await?;
+    let target = {
+        let client = db().await?;
+        if let Some(lease) = grant_lease {
+            automation::require_lease(
+                &client,
+                &book.org,
+                &book.company,
+                workbook_id,
+                &s.session.identity_hex,
+                lease,
+            )
+            .await?;
+        }
+        book.binding(&client).await?.ok_or_else(unlinked)?
+    };
     let (_, drive) = access::open(
-        &state,
+        state,
         &s.session,
-        q.company_id,
+        company,
         target.document,
         Some(&target),
         false,
@@ -254,6 +285,17 @@ async fn pull(
     let mut db = db().await?;
     let tx = db.transaction().await.map_err(ApiError::internal)?;
     book.lock_revision(&tx).await?;
+    if let Some(lease) = grant_lease {
+        automation::require_lease(
+            &tx,
+            &book.org,
+            &book.company,
+            workbook_id,
+            &s.session.identity_hex,
+            lease,
+        )
+        .await?;
+    }
     let changed = tx
         .execute(
             &format!(
@@ -268,9 +310,7 @@ async fn pull(
         book.event(&tx, "remote_pulled").await?;
     }
     tx.commit().await.map_err(ApiError::internal)?;
-    Ok(Json(
-        json!({"name":source.name,"etag":source.etag,"sha256":source.sha256,"contentBase64":STANDARD.encode(source.bytes)}),
-    ))
+    Ok((book.revision, target.document, source))
 }
 
 fn updates(book: &Value, field: Field) -> Result<Vec<WritebackEdit>, ApiError> {
@@ -492,6 +532,7 @@ async fn publish(
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .merge(watch::router())
+        .merge(automation::router())
         .route("/documents/workbook-remote/:id/status", get(status))
         .route("/documents/workbook-remote/:id/bind", post(bind))
         .route("/documents/workbook-remote/:id/pull", post(pull))

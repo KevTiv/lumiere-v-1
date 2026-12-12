@@ -15,8 +15,10 @@ const PAGE_SIZE: usize = 50;
 
 const SELECT_EVENTS: &str = "
     SELECT e.position, e.workbook_id, b.name, e.kind, e.revision, e.proposal_id,
-           CASE WHEN e.kind = 'review_prepared' THEN p.submitting_actor = $3
+           CASE WHEN e.kind = 'review_prepared' THEN CASE WHEN p.source_json->>'preparation' = 'linked_drive'
+               THEN (p.source_json->>'sourceActor' IS NULL OR p.source_json->>'sourceActor' = $3) ELSE p.submitting_actor = $3 END
                AND p.receipt_json IS NULL AND p.expected_revision = b.revision ELSE false END AS review_available,
+           CASE WHEN p.source_json->>'preparation'='linked_drive' THEN coalesce(p.source_json->>'documentId','') END AS review_document,
            p.receipt_json->>'sourceSha256' AS approved_sha256, p.receipt_json->>'jobId' AS job_id,
            to_char(e.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS occurred_at
     FROM lumiere_platform.sales_workbook_activity AS e
@@ -68,24 +70,49 @@ pub(super) async fn list(
     }
     .map_err(ApiError::internal)?;
     let has_more = rows.len() > PAGE_SIZE;
-    let events = rows
-        .iter()
-        .take(PAGE_SIZE)
-        .map(|row| {
-            json!({
-                "reviewAvailable": row.get::<_, Option<bool>>("review_available").unwrap_or(false),
-                "position": row.get::<_, i64>("position").to_string(),
-                "workbookId": row.get::<_, String>("workbook_id"),
-                "name": row.get::<_, String>("name"),
-                "kind": row.get::<_, String>("kind"),
-                "revision": row.get::<_, Option<i32>>("revision"),
-                "proposalId": row.get::<_, Option<String>>("proposal_id"),
-                "occurredAt": row.get::<_, String>("occurred_at"),
-                "approvedSha256": row.get::<_, Option<String>>("approved_sha256"),
-                "jobId": row.get::<_, Option<String>>("job_id"),
-            })
-        })
-        .collect::<Vec<_>>();
+    let mut access = std::collections::BTreeMap::new();
+    let mut events = Vec::new();
+    for row in rows.iter().take(PAGE_SIZE) {
+        let mut available = row
+            .get::<_, Option<bool>>("review_available")
+            .unwrap_or(false);
+        if let Some(document) = row
+            .get::<_, Option<String>>("review_document")
+            .filter(|_| available)
+        {
+            available = match access.entry(document) {
+                std::collections::btree_map::Entry::Occupied(entry) => *entry.get(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    let allowed =
+                        match super::connected_workbooks::preparation::require_review_document(
+                            &state,
+                            &session,
+                            query.company_id,
+                            entry.key(),
+                        )
+                        .await
+                        {
+                            Ok(()) => true,
+                            Err(ApiError::Forbidden(_) | ApiError::NotFound(_)) => false,
+                            Err(error) => return Err(error),
+                        };
+                    *entry.insert(allowed)
+                }
+            };
+        }
+        events.push(json!({
+            "reviewAvailable": available,
+            "position": row.get::<_, i64>("position").to_string(),
+            "workbookId": row.get::<_, String>("workbook_id"),
+            "name": row.get::<_, String>("name"),
+            "kind": row.get::<_, String>("kind"),
+            "revision": row.get::<_, Option<i32>>("revision"),
+            "proposalId": row.get::<_, Option<String>>("proposal_id"),
+            "occurredAt": row.get::<_, String>("occurred_at"),
+            "approvedSha256": row.get::<_, Option<String>>("approved_sha256"),
+            "jobId": row.get::<_, Option<String>>("job_id"),
+        }));
+    }
     Ok(Json(
         json!({"organizationId":org, "companyId":company, "events":events, "hasMore":has_more}),
     ))

@@ -1829,3 +1829,78 @@ test("connected Sales review opens an earlier original from the Documents librar
     `/api/import/sale-order-workbooks/${workbookId}/source?companyId=9001&revision=1&sha256=${checksum}`)
   await expect(page.getByRole("link", { name: "June.xlsx" })).toBeVisible()
 })
+
+test("linked workbook automation hands a prepared revision to its reviewer and requires the saved-value acknowledgment", async ({ page }) => {
+  const { wizard } = await importHandoffFixture(page, { startOnly: true })
+  const workbookId = "e".repeat(32), proposalId = "b".repeat(32), sourceSha256 = "d".repeat(64), evidence = "c".repeat(64)
+  const workbook = { id: workbookId, name: "Sales Ledger", revision: 1, rowKeyColumn: "Ref",
+    sourceSha256: "f".repeat(64), mapping: { Customer: "partner_id" }, sheetName: "Orders", rows: [] }
+  const proposal = { workbookId, proposalId, expectedRevision: 1, fileName: "Sales.xlsx", sourceSha256, sheetName: "Orders",
+    workbookReviewSha256: evidence, workbookReview: { containsVba: false, formulas: [{ cell: "C2", formula: "2+3", savedValue: "5" }] },
+    rows: [{ state: "changed", rowKey: "S1", sourceRow: 2, orderId: "9",
+      changes: [{ field: "custom:quantity", before: "3", after: "5", erp: "3" }] }] }
+  let applies = 0, grant = false
+  await page.route("**/api/ai/workbooks/prepare", route => {
+    expect(route.request().postDataJSON()).toEqual({ companyId: 9001, workbookId })
+    return route.fulfill({ json: { status: "unchanged", workbookId, expectedRevision: 1, sourceSha256: workbook.sourceSha256 } })
+  })
+  await page.route("**/api/import/sale-order-workbooks**", route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith("/apply")) {
+      expect(route.request().postDataJSON()).toEqual({ companyId: 9001, proposalId, reviewedWorkbookSha256: evidence })
+      applies++
+      return route.fulfill({ json: { workbookId, revision: 2, sourceSha256, rows: [] } })
+    }
+    expect(url.searchParams.get("companyId")).toBe("9001")
+    if (url.pathname.endsWith(`/proposals/${proposalId}`)) return route.fulfill({ json: proposal })
+    return route.fulfill({ json: { workbooks: [workbook] } })
+  })
+  await page.route(`**/api/documents/workbook-remote/${workbookId}/*`, route => {
+    const action = new URL(route.request().url()).pathname.split("/").at(-1)
+    if (action === "status") return route.fulfill({ json: { documentId: "201" } })
+    if (action === "watch-status") return route.fulfill({ json: { available: false, state: "off", expiresAt: null, lastChangeAt: null } })
+    expect(new URL(route.request().url()).searchParams.get("companyId")).toBe("9001")
+    if (action === "automation-enable" || action === "automation-disable") {
+      expect(route.request().method()).toBe("POST")
+      grant = action === "automation-enable"
+    } else {
+      expect(action).toBe("automation-status")
+      expect(route.request().method()).toBe("GET")
+    }
+    return route.fulfill({ json: { enabled: grant, lastCheckedAt: null, nextCheckAt: null, proposalId: grant ? proposalId : null,
+      lastOutcome: grant ? "prepared" : null } })
+  })
+  await wizard.getByTestId("guided-import-entity").click()
+  await page.getByRole("option", { name: "Sale orders", exact: true }).click()
+  await wizard.getByRole("combobox", { name: "Workbook connection" }).selectOption(workbookId)
+  const panel = wizard.getByRole("region", { name: "Automatic review preparation" })
+  await panel.getByRole("button", { name: "Prepare a review now" }).click()
+  await expect(panel.getByText("The original matches the approved revision.")).toBeVisible()
+  expect(grant).toBe(false)
+  await panel.getByRole("button", { name: "Enable automatic reviews" }).click()
+  const link = panel.getByRole("link", { name: "Review proposed changes" })
+  const expected = `/settings?section=imports&workbookId=${workbookId}&companyId=9001&proposalId=${proposalId}#guided-import`
+  await expect(link).toHaveAttribute("href", expected)
+  await panel.getByRole("button", { name: "Turn off automatic reviews" }).click()
+  await expect(link).toHaveCount(0)
+  expect(grant).toBe(false)
+  expect(applies).toBe(0)
+
+  const localDraftKey = `lumiere.import-recovery.v1:${"ab".repeat(32)}:8001:9001:workbook-proposal`
+  const localDraft = JSON.stringify({ workbookId: "2".repeat(32), proposalId: "3".repeat(32) })
+  await page.evaluate(([key, draft]) => localStorage.setItem(key!, draft!), [localDraftKey, localDraft])
+  await page.goto(expected.replace("/settings?", "/import-review?"))
+  await page.getByRole("button", { name: "Open import handoff fixture" }).click()
+  const review = wizard.getByTestId("guided-workbook-preview")
+  const submit = review.getByRole("button", { name: "Apply workbook revision" })
+  await expect(review.getByRole("row", { name: "C2 =2+3 5" })).toBeVisible()
+  await review.locator("summary").filter({ hasText: "Field changes" }).click()
+  await expect(review.getByText("custom:quantity")).toBeVisible()
+  await review.getByRole("checkbox").last().check()
+  await expect(submit).toBeDisabled()
+  await review.getByLabel("I reviewed the selected worksheet and its saved values.").check()
+  await submit.click()
+  await expect(wizard.getByText("Workbook revision 2 saved.", { exact: false })).toBeVisible()
+  expect(applies).toBe(1)
+  expect(await page.evaluate(key => localStorage.getItem(key), localDraftKey)).toBe(localDraft)
+})

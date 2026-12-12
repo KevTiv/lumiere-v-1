@@ -86,7 +86,7 @@ fn can_sync(
     Ok(size.min(5) as usize * 1_000_000)
 }
 
-pub(super) async fn require_document(
+pub(crate) async fn require_document(
     state: &AppState,
     session: &ApiSession,
     company: u64,

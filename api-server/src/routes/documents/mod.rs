@@ -18,7 +18,7 @@ mod retention;
 mod sales;
 mod selection_evidence;
 mod spreadsheet;
-mod workbook_remote;
+pub(crate) mod workbook_remote;
 
 use self::accounting::account_move_pdf;
 use self::attachment::attachment_response;

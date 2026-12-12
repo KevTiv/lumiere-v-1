@@ -58,3 +58,19 @@ test("the exact read for an older connection is company-scoped and rejects a dif
   responseId = "b".repeat(32)
   await assert.rejects(readSaleOrderWorkbook(712, id, signal), /does not match the saved reference/)
 })
+
+test("a proposal with cached formulas binds submission to the separately reviewed evidence", async t => {
+  const { applySaleOrderWorkbook } = await import("./guided-import-workbook")
+  const digest = "d".repeat(64)
+  const proposal = { workbookId: "a".repeat(32), proposalId: "b".repeat(32), expectedRevision: 2,
+    sourceSha256: "c".repeat(64), workbookReviewSha256: digest, rows: [],
+    workbookReview: { containsVba: false, formulas: [{ cell: "C2", formula: "1+2", savedValue: "3" }] } }
+  const request = t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+    assert.deepEqual(JSON.parse(String(init?.body)), { companyId: 3, proposalId: proposal.proposalId, reviewedWorkbookSha256: digest })
+    return Response.json({ workbookId: proposal.workbookId, revision: 3, sourceSha256: proposal.sourceSha256, rows: [] })
+  })
+  await assert.rejects(applySaleOrderWorkbook(3, proposal), /Review the saved/)
+  await assert.rejects(applySaleOrderWorkbook(3, proposal, "e".repeat(64)), /Review the saved/)
+  assert.equal(request.mock.callCount(), 0)
+  assert.equal((await applySaleOrderWorkbook(3, proposal, digest)).revision, 3)
+})

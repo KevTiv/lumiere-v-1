@@ -118,3 +118,44 @@ test("workbook activity reads an ordered company feed and cites the reviewed pro
   page.events.push(page.events[0]!)
   assert.equal((await readAssistantDomainRead(request, options)).sources.length, 0)
 })
+
+test("preparing a named workbook resolves exactly one scoped original and returns the immutable review", async t => {
+  const { requestedWorkbookReview, prepareAssistantWorkbook } = await import("./assistant-workbook-review")
+  const book = "a".repeat(32), proposal = "b".repeat(32), digest = "f".repeat(64)
+  const selector = requestedWorkbookReview('Prepare workbook "Daily Orders" for review')
+  assert.deepEqual(selector, { name: "Daily Orders" })
+  assert.equal(requestedWorkbookReview('Prepare workbook "Daily Orders" and publish'), undefined)
+  assert.deepEqual(requestedWorkbookReview(`Check Sales workbook #${book}`), { id: book })
+  const scope = { companyId: 7, organizationId: 8 }
+  const page = { companyId: "7", organizationId: "8", workbooks: [{ id: book, name: "Daily Orders", revision: 3 }], hasMore: false }
+  const base = { workbookId: book, sourceSha256: digest, expectedRevision: 3 }
+  const review = { ...base, proposalId: proposal, rows: [{ state: "changed" }, { state: "conflict" }] }
+  let prepared = 0
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "https://erp.example.test")
+    if (url.pathname === "/api/sales-workbook-directory") {
+      assert.equal(url.searchParams.get("companyId"), "7")
+      assert.equal(url.searchParams.get("search"), "Daily Orders")
+      return Response.json(page)
+    }
+    assert.equal(url.pathname, "/api/ai/workbooks/prepare")
+    assert.equal(init?.method, "POST")
+    assert.deepEqual(JSON.parse(String(init?.body)), { companyId: 7, workbookId: book })
+    prepared++
+    return Response.json({ ...base, status: "prepared", proposal: review })
+  })
+  const reply = await prepareAssistantWorkbook(selector!, scope)
+  assert.match(reply.content, /1 changed/)
+  assert.match(reply.content, /1 conflicting/)
+  assert.equal(reply.sources[0]?.href, `/settings?section=imports&workbookId=${book}&companyId=7&proposalId=${proposal}#guided-import`)
+  page.hasMore = true
+  const ambiguous = await prepareAssistantWorkbook(selector!, scope)
+  assert.match(ambiguous.content, /Choose the workbook/)
+  assert.equal(prepared, 1)
+  page.hasMore = false
+  page.companyId = "9"
+  await assert.rejects(prepareAssistantWorkbook(selector!, scope), /scope changed/)
+  assert.equal(prepared, 1)
+  review.sourceSha256 = "e".repeat(64)
+  await assert.rejects(prepareAssistantWorkbook({ id: book }, scope), /does not match/)
+})

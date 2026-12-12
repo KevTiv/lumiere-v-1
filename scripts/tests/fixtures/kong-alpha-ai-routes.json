@@ -14,6 +14,7 @@
     "/api/ai/evidence/ingestion/documents/lifecycle",
     "/api/ai/import/analyze",
     "/api/ai/import/preview",
+    "/api/ai/workbooks/prepare",
     "/api/ai/skills/import-mapping",
     "/api/ai/skills/daily-briefing",
     "/api/ai/skills/insights-scan",

@@ -204,7 +204,7 @@ async fn inspect_file(
     Ok(Json(response))
 }
 
-fn workbook_review_digest(
+pub(super) fn workbook_review_digest(
     selection: (Option<usize>, Option<&str>),
     format: &str,
     source_sha256: &str,

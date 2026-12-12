@@ -6,13 +6,11 @@ import { useQuery } from "@tanstack/react-query"
 import { useTranslation } from "@lumiere/i18n"
 import { z } from "zod"
 import { apiFetch } from "@/lib/api-fetch"
+import { readWorkbookDirectory, workbookImportHref } from "@/lib/sales-workbook-activity"
 import { workbookSourceHref } from "@/lib/guided-import-workbook"
 
 const id = z.string().regex(/^[0-9a-f]{32}$/)
 const scope = z.object({ organizationId: z.string(), companyId: z.string(), hasMore: z.boolean() })
-const directoryPage = scope.extend({ workbooks: z.array(z.object({
-  id, name: z.string(), revision: z.number().int().positive(),
-})).max(50) })
 const versionPage = scope.extend({ workbookId: id, versions: z.array(z.object({
   revision: z.number().int().positive(), jobId: z.string().regex(/^[1-9]\d{0,19}$/),
   sha256: z.string().regex(/^[0-9a-f]{64}$/), fileName: z.string(),
@@ -67,10 +65,7 @@ export function WorkbookDirectory({ context }: { context: DirectoryScope }) {
   const [expanded, setExpanded] = useState("")
   const query = useQuery({
     queryKey: ["sales-workbook-directory", context, search, after],
-    queryFn: ({ signal }) => {
-      const params = new URLSearchParams({ companyId: String(context.companyId), search, after })
-      return readPage(`/api/sales-workbook-directory?${params}`, directoryPage, context, signal)
-    },
+    queryFn: ({ signal }) => readWorkbookDirectory(context, search, after, signal),
     retry: false,
   })
   const books = query.data?.workbooks
@@ -89,7 +84,7 @@ export function WorkbookDirectory({ context }: { context: DirectoryScope }) {
       : <ul className="divide-y divide-border rounded-lg border">{books.map(book => <li key={book.id} className="space-y-2 p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <Link className="font-medium text-primary underline"
-            href={`/settings?section=imports&workbookId=${book.id}&companyId=${context.companyId}#guided-import`}>{book.name}</Link>
+            href={workbookImportHref(context.companyId, book.id)}>{book.name}</Link>
           <button type="button" className="text-sm text-primary underline" aria-expanded={expanded === book.id}
             onClick={() => setExpanded(expanded === book.id ? "" : book.id)}>{t("workbookActivity.versions", { count: book.revision, revision: book.revision })}</button>
         </div>

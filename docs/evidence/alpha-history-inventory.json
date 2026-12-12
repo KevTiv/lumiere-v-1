@@ -46,7 +46,7 @@
     "Direct helper calls do not prove all branches, fields, delegated helpers or persisted runtime effects.",
     "Guarded standalone writers retain legacy audit until their exact complete owner merges evidence; they are not private capture.",
     "Capture-only vectors and direct CSV staging are not durable history until an exact source outcome includes them.",
-    "Conditional tracked import evidence covers only its five declared targets, never every import_csv_tracked branch or universal C2 admission.",
+    "Conditional tracked import evidence covers its declared targets. Sales orders require the custom import marker or a workbook receipt.",
     "Table references include validation reads and do not establish the actual write set.",
     "capture_start stays null and runtime_evidence empty until deployed proof is recorded by the owner.",
     "Standalone hidden modules are not admitted by linked reference or workflow evidence."
@@ -528,7 +528,7 @@
   "inputs": [
     {
       "path": "api-server/src/import_admissions.rs",
-      "sha256": "bd2244bdf280fe368a821fa4c6cbcf71311fbd810bb38db05bca9a478fdde2c7"
+      "sha256": "f1a1c024ed8644a1df3c8cd26de81efc75198c011b7fd099a775871bf3037e09"
     },
     {
       "path": "api-server/src/routes/farm_batches/mod.rs",
@@ -608,7 +608,7 @@
     },
     {
       "path": "scripts/generate-alpha-history-inventory.py",
-      "sha256": "8bbfc5c83e87b7795e2cf7e3622553f2842b3d8c233838704b35ce0e93f7f9c1"
+      "sha256": "c3e42844eeeeb848e8bebc2db44c1babbc2cf2b3a9b6b20a8b9f13def7dd99c4"
     },
     {
       "path": "scripts/generate-finance-change-review-inventory.py",
@@ -1675,7 +1675,7 @@
       "surface": "settings",
       "source": "api-server/src/import_admissions.rs",
       "function": "record_source_admission",
-      "line": 51,
+      "line": 60,
       "owner": "source-review/import API",
       "authority": "existing-service-owner-not-a-new-native-operation",
       "history_policy": "review-store-or-exact-native-receipt-owner-review-required",

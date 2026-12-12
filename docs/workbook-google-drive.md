@@ -55,12 +55,24 @@ The server sends the reviewed file ETag as `If-Match` on the media `PUT`, then c
 
 The provider tests use a local HTTP server to exercise permission denial, stale preconditions, simultaneous edits and a lost upload response. Live tenant deployment requires the OAuth grant, the document binding, and a binary workbook that returns a strong ETag. Test with a disposable workbook before rollout by changing a cell in Drive between preview and confirmation. A stale confirmation should report a conflict and preserve the independent edit.
 
+## Prepare workbook changes for review
+
+In the linked workbook, enable automatic review preparation. Lumiere checks the exact linked file when Drive reports a change and checks again every 15 minutes to catch missed notifications. The background job uses the enabling administrator's current ERP access on every check. Disable automatic preparation from the same panel to revoke that workbook's grant.
+
+Automatic preparation uses PostgreSQL migration 60 and the existing encrypted ERP operator credentials configured with `STDB_CREDENTIAL_ENCRYPTION_KEY`.
+
+For a one-time check, ask the Assistant `Check workbook "Sales register"` using the saved workbook name, or use its workbook ID. The Assistant opens the review for the selected company.
+
+The job compares the file with the last approved revision using the saved worksheet, row key and mappings, including mapped custom fields. Duplicate notifications and retries reuse the proposal for the same file bytes and approved revision. Open a prepared proposal from the workbook panel or the company's workbook activity. Review the changed rows and acknowledge any worksheet evidence shown before applying. Applying the proposal and publishing ERP results back to Drive each requires its own confirmation.
+
+If the same approval loses its response, the original reviewer can retry it from the saved proposal. Repeated preparation preserves the conflicts recorded in that proposal. After resolving a conflict in the ERP without changing the Drive file, use **Pull latest for review** in Sales to prepare a fresh comparison.
+
 ## Monitor the original file
 
 Set `LUMIERE_WORKBOOK_DRIVE_WEBHOOK_BASE` on each API-server replica to the public HTTPS origin of the same Lumiere web deployment. Use an origin without a path. Google sends notifications to `/api/documents/workbook-remote/notifications` on that origin. Keep the public route reachable by Google with a valid TLS certificate. The connection uses the existing OAuth grant for the exact linked binary Drive file.
 
-In the linked workbook, choose **Start monitoring**. The registration requests a one-hour lease and displays the expiry accepted by Drive. **Renew monitoring** replaces the channel. **Stop monitoring** disables Lumiere's channel immediately and requests removal from Drive. Expired channels require an operator to start again. If Drive cannot cancel a channel, it can continue sending callbacks until expiry.
+In the linked workbook, choose **Start monitoring**. The registration requests a one-hour lease and displays the expiry accepted by Drive. Automatic review preparation renews opted-in monitoring. **Renew monitoring** replaces the channel on demand. **Stop monitoring** disables Lumiere's channel immediately and requests removal from Drive. If Drive cannot cancel a channel, it can continue sending callbacks until expiry.
 
-An authenticated Drive change signal creates **Original file change reported** in the company's connected-workbook activity even when the browser is closed. Open the activity item and pull the latest file to review its contents. The signal carries neither workbook bytes nor ERP edits. Lumiere checks the channel's secret digest, Drive resource ID, message number, exact binding and lease. An early initial notification is buffered during registration. Evidence of a change is released only after the Drive registration confirms the resource ID. Events received after an expired or stopped lease are ignored. Renewals can briefly report the same Drive edit through both channels. A subsequent pull verifies file content and supplies the revision for review.
+An authenticated Drive change signal creates **Original file change reported** in the company's connected-workbook activity even when the browser is closed. If automatic preparation is enabled, the signal also schedules a check. Lumiere checks the channel's secret digest, Drive resource ID, message number, exact binding and lease. An early initial notification is buffered during registration. Evidence of a change is released only after the Drive registration confirms the resource ID. Events received after an expired or stopped lease are ignored. Renewals can briefly report the same Drive edit through both channels. The subsequent pull verifies file content and supplies the revision for review.
 
 Verify one opt-in channel with a disposable workbook before rollout. Edit the file with the browser closed and reopen the connected-workbook activity. Confirm that the event appears before any pull or ERP action. Stop the channel, repeat the edit, and confirm the stopped channel produces no additional event.

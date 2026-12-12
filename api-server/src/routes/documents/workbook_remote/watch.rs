@@ -23,9 +23,9 @@ const PENDING_SECONDS: i64 = 90;
 const TABLE: &str = "lumiere_platform.sales_workbook_remote_watch";
 const REPORTED: &str = "remote_change_reported";
 
-type StatusResponse = ([(HeaderName, &'static str); 1], Json<Value>);
+pub(super) type StatusResponse = ([(HeaderName, &'static str); 1], Json<Value>);
 
-fn private(value: Value) -> StatusResponse {
+pub(super) fn private(value: Value) -> StatusResponse {
     ([(CACHE_CONTROL, "private, no-store")], Json(value))
 }
 
@@ -236,9 +236,22 @@ async fn book_revision(
 ) -> Result<Option<i32>, ApiError> {
     transaction.query_opt(
         "SELECT revision FROM lumiere_platform.sales_workbook
-         WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND id=$3 FOR KEY SHARE",
+         WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND id=$3 FOR UPDATE",
         &[&organization, &company, &workbook],
     ).await.map(|row| row.map(|row| row.get("revision"))).map_err(ApiError::internal)
+}
+
+async fn check_renewal(
+    tx: &impl GenericClient,
+    book: &Book,
+    lease: Option<&str>,
+) -> Result<(), ApiError> {
+    if let Some(lease) = lease {
+        tx.query_opt(&format!("SELECT 1 FROM lumiere_platform.sales_workbook_automation
+            WHERE {KEY} AND enabled AND renew_watch AND lease_id=$4 AND lease_until>clock_timestamp() FOR SHARE"),
+            &[&book.org,&book.company,&book.id,&lease]).await.map_err(ApiError::internal)?.ok_or_else(changed)?;
+    }
+    Ok(())
 }
 
 async fn begin_registration(
@@ -246,6 +259,7 @@ async fn begin_registration(
     target: &access::Target,
     channel: &str,
     digest: &[u8],
+    lease: Option<&str>,
 ) -> Result<(), ApiError> {
     let mut client = db().await?;
     let tx = client.transaction().await.map_err(ApiError::internal)?;
@@ -253,6 +267,7 @@ async fn begin_registration(
     if book.binding(&tx).await?.as_ref() != Some(target) {
         return Err(unlinked());
     }
+    check_renewal(&tx, book, lease).await?;
     tx.execute(
         &format!("DELETE FROM {TABLE} WHERE {KEY} AND expires_at <= clock_timestamp()"),
         &[&book.org, &book.company, &book.id],
@@ -291,10 +306,11 @@ async fn begin_registration(
 }
 
 async fn activate(
-    book: &mut Book,
+    book: &Book,
     target: &access::Target,
     channel: &WatchChannel,
     expires_millis: i64,
+    lease: Option<&str>,
 ) -> Result<Option<(String, String)>, ApiError> {
     let mut client = db().await?;
     let tx = client.transaction().await.map_err(ApiError::internal)?;
@@ -310,6 +326,7 @@ async fn activate(
                   AND channel_id=$4 AND resource_id IS NULL AND expires_at > clock_timestamp() FOR UPDATE"),
         &[&book.org, &book.company, &book.id, &channel.id],
     ).await.map_err(ApiError::internal)?.ok_or_else(changed)?;
+    check_renewal(&tx, book, lease).await?;
     let confirmed_pending =
         pending.get::<_, Option<&str>>("pending_resource_id") == Some(channel.resource_id.as_str());
     let report_pending = confirmed_pending && pending.get::<_, bool>("pending_change");
@@ -340,9 +357,19 @@ async fn activate(
     )
     .await
     .map_err(ApiError::internal)?;
+    if lease.is_none() {
+        tx.execute(&format!("UPDATE lumiere_platform.sales_workbook_automation SET renew_watch=true WHERE {KEY} AND enabled"),
+            &[&book.org,&book.company,&book.id]).await.map_err(ApiError::internal)?;
+    }
     if report_pending {
-        book.revision = revision;
-        book.event(&tx, REPORTED).await?;
+        tx.execute(
+            super::automation::WAKE,
+            &[&book.org, &book.company, &book.id],
+        )
+        .await
+        .map_err(ApiError::internal)?;
+        tx.query_one("SELECT lumiere_platform.append_sales_workbook_event($1::text::numeric,$2::text::numeric,$3,$4,$5,NULL)",
+            &[&book.org,&book.company,&book.id,&REPORTED,&revision]).await.map_err(ApiError::internal)?;
     }
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(retired.map(|row| (row.get("channel_id"), row.get("resource_id"))))
@@ -354,24 +381,63 @@ async fn start(
     Query(q): Query<Scope>,
     session: OrgSession,
 ) -> Result<StatusResponse, ApiError> {
-    let mut book = Book::read(&state, &session, q.company_id, id).await?;
+    let book = Book::read(&state, &session, q.company_id, id).await?;
+    let target = book.binding(&db().await?).await?.ok_or_else(unlinked)?;
+    register(&state, &session, q.company_id, &book, &target, None).await?;
+    watch_state(&book).await
+}
+
+pub(super) async fn renew_if_due(
+    state: &AppState,
+    session: &OrgSession,
+    company: u64,
+    book: &Book,
+    target: &access::Target,
+    lease: &str,
+) -> Result<(), ApiError> {
+    if configured_callback().is_none() {
+        return Ok(());
+    }
+    let sql = format!(
+        "SELECT 1 FROM lumiere_platform.sales_workbook_automation WHERE {KEY}
+         AND enabled AND renew_watch AND lease_id=$4 AND NOT EXISTS (
+            SELECT 1 FROM {TABLE} WHERE {KEY} AND resource_id IS NOT NULL AND expires_at>now()+interval '20 minutes')"
+    );
+    let due = db()
+        .await?
+        .query_opt(&sql, &[&book.org, &book.company, &book.id, &lease])
+        .await
+        .map_err(ApiError::internal)?;
+    if due.is_some() {
+        register(state, session, company, book, target, Some(lease)).await?;
+    }
+    Ok(())
+}
+
+async fn register(
+    state: &AppState,
+    session: &OrgSession,
+    company: u64,
+    book: &Book,
+    target: &access::Target,
+    lease: Option<&str>,
+) -> Result<(), ApiError> {
     let address = configured_callback().ok_or_else(|| {
         ApiError::Unavailable("Drive notifications are unavailable on this deployment.".into())
     })?;
-    let target = book.binding(&db().await?).await?.ok_or_else(unlinked)?;
     let (_, drive) = access::open(
-        &state,
+        state,
         &session.session,
-        q.company_id,
+        company,
         target.document,
-        Some(&target),
+        Some(target),
         false,
     )
     .await?;
     let channel_id = random_hex::<16>();
     let token = random_hex::<32>();
     let digest = Sha256::digest(token.as_bytes());
-    begin_registration(&book, &target, &channel_id, digest.as_slice()).await?;
+    begin_registration(book, target, &channel_id, digest.as_slice(), lease).await?;
     let requested = Utc::now().timestamp_millis() + LEASE_MILLIS;
     let registered = match drive.watch(&channel_id, &token, &address, requested).await {
         Ok(channel) => channel,
@@ -386,7 +452,7 @@ async fn start(
         requested,
         Utc::now().timestamp_millis(),
     ) {
-        Some(expires) => activate(&mut book, &target, &registered, expires).await,
+        Some(expires) => activate(book, target, &registered, expires, lease).await,
         None => Err(ApiError::Unavailable(
             "Drive returned an invalid notification registration.".into(),
         )),
@@ -404,7 +470,7 @@ async fn start(
             return Err(error);
         }
     }
-    watch_state(&book).await
+    Ok(())
 }
 
 async fn stop(
@@ -419,6 +485,14 @@ async fn stop(
     let mut client = db().await?;
     let tx = client.transaction().await.map_err(ApiError::internal)?;
     book.lock_revision(&tx).await?;
+    tx.execute(
+        &format!(
+            "UPDATE lumiere_platform.sales_workbook_automation SET renew_watch=false WHERE {KEY}"
+        ),
+        &[&book.org, &book.company, &book.id],
+    )
+    .await
+    .map_err(ApiError::internal)?;
     let removed = tx
         .query(
             &format!("DELETE FROM {TABLE} WHERE {KEY} RETURNING channel_id, resource_id"),
@@ -519,6 +593,9 @@ async fn receive(headers: HeaderMap) -> Result<StatusCode, ApiError> {
                         &[&notice.channel, &number, &report])
                 .await.map_err(ApiError::internal)?;
             if report {
+                tx.execute(super::automation::WAKE, &[&org, &company, &workbook])
+                    .await
+                    .map_err(ApiError::internal)?;
                 tx.query_one("SELECT lumiere_platform.append_sales_workbook_event($1::text::numeric,$2::text::numeric,$3,$4,$5,NULL)",
                              &[&org, &company, &workbook, &REPORTED, &revision])
                     .await.map_err(ApiError::internal)?;

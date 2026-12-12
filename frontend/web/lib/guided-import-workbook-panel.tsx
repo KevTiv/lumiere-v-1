@@ -1,10 +1,11 @@
 "use client"
 
-import { useId } from "react"
+import { useId, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { SaleOrderWorkbook, WorkbookRevisionProposal } from "./guided-import-workbook"
+import { WorkbookFormulaCells } from "./sales-workbook-formula-review"
 
 export function GuidedWorkbookConnection({
   workbooks, choice, setChoice, loading, unavailable, refresh, disabled,
@@ -97,12 +98,16 @@ export function GuidedWorkbookRevision({
   preview: WorkbookRevisionProposal
   consent: boolean
   setConsent: (approved: boolean) => void
-  apply: () => void
+  apply: (reviewedWorkbookSha256?: string) => void
   reset: () => void
   busy: boolean
 }) {
   const { t } = useTranslation()
   const titleId = useId()
+  const [reviewedDigest, setReviewedDigest] = useState<string>()
+  const [rowOffset, setRowOffset] = useState(0)
+  const pageSize = 100
+  const needsEvidence = !!preview.workbookReviewSha256 && preview.workbookReviewSha256 !== reviewedDigest
   const states = ["new", "changed", "unchanged", "missing", "conflict"] as const
   const totals = new Map(states.map((state) => [state, 0]))
   for (const row of preview.rows) totals.set(row.state, (totals.get(row.state) ?? 0) + 1)
@@ -125,7 +130,7 @@ export function GuidedWorkbookRevision({
             <th scope="col" className="p-2">{t("settings.import.workbook.rowKey")}</th>
             <th scope="col" className="p-2">{t("settings.import.workbook.change")}</th>
           </tr></thead>
-          <tbody>{rows.slice(0, 100).map((row) => (
+          <tbody>{rows.slice(rowOffset, rowOffset + pageSize).map((row) => (
             <tr key={row.rowKey} className="border-t">
               <td className="p-2 tabular-nums">{row.sourceRow ?? "—"}</td>
               <td className="break-all p-2">{row.rowKey}</td>
@@ -150,7 +155,25 @@ export function GuidedWorkbookRevision({
           ))}</tbody>
         </table>
       </div>
-      {rows.length > 100 ? <p className="text-xs text-muted-foreground">{t("settings.import.workbook.previewLimit")}</p> : null}
+      {rows.length > pageSize && <div className="flex items-center gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={rowOffset === 0} onClick={() => setRowOffset(rowOffset - pageSize)}>{t("common.previous")}</Button>
+        <span className="text-sm">{t("settings.import.workbook.previewRange", {
+          first: rowOffset + 1, last: Math.min(rowOffset + pageSize, rows.length), total: rows.length,
+        })}</span>
+        <Button type="button" size="sm" variant="outline" disabled={rowOffset + pageSize >= rows.length} onClick={() => setRowOffset(rowOffset + pageSize)}>{t("common.next")}</Button>
+      </div>}
+      {preview.workbookReviewSha256 && preview.workbookReview && (
+        <div className="space-y-2 border-t pt-3 text-sm">
+          <h4 className="font-medium">{t("settings.import.formulaReview.title")}</h4>
+          <p>{[preview.fileName, preview.sheetName].filter(Boolean).join(" · ")}</p>
+          <WorkbookFormulaCells review={preview.workbookReview} />
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="mt-1" checked={!needsEvidence} disabled={busy}
+              onChange={event => setReviewedDigest(event.currentTarget.checked ? preview.workbookReviewSha256 ?? undefined : undefined)} />
+            {t("workbookDrive.automation.approveSaved")}
+          </label>
+        </div>
+      )}
       {conflicts ? <p role="status" className="text-sm text-destructive">{t("settings.import.workbook.conflictHint")}</p> : (
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-1" checked={consent} disabled={busy} onChange={(event) => setConsent(event.currentTarget.checked)} />
@@ -158,7 +181,7 @@ export function GuidedWorkbookRevision({
         </label>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={busy || conflicts || !consent} onClick={apply}>{t("settings.import.workbook.apply")}</Button>
+        <Button type="button" disabled={busy || conflicts || !consent || needsEvidence} onClick={() => apply(reviewedDigest)}>{t("settings.import.workbook.apply")}</Button>
         <Button type="button" variant="outline" disabled={busy} onClick={reset}>{t("settings.import.workbook.reviewAgain")}</Button>
       </div>
     </section>

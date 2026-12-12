@@ -55,7 +55,7 @@ export default function Page() {
                   <button type="button" onClick={() => setCheckpoint(true)}>Open review checkpoint fixture</button>
                   <button type="button" onClick={() => setDirectory(true)}>Open workbook library fixture</button>
                   {directory ? <WorkbookDirectory context={{ identity: actor, organizationId: 8001, companyId }} /> : workspace ? (
-                    <DataImportWorkspace organizationId={8001} />
+                    <DataImportWorkspace organizationId={8001} urlSearch={window.location.search} />
                   ) : (
                     <ImportReviewPanel
                       organizationId={8001}

@@ -1,5 +1,23 @@
 {
   "workbookDrive": {
+    "automation": {
+      "title": "Gutegura impinduka zo gusuzuma mu buryo bwikora",
+      "hint": "Dosiye ihujwe ikomeza kugenzurwa na nyuma yo gufunga uru rupapuro. Suzuma buri mpinduka mbere yo kuyemeza mu igurisha.",
+      "enable": "Tangiza gutegura impinduka mu buryo bwikora",
+      "now": "Tegura impinduka zo gusuzuma ubu",
+      "disable": "Hagarika gutegura impinduka mu buryo bwikora",
+      "refresh": "Ongera urebe uko isuzuma rihagaze",
+      "next": "Igenzura rikurikira ni {{date}}",
+      "last": "Igenzura riheruka ryakozwe {{date}}",
+      "unchanged": "Dosiye y’umwimerere ihuye na verisiyo yemejwe.",
+      "prepared": "Impinduka ziteguye gusuzumwa.",
+      "needsReview": "Zana dosiye iheruka kugira ngo usuzume inkomoko yayo cyangwa uko inkingi zahujwe.",
+      "retry": "Igenzura riheruka ryanze. Hateganyijwe irindi gerageza.",
+      "accessDenied": "Gutegura impinduka byahagaze kuko ihuriro cyangwa uburenganzira byahindutse.",
+      "open": "Suzuma impinduka ziteganyijwe",
+      "failed": "Ntibishobotse kubona uko gutegura impinduka mu buryo bwikora bihagaze.",
+      "approveSaved": "Nasuzumye urupapuro rwatoranyijwe n’indangagaciro zarubitswemo."
+    },
     "watch": {
       "title": "Amakuru y’impinduka muri dosiye y’umwimerere",
       "failed": "Amakuru y’imiterere y’impinduka kuri Drive ntiyabonetse.",
@@ -4883,7 +4901,7 @@
         "previewTitle": "Isuzuma rya verisiyo ya dosiye",
         "missingHint": "Amakomande adafite imirongo mu nkomoko aguma mu byagurishijwe.",
         "change": "Impinduka",
-        "previewLimit": "Herekanwa imirongo 100 ya mbere. Imibare ibarwa kuri verisiyo yose.",
+        "previewRange": "Imirongo {{first}}–{{last}} muri {{total}}",
         "conflictHint": "Kosoza ibitandukanye mu nkomoko cyangwa mu byagurishijwe, hanyuma wongere ugereranye mbere yo kwemeza.",
         "approve": "Emeza impinduka ku makomande ahujwe, kandi ukore imishinga y’amakomande ku mirongo mishya.",
         "apply": "Emeza verisiyo ya dosiye",

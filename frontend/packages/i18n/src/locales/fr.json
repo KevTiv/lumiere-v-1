@@ -1,5 +1,23 @@
 {
   "workbookDrive": {
+    "automation": {
+      "title": "Préparation automatique des révisions",
+      "hint": "Le fichier lié est vérifié même après la fermeture de cette page. Examinez chaque proposition avant de l’appliquer aux ventes.",
+      "enable": "Activer les révisions automatiques",
+      "now": "Préparer une révision maintenant",
+      "disable": "Désactiver les révisions automatiques",
+      "refresh": "Actualiser l’état des révisions",
+      "next": "Prochaine vérification le {{date}}",
+      "last": "Dernière vérification le {{date}}",
+      "unchanged": "Le fichier original correspond à la révision approuvée.",
+      "prepared": "Une proposition est prête à être examinée.",
+      "needsReview": "Récupérez le fichier le plus récent pour vérifier sa source ou la correspondance des colonnes.",
+      "retry": "La dernière vérification a échoué. Une nouvelle tentative est prévue.",
+      "accessDenied": "Les révisions automatiques se sont arrêtées à la suite d’un changement de connexion ou de droits d’accès.",
+      "open": "Examiner les modifications proposées",
+      "failed": "L’état des révisions automatiques est indisponible.",
+      "approveSaved": "J’ai vérifié la feuille sélectionnée et les valeurs enregistrées."
+    },
     "watch": {
       "title": "Notifications du fichier original",
       "failed": "L’état des notifications Drive est indisponible.",
@@ -4935,7 +4953,7 @@
         "previewTitle": "Aperçu de la révision du classeur",
         "missingHint": "Les commandes dont les lignes source manquent restent dans Ventes.",
         "change": "Changement",
-        "previewLimit": "Les 100 premières lignes sont affichées. Les chiffres couvrent toute la révision.",
+        "previewRange": "Lignes {{first}} à {{last}} sur {{total}}",
         "conflictHint": "Résolvez les conflits dans la source ou dans Ventes, puis relancez la comparaison avant d’appliquer la révision.",
         "approve": "Appliquer cette révision vérifiée aux commandes liées et créer des brouillons pour les nouvelles lignes.",
         "apply": "Appliquer la révision du classeur",

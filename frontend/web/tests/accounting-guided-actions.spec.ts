@@ -138,7 +138,17 @@ for (const width of [390, 768, 1440]) {
       await page.getByRole("button", { name: form.trigger, exact: true }).click()
       const modal = page.getByTestId(`form-modal-${form.id}`)
       await expect(modal).toHaveAttribute("data-size", form.preview ? "review" : "form")
-      const controls = await Promise.all(form.fields.map(async (field) => (await modal.getByTestId(`form-field-${field}`).boundingBox())!))
+      // Capture the controls in one animation frame so the dialog's scale is the same for each.
+      const controls = await modal.evaluate((dialog, fields) => {
+        return fields.map((field) => {
+          const control = dialog.querySelector(`[data-testid="form-field-${field}"]`)
+          if (!control?.getClientRects().length) {
+            throw new Error(`Form control ${field} has no layout box`)
+          }
+          const { x, y } = control.getBoundingClientRect()
+          return { x, y }
+        })
+      }, form.fields)
       if (width === 390) {
         for (let index = 1; index < controls.length; index++) {
           expect(controls[index]!.x).toBeCloseTo(controls[0]!.x)
