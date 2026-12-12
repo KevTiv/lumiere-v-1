@@ -28,6 +28,7 @@ pub enum PersonalPageModule {
     Inventory,
     Products,
     Warehouse,
+    FarmBatches,
     Purchasing,
     Hr,
     Manufacturing,
@@ -62,6 +63,7 @@ impl PersonalPageModule {
             Self::Inventory => "inventory",
             Self::Products => "products",
             Self::Warehouse => "warehouse",
+            Self::FarmBatches => "farm-batches",
             Self::Purchasing => "purchasing",
             Self::Hr => "hr",
             Self::Manufacturing => "manufacturing",
@@ -99,6 +101,7 @@ impl PersonalPageModule {
             Self::Inventory | Self::Products | Self::Warehouse | Self::Distributor => {
                 "module:inventory"
             }
+            Self::FarmBatches => "farm_batch",
             Self::Purchasing => "module:purchasing",
             Self::Hr => "module:hr",
             Self::Manufacturing => "module:manufacturing",
@@ -373,6 +376,28 @@ pub fn prepare_personal_page_layout(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn farm_layout_uses_farm_read_and_is_company_scoped() {
+        let module = "farm-batches".parse::<PersonalPageModule>().unwrap();
+        assert_eq!(module.permission_resource(), "farm_batch");
+        assert_eq!(module.as_str(), "farm-batches");
+        let mut layout = layout();
+        layout.module_id = module;
+        layout.page_id = "batches".into();
+        let saved = prepare_personal_page_layout(7, module, "batches", Some(&layout)).unwrap();
+        assert_ne!(
+            saved.module_key,
+            personal_page_key(8, module, "batches").unwrap()
+        );
+        assert!(prepare_personal_page_layout(
+            7,
+            PersonalPageModule::Inventory,
+            "batches",
+            Some(&layout)
+        )
+        .is_err());
+    }
 
     fn layout() -> PersonalPageLayout {
         serde_json::from_value(json!({

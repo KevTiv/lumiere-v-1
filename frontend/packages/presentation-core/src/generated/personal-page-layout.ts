@@ -11,6 +11,7 @@ export type PersonalPageModule =
   | 'inventory'
   | 'products'
   | 'warehouse'
+  | 'farm-batches'
   | 'purchasing'
   | 'hr'
   | 'manufacturing'
