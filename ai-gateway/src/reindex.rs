@@ -11,7 +11,7 @@ use stdb_client::StdbClient;
 use crate::{
     ai_agent::{ensure_allowed_action, resolve_surface_agent},
     config::Config,
-    harness::entity_registry::{lookup_entity_spec, EntitySnapshotSpec, ScopeKind},
+    harness::entity_registry::{lookup_indexable_spec, EntitySnapshotSpec, ScopeKind},
     non_llm_spend::{
         execute_metered_capped, MeteredResult, MeteredScope, MeteredUnit, SpendCap, SpendCapReached,
     },
@@ -59,7 +59,7 @@ impl Request {
         let last_id = positive(last)?;
         ensure!(first_id <= last_id, "invalid reindex ID range");
         let field = company_reindex_field(kind).context("unsupported reindex record kind")?;
-        let spec = lookup_entity_spec(kind).context("reindex entity is not registered")?;
+        let spec = lookup_indexable_spec(kind).context("reindex entity is not registered")?;
         ensure!(
             currency.len() == 3 && currency.bytes().all(|c| c.is_ascii_uppercase()),
             "expected a three-letter uppercase billing currency"

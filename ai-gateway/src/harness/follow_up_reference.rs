@@ -114,6 +114,29 @@ pub fn has_reference_word(question: &str) -> bool {
     })
 }
 
+/// Only a standalone navigation request may skip model-based follow-up.
+/// Qualifiers, negation, and additional tasks must keep their usual meaning.
+pub fn asks_to_open_anchor(question: &str) -> bool {
+    matches!(
+        question
+            .trim()
+            .trim_end_matches(['.', '?', '!'])
+            .to_ascii_lowercase()
+            .as_str(),
+        "open it"
+            | "show it"
+            | "show me that one"
+            | "open that one"
+            | "open that record"
+            | "ouvre-le"
+            | "ouvre-la"
+            | "affiche-le"
+            | "affiche-la"
+            | "ifungure"
+            | "ifungue"
+    )
+}
+
 /// Parse envelope `anchorRefs` defensively. Entries that are malformed, of an
 /// unknown type, or duplicated are dropped; the list is capped.
 pub fn parse_anchor_refs(values: &[serde_json::Value]) -> Vec<EntityRef> {
@@ -250,6 +273,28 @@ mod tests {
             .map(|id| json!({"entityType":"product","entityId":id.to_string()}))
             .collect();
         assert_eq!(parse_anchor_refs(&values).len(), MAX_ANCHORS);
+    }
+
+    #[test]
+    fn only_a_standalone_request_can_open_the_last_record() {
+        for query in [
+            "Open it!",
+            "show me that one",
+            "Ouvre-la.",
+            "Ifungure",
+            "Ifungue",
+        ] {
+            assert!(asks_to_open_anchor(query));
+        }
+        for query in [
+            "don't open it",
+            "open it and approve it",
+            "show it for May",
+            "open #11",
+            "open them",
+        ] {
+            assert!(!asks_to_open_anchor(query));
+        }
     }
 
     #[test]

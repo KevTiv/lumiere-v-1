@@ -90,7 +90,7 @@
         },
         "distributor": {
           "exception": {
-            "open": "Angalia tatizo la uwasilishaji wa agizo #{{id}}",
+            "open": "Kagua agizo #{{id}} katika Usambazaji",
             "list": "Angalia matatizo ya uwasilishaji"
           }
         },

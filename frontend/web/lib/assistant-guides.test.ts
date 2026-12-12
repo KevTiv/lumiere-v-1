@@ -116,6 +116,18 @@ test("guide questions recover canonical module and live identity selectors witho
   assert.equal(JSON.stringify(context).includes("evil.invalid"), false)
 })
 
+test("guide selectors include records opened by an exact row filter or highlight", () => {
+  for (const [module, entity_type] of [
+    ["hr", "hr_leave"], ["projects", "project_timesheet"], ["workflows", "workflow_version"],
+  ] as const) {
+    const source = { kind: "live", trust: "authoritative", entity_type, entity_id: "9007199254740993" } as const
+    const guide = { draftKey: "d", title: "Guide", markdown: "body", module, companyId: "7", sources: [source] }
+    assert.equal(guideQuestionContext(guide).selection?.entityId, source.entity_id)
+    assert.equal(guideQuestionContext({ ...guide, module: "sales" }).selection, null)
+    assert.equal(guideQuestionContext({ ...guide, sources: [{ ...source, trust: "retrieved" }] }).selection, null)
+  }
+})
+
 test("unknown guide modules and malformed source selectors cannot invent ERP context", () => {
   const context = guideQuestionContext({ draftKey: "d", title: "General guidance", markdown: "body", module: "../../api", workflow: "execute", companyId: "7", sources: [{ kind: "live", trust: "authoritative", entity_type: "account_move", entity_id: "1" }] })
   assert.equal(context.pathname, "/")

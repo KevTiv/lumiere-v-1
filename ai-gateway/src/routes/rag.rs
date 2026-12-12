@@ -20,7 +20,7 @@ use crate::{
     error::{AppError, AppResult},
     harness::{
         fetch_authorized_live_snapshots, filter_entity_refs_by_allowed_types,
-        follow_up_reference::{anchors_apply, NamedRecord},
+        follow_up_reference::{anchors_apply, asks_to_open_anchor, NamedRecord},
         format_live_context_block,
         record_lookup::{lookup_record_candidates, recovery_record_kind, RecordKind, RecordLookup},
         resolve_snapshot_candidates, resolve_snapshot_candidates_with_anchors,
@@ -76,8 +76,8 @@ use spreadsheet::{AuthorizedSelection, SpreadsheetAccess, SpreadsheetSelection};
 #[path = "rag_import_tasks.rs"]
 mod import_tasks;
 use super::rag_ui_actions::{
-    offer_prompt, release_proposals, split_candidate, validate_offers, UiActionKind, UiActionOffer,
-    UiActionProposal,
+    exact_record_actions, offer_prompt, release_proposals, split_candidate,
+    supports_workspace_detail, validate_offers, UiActionKind, UiActionOffer, UiActionProposal,
 };
 pub use context::RagSource;
 use context::{build_user_prompt_value, format_retrieved_context, passage_to_ranked, RankedSource};
@@ -317,6 +317,16 @@ fn record_collection_action(
         Some("invoice") => Some("accounting.invoice.list"),
         Some("vendor_bill") => Some("accounting.bill.list"),
         Some("journal_entry") => Some("accounting.entry.list"),
+        _ if target.entity_type == "sale_order" => {
+            if offers
+                .iter()
+                .any(|offer| offer.capability_key == "distributor.exception.open")
+            {
+                Some("distributor.exception.list")
+            } else {
+                Some("sales.order.list")
+            }
+        }
         _ => None,
     };
     let mut matching = offers.iter().filter(|offer| {
@@ -1262,7 +1272,20 @@ pub async fn post_rag(
                     .pop()
                     .filter(|candidate| use_explicit || candidate.entity_type == "contact");
                 }
-                None
+                if !ui_record && !explicit_record && asks_to_open_anchor(&req.query) {
+                    match anchor_pool.as_slice() {
+                        [anchor] => {
+                            if supports_workspace_detail(&anchor.entity_type) {
+                                exact_candidate = Some(anchor.clone());
+                            }
+                            None
+                        }
+                        [] => Some((ContextRecovery::RecordUnavailable, None)),
+                        _ => Some((ContextRecovery::AmbiguousRecord, None)),
+                    }
+                } else {
+                    None
+                }
             }
             RecordLookup::Match(candidate) => {
                 named_record = NamedRecord::Resolved;
@@ -1275,13 +1298,15 @@ pub async fn post_rag(
             RecordLookup::NotFound(target) => {
                 // Preserve follow-up resolution only when the question refers
                 // back to the previous answer's freshly authorized records.
-                if anchors_apply(
-                    req.clear_anchors,
-                    &anchor_pool,
-                    ui_record,
-                    NamedRecord::NotFound,
-                    &req.query,
-                ) {
+                if !supports_workspace_detail(target.entity_type)
+                    && anchors_apply(
+                        req.clear_anchors,
+                        &anchor_pool,
+                        ui_record,
+                        NamedRecord::NotFound,
+                        &req.query,
+                    )
+                {
                     named_record = NamedRecord::NotFound;
                     None
                 } else {
@@ -1334,6 +1359,10 @@ pub async fn post_rag(
                 &req.ui_action_offers,
             ),
         };
+        if response.context_recovery.is_none() {
+            response.ui_actions =
+                exact_record_actions(&snapshots, &req.ui_action_offers, module_label);
+        }
         response.earlier_context_unavailable = earlier_context_unavailable;
         return Ok(Json(response));
     }
@@ -2282,6 +2311,39 @@ mod tests {
         assert!(!response.retrieval_degraded);
         assert!(response.sources.is_empty());
         assert!(response.verification.is_none());
+    }
+
+    #[test]
+    fn exact_workspace_reply_has_the_same_proof_and_action_in_both_transports() {
+        let snapshot = LiveSnapshot {
+            entity_type: "project_project".into(),
+            entity_id: 9007199254740993,
+            label: "Project #9007199254740993".into(),
+            snapshot_at: "2026-12-12T10:00:00Z".into(),
+            row: json!({"name":"Kigali","active":true}),
+            relations: Vec::new(),
+        };
+        let offers = [UiActionOffer {
+            capability_key: "projects.project.open".into(),
+            kind: UiActionKind::OpenRecord,
+            label: "Open project".into(),
+            entity_type: Some(snapshot.entity_type.clone()),
+            widgets: Vec::new(),
+        }];
+        let mut reply = exact_record_reply(&snapshot);
+        reply.ui_actions = exact_record_actions(&[snapshot], &offers, "projects");
+        let payload = serde_json::to_value(&reply).unwrap();
+        let stream = rag_stream_metadata(&reply);
+        assert_eq!(payload["sources"], stream["sources"]);
+        assert_eq!(payload["ui_actions"], stream["ui_actions"]);
+        assert_eq!(payload["sources"][0]["entity_type"], "project_project");
+        assert_eq!(payload["sources"][0]["entity_id"], "9007199254740993");
+        assert_eq!(
+            payload["ui_actions"],
+            json!([{
+                "capability_key":"projects.project.open", "record_id":"9007199254740993"
+            }])
+        );
     }
 
     #[test]

@@ -14670,7 +14670,7 @@
         },
         "distributor": {
           "exception": {
-            "open": "View delivery issue for order #{{id}}",
+            "open": "Review order #{{id}} in Distributor",
             "list": "View delivery issues"
           }
         },

@@ -1,5 +1,6 @@
 'use client';
 
+import { AskAboutWorkspaceRecord } from '../../../../components/ask-about-record-button';
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -300,6 +301,8 @@ function ProjectPageLoaded({
         }
         actions={
           <>
+            <AskAboutWorkspaceRecord actionKey="projects.project.open" recordId={projectId}
+              companyId={project.companyId ?? project.company_id} label={label} activeTab={activeTab} />
             <Button size="sm" data-testid="project-edit" onClick={() => setEditing(true)}>
               {t('projects.page.edit', { defaultValue: 'Edit' })}
             </Button>

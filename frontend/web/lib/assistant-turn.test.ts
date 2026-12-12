@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { modelNativeChatActions } from "./assistant-native-actions"
 import { HttpResponseError, httpResponseError } from "@lumiere/api-client/response-error"
 import { assistantAnswer, assistantAnswerMetadata, assistantHistoryResult, assistantRagPath, coordinateAssistantTurn, parseStoredAssistantRecovery, parseStoredContextRecovery, readAssistantReply, readAssistantStream, turnFailure, withAssistantRecoveryMetadata } from "./assistant-turn"
 
@@ -372,6 +373,28 @@ test("JSON and completed SSE preserve validated native proposals without model a
   const reply = await readAssistantStream(sse(complete.replace('{"sources":["source"],"run_id":7}', JSON.stringify(raw))), data => assistantAnswerMetadata(JSON.parse(data)))
   assert.deepEqual(reply.ui_actions, ui_actions)
   assert.equal(reply.ui_actions?.[0]?.record_id, "9007199254740993")
+})
+
+test("direct JSON lookups and streamed answers bind an exact workspace action only to disclosed evidence", async () => {
+  const record_id = "18446744073709551615"
+  const raw = {
+    answer: "Review this timesheet.",
+    ui_actions: [{ capability_key: "projects.timesheet.open", record_id }],
+    sources: [{
+      kind: "live", trust: "authoritative", text_snippet: "Timesheet",
+      entity_type: "project_timesheet", entity_id: record_id,
+    }],
+  }
+  const streamed = await readAssistantStream(
+    sse(complete.replace('{"sources":["source"],"run_id":7}', JSON.stringify(raw))),
+    data => assistantAnswerMetadata(JSON.parse(data)),
+  )
+  const scope = { actorId: "alice", organizationId: "7", companyId: "12" }
+  for (const answer of [assistantAnswer(raw), streamed]) {
+    const cards = modelNativeChatActions(answer.ui_actions, scope, "", undefined, { sources: answer.sources })
+    assert.equal(cards[0]?.nativeAction?.recordId, record_id)
+    assert.deepEqual(modelNativeChatActions(answer.ui_actions, scope, "", undefined, { sources: [] }), [])
+  }
 })
 
 test("invalid optional UI proposals cannot hide a verified answer or grant execution", () => {

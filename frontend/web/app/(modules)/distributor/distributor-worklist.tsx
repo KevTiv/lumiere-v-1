@@ -31,6 +31,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { OrderHandoffLinks, orderHref } from "../../../components/order-handoff-links"
+import { AskAboutWorkspaceRecord } from "../../../components/ask-about-record-button"
 
 function updateWorklistUrl(updates: Record<string, string>) {
   const url = new URL(window.location.href)
@@ -316,6 +317,8 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
                     onClose={closeInspector}
                   />
                   <p className="text-sm">{selected.exceptions.map((exception) => EXCEPTION_LABELS[exception]).join(", ")}</p>
+                  <AskAboutWorkspaceRecord actionKey="distributor.exception.open" companyId={companyId}
+                    recordId={selected.orderId} label={orderName(selected)} distributorEnabled />
                   <Link className="text-sm text-primary hover:underline" href={orderHref(selected.orderId)} data-testid={`distributor-o2c-order-${selected.orderId}`}>
                     {t("distributor.openOrder")}
                   </Link>
