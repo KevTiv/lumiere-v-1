@@ -1,7 +1,7 @@
 {
-  "totalRustReducers": 1279,
-  "productRustReducers": 1179,
-  "totalWebReducers": 895,
+  "totalRustReducers": 1281,
+  "productRustReducers": 1181,
+  "totalWebReducers": 897,
   "missingFromWeb": [
     "accept_ai_provider_attempt",
     "accept_user_invite",
@@ -390,15 +390,15 @@
   ],
   "coverageModel": "matrix-hook-ui",
   "matrixStatusSummary": {
-    "reachable-ui": 890,
+    "reachable-ui": 892,
     "backend-only": 195,
-    "future-disabled": 34,
-    "command-only": 128,
+    "future-disabled": 35,
+    "command-only": 127,
     "internal-intentional": 21,
     "api-only-intentional": 11
   },
   "matrixClassificationSummary": {
-    "user-facing": 1109,
+    "user-facing": 1111,
     "admin": 80,
     "internal/background": 22,
     "dev-only": 7,
@@ -944,6 +944,7 @@
         "create_dashboard",
         "add_widget_to_dashboard",
         "share_dashboard",
+        "publish_dashboard",
         "record_generated_owner_report",
         "create_report_template",
         "update_report_template",
@@ -976,6 +977,7 @@
         "export_financial_report",
         "generate_financial_report",
         "import_analytics_metric_csv",
+        "publish_dashboard",
         "record_report_run",
         "share_dashboard",
         "update_financial_report",
@@ -992,7 +994,7 @@
         "complete_scheduled_owner_report_run",
         "fail_scheduled_owner_report_run"
       ],
-      "coverage": 78,
+      "coverage": 79,
       "productReducers": [
         "create_financial_report",
         "update_financial_report",
@@ -1005,6 +1007,7 @@
         "create_dashboard",
         "add_widget_to_dashboard",
         "share_dashboard",
+        "publish_dashboard",
         "record_generated_owner_report",
         "create_report_template",
         "update_report_template",
@@ -1021,7 +1024,7 @@
         "update_saved_report",
         "delete_saved_report"
       ],
-      "productCoverage": 77
+      "productCoverage": 78
     },
     "projects": {
       "rust": [
@@ -2601,6 +2604,7 @@
         "schedule_replenishment_run",
         "cancel_replenishment_run",
         "run_scheduled_replenishment",
+        "create_reviewed_stock_draft",
         "create_stock_quant",
         "update_stock_quant_quantity",
         "reserve_stock_quant",
@@ -2694,6 +2698,7 @@
         "create_quality_point",
         "create_quality_team",
         "create_replenishment_rule",
+        "create_reviewed_stock_draft",
         "create_stock_inventory",
         "create_stock_inventory_line",
         "create_stock_location",
@@ -2895,6 +2900,7 @@
         "schedule_replenishment_run",
         "cancel_replenishment_run",
         "run_scheduled_replenishment",
+        "create_reviewed_stock_draft",
         "create_stock_quant",
         "update_stock_quant_quantity",
         "reserve_stock_quant",
@@ -4585,7 +4591,7 @@
     "useStdbCallMutation": 1,
     "stdbBffCommandPost": 893,
     "callReducerLiteral": 5,
-    "callReducersBatch": 3,
+    "callReducersBatch": 5,
     "stdbBrowserCommand": 21,
     "stdbBrowserCompatCall": 0
   }

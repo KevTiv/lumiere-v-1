@@ -561,6 +561,35 @@ function mergeWorkspacePackageReducerCalls(webResult: ReturnType<typeof extractW
   }
 }
 
+// These commands need server-side receipt or scope checks. Count them only
+// when both the typed client and the matching session route are present.
+function indexWorkspaceRoutes(index: LayerIndex): void {
+  const routes = [
+    {
+      reducer: 'create_reviewed_stock_draft', route: 'inventory/reviewed_stock_drafts.rs',
+      client: 'frontend/web/lib/reviewed-stock-draft.ts', endpoint: '/api/inventory/reviewed-stock-drafts/',
+      action: 'createReviewedStockDraft', caller: 'app/(modules)/inventory/stock-draft-session.tsx',
+    },
+    {
+      reducer: 'publish_dashboard', route: 'reports/dashboard_publication.rs',
+      client: 'frontend/packages/query-hooks/src/hooks/reports.ts', endpoint: '/api/reports/dashboards/',
+      action: 'usePublishDashboard', caller: 'app/(modules)/reports/dashboard-layout-editor.tsx',
+    },
+  ]
+  for (const { reducer, route, client, endpoint, action, caller } of routes) {
+    const handler = `api-server/src/routes/${route}`
+    const server = readFileSync(path.join(REPO_ROOT, handler), 'utf-8')
+    const source = readFileSync(path.join(REPO_ROOT, client), 'utf-8')
+    if (!server.includes(`"${reducer}"`) || !server.includes('dispatch_session_reducer(')) continue
+    addIndexValue(index.commandWrappers, reducer, handler)
+    if (!source.includes(endpoint) || !source.includes(`function ${action}(`)) continue
+    addIndexValue(index.hooks, reducer, `${client}#${action}`)
+    if (readFileSync(path.join(WEB_SRC, caller), 'utf-8').includes(action)) {
+      addIndexValue(index.uiCallers, reducer, `frontend/web/${caller}`)
+    }
+  }
+}
+
 function extractCommandWrappers(): Map<string, Set<string>> {
   const wrappers = new Map<string, Set<string>>()
   const files = globSync('**/*.ts', { cwd: STDB_COMMANDS_SRC, absolute: true })
@@ -568,7 +597,7 @@ function extractCommandWrappers(): Map<string, Set<string>> {
 
   for (const file of files) {
     const content = readFileSync(file, 'utf-8')
-    if (!content.includes('_BFF_REDUCERS')) continue
+    if (/\.(?:test|spec)\.ts$/.test(file) || !content.includes('_BFF_REDUCERS')) continue
     let match: RegExpExecArray | null
     reducerLiteral.lastIndex = 0
     while ((match = reducerLiteral.exec(content)) !== null) {
@@ -935,6 +964,7 @@ function categorizeByModule(reducerName: string, backendFile?: string | null): s
     replenishment: 'inventory',
     cycle_count: 'inventory',
     picking_wave: 'inventory',
+    create_reviewed_stock_draft: 'inventory',
     create_stock_picking: 'inventory',
     update_stock_picking: 'inventory',
     delete_stock_picking: 'inventory',
@@ -1294,6 +1324,7 @@ function categorizeByModule(reducerName: string, backendFile?: string | null): s
     add_widget_to_dashboard: 'reports',
     update_widget: 'reports',
     delete_widget: 'reports',
+    publish_dashboard: 'reports',
     share_dashboard: 'reports',
 
     iot_: 'iot',
@@ -1795,6 +1826,7 @@ function main(): void {
     uiCallers: new Map<string, Set<string>>(),
   }
   layerIndex.uiCallers = extractUiCallers(layerIndex.hooks)
+  indexWorkspaceRoutes(layerIndex)
   const matrixRows = buildCoverageMatrix(rustReducers, layerIndex)
 
   const report = generateReport(rustReducers, webResult, matrixRows, layerIndex.backendFiles)
