@@ -66,6 +66,7 @@ export function discoverQueryBuilderFields(
 
   for (const row of rows.slice(0, 50)) {
     for (const [key, raw] of Object.entries(row)) {
+      if (key.startsWith("custom:")) continue
       const nextKind = valueKind(raw)
       if (nextKind == null) continue
       const currentKind = kinds.get(key)

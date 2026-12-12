@@ -573,6 +573,12 @@ async fn exercise_release_compatibility(pool: &Pool) -> Result<()> {
     ensure!(migration_count(pool).await? == MIGRATIONS.len() as i64);
 
     assert_codec_round_trip(pool).await?;
+    pool.get()
+        .await?
+        .batch_execute(include_str!(
+            "../../../tests/fixtures/sales_workbook_activity.sql"
+        ))
+        .await?;
 
     // Model the next application's additive expand migration and its history
     // record. The current application must accept that future additive prefix

@@ -471,7 +471,7 @@ def build_inventory(root: Path) -> dict[str, Any]:
                                           conditional_owners, import_scopes)
         if name in {row["operation"] for row in conditional_owners.values()} and observation["conditional_provider_targets"]:
             # A tracked command has other admitted entity branches. Its exact
-            # five-target history contract is never a universal producer grant.
+            # target-specific history contract is never a universal producer grant.
             observation["private_providers"] = []
         typed_import = typed_imports_by_operation.get(name)
         if typed_import and observation["import_receipt_signal"] and observation["private_providers"]:
@@ -553,7 +553,7 @@ def build_inventory(root: Path) -> dict[str, Any]:
             "Direct helper calls do not prove all branches, fields, delegated helpers or persisted runtime effects.",
             "Guarded standalone writers retain legacy audit until their exact complete owner merges evidence; they are not private capture.",
             "Capture-only vectors and direct CSV staging are not durable history until an exact source outcome includes them.",
-            "Conditional tracked import evidence covers only its five declared targets, never every import_csv_tracked branch or universal C2 admission.",
+            "Conditional tracked import evidence covers its declared targets. Sales orders require the custom import marker or a workbook receipt.",
             "Table references include validation reads and do not establish the actual write set.",
             "capture_start stays null and runtime_evidence empty until deployed proof is recorded by the owner.",
             "Standalone hidden modules are not admitted by linked reference or workflow evidence.",

@@ -36,6 +36,13 @@ for (const width of [320, 390, 768, 1440]) {
       await expect(page.getByTestId("insight-dso")).toContainText("All history has no finite duration")
       await expect(page.getByTestId("insight-dso")).not.toContainText("No posted")
       await expect(page.getByTestId("insight-aging").locator(".recharts-bar")).toHaveCount(2)
+      const aging = page.getByTestId("insight-aging")
+      await aging.getByText("View chart data", { exact: true }).click()
+      await aging.getByRole("button", { name: /1,200\.00 EUR/ }).click()
+      const contributors = page.getByTestId("accounting-aging-records")
+      await expect(contributors.getByRole("link", { name: "INV/2026/0101" })).toHaveAttribute("href", "/accounting/invoices/101")
+      await expect(contributors.getByRole("link")).toHaveCount(1)
+      await contributors.getByRole("button", { name: "Close", exact: true }).click()
       await expect(page.getByTestId("insight-budgets").locator(".recharts-bar")).toHaveCount(2)
       await expect(page.getByRole("link", { name: "Open budgets", exact: true })).toHaveAttribute("href", "/accounting?tab=budgets")
       await chooseSelectOptionByTriggerValue(

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { executeLifecycleAction, lifecycleRequest, lifecycleRunHref, mapContinuation, mapRunLifecycle, savedLifecycleRun, type LifecycleIntent } from './run-lifecycle'
+import { recordedRunLineage } from './run-lineage'
 
 const continuation = {
   runId: 7,
@@ -81,6 +82,34 @@ test('metadata-only questions cannot become reply choices or expose authored con
   assert.equal(view.questions[0]?.contentAvailable, false)
   assert.equal(view.questions[0]?.prompt, '')
   assert.equal(view.questions[0]?.answered, true)
+})
+
+test('run activity keeps only verified follow-up links and recorded same-run evidence', () => {
+  const view = mapRunLifecycle({
+    runId: 7,
+    continuation,
+    questions: [
+      { id: 9, prompt: 'Private prompt', revision: 1, status: 'open', required: true },
+      { id: 10, revision: 1, status: 'open', answer: 'Private answer' },
+    ],
+    events: [
+      { id: 12, kind: 'forked', cursor: 3, payload: { childRunId: 99 } },
+      { id: 13, kind: 'resumed', cursor: 3 },
+      { id: 14, kind: 'compared', cursor: 4 },
+    ],
+    queuedInputs: [
+      { id: 15, status: 'promoted', promotedRunId: 8, content: 'Private follow-up' },
+      { id: 16, status: 'promoted', promotedRunId: 8 },
+      { id: 17, status: 'promoted', promotedRunId: 7 },
+      { id: 18, status: 'queued', promotedRunId: 9 },
+      { id: 19, status: 'promoted', promotedRunId: '23' },
+    ],
+  })
+  assert.ok(view)
+  const lineage = recordedRunLineage(view)
+  assert.deepEqual(lineage.map(({ id }) => id), ['question:9', 'event:12', 'event:13', 'run:8'])
+  assert.deepEqual(view.promotedRunIds, [8])
+  assert.doesNotMatch(JSON.stringify(lineage), /Private|childRunId|promotedRunId/)
 })
 
 const compare = { kind: 'compare', continuation, rightRunId: 8, idempotencyKey: 'comparison-1' } as const

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { ChatImportTask } from "./chat-import-task"
+import { parseShopSalesTrace } from "./durable-import-contract"
 import type { ImportWorkflow } from "./import-workflow"
 import { parseSavedImportRuns, savedImportOperatorState } from "./saved-import-operator"
 
@@ -73,4 +74,68 @@ test("explicit exclusions close verified work and older run evidence may exceed 
     coverage: { reviewRowCount: 21, verifiedRowCount: 20, excludedRowCount: 1, complete: true },
   }, taskId)
   assert.equal(savedImportOperatorState({ task, progress: excluded }).queue, "done")
+})
+
+const runId = "b".repeat(64)
+const batchId = "71"
+const recordId = "9007199254740993"
+
+test("Shop Sales trace keeps pinned source revisions and omits unverified destinations", () => {
+  const reason = "The source appears to duplicate an existing sale."
+  const sourceRows = [
+    { batchId, itemId: "711", revision: 3 },
+    { batchId, itemId: "712", revision: 5 },
+  ]
+  const detail = {
+    id: runId,
+    taskId,
+    adapter: "shop_sales",
+    chunks: [
+      { receipt: null },
+      {
+        sourceRows,
+        receipt: {
+          module: "shop_sales",
+          verifiedItemIds: ["711"],
+          results: [
+            { itemId: "711", status: "saved", recordId },
+            { itemId: "712", status: "held", recordId, reason },
+          ],
+        },
+      },
+    ],
+  }
+  const rows = parseShopSalesTrace(detail, taskId, runId)
+  assert.deepEqual(rows.map(({ itemId, revision, recordId: id }) => [itemId, revision, id]), [
+    ["711", 3, recordId],
+    ["712", 5, null],
+  ])
+  assert.equal(rows[1]?.reason, reason)
+  assert.throws(() => parseShopSalesTrace(detail, "c".repeat(32), runId))
+  assert.throws(() => parseShopSalesTrace({
+    ...detail,
+    chunks: [{ ...detail.chunks[1], sourceRows: sourceRows.slice(1) }],
+  }, taskId, runId), /does not match the approved rows/)
+})
+
+test("Shop Sales trace preserves the exact ordering and identities across a 907-row receipt", () => {
+  const sources = Array.from({ length: 907 }, (_, index) => ({
+    batchId,
+    itemId: (BigInt(recordId) + BigInt(index)).toString(),
+    revision: 7,
+  }))
+  const chunks = Array.from({ length: 5 }, (_, page) => {
+    const sourceRows = sources.slice(page * 200, (page + 1) * 200)
+    return {
+      sourceRows,
+      receipt: {
+        module: "shop_sales",
+        verifiedItemIds: sourceRows.map(({ itemId }) => itemId),
+        results: sourceRows.map(({ itemId }) => ({ itemId, status: "matched", recordId: itemId })),
+      },
+    }
+  })
+  const rows = parseShopSalesTrace({ id: runId, taskId, adapter: "shop_sales", chunks }, taskId, runId)
+  assert.deepEqual(rows.map(({ itemId, revision }) => ({ itemId, batchId, revision })), sources)
+  assert.equal(rows.at(-1)?.recordId, "9007199254741899")
 })

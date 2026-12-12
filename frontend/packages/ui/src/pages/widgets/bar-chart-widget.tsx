@@ -49,7 +49,7 @@ export function BarChartWidget({ data }: { data: BarChartWidgetType["data"] }) {
                 data.onCategoryClick(String(category))
               }
               if (data.onSegmentClick) {
-                data.onSegmentClick(s.name)
+                data.onSegmentClick(s.name, category == null ? undefined : String(category))
               }
             }}
           />

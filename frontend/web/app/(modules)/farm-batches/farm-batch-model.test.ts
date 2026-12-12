@@ -5,6 +5,7 @@ import { getProductSurfaceForPathname, isFirstOrgRouteAdmitted } from "@lumiere/
 import { i18n, resources } from "../../../../packages/i18n/src/config"
 import { farmPageCursors, farmPageHref } from "./farm-pagination"
 import { farmEventPrefill } from "./farm-assistant-prefill"
+import { farmPerformanceSeries } from "./farm-performance"
 import {
   FarmApiError,
   eventSummary,
@@ -52,6 +53,24 @@ test("processing summaries preserve zero measured output and omit absent live we
     ),
     "7 animals · 0 kg sellable",
   )
+})
+
+test("performance plots keep exact observations and leave gaps through the selected business date", () => {
+  const date = "2026-11-03"
+  const events: FarmEvent[] = [
+    { id: "1", revision: 1, kind: "weighIn", businessDate: date, sampleCount: 6, totalWeightKg: 7.5 },
+    { id: "2", revision: 1, kind: "feedUsage", businessDate: date, feedProduct: "Starter", quantityKg: 25 },
+    { id: "3", revision: 1, kind: "feedUsage", businessDate: date, feedProduct: "Grower", quantityKg: 12 },
+    { id: "4", revision: 1, kind: "mortality", businessDate: date, count: 0 },
+    { id: "5", revision: 1, kind: "processing", businessDate: "2026-11-05", count: 14 },
+    { id: "6", revision: 1, kind: "mortality", businessDate: "2026-11-32", count: 1 },
+  ]
+  const series = farmPerformanceSeries(events, "2026-11-04")
+  assert.deepEqual(series.weighIn.map(({ value, event }) => [value, event.id]), [[1.25, "1"]])
+  assert.deepEqual(series.feedUsage.map(({ value, event }) => [value, event.id]), [[25, "2"], [12, "3"]])
+  assert.deepEqual(series.mortality.map(({ value, event }) => [value, event.id]), [[0, "4"]])
+  assert.deepEqual(series.processing, [])
+  assert.equal(series.weighIn[0]?.day, series.feedUsage[0]?.day)
 })
 
 test("assistant prefills only unambiguous scoped observations", () => {

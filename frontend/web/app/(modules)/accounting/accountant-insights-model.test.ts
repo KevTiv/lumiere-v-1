@@ -159,6 +159,26 @@ test("all aging boundaries, due today, explicit undated values and selected curr
   assert.equal(buildAccountantInsights(data({ moves: read([missing]) }), 30, "1", now).aging.value, null)
 })
 
+test("aging drill-down returns exactly the scoped documents contributing to each side of the bucket", () => {
+  const due = "2026-08-01"
+  const result = buildAccountantInsights(data({ moves: read([
+    invoice("9007199254740993", { name: "INV-LARGE", amountResidual: 1.15, invoiceDateDue: due }),
+    invoice(2, { amountResidual: 0.2, invoiceDateDue: due }),
+    invoice(3, { moveType: "InInvoice", amountResidual: 3.25, invoiceDateDue: due }),
+    invoice(4, { companyId: 8, invoiceDateDue: due }),
+    invoice(5, { currencyId: 2, invoiceDateDue: due }),
+    invoice(6, { amountResidual: 0, invoiceDateDue: due }),
+  ]) }), "all", "1", now)
+  const bucket = result.aging.value?.find((point) => point.bucket === "61-90")
+  assert.equal(bucket?.invoices, 1.35)
+  assert.equal(bucket?.bills, 3.25)
+  assert.deepEqual(bucket?.records.invoices.map(({ id, residual }) => [id, residual]), [
+    ["9007199254740993", 1.15],
+    ["2", 0.2],
+  ])
+  assert.deepEqual(bucket?.records.bills.map(({ id }) => id), ["3"])
+})
+
 test("denied, loading, stale and failed reads never expose cached financial series", () => {
   for (const status of ["denied", "loading", "partial", "error"] as const) {
     const result = buildAccountantInsights(data({ moves: { rows: [invoice(1)], state: { status } }, budgets: { rows: [budget(1)], state: { status } } }), 30, "1", now)

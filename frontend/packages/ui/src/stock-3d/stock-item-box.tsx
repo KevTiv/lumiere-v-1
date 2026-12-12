@@ -20,10 +20,11 @@ export function StockItemBox({ item, position, size = [0.8, 0.8, 0.8] }: StockIt
   const meshRef = useRef<Mesh>(null)
   const [hovered, setHovered] = useState(false)
 
-  const { selectedItemId, highlightedItemIds, setSelectedItem, setHoveredItem } =
+  const { selectedItemId, selectedSlotId, highlightedItemIds, setSelectedItem, setSelectedSlot, setHoveredItem } =
     useWarehouse3DContext()
 
   const isSelected = selectedItemId === item.id
+  const isFocused = isSelected || (selectedItemId === null && selectedSlotId === item.slotId)
   const isHighlighted = highlightedItemIds.includes(item.id)
   const isLowStock = isLowStockItem(item)
 
@@ -31,7 +32,7 @@ export function StockItemBox({ item, position, size = [0.8, 0.8, 0.8] }: StockIt
 
   useFrame((state) => {
     if (!meshRef.current) return
-    if (isSelected) {
+    if (isFocused) {
       meshRef.current.scale.setScalar(1 + Math.sin(state.clock.elapsedTime * 3) * 0.05)
     } else if (isHighlighted) {
       meshRef.current.scale.setScalar(1 + Math.sin(state.clock.elapsedTime * 4) * 0.08)
@@ -58,20 +59,21 @@ export function StockItemBox({ item, position, size = [0.8, 0.8, 0.8] }: StockIt
         }}
         onClick={(e) => {
           e.stopPropagation()
-          setSelectedItem(isSelected ? null : item.id)
+          if (isSelected) setSelectedSlot(null)
+          else setSelectedItem(item.id)
         }}
       >
         <boxGeometry args={size} />
         <meshStandardMaterial
           color={isLowStock ? '#ef4444' : baseColor}
-          emissive={isSelected ? '#ffffff' : isHighlighted ? '#fbbf24' : '#000000'}
-          emissiveIntensity={isSelected ? 0.3 : isHighlighted ? 0.4 : 0}
+          emissive={isFocused ? '#ffffff' : isHighlighted ? '#fbbf24' : '#000000'}
+          emissiveIntensity={isFocused ? 0.3 : isHighlighted ? 0.4 : 0}
           roughness={0.4}
           metalness={0.1}
         />
       </mesh>
 
-      {isSelected && (
+      {isFocused && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -size[1] / 2 + 0.01, 0]}>
           <ringGeometry args={[0.6, 0.7, 32]} />
           <meshBasicMaterial color="#ffffff" transparent opacity={0.8} />

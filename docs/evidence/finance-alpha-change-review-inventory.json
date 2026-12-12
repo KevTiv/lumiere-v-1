@@ -34,7 +34,7 @@
     },
     {
       "path": "lumiere-codegen/c2-commit-coverage.json",
-      "sha256": "69213bff8845a435f7a8f06bd8e592dd40f97668e6871f6cb2f4a17f888ad7da"
+      "sha256": "5316334c2496495c140f0cae2d688c161f701bf89d3066065f65c6465e92f96c"
     },
     {
       "path": "docs/evidence/cov-00a-operation-census.json",
@@ -4806,8 +4806,8 @@
     {"operation":"import_purchase_order_csv","operation_id":"erp.import_purchase_order_csv","modules":["Purchasing"],"source":"spacetimedb/src/data_ops/purchasing_imports.rs","line":16,"exposure":"session","audit_signal":"after-only"},
     {"operation":"import_purchase_order_line_csv","operation_id":"erp.import_purchase_order_line_csv","modules":["Purchasing"],"source":"spacetimedb/src/data_ops/purchasing_imports.rs","line":155,"exposure":"session","audit_signal":"after-only"},
     {"operation":"import_report_template_csv","operation_id":"erp.import_report_template_csv","modules":["Reports"],"source":"spacetimedb/src/data_ops/analytics_imports.rs","line":17,"exposure":"session","audit_signal":"not-observed"},
-    {"operation":"import_sale_order_csv","operation_id":"erp.import_sale_order_csv","modules":["Sales"],"source":"spacetimedb/src/data_ops/sales_imports.rs","line":13,"exposure":"session","audit_signal":"not-observed"},
-    {"operation":"import_sale_order_line_csv","operation_id":"erp.import_sale_order_line_csv","modules":["Sales"],"source":"spacetimedb/src/data_ops/sales_imports.rs","line":168,"exposure":"session","audit_signal":"not-observed"},
+    {"operation":"import_sale_order_csv","operation_id":"erp.import_sale_order_csv","modules":["Sales"],"source":"spacetimedb/src/data_ops/sales_imports.rs","line":19,"exposure":"session","audit_signal":"not-observed"},
+    {"operation":"import_sale_order_line_csv","operation_id":"erp.import_sale_order_line_csv","modules":["Sales"],"source":"spacetimedb/src/data_ops/sales_imports.rs","line":300,"exposure":"session","audit_signal":"not-observed"},
     {"operation":"import_subscription_csv","operation_id":"erp.import_subscription_csv","modules":["Subscriptions"],"source":"spacetimedb/src/data_ops/subscription_imports.rs","line":187,"exposure":"session","audit_signal":"not-observed"},
     {"operation":"import_subscription_plan_csv","operation_id":"erp.import_subscription_plan_csv","modules":["Subscriptions"],"source":"spacetimedb/src/data_ops/subscription_imports.rs","line":18,"exposure":"session","audit_signal":"not-observed"},
     {"operation":"import_supplier_info_csv","operation_id":"erp.import_supplier_info_csv","modules":["Purchasing"],"source":"spacetimedb/src/data_ops/purchasing_imports.rs","line":285,"exposure":"session","audit_signal":"after-only"},

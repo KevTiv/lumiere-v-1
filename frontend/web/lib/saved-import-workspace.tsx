@@ -51,6 +51,7 @@ import { DocumentViewerDialog } from "../components/document-viewer-dialog"
 import { ImportTaskHandoff } from "./import-task-handoff"
 import { ImportPreparationPanel } from "./import-preparation-panel"
 import type { ImportPreparationSection } from "./import-preparation"
+import { SavedImportTrace } from "./saved-import-trace"
 
 export function SavedImportWorkspace({
   scope,
@@ -311,7 +312,9 @@ export function SavedImportWorkspace({
     decisions: t("settings.importTask.nextDecisions"),
     preview: t("settings.importTask.nextPreview"),
     results: t("settings.importOperator.openResults"),
+    trace: t("settings.importTrace.title"),
   }[action]
+  const canTrace = allowImport && task.reviews.length > 0
   const canOpenStage = canReview && ((action !== "preview" && action !== "results") || allowImport)
   const showPrimary = action === "check" || action === "handoff" ||
     (canOpenStage && (action === "prepare" || action === "resume" || action !== view))
@@ -442,7 +445,7 @@ export function SavedImportWorkspace({
       ) : null}
       <Tabs
         value={
-          !canReview || (!allowImport && (view === "preview" || view === "results"))
+          !canReview || (!allowImport && (view === "preview" || view === "results")) || (view === "trace" && !canTrace)
             ? "sources"
             : view
         }
@@ -468,6 +471,7 @@ export function SavedImportWorkspace({
           <TabsTrigger value="results" disabled={!allowImport}>
             {t("settings.importTask.results", { defaultValue: "ERP results" })}
           </TabsTrigger>
+          {canTrace && <TabsTrigger value="trace">{t("settings.importTrace.title")}</TabsTrigger>}
         </TabsList>
         <TabsContent value="sources" keepMounted className="space-y-4">
           {canReview && <ImportDestinationSupport
@@ -753,6 +757,18 @@ export function SavedImportWorkspace({
             </p>
           )}
         </TabsContent>
+        {canTrace && view === "trace" && (
+          <TabsContent value="trace">
+            <SavedImportTrace
+              scope={scope}
+              task={task}
+              progress={runProgress}
+              onOpenSources={() => navigate("sources", selectedReviewId, true)}
+              onOpenReview={(id, filter) => navigate("decisions", id, true, filter)}
+              onOpenResults={() => navigate("results", selectedReviewId, true)}
+            />
+          </TabsContent>
+        )}
         <TabsContent value={executionView} keepMounted className="space-y-4">
           {allowImport ? (
             <>

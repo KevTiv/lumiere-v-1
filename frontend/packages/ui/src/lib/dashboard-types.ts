@@ -106,7 +106,7 @@ export interface BarChartWidget extends BaseWidget {
     allowDecimals?: boolean
     layout?: "horizontal" | "vertical"
     stacked?: boolean
-    onSegmentClick?: (name: string) => void
+    onSegmentClick?: (name: string, category?: string) => void
     onCategoryClick?: (category: string) => void
   }
 }

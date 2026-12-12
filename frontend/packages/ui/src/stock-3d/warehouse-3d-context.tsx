@@ -25,7 +25,7 @@ interface UIState {
 }
 
 type Action =
-  | { type: 'SET_SELECTED_ITEM'; id: string | null }
+  | { type: 'SET_SELECTED_ITEM'; id: string | null; slotId?: string }
   | { type: 'SET_SELECTED_SLOT'; id: string | null }
   | { type: 'SET_HOVERED_ITEM'; id: string | null }
   | { type: 'SET_SEARCH_QUERY'; query: string; matchIds: string[] }
@@ -35,9 +35,17 @@ type Action =
 function uiReducer(state: UIState, action: Action): UIState {
   switch (action.type) {
     case 'SET_SELECTED_ITEM':
-      return { ...state, selectedItemId: action.id }
+      return {
+        ...state,
+        selectedItemId: action.id,
+        selectedSlotId: action.slotId ?? state.selectedSlotId,
+      }
     case 'SET_SELECTED_SLOT':
-      return { ...state, selectedSlotId: action.id }
+      return {
+        ...state,
+        selectedSlotId: action.id,
+        selectedItemId: action.id === state.selectedSlotId ? state.selectedItemId : null,
+      }
     case 'SET_HOVERED_ITEM':
       return { ...state, hoveredItemId: action.id }
     case 'SET_SEARCH_QUERY':
@@ -122,8 +130,9 @@ export function Warehouse3DProvider({
   const [uiState, dispatch] = useReducer(uiReducer, initialUIState)
 
   const setSelectedItem = useCallback((id: string | null) => {
-    dispatch({ type: 'SET_SELECTED_ITEM', id })
-  }, [])
+    const item = id === null ? undefined : items.find((item) => item.id === id)
+    dispatch({ type: 'SET_SELECTED_ITEM', id: item?.id ?? null, slotId: item?.slotId })
+  }, [items])
 
   const setSelectedSlot = useCallback((id: string | null) => {
     dispatch({ type: 'SET_SELECTED_SLOT', id })

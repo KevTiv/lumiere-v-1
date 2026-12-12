@@ -31,6 +31,7 @@ import {
   mergeFieldDefaultValues,
   recordFleetInspectionForm,
   recordFleetServiceForm,
+  type EntityViewConfig,
   type FormConfig,
 } from '@lumiere/ui';
 import { Badge } from '@lumiere/ui/components/badge';
@@ -48,7 +49,7 @@ import { VehicleLocationMap } from './vehicle-location-map';
 import { useFleetActions } from '../../fleet-actions';
 import { fleetEnumTag, rowsOfVehicle } from '../../fleet-record';
 import { useFleetWorkspace } from '../../use-fleet-workspace';
-import { fleetVehicleChoiceLabel } from '../../fleet-workspace';
+import { fleetMaintenanceEntries, fleetVehicleChoiceLabel } from '../../fleet-workspace';
 import { FleetRecoveryNotice } from '../../fleet-recovery-notice';
 import { canRecordFleetServiceWith } from '../../fleet-service-setup';
 import { FleetServiceSetupNotice } from '../../fleet-service-setup-notice';
@@ -65,6 +66,49 @@ type FormKind = 'assign' | 'service' | 'inspection';
 const TAB_IDS = ['overview', 'service', 'inspections', 'discussion', 'audit'] as const;
 type TabId = (typeof TAB_IDS)[number];
 
+function recordDetailConfig(table: EntityViewConfig, sectionId: string) {
+  const columns = table.view.mode === 'table' ? table.view.columns : [];
+  return {
+    mode: 'detail' as const,
+    sections: [{
+      id: sectionId,
+      fields: columns
+        .filter((column) => column.key !== 'id')
+        .map(({ layout: _layout, width: _width, ...field }) => field),
+    }],
+  };
+}
+
+function FleetHistoryRecords({
+  config,
+  rows,
+  recordId,
+  state,
+}: {
+  config: EntityViewConfig;
+  rows: Row[];
+  recordId: string | null;
+  state: ReturnType<typeof useFleetWorkspace>['states']['service'];
+}) {
+  const selected = rows.find((row) => row.id != null && String(row.id) === recordId);
+  return (
+    <>
+      <ModuleDataNotice state={state} />
+      {canUseModuleData(state) && (
+        <>
+          {selected && (
+            <section aria-label={`${config.title} #${recordId}`} data-testid="fleet-timeline-record" className="mb-4 space-y-3">
+              <h2 className="text-sm font-semibold">#{recordId}</h2>
+              <EntityDetail config={recordDetailConfig(config, 'maintenance')} data={selected} />
+            </section>
+          )}
+          <EntityView config={{ ...config, title: '', description: undefined }} data={rows} useCard={false} />
+        </>
+      )}
+    </>
+  );
+}
+
 export function VehiclePageClient(props: VehiclePageClientProps) {
   const { identity, activeCompanyId, activeCompanyReady } = useErpSession();
   if (!hasValidOrganizationId(props.organizationId)) {
@@ -79,7 +123,7 @@ function VehiclePageLoaded({
   organizationId,
 }: VehiclePageClientProps & { organizationId: number }) {
   useFleetModuleSubscription();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -113,6 +157,7 @@ function VehiclePageLoaded({
   const setActiveTab = useCallback(
     (tab: string) => {
       const next = new URLSearchParams(searchParams.toString());
+      next.delete('record');
       if (tab === 'overview') next.delete('tab');
       else next.set('tab', tab);
       const query = next.toString();
@@ -190,12 +235,15 @@ function VehiclePageLoaded({
     inspection: 'recordFleetInspection',
   };
 
-  const table = fleetVehiclesTableConfig(t);
-  const columns = table.view.mode === 'table' ? table.view.columns : [];
-  const detailConfig = {
-    mode: 'detail' as const,
-    sections: [{ id: 'vehicle', fields: columns.filter((column) => column.key !== 'id').map(({ layout: _layout, width: _width, ...field }) => field) }],
-  };
+  const detailConfig = recordDetailConfig(fleetVehiclesTableConfig(t), 'vehicle');
+  const recordId = searchParams.get('record');
+  const recentMaintenance = activeTab === 'overview'
+    ? fleetMaintenanceEntries(
+        canUseModuleData(workspace.states.service) ? ownService : [],
+        canUseModuleData(workspace.states.inspections) ? ownInspections : [],
+      ).slice(0, 8)
+    : [];
+  const dateFormat = new Intl.DateTimeFormat(i18n?.resolvedLanguage, { dateStyle: 'medium' });
 
   return (
     <>
@@ -257,29 +305,58 @@ function VehiclePageLoaded({
             content: (
               <div className="space-y-6">
                 <EntityDetail config={detailConfig} data={vehicle} />
-                <VehicleLocationMap vehicle={vehicle as unknown as Row} />
+                <div className="grid items-start gap-4 xl:grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))]">
+                  <VehicleLocationMap vehicle={vehicle as unknown as Row} />
+                  {recentMaintenance.length > 0 && (
+                    <section className="min-w-0 space-y-3 rounded-xl border bg-card p-4" aria-labelledby="fleet-maintenance-heading">
+                      <h2 id="fleet-maintenance-heading" className="text-sm font-semibold">
+                        {t('fleet.maintenanceTimeline', { defaultValue: 'Recent maintenance' })}
+                      </h2>
+                      <ol className="divide-y" data-testid="fleet-maintenance-timeline">
+                        {recentMaintenance.map(({ id: entryId, date, tab, row }) => {
+                          const detailParams = new URLSearchParams(searchParams.toString());
+                          detailParams.set('tab', tab);
+                          detailParams.set('record', entryId);
+                          const service = tab === 'service';
+                          const entryLabel = service
+                            ? String(row.service_type_name || t('fleet.lifecycle.service.title'))
+                            : t('fleet.lifecycle.inspections.title');
+                          return (
+                            <li key={`${tab}:${entryId}`}>
+                              <Link
+                                href={`${pathname}?${detailParams}`}
+                                className="flex items-start gap-3 rounded-sm py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+                              >
+                                {service
+                                  ? <Wrench aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                                  : <ClipboardCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+                                <span className="min-w-0 flex-1 wrap-anywhere">
+                                  <span className="font-medium underline-offset-4 hover:underline">{entryLabel}</span>{' '}
+                                  <span className="text-muted-foreground">#{entryId}</span>
+                                </span>
+                                <time dateTime={date.toISOString()} className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                                  {dateFormat.format(date)}
+                                </time>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    </section>
+                  )}
+                </div>
               </div>
             ),
           },
           {
             id: 'service',
             label: t('fleet.lifecycle.service.title'),
-            content: (
-              <>
-                <ModuleDataNotice state={workspace.states.service} />
-                {canUseModuleData(workspace.states.service) ? <EntityView config={{ ...fleetServiceRecordsTableConfig(t), title: '', description: undefined }} data={ownService} isLoading={workspace.states.service.status === 'loading'} useCard={false} /> : null}
-              </>
-            ),
+            content: <FleetHistoryRecords config={fleetServiceRecordsTableConfig(t)} rows={ownService} recordId={recordId} state={workspace.states.service} />,
           },
           {
             id: 'inspections',
             label: t('fleet.lifecycle.inspections.title'),
-            content: (
-              <>
-                <ModuleDataNotice state={workspace.states.inspections} />
-                {canUseModuleData(workspace.states.inspections) ? <EntityView config={{ ...fleetInspectionsTableConfig(t), title: '', description: undefined }} data={ownInspections} isLoading={workspace.states.inspections.status === 'loading'} useCard={false} /> : null}
-              </>
-            ),
+            content: <FleetHistoryRecords config={fleetInspectionsTableConfig(t)} rows={ownInspections} recordId={recordId} state={workspace.states.inspections} />,
           },
           {
             id: 'discussion',

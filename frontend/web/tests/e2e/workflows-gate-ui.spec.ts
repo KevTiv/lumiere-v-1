@@ -118,6 +118,10 @@ test.describe("Gate UI — workflows and approvals", { tag: ["@gate-ui", "@p0"] 
 
     await openWorkflowVersionRow(page, seeded.versionId)
     await expect(page.getByTestId("workflow-version-simulate")).toBeVisible()
+    await page.getByTestId("workflow-version-diagram-toggle").click()
+    const diagram = page.getByTestId("workflow-version-diagram")
+    await expect(diagram).toContainText("Start")
+    await expect(diagram).toContainText("End")
     const simulateWait = page.waitForResponse(
       (res) => matchesOperationResponse(res, "simulate_workflow"),
       { timeout: 30_000 },
@@ -125,7 +129,8 @@ test.describe("Gate UI — workflows and approvals", { tag: ["@gate-ui", "@p0"] 
     await page.getByTestId("workflow-version-simulate").click()
     const simulateRes = await simulateWait
     expect(simulateRes.ok(), await simulateRes.text()).toBe(true)
-    await expect(page.getByTestId("workflow-row-dialog-versions").getByRole("status"))
+    await expect(diagram.getByTestId("workflow-simulation-path")).toBeVisible()
+    await expect(page.getByTestId("workflow-row-dialog-versions").getByRole("status").filter({ hasText: "Simulation completed." }))
       .toHaveText("Simulation completed.")
 
     await expect(page.getByTestId("workflow-version-retire")).toBeVisible()

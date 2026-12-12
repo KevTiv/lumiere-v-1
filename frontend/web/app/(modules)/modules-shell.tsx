@@ -80,6 +80,7 @@ import { isAssistantErrorQuestion } from "@/lib/assistant-error-help"
 import { AI_WORKSPACE_SCOPES, aiWorkspaceScopesForProfile, resolveAiWorkspaceScope } from "@/lib/ai-workspace-scope"
 import { useFarmOperationsEnabled } from "@/lib/use-farm-operations-enabled"
 import { parseFarmComparisonRequest, readAssistantFarmMetrics } from "@/lib/assistant-farm-metrics"
+import { prepareAssistantWorkbook, requestedWorkbookReview } from "@/lib/assistant-workbook-review"
 import { parseAssistantDomainRead, readAssistantDomainRead } from "@/lib/assistant-domain-reads"
 import { parseAssistantSupportRecord, readAssistantSupportRecord } from "@/lib/assistant-support-records"
 import { useErpAiSelectionReporter } from "@lumiere/query-hooks/erp-ai-selection-context"
@@ -848,12 +849,19 @@ function ErpAiChatPanel({
         await saveReply({ userText, assistantText: result.content, sources: result.sources, uiContext })
         return result
       }
+      const workbookReview = useDirectReads && identity ? requestedWorkbookReview(userText) : undefined
+      if (workbookReview) {
+        const result = await prepareAssistantWorkbook(workbookReview, { organizationId: orgId, companyId: operatingCompanyId }, signal)
+        if (!isCurrent()) return { content: "", sources: [] as ChatMessageSourceRef[] }
+        await saveReply({ userText, assistantText: result.content, sources: result.sources, uiContext })
+        return result
+      }
       const domainRead = useDirectReads
         ? parseAssistantDomainRead(userText, { farmEnabled: farmOperationsEnabled })
         : undefined
       if (domainRead) {
         const result = await readAssistantDomainRead(domainRead, {
-          companyId: operatingCompanyId, locale: i18n.resolvedLanguage ?? "en", signal,
+          organizationId: orgId, companyId: operatingCompanyId, locale: i18n.resolvedLanguage ?? "en", signal,
         })
         if (!isCurrent()) return { content: "", sources: [] as ChatMessageSourceRef[] }
         await saveReply({ userText, assistantText: result.content, sources: result.sources, uiContext })

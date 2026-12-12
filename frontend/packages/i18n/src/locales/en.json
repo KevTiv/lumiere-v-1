@@ -1,4 +1,89 @@
 {
+  "workbookDrive": {
+    "automation": {
+      "title": "Automatic review preparation",
+      "hint": "Check the linked file for changes even after you close this page. Review each proposal before applying it to Sales.",
+      "enable": "Enable automatic reviews",
+      "now": "Prepare a review now",
+      "disable": "Turn off automatic reviews",
+      "refresh": "Refresh review status",
+      "next": "Next check {{date}}",
+      "last": "Last check {{date}}",
+      "unchanged": "The original matches the approved revision.",
+      "prepared": "A proposal is ready.",
+      "needsReview": "Pull the latest file to review its source or column mapping.",
+      "retry": "The last check failed. A retry is scheduled.",
+      "accessDenied": "Automatic reviews stopped because the connection or access changed.",
+      "open": "Review proposed changes",
+      "failed": "Automatic review status is unavailable.",
+      "approveSaved": "I reviewed the selected worksheet and its saved values."
+    },
+    "watch": {
+      "title": "Original file notifications",
+      "failed": "Drive notification status is unavailable.",
+      "localStop": "Monitoring stopped in Lumiere. The Drive channel may remain until it expires.",
+      "unavailable": "Drive notifications are unavailable on this deployment.",
+      "active": "Monitoring is active until {{date}}.",
+      "off": "Monitoring is off.",
+      "expired": "Monitoring expired. Start again to receive new notifications.",
+      "starting": "Drive is registering the notification channel.",
+      "lastChange": "Last change reported {{date}}.",
+      "check": "Check notification status",
+      "renew": "Renew monitoring",
+      "start": "Start monitoring",
+      "stop": "Stop monitoring"
+    },
+    "replayed": "This review was already published to Google Drive.",
+    "title": "Original Google Drive workbook",
+    "check": "Check connection",
+    "documentId": "Linked document ID",
+    "connect": "Connect original",
+    "connected": "Original workbook connected.",
+    "document": "Document {{id}}",
+    "pull": "Pull latest for review",
+    "writeValue": "Write to original",
+    "orderId": "Sales order ID",
+    "importStatus": "Import result",
+    "column": "Workbook column",
+    "preview": "Preview changes",
+    "caption": "Reviewed cells in the original file",
+    "cell": "Cell",
+    "key": "Row key",
+    "current": "Current",
+    "proposed": "Proposed",
+    "blank": "Blank",
+    "confirm": "Confirm write to original file",
+    "saved": "Reviewed changes saved to the original Drive workbook.",
+    "failed": "Google Drive request failed.",
+    "pullMismatch": "Pulled file checksum mismatch.",
+    "publishMismatch": "Published file checksum mismatch."
+  },
+  "workbookActivity": {
+    "search": "Search workbooks by name",
+    "find": "Search",
+    "noMatches": "No approved workbooks match.",
+    "versions": "Version history ({{revision}})",
+    "firstPage": "First page",
+    "older": "Older versions",
+    "more": "More workbooks",
+    "activity": "Recent activity",
+    "remote_change_reported": "Original file change reported",
+    "title": "Connected Sales workbooks",
+    "documents": "Documents",
+    "company": "Select the workbook’s operating company to view its activity.",
+    "error": "Workbook activity could not be read for this company.",
+    "loading": "Loading workbook activity…",
+    "openImport": "Open guided import",
+    "empty": "No Sales workbook activity has been recorded for this company.",
+    "revision": "Revision {{revision}}",
+    "latest": "Showing the 50 most recent changes.",
+    "connected": "Workbook connected",
+    "review_prepared": "Revision prepared for review",
+    "revision_applied": "Revision applied to Sales",
+    "remote_linked": "Original file linked",
+    "remote_pulled": "Original file retrieved",
+    "remote_published": "Updated original published"
+  },
   "farmOperations": {
     "settingTitle": "Farm Operations",
     "checking": "Checking Farm Operations…",
@@ -370,6 +455,16 @@
     "expandNavigation": "Expand navigation",
     "collapseNavigation": "Collapse navigation",
     "search": "Search modules and records"
+  },
+  "recordGraph": {
+    "view": "Graph view",
+    "diagram": "Diagram",
+    "list": "List",
+    "relationships": "Relationships",
+    "relationship": "{{source}} to {{target}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit diagram to view"
   },
   "common": {
     "importMenu": "Import",
@@ -1254,6 +1349,13 @@
     }
   },
   "accounting": {
+    "bankAllocationBreakdown": {
+      "booked": "Booked allocation",
+      "excess": "Selection above bank amount",
+      "item": "Item #{{id}}",
+      "preview": "Allocation preview",
+      "unmatched": "Bank amount remaining"
+    },
     "bankMatchingGuide": {
       "openPayment": "Open settlement payment",
       "permission": "You can review matches. An authorized accountant must confirm the settlement.",
@@ -7636,6 +7738,13 @@
     }
   },
   "purchasing": {
+    "relatedRecords": {
+      "title": "Related records",
+      "requisition": "Purchase agreement",
+      "payment": "Payment",
+      "partial": "Some agreements or payments are unavailable.",
+      "paymentUnavailable": "Some payment links could not be verified."
+    },
     "csvImport": {
       "ordersTitle": "Import purchase orders (CSV)",
       "toolbarOrders": "Import orders (CSV)",
@@ -8742,6 +8851,21 @@
     }
   },
   "sales": {
+    "relatedRecords": {
+      "title": "Related records",
+      "order": "Sales order",
+      "delivery": "Delivery",
+      "backorder": "Backorder",
+      "return": "Return",
+      "returnPicking": "Return transfer",
+      "invoice": "Invoice",
+      "creditNote": "Credit note",
+      "payment": "Payment",
+      "loading": "Loading linked records…",
+      "partial": "Some linked records are unavailable.",
+      "paymentUnavailable": "Some payment links could not be verified.",
+      "openBalance": "Open balance"
+    },
     "order": {
       "handoffs": "Deliveries & invoices",
       "attachments": "Attachments",
@@ -13315,6 +13439,27 @@
     }
   },
   "workflows": {
+    "diagram": {
+      "title": "Diagram",
+      "label": "Workflow version diagram",
+      "loading": "Loading diagram…",
+      "unavailable": "The workflow diagram is unavailable.",
+      "empty": "This version has no workflow steps.",
+      "traceLoading": "Loading simulation path…",
+      "traceUnavailable": "The simulation path is unavailable.",
+      "traceReady": "Simulation highlighted {{steps}} steps and {{transitions}} transitions.",
+      "key": "Key",
+      "step": "Step",
+      "kind": "Type",
+      "split": "Split",
+      "join": "Join",
+      "from": "From",
+      "to": "To",
+      "signal": "Signal",
+      "condition": "Condition",
+      "conditional": "Conditional",
+      "conditionConfigured": "Configured"
+    },
     "workflows": {
       "title": "Workflows",
       "description": "Business process automation rules",
@@ -15051,6 +15196,13 @@
       "workflowStep": "Workflow step",
       "workflowVersionId": "Workflow version ID"
     },
+    "runLineage": {
+      "title": "Run activity and branches",
+      "description": "Review recorded checkpoints, resumes, pending questions and runs created from follow-ups.",
+      "promotedFollowUp": "Follow-up run",
+      "openFollowUp": "Open follow-up run",
+      "partial": "Only part of this run’s activity is available."
+    },
     "runLifecycle": {
       "accessDenied": "Access denied",
       "answeredSuffix": " · answered",
@@ -15377,6 +15529,7 @@
     "recordList": "Map records"
   },
   "fleet": {
+    "maintenanceTimeline": "Recent maintenance",
     "workspace": {
       "loadingSetup": "Loading service and accounting choices…",
       "setupTitle": "Set up service cost recording",
@@ -15709,8 +15862,50 @@
     }
   },
   "settings": {
+    "workbookWriteback": {
+      "title": "Write order IDs back to the spreadsheet",
+      "description": "Enter a reserved column heading in {{file}}. Review the cells linked by {{reference}} before downloading a revised copy.",
+      "limit": "A reviewed download can update up to 1,000 order IDs.",
+      "savedOriginal": "Use the saved original file",
+      "savedSourceUnavailable": "Could not read the approved original file.",
+      "originalFile": "Original file",
+      "outputHeading": "Output column heading",
+      "checking": "Checking spreadsheet…",
+      "review": "Review cell updates",
+      "cell": "Cell",
+      "current": "Current value",
+      "blank": "Blank",
+      "download": "Download reviewed spreadsheet"
+    },
     "tenantPrivacy": {
       "title": "Tenant AI privacy"
+    },
+    "importTrace": {
+      "title": "Trace",
+      "savedImport": "Saved import",
+      "review": "Source review #{{id}}",
+      "reviewCounts": "{{confirmed}} confirmed · {{pending}} need review · {{excluded}} excluded",
+      "shopSalesRun": "Shop Sales import run",
+      "verified": "Verified rows · {{count}}",
+      "exceptions": "{{held}} held · {{failed}} failed",
+      "fileFingerprint": "File revision · {{fingerprint}}",
+      "worksheets": "Source worksheets",
+      "noReceiptRows": "There are no recorded row outcomes for this selection yet.",
+      "pinnedRow": "Source row #{{id}} · revision {{revision}}",
+      "runStatus": {
+        "queued": "Queued",
+        "running": "Running",
+        "verified": "Verified",
+        "partial": "Partially verified",
+        "failed": "Failed",
+        "blocked": "Needs attention"
+      },
+      "outcome": {
+        "saved": "Verified",
+        "matched": "Matched to an existing sale",
+        "held": "Held",
+        "conflict": "Conflicting saved record"
+      }
     },
     "importOperator": {
       "needsMe": "Needs me",
@@ -15766,9 +15961,78 @@
       "description": "Manage your account and system configuration"
     },
     "import": {
+      "formulaReview": {
+        "title": "Review saved workbook results",
+        "explanation": "These results are stored in the workbook and may predate the latest edits. Compare them with the formulas before importing.",
+        "range": "Saved formula results {{first}}–{{last}} of {{total}}",
+        "cell": "Cell",
+        "formula": "Formula",
+        "value": "Saved result",
+        "vba": "This workbook contains VBA. Its cells are available for inspection. Save a macro-free copy to import them.",
+        "confirm": "Use these saved values",
+        "fileHint": "Choose CSV, .xlsx or .xlsm. For a workbook with several visible sheets, choose the sheet to import. Workbooks containing VBA open for inspection.",
+        "chooseSheet": "Choose a worksheet from {{file}}",
+        "sheetPlaceholder": "Select worksheet",
+        "sharedFrom": "Shared formula from {{cell}}",
+        "rows": "View worksheet values"
+      },
       "title": "Guided data import",
       "entity": "Entity",
       "file": "CSV or Excel file",
+      "workbook": {
+        "fieldChanges": "Field changes",
+        "currentErp": "Current ERP value {{value}}",
+        "downloadSource": "Download approved source",
+        "openReceipt": "Open import receipt",
+        "connection": "Workbook connection",
+        "oneTime": "One-time import",
+        "connectNew": "Connect a new workbook",
+        "savedOption": "{{name}} · revision {{revision}}",
+        "unavailable": "Saved workbook connections could not be loaded.",
+        "refresh": "Refresh connections",
+        "connectionHint": "Upload the original or its latest revision. Review changes before applying them to Sales.",
+        "name": "Workbook name",
+        "rowKey": "Stable row key",
+        "chooseKey": "Choose a source column",
+        "keyHint": "Use a unique reference that stays with the same order when rows are reordered.",
+        "missingKey": "The source needs exactly one column named {{column}}.",
+        "blankKeys": "Blank keys in {{count}} rows. First affected rows: {{rows}}.",
+        "duplicateKeys": "Repeated keys in {{count}} rows. First affected rows: {{rows}}.",
+        "longKeys": "Keys over 128 characters in {{count}} rows. First affected rows: {{rows}}.",
+        "usingKey": "This workbook uses {{column}} to match orders.",
+        "preview": "Compare workbook revision",
+        "previewTitle": "Workbook revision preview",
+        "missingHint": "Orders from missing source rows stay in Sales.",
+        "change": "Change",
+        "previewRange": "Rows {{first}}–{{last}} of {{total}}",
+        "conflictHint": "Resolve conflicts in the source or Sales and compare again before applying the revision.",
+        "approve": "Apply this reviewed revision to the linked Sales orders and create drafts for new rows.",
+        "apply": "Apply workbook revision",
+        "reviewAgain": "Discard preview",
+        "pendingProposal": "A workbook proposal is already retained. Reopen this workspace to review it.",
+        "partnerRequired": "Map a customer ID column before comparing a workbook revision.",
+        "sourceChanged": "The proposed revision does not match the file that was inspected.",
+        "applied": "Workbook revision {{revision}} saved. The receipt contains {{count}} order links.",
+        "recoveryUnavailable": "The retained workbook proposal could not be opened. You can discard its preview and compare the latest source again.",
+        "states": {
+          "new": "New draft",
+          "changed": "Update",
+          "unchanged": "Unchanged",
+          "missing": "Missing from source",
+          "conflict": "Conflict"
+        }
+      },
+      "customFieldOption": "Custom field · {{label}} ({{fieldKey}})",
+      "keepWithSource": "Keep with source",
+      "customFieldSourceRequired": "Upload the original sales order file before mapping custom fields.",
+      "customFieldDuplicate": "Map only one source column to each custom field.",
+      "customFieldUnavailable": "Some custom fields are unavailable. Check your access and review the mapping.",
+      "customFieldSetup": "Publish a shared Sales order field in Form configuration to import an extra column.",
+      "customFieldValues": "Custom field values",
+      "customFieldValuesHint": "The first 25 source rows are shown. Lumiere checks the field values when you import.",
+      "editMapping": "Edit mapping",
+      "savedOrders": "Saved orders",
+      "savedOrderLink": "Submitted row {{row}} · Order #{{id}}",
       "fileHint": "Use CSV or .xlsx. For older .xls workbooks, save a copy as .xlsx first.",
       "csvDelimiter": "Delimiter for next CSV",
       "csvDelimiterAuto": "Detect automatically",
@@ -17754,6 +18018,13 @@
         "isActive": "Active"
       }
     },
+    "insightLibrary": {
+      "whereUsed": "Where it’s used",
+      "noDashboards": "No visible dashboards in this company use this insight.",
+      "selectDashboard": "Select a dashboard…",
+      "duplicate": "Duplicate insight",
+      "copyName": "{{name}} (copy)"
+    },
     "actions": {
       "exportPdf": "Export PDF",
       "exportXlsx": "Export Excel",
@@ -19454,6 +19725,8 @@
         "lastUpdated": "Last Updated",
         "location": "Location",
         "move": "Move",
+        "openLot": "Open lot",
+        "openLotHistory": "View movement history",
         "quantity": "Quantity",
         "removeConfirmation": "Remove \"{{name}}\" from inventory?",
         "saveQuantity": "Save quantity",
@@ -19464,6 +19737,15 @@
       "emptySlot": {
         "addItemHint": "Click to add item",
         "title": "Empty Slot"
+      },
+      "floorPlan": {
+        "bin": "{{zone}} · Row {{row}}, column {{column}}",
+        "estimated": "Estimated placement",
+        "noBins": "No bins match this view.",
+        "threeDimensional": "3D",
+        "title": "Floor plan",
+        "unavailable": "This warehouse has no usable floor plan.",
+        "view": "Warehouse view"
       },
       "locationCoordinates": "Row {{row}}, Col {{column}}, Level {{level}}",
       "lowStock": "Low Stock",
@@ -20203,6 +20485,8 @@
     "someLinkedCostsAreOutsideThisSubtotal": "Some linked costs are outside this subtotal. Review the Costs tab for individual sources.",
     "metricsAreUnavailableForThisBatch": "Metrics are unavailable for this batch.",
     "growthAndSurvival": "Growth and survival",
+    "recordedMeasurements": "Recorded measurements",
+    "meanWeightChart": "Mean sampled weight (kg per animal)",
     "recordedDeaths": "Recorded deaths",
     "mortalityRate": "Mortality rate",
     "averageDailyGain": "Average daily gain",

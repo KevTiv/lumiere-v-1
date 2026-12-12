@@ -6,7 +6,7 @@ use crate::query_exec::{
     execute_authorized_resource_relations, execute_resource_query_for_company,
     resolve_crm_company_id, resolve_sales_company_id,
 };
-use crate::session::resolve_api_session;
+use crate::session::{load_field_access_context, parse_stdb_identity_hex, resolve_api_session};
 use crate::state::AppState;
 use crate::trusted_context::{TrustedOperationContext, RESOURCE_QUERY_OPERATION_ID};
 use crate::web_session::stdb_identity_hex_hint;
@@ -18,7 +18,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::Arc;
-use stdb_auth::{has_resource_read_permission, registry_get};
+use stdb_auth::{has_resource_read_permission, registry_get, FieldAccessContext};
 
 pub(crate) mod action_drafts;
 mod activity_work;
@@ -76,6 +76,10 @@ pub(crate) struct OrgQuery {
     input_hash: Option<String>,
     #[serde(rename = "actingFor")]
     acting_for: Option<String>,
+    #[serde(rename = "workflowVersionId")]
+    workflow_version_id: Option<u64>,
+    #[serde(rename = "draftRevision")]
+    workflow_draft_revision: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -130,10 +134,13 @@ pub(super) fn require_owner_read_permission(
     resource: &str,
     context: &TrustedOperationContext,
 ) -> Result<(), ApiError> {
+    require_owner_read_access(resource, context.field_access())
+}
+
+fn require_owner_read_access(resource: &str, access: &FieldAccessContext) -> Result<(), ApiError> {
     let Some(permission_resource) = owner_read_permission_resource(resource) else {
         return Ok(());
     };
-    let access = context.field_access();
     let module_permission = owner_read_module(resource).is_some_and(|module| {
         let read = format!("module:{module}:read");
         let wildcard = format!("module:{module}:*");
@@ -149,6 +156,16 @@ pub(super) fn require_owner_read_permission(
             "Read permission denied for resource '{resource}'"
         )))
     }
+}
+
+fn require_workflow_trace_access(access: &FieldAccessContext) -> Result<(), ApiError> {
+    const RESOURCE: &str = "workflow-versions";
+    if stdb_auth::resource_read_denied(access, RESOURCE) {
+        return Err(ApiError::Forbidden(format!(
+            "Read permission denied for resource '{RESOURCE}'"
+        )));
+    }
+    require_owner_read_access(RESOURCE, access)
 }
 
 pub(crate) async fn get_query(
@@ -281,6 +298,37 @@ pub(crate) async fn get_query(
             expense_allocations::read(&state.stdb, &context, q.company_id, q.expense_id).await?;
         context.require_current_placement(&state.organization_placements)?;
         return Ok(Json(response));
+    }
+
+    if resource == "workflow-simulation-trace" {
+        require_workflow_trace_access(context.field_access())?;
+        let trace = crate::workflow_reads::read_workflow_simulation_trace(
+            &state.stdb,
+            &context,
+            q.workflow_version_id,
+            q.workflow_draft_revision,
+            q.operation_key.as_deref(),
+        )
+        .await?;
+        let actor =
+            parse_stdb_identity_hex(context.actor_identity()).ok_or(ApiError::Unauthorized)?;
+        let fresh = load_field_access_context(&state.stdb, &actor, org_id)
+            .await
+            .map_err(ApiError::Internal)?
+            .ok_or(ApiError::Unauthorized)?;
+        require_workflow_trace_access(&fresh)?;
+        if let Some(company) = trace.company_id {
+            let companies =
+                crate::workflow_reads::allowed_company_ids(&state.stdb, org_id, Some(&fresh))
+                    .await?;
+            if !companies.contains(&company) {
+                return Err(ApiError::NotFound(
+                    "Workflow simulation trace not found".into(),
+                ));
+            }
+        }
+        context.require_current_placement(&state.organization_placements)?;
+        return Ok(Json(trace.response));
     }
 
     if let Some(data) = record_creations::read_record_creation(

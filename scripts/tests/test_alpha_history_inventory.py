@@ -224,11 +224,17 @@ class RepositoryTests(unittest.TestCase):
     def test_typed_import_capture_uses_actual_source_scope_without_duplicate_operations(self):
         producers = {row["operation"]: row for row in self.payload["typed_import_capture_producers"]}
         self.assertEqual(set(producers), {"import_product_csv", "import_contact_csv", "import_stock_location_csv",
-                                         "import_account_move_csv", "import_account_move_line_csv"})
+                                         "import_account_move_csv", "import_account_move_line_csv", "import_sale_order_csv"})
         self.assertEqual(producers["import_product_csv"]["private_provider_candidates"], ["organization_business_change"])
         self.assertEqual(producers["import_account_move_csv"]["private_provider_candidates"], ["business_change"])
         self.assertEqual(producers["import_contact_csv"]["private_provider_candidates"], inventory.PRIVATE_PROVIDERS)
-        for operation in producers:
+        self.assertEqual(producers["import_sale_order_csv"]["private_provider_candidates"], ["business_change"])
+        # The direct Sales CSV reducer rejects custom fields. Only the tracked
+        # entry point can stage their private history in the shared row helper.
+        direct_sales = self.rows["import_sale_order_csv"]
+        self.assertFalse(direct_sales["capture_observation"]["private_providers"])
+        self.assertFalse(direct_sales["capture_observation"]["import_receipt_signal"])
+        for operation in producers.keys() - {"import_sale_order_csv"}:
             row = self.rows[operation]
             self.assertFalse(row["capture_observation"]["private_providers"])
             self.assertTrue(row["capture_observation"]["import_receipt_signal"])
@@ -239,10 +245,11 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(row["history_status"], "conditional-typed-import-owner-not-universal-history")
         self.assertFalse(row["capture_observation"]["private_providers"])
         targets = row["capture_observation"]["conditional_provider_targets"]
-        self.assertEqual(set(targets), {"product", "contact", "stock_location", "account_move", "account_move_line"})
+        self.assertEqual(set(targets), {"product", "contact", "stock_location", "account_move", "account_move_line", "sale_order"})
         self.assertNotIn("budget", targets)
         self.assertEqual(targets["product"], ["organization_business_change"])
         self.assertEqual(targets["account_move"], ["business_change"])
+        self.assertEqual(targets["sale_order"], ["business_change"])
 
     def test_guarded_legacy_roots_do_not_enter_private_capture_counts(self):
         guarded = [row for row in self.rows.values() if row["history_status"] == "guarded-owner-fallback-no-private-capture"]

@@ -173,6 +173,7 @@ async fn native_mapping_receipt(
         "product" => "import_product_csv",
         "contact" => "import_contact_csv",
         "stock_location" => "import_stock_location_csv",
+        "sale_order" => "import_sale_order_csv",
         "account_move" => "import_account_move_csv",
         "account_move_line" => "import_account_move_line_csv",
         _ => return Ok(false),

@@ -5,7 +5,7 @@ import { useCompanyHandoff } from "@/lib/use-company-handoff"
 import { serializeHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { HistoryPeriodSelect } from "@lumiere/ui/components/history-period-select"
 import { useCurrencyFormat } from "@lumiere/ui"
-import { mergeModuleStates, moduleQueryState } from "@lumiere/ui/lib/module-data-state"
+import { mergeModuleStates, moduleQueryState, type ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import { applyPeriodReportFormContext, periodReportContextState, periodReportFormDefaults, readPeriodReportContext, reportMatchesPeriodContext } from "@lumiere/ui/lib/period-report-context"
 import { ModuleInsights } from "../../../components/module-insights"
 import { useModulePageComposition } from "@/lib/module-page-composition"
@@ -127,6 +127,7 @@ import { singleCurrencyId } from "../accounting/accounting-dashboard-charts"
 import { expenseBreakdown, profitAndLossByMonth } from "./finance-dashboard-charts"
 import { useAccountPeriods } from "@lumiere/query-hooks/hooks/accounting/fiscal-periods"
 import { useStoredDashboardDataSources } from "@/hooks/use-stored-dashboard-data-sources"
+import { usesSalesCustomDimension } from "@/lib/sale-order-custom-fields"
 import {
   companyRowsToSelectOptions,
   accountAccountRowsToSelectOptions,
@@ -157,6 +158,7 @@ import { PivotExplorer } from "./pivot-explorer"
 import { VatReportPanel } from "./vat-report-panel"
 import { StatementsPanel } from "./statements-panel"
 import { QueryBuilder, type QueryBuilderStatus } from "./query-builder"
+import { InsightLibraryDialog } from "./insight-library-dialog"
 import { OwnerReportsPanel } from "./owner-reports-panel"
 import { ReportPeriodNotice } from "./report-period-notice"
 import { useRBAC } from "@/lib/rbac-context"
@@ -171,6 +173,7 @@ import { ReportStart, ReportResult } from "./report-workspace"
 import { reportWorkspaceHref, scopedReports, selectedReport, reportCanDownload, reportTag } from "./report-workspace-model"
 import { statementKindForReportType } from "@lumiere/query-hooks/hooks/read-ui-rows"
 import { formatStatementAmount } from "./statement-tree"
+import { dashboardRecordIdInCompany } from "@/lib/dashboard-record-scope"
 
 export { REPORTS_UI_REDUCERS } from "@/lib/reports-ui-reducers"
 
@@ -255,6 +258,7 @@ function ReportsClientLoaded({
   const [viewDashboardId, setViewDashboardId] = useState<string | null>(null)
   const [viewDashboardRange, setViewDashboardRange] = useState<HistoryPeriod>("all")
   const [queryBuilderStatus, setQueryBuilderStatus] = useState<QueryBuilderStatus | null>(null)
+  const [insightDetails, setInsightDetails] = useState<{ id: string; scopeKey: string } | null>(null)
   const openErpAiChat = useOpenErpAiChat()
   const handleStoredDashboardDrill = useCallback(
     (target: { href: string }) => router.push(target.href),
@@ -276,6 +280,24 @@ function ReportsClientLoaded({
   const { data: dashboards = [] } = dashboardsQuery
   const dashboardWidgetsQuery = useDashboardWidgets(orgId, initialDashboardWidgets)
   const { data: dashboardWidgets = [] } = dashboardWidgetsQuery
+  const insightScope = useMemo(
+    () => ({ organizationId: orgId.toString(), companyId: operatingCompanyId?.toString() ?? "" }),
+    [orgId, operatingCompanyId],
+  )
+  const insightScopeKey = `${identity ?? ""}:${insightScope.organizationId}:${insightScope.companyId}`
+  const canReadInsights = permissionsReady !== false &&
+    Boolean(identity && operatingCompanyId) &&
+    checkPermission("dashboard_widget", "read").allowed &&
+    moduleQueryState(dashboardWidgetsQuery).status === "ready"
+  const insightDashboardState: ModuleDataState = checkPermission("dashboard", "read").allowed
+    ? moduleQueryState(dashboardsQuery)
+    : { status: "denied" }
+  const selectedInsight = canReadInsights && insightDetails?.scopeKey === insightScopeKey
+    ? dashboardWidgets.find((widget) => dashboardRecordIdInCompany(widget, insightScope) === insightDetails.id)
+    : undefined
+  const insightDashboards = selectedInsight && insightDashboardState.status === "ready"
+    ? dashboards.filter((dashboard) => dashboardRecordIdInCompany(dashboard, insightScope) !== null)
+    : []
   const { data: companies = [] } = useCompanies(organizationId, organizationId > 0)
   const accountAccountsQuery = useAccountAccounts(orgId)
   const { data: accountAccounts = [] } = accountAccountsQuery
@@ -372,14 +394,25 @@ function ReportsClientLoaded({
     )
   }, [viewDashboard, dashboardWidgets])
 
+  const customGroupSelected = dashboardWidgets.some((widget) =>
+    ((viewDashboard?.widgetIds ?? viewDashboard?.widget_ids) as Array<unknown> | undefined)
+      ?.some((id) => String(id) === String(widget.id))
+    && usesSalesCustomDimension(widget),
+  )
   const {
     dataSources: storedDashboardDataSources,
     sourceStates: storedDashboardSourceStates,
+    customDimensions: storedDashboardCustomDimensions,
     isLoading: storedDashboardLoading,
     isRefreshing: storedDashboardRefreshing,
     issue: storedDashboardIssue,
     retry: retryStoredDashboard,
-  } = useStoredDashboardDataSources(orgId, viewDashboardModels, { companyId: operatingCompanyId?.toString(), identity: identity ?? undefined, enabled: Boolean(identity && operatingCompanyId) })
+  } = useStoredDashboardDataSources(orgId, viewDashboardModels, {
+    companyId: operatingCompanyId?.toString(),
+    identity: identity ?? undefined,
+    enabled: Boolean(identity && operatingCompanyId),
+    includeSaleOrderCustomFields: customGroupSelected,
+  })
 
   const viewDashboardTimeRange = useMemo(
     () => (viewDashboardRange === "all" ? undefined : timeRangeToMs(viewDashboardRange)),
@@ -398,10 +431,11 @@ function ReportsClientLoaded({
       {
         ...(viewDashboardTimeRange ?? {}),
         sourceStates: storedDashboardSourceStates,
+        customDimensions: storedDashboardCustomDimensions,
         onDrillTarget: handleStoredDashboardDrill,
       },
     )
-  }, [viewDashboard, dashboardWidgets, storedDashboardDataSources, storedDashboardSourceStates, viewDashboardTimeRange, handleStoredDashboardDrill])
+  }, [viewDashboard, dashboardWidgets, storedDashboardDataSources, storedDashboardSourceStates, storedDashboardCustomDimensions, viewDashboardTimeRange, handleStoredDashboardDrill])
 
   const storedDashboardExport = useMemo(
     () => storedDashboardResolution
@@ -892,6 +926,19 @@ function ReportsClientLoaded({
         ...view,
         actions: [
           {
+            id: "where-used",
+            label: t("reports.insightLibrary.whereUsed"),
+            icon: Eye,
+            permission: { resource: "dashboard_widget", action: "read" },
+            requiresSelection: true,
+            isApplicable: ([row]) => canReadInsights && Boolean(row && dashboardRecordIdInCompany(row, insightScope)),
+            onClick: ([row]) => {
+              const id = row && dashboardRecordIdInCompany(row, insightScope)
+              if (!canReadInsights || !id) return
+              setInsightDetails({ id, scopeKey: insightScopeKey })
+            },
+          },
+          {
             id: "update-layout",
             label: t("reports.actions.updateLayout"),
             icon: Grid3X3,
@@ -906,7 +953,7 @@ function ReportsClientLoaded({
         ],
       },
     }
-  }, [t])
+  }, [t, canReadInsights, insightScope, insightScopeKey])
 
   const { locale } = useCurrencyFormat()
   const reportOutputConfig = useMemo((): EntityViewConfig => {
@@ -1156,7 +1203,7 @@ function ReportsClientLoaded({
               <QueryBuilder
                 organizationId={orgId}
                 companyId={operatingCompanyId}
-                dashboards={dashboards as unknown as Record<string, unknown>[]}
+                dashboards={dashboards}
                 status={queryBuilderStatus}
                 onStatusChange={setQueryBuilderStatus}
               />
@@ -1302,7 +1349,7 @@ function ReportsClientLoaded({
       {validPeriodContext ? <ReportPeriodNotice state={periodState} context={validPeriodContext} /> : null}
       <ModuleView
         key={reportActionScope}
-        assistantFormBlocked={quickActionForm !== null || editReportOpen || editTemplateOpen || metricValuesOpen || recordRunOpen || createDashboardOpen || createWidgetOpen || addWidgetOpen}
+        assistantFormBlocked={quickActionForm !== null || editReportOpen || editTemplateOpen || metricValuesOpen || recordRunOpen || createDashboardOpen || createWidgetOpen || addWidgetOpen || Boolean(selectedInsight)}
         onAssistantFormScopeChange={() => { setQuickActionForm(null); setAssistantPrompt(undefined) }}
         assistantCreate={{
           tabIds: ["reports"],
@@ -1584,6 +1631,25 @@ function ReportsClientLoaded({
           setShareDashboardId(null)
         }}
       />
+
+      {selectedInsight && operatingCompanyId ? (
+        <InsightLibraryDialog
+          key={`${insightScopeKey}:${selectedInsight.id}`}
+          organizationId={orgId}
+          companyId={operatingCompanyId}
+          widget={selectedInsight}
+          dashboards={insightDashboards}
+          dashboardState={insightDashboardState}
+          canDuplicate={checkPermission("dashboard_widget", "create").allowed}
+          canAttach={checkPermission("dashboard", "write").allowed}
+          onClose={() => setInsightDetails(null)}
+          onOpenDashboard={(id) => {
+            setInsightDetails(null)
+            setViewDashboardRange("all")
+            setViewDashboardId(id)
+          }}
+        />
+      ) : null}
 
       <Dialog
         open={viewDashboardId != null}
