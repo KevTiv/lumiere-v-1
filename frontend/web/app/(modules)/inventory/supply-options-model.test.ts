@@ -1,0 +1,170 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import {
+  estimatedDelivery,
+  supplierOptions,
+  transferOptions,
+  type SourcingRequest,
+} from "./supply-options-model"
+
+const scope = { organizationId: "7", companyId: "11" }
+const item = { ...scope, productId: "41", productVariantId: null, lotId: null, ownerId: null }
+const donor = {
+  ...item,
+  id: "82",
+  locationId: "20",
+  quantity: 7,
+  availableQuantity: 6,
+  reservedQuantity: 1,
+  isOutdated: false,
+}
+const request: SourcingRequest = {
+  input: {
+    organizationId: 7n,
+    companyId: 11n,
+    productId: "41",
+    locationId: "10",
+    uomId: "13",
+    tracking: "none",
+    today: "2026-12-12",
+    dueDate: "2026-12-15",
+    quantity: 12,
+    quants: [donor],
+    moves: [],
+  },
+  shortfall: 4,
+}
+const warehouse = { ...scope, active: true, whQcStockLocId: null }
+const sources = {
+  warehouses: [
+    { ...warehouse, id: "1", lotStockId: "10", resupplyWhIds: ["2"] },
+    { ...warehouse, id: "2", lotStockId: "20" },
+  ],
+  locations: [{ ...scope, id: "20", name: "Remera", active: true, usage: "internal", scrapLocation: false }],
+  rules: [{ ...scope, id: "33", active: true, productId: "41", locationId: "20", productMinQty: 2 }],
+}
+const product = { ...scope, id: "41", purchaseOk: true, uomPoId: "13", uomId: "13" }
+const vendor = { ...scope, id: "9007199254740993", isVendor: true, name: "Valley Feeds" }
+const offer = {
+  ...scope,
+  id: "7",
+  productTmplId: "41",
+  productId: null,
+  isActive: true,
+  price: 28500,
+  currencyId: "2",
+  partnerId: vendor.id,
+  minQty: 2,
+  delay: 1,
+  dateStart: null,
+  dateEnd: null,
+}
+const suppliers = {
+  products: [product],
+  contacts: [vendor],
+  currencies: [{ id: "2", code: "RWF" }],
+  suppliers: [offer],
+}
+
+test("working days skip weekends and reject invalid dates and negative delays", () => {
+  assert.equal(estimatedDelivery("2026-12-11", 1), "2026-12-14")
+  assert.equal(estimatedDelivery("2026-12-12", 4), "2026-12-17")
+  assert.equal(estimatedDelivery("2026-12-13", 6), "2026-12-21")
+  assert.equal(estimatedDelivery("2026-12-15", 0), "2026-12-15")
+  assert.equal(estimatedDelivery("2026-02-29", 1), null)
+  assert.equal(estimatedDelivery("2026-12-12", -1), null)
+})
+
+test("compare extended prices for the same unit and flag the cheaper unit arriving too late", () => {
+  const results = supplierOptions(request, {
+    ...suppliers,
+    suppliers: [
+      { ...offer, id: "9", delay: 4, price: 26000, minQty: 10 },
+      { ...offer, companyId: null },
+    ],
+  })
+  assert.deepEqual(
+    results.map(({ quantity, total, arrival }) => [quantity, total, arrival]),
+    [
+      [4, 114000, "2026-12-14"],
+      [10, 260000, "2026-12-17"],
+    ],
+  )
+  assert.equal(results[0]?.vendorId, vendor.id)
+})
+
+test("cross-company, inactive, redacted, expired or unconvertible offers cannot provide prices", () => {
+  for (const change of [
+    { companyId: "22" },
+    { companyId: undefined },
+    { price: null },
+    { price: -1 },
+    { isActive: false },
+    { dateStart: "2026-12-13" },
+    { dateEnd: "2026-12-11" },
+    { dateEnd: undefined },
+    { productId: "42" },
+    { productTmplId: null },
+    { currencyId: "3" },
+    { organizationId: "9" },
+    { minQty: NaN },
+  ]) {
+    assert.deepEqual(supplierOptions(request, { ...suppliers, suppliers: [{ ...offer, ...change }] }), [])
+  }
+  assert.deepEqual(supplierOptions(request, { ...suppliers, contacts: [{ ...vendor, companyId: "22" }] }), [])
+  assert.deepEqual(supplierOptions(request, { ...suppliers, products: [{ ...product, uomPoId: "12" }] }), [])
+  assert.deepEqual(supplierOptions({ ...request, shortfall: 0 }, suppliers), [])
+})
+
+test("a transfer protects the donor minimum and existing commitments on its actual route", () => {
+  assert.equal(transferOptions(request, sources)[0]?.quantity, 4)
+  assert.equal(transferOptions({ ...request, shortfall: 5 }, sources)[0]?.remaining, 1)
+  assert.deepEqual(
+    transferOptions(request, {
+      ...sources,
+      warehouses: [{ ...sources.warehouses[0], resupplyWhIds: [] }, sources.warehouses[1]!],
+    }),
+    [],
+  )
+  assert.deepEqual(
+    transferOptions(request, { ...sources, locations: [{ ...sources.locations[0], scrapLocation: true }] }),
+    [],
+  )
+  assert.deepEqual(
+    transferOptions(request, { ...sources, rules: [{ ...sources.rules[0], productMinQty: undefined }] }),
+    [],
+  )
+  const move = {
+    ...item,
+    id: "51",
+    locationId: "20",
+    locationDestId: "21",
+    state: "confirmed",
+    isDone: false,
+    isBlocked: false,
+    scrapped: false,
+    productUom: "13",
+    productUomQty: 2,
+    quantityDone: 0,
+    pickingId: null,
+    dateExpected: "2026-12-15",
+  }
+  const input = { ...request.input, moves: [move] }
+  assert.equal(transferOptions({ ...request, input }, sources)[0]?.quantity, 2)
+  const reserved = {
+    ...input,
+    moves: [{ ...move, pickingId: "9", state: "assigned", productUomQty: 1 }],
+    pickings: [
+      {
+        ...scope,
+        id: "9",
+        pickingCode: "internal",
+        state: "assigned",
+        locationId: "20",
+        locationDestId: "21",
+        scheduledDate: null,
+      },
+    ],
+  }
+  assert.equal(transferOptions({ ...request, input: reserved }, sources)[0]?.quantity, 4)
+})

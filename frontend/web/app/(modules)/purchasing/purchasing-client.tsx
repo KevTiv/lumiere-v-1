@@ -10,6 +10,8 @@ import { resolveRuntimeFormRoleId } from "@lumiere/ui/lib/runtime-form-role"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 import { moduleQueryState } from "@lumiere/ui/lib/module-data-state"
 import { CompanyModuleInsights } from "../../../components/module-insights"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { VendorPerformancePanel } from "./vendor-performance-panel"
 import { PurchaseDiscrepancyPanel } from "./purchase-discrepancy-panel"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -389,7 +391,7 @@ function PurchasingClientLoaded({
   const { t, i18n } = useTranslation()
   const financialLocale = i18n.resolvedLanguage ?? i18n.language ?? "en"
   const { identity } = useErpSession()
-  const { currentUser } = useRBAC()
+  const { currentUser, permissionsReady, checkPermission } = useRBAC()
   const runtimeRoleId = resolveRuntimeFormRoleId(currentUser?.roles)
   const { orgId } = orgBigInts(organizationId)
   const { askForm, cancelForm, formDialog } = useFormDialog()
@@ -2208,6 +2210,26 @@ function PurchasingClientLoaded({
     vendorLabelById,
   ])
 
+  const vendorInsights = useMemo(() => {
+    if (!permissionsReady || !["purchase_order", "purchase_order_line"].every((key) => checkPermission(key, "read").allowed)) {
+      return []
+    }
+    return [createPageContentSection({
+      id: "purchasing-vendor-performance",
+      title: t("operationalWorkspaces.purchasing.title"),
+      content: (
+        <VendorPerformancePanel
+          key={String(orgId) + "/" + String(operatingCompanyId)}
+          scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+          vendors={vendorLabelById}
+          products={new Map(products.map((row) => [String(row.id), String(row.displayName ?? row.name ?? row.id)]))}
+          units={new Map(uoms.map((row) => [String(row.id), String(row.name ?? row.id)]))}
+          currencies={currencyCodeMap(currencies)}
+        />
+      ),
+    })]
+  }, [permissionsReady, checkPermission, t, orgId, operatingCompanyId, vendorLabelById, products, uoms, currencies])
+
   const config = useMemo(
     () =>
       ({
@@ -2217,6 +2239,7 @@ function PurchasingClientLoaded({
             if (tab.id === "orders" && tab.type === "entity") {
               return {
                 ...tab,
+                insightSections: [...(tab.insightSections ?? []), ...vendorInsights],
                 entityConfig: ordersEntityConfig,
                 createForm: purchaseOrderFormConfig,
                 recordSheet: purchaseOrderRecordSheet,
@@ -2371,6 +2394,7 @@ function PurchasingClientLoaded({
       purchaseOrderFormConfig,
       purchaseRequisitionFormConfig,
       ordersEntityConfig,
+      vendorInsights,
       purchaseOrderRecordSheet,
       linesEntityConfig,
       requisitionsEntityConfig,

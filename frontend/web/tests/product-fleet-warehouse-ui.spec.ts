@@ -750,3 +750,195 @@ test("Fleet operators without setup rights can see the blocker without a setup a
   await expect(form.getByRole("button", { name: "Record service" })).toBeDisabled();
   expect(fixture.dispatches).toHaveLength(0);
 });
+
+async function operationalWarehouseFixture(page: Page) {
+  await page.clock.setFixedTime(new Date("2026-12-12T10:00:00Z"));
+  const scope = { organizationId: "7", companyId: "11" };
+  const location = { ...scope, active: true, usage: "internal", scrapLocation: false };
+  const warehouse = {
+    ...scope,
+    active: true,
+    whQcStockLocId: null,
+    inTypeId: 1,
+    outTypeId: 2,
+    intTypeId: 3,
+    packTypeId: 4,
+    pickTypeId: 5,
+  };
+  const item = {
+    ...scope,
+    productId: "41",
+    productVariantId: null,
+    lotId: null,
+    ownerId: null,
+    isOutdated: false,
+  };
+  const offer = {
+    ...scope,
+    productTmplId: "41",
+    productId: null,
+    isActive: true,
+    currencyId: "2",
+    dateStart: null,
+    dateEnd: null,
+  };
+  const resources: Record<string, unknown[]> = {
+    companies: [{ id: "11", organizationId: "7" }],
+    products: [
+      {
+        id: "41",
+        organizationId: "7",
+        name: "Broiler feed",
+        defaultCode: "FD-50",
+        uomId: "13",
+        uomPoId: "13",
+        active: true,
+        purchaseOk: true,
+        type: "product",
+        tracking: "none",
+      },
+    ],
+    uoms: [{ id: "13", organizationId: "7", name: "bag", isActive: true }],
+    "stock-quants": [
+      { ...item, id: "111", locationId: "119", quantity: 12, reservedQuantity: 4, availableQuantity: 8 },
+      { ...item, id: "112", locationId: "120", quantity: 6, reservedQuantity: 0, availableQuantity: 6 },
+    ],
+    "stock-locations": [
+      { ...location, id: "119", name: "Main store" },
+      { ...location, id: "120", name: "Remera" },
+    ],
+    warehouses: [
+      { ...warehouse, id: "1", lotStockId: "119", resupplyWhIds: ["2"] },
+      { ...warehouse, id: "2", lotStockId: "120", resupplyWhIds: [] },
+    ],
+    "stock-moves": [
+      {
+        ...item,
+        id: "5",
+        locationId: "99",
+        locationDestId: "119",
+        pickingId: null,
+        state: "confirmed",
+        isBlocked: false,
+        isDone: false,
+        scrapped: false,
+        productUom: "13",
+        productUomQty: 5,
+        quantityDone: 0,
+        purchaseLineId: "71",
+        dateExpected: "2026-12-17",
+      },
+    ],
+    "replenishment-rules": [
+      { ...scope, id: "7", productId: "41", locationId: "120", productMinQty: 2, active: true },
+    ],
+    contacts: [
+      { ...scope, id: "81", name: "Valley Feeds", isVendor: true },
+      { ...scope, id: "82", name: "Hillside Mill", isVendor: true },
+    ],
+    "product-supplier-infos": [
+      { ...offer, id: "1", partnerId: "81", price: 28500, delay: 1, minQty: 2 },
+      { ...offer, id: "2", partnerId: "82", price: 26000, delay: 4, minQty: 10 },
+    ],
+  };
+
+  const order = {
+    ...scope,
+    id: "123",
+    name: "SO-123",
+    state: { tag: "Sale" },
+    currencyId: "2",
+    dateOrder: "2026-12-10",
+  };
+  const line = {
+    ...scope,
+    id: "1234",
+    orderId: "123",
+    productId: "41",
+    productVariantId: null,
+    productUom: "13",
+    productUomQty: 4,
+    currencyId: "2",
+    priceSubtotal: 320,
+    displayType: null,
+    isExpense: false,
+    isDownpayment: false,
+  };
+  resources["sale-orders"] = [order, { ...order, id: "124", name: "SO-124", dateOrder: "2026-10-25" }];
+  resources["sale-order-lines"] = [line, { ...line, id: "1235", orderId: "124", priceSubtotal: 360 }];
+
+  const writes: string[] = [];
+  await page.route("**/api/**", async (route) => {
+    const req = route.request();
+    if (req.method() !== "GET") writes.push(req.url());
+    const resource = new URL(req.url()).pathname.split("/").at(-1) ?? "";
+    const data =
+      resource === "currencies" ? [{ id: "2", code: "RWF", decimalPlaces: 0 }] : (resources[resource] ?? []);
+    await route.fulfill({ json: { data } });
+  });
+  return writes;
+}
+
+test("Warehouse shortage comparison protects donor stock and compares order totals without writes", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const writes = await operationalWarehouseFixture(page);
+  await page.goto("/warehouse-company-scope");
+  await page.getByTestId("entity-row-111").getByText("Main store").first().click();
+  await page.getByTestId("entity-record-sheet-tab-stock-availability").click();
+  const panel = page.getByTestId("stock-availability");
+  const demand = panel.getByLabel(/Additional demand/);
+  const needed = panel.getByLabel(/Needed by/);
+  await needed.fill("2026-12-15");
+  await needed.blur();
+  await demand.fill("12");
+  await expect(panel).toContainText("4 bag short on 2026-12-15");
+  await expect(panel).toContainText("After deadline");
+  await panel.getByRole("button", { name: "Compare sources" }).click();
+  const sources = panel.getByTestId("supply-options");
+  await expect(sources).toContainText("Remera · 4");
+  await expect(sources).toContainText("114,000");
+  await expect(sources).toContainText("260,000");
+  await expect(sources).toContainText("Estimated 2026-12-14");
+  await expect(sources).toContainText("After deadline · 2026-12-17");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  await demand.fill("13");
+  await sources.getByText("Remera · 4").click();
+  await expect(sources).toContainText("Still needed after transfer · 1");
+  await demand.fill("8");
+  await expect(sources).toHaveCount(0);
+  await needed.fill("2026-12-18");
+  await needed.blur();
+  await demand.fill("12");
+  await expect(panel).toContainText("Expected after request on 2026-12-18 · 1 bag");
+  await expect(sources).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test("Products links dated sales to the source and checks availability without writing", async ({ page }) => {
+  test.setTimeout(150_000);
+  const writes = await operationalWarehouseFixture(page);
+  await page.goto("/products");
+  await page.getByTestId("entity-row-41").getByText("Broiler feed").first().click();
+  const tab = page.getByTestId("entity-record-sheet-tab-product-sales-history");
+  await tab.click();
+  const pane = page.getByRole("region", { name: "Sales history" });
+  await expect(pane).toContainText("8 bag");
+  await expect(pane).toContainText("85 RWF/bag");
+  await expect(pane).toContainText("2026-12-10");
+  await expect(pane).toContainText("2026-10-25");
+  await expect(pane.getByRole("link", { name: /SO-123/ })).toHaveAttribute("href", "/sales/orders/123");
+  await pane.getByRole("button", { name: "30 days" }).click();
+  await expect(pane).not.toContainText("SO-124");
+  await expect(pane).toContainText("4 bag");
+  await expect(pane).toContainText("80 RWF/bag");
+  await page.getByTestId("entity-record-sheet-tab-stock-availability").click();
+  const stock = page.getByTestId("stock-availability");
+  await stock.getByRole("combobox", { name: /Location/ }).click();
+  await page.getByText("Main store").last().click();
+  await stock.getByLabel("Additional demand", { exact: false }).fill("12");
+  await expect(stock).toContainText("4 bag short");
+  expect(writes).toEqual([]);
+});
