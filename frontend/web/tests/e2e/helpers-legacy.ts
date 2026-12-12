@@ -210,7 +210,10 @@ export async function openEntityCreate(
   tabId: string,
   formId: string,
 ) {
-  await gotoModule(page, route, moduleId)
+  // For a module root, land on the requested tab before the task-area picker mounts.
+  // Keep explicit deep links and their existing record or company filters intact.
+  const target = route === `/${moduleId}` ? `${route}?tab=${encodeURIComponent(tabId)}` : route
+  await gotoModule(page, target, moduleId)
   await selectModuleTab(page, moduleId, tabId)
   const createBtn = (await currentModuleView(page, moduleId)).getByTestId(`module-create-${moduleId}-${tabId}`)
   // click scrolls and retries if a streamed render replaces the button.
