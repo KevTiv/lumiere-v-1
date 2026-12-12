@@ -1,4 +1,6 @@
 "use client"
+import { TeamCapacityPanel } from "./team-capacity-panel"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
 import { useCompanyReviewQueue } from "@/lib/use-company-review-queue"
 import { accountMoveHref, moduleTabHref, projectTimesheetsHref, workspaceQueueRoutes } from "@lumiere/erp-shared/record-links"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
@@ -1118,10 +1120,24 @@ function ProjectsClientLoaded({
 
   // "My work" widgets sit under the KPI tiles.
   const productivitySections = useProductivitySections({ organizationId: orgId, tasks, projects, idPrefix: "proj-work" })
+  const showCapacity = session.activeCompanyReady === true && operatingCompanyId > 0n && permissionsReady === true &&
+    checkPermission("resource_capacity_snapshot", "read").allowed && checkPermission("hr_employee", "read").allowed &&
+    employeesRead.state.status === "ready" && capacityRead.state.status === "ready"
+  const showBookings = allocationsRead.state.status === "ready" && projectsRead.state.status === "ready" &&
+    checkPermission("resource_allocation", "read").allowed && checkPermission("project_project", "read").allowed
   const dashboardSections = useMemo(() => {
     const at = liveSections.findIndex((section) => section.id === "proj-kpis") + 1
-    return [...liveSections.slice(0, at), ...productivitySections, ...liveSections.slice(at)]
-  }, [liveSections, productivitySections])
+    return [
+      ...liveSections.slice(0, at), ...productivitySections, ...liveSections.slice(at),
+      ...(showCapacity ? [createPageContentSection({
+        id: "team-capacity",
+        title: t("operationalWorkspaces.p3.capacity", { defaultValue: "Team capacity" }),
+        content: <TeamCapacityPanel key={workspaceScopeKey} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+          employees={employees} snapshots={capacity} allocations={showBookings ? allocations : undefined}
+          projects={showBookings ? projects : undefined} />,
+      })] : []),
+    ]
+  }, [liveSections, productivitySections, showCapacity, t, workspaceScopeKey, orgId, operatingCompanyId, employees, capacity, showBookings, allocations, projects])
 
   const csvFormConfig = useMemo(() => {
     if (!csvKind) return null

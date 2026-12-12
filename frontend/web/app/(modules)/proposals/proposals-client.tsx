@@ -1,4 +1,8 @@
 "use client"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { ProposalFollowupPanel } from "./proposal-followup-panel"
+import { awardNeedsOrder } from "./proposal-followups"
+import { scopedById } from "../../../components/operational-followups-model"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -347,11 +351,10 @@ function ProposalsClientLoaded({
         variant: "outline",
         requiresSelection: true,
         isApplicable: (rows) =>
-          canConvert && rows.every((row) => normalizeProposalStatus(row.status) === "Awarded" && row.saleOrderId == null && row.sale_order_id == null),
+          canConvert && rows.every(awardNeedsOrder),
         onClick: (rows) => {
           const row = rows[0]
-          if (!canConvert || !row?.id || normalizeProposalStatus(row.status) !== "Awarded") return
-          if (row.saleOrderId != null || row.sale_order_id != null) return
+          if (!canConvert || !row?.id || !awardNeedsOrder(row)) return
           setConvertProposalId(row.id as string | number)
         },
       },
@@ -457,7 +460,15 @@ function ProposalsClientLoaded({
   const config = useMemo(
     (): ModuleConfig => ({
       ...moduleConfig,
-      tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
+      tabs: withDashboardSections(moduleConfig, [
+        ...liveSections,
+        ...(companyReady && canReview && proposalsRead.state.status === "ready" ? [createPageContentSection({
+          id: "proposal-followups",
+          title: t("operationalWorkspaces.p3.proposals", { defaultValue: "Proposal follow-up" }),
+          content: <ProposalFollowupPanel rows={proposalsRead.rows} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+            onConvert={canConvert && !isPending ? setConvertProposalId : undefined} />,
+        })] : []),
+      ]).tabs.map((tab) => {
         if (tab.id === "proposals" || tab.id === "proposal-review") {
           const reviewing = tab.id === "proposal-review"
           const entityConfig = proposalsTableConfig(t, {
@@ -503,7 +514,7 @@ function ProposalsClientLoaded({
         return tab
       }),
     }),
-    [liveSections, moduleConfig, proposalCreateForm, proposalRowActions, t, orgId, operatingCompanyId, saleOrders, saleOrdersLoading, saleOrdersError],
+    [liveSections, moduleConfig, proposalCreateForm, proposalRowActions, t, orgId, operatingCompanyId, saleOrders, saleOrdersLoading, saleOrdersError, companyReady, canReview, proposalsRead.state.status, proposalsRead.rows, canConvert, isPending],
   )
 
   const data = useMemo(
@@ -516,6 +527,9 @@ function ProposalsClientLoaded({
   )
 
   const dataState = { dashboard: proposalsRead.state, proposals: proposalsRead.state, "proposal-review": reviewState }
+  const conversionSource = convertProposalId != null && canReview && proposalsRead.state.status === "ready"
+    ? scopedById(proposalsRead.rows, { organizationId: orgId, companyId: operatingCompanyId }).get(String(convertProposalId))
+    : undefined
   const proposalsUsable = companyReady && canUseModuleData(proposalsRead.state)
   useEffect(() => {
     // Proposal dialogs close when the proposals read is denied or fails.
@@ -615,7 +629,7 @@ function ProposalsClientLoaded({
           if (quickActionForm) await handleFormSubmit("dashboard", quickActionForm.action, formData)
         }}
       />
-      {convertProposalId != null && proposalsUsable && canConvert ? (
+      {convertProposalId != null && conversionSource && awardNeedsOrder(conversionSource) && canConvert ? (
         <FormModal
           open
           onOpenChange={(open) => !open && setConvertProposalId(null)}
