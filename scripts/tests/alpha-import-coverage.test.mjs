@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 import { WIZARD_IMPORT_ENTITIES } from "../../frontend/web/lib/import-entities.ts"
+import { ALPHA_AI_WORKSPACES, ALPHA_EXPANDED_WORKSPACES } from "../../frontend/packages/ui/src/lib/product-surface-catalog.ts"
 import { alphaImportCoverage } from "../../frontend/web/lib/alpha-import-discovery.ts"
 
 const root = new URL("../../", import.meta.url)
@@ -26,7 +27,11 @@ function namesInSet(name) {
 }
 
 test("every Finance Alpha surface and Settings wizard key has an explicit coverage decision", () => {
-  const surfaces = ["FINANCE_MODULES", "ALPHA_MODULES", "FINANCE_SUPPORT"].flatMap(namesInSet).sort()
+  const surfaces = [
+    ...["FINANCE_MODULES", "ALPHA_MODULES", "FINANCE_SUPPORT"].flatMap(namesInSet),
+    ...ALPHA_EXPANDED_WORKSPACES,
+    ...ALPHA_AI_WORKSPACES,
+  ].sort()
   const classified = new Set(alphaImportCoverage.map(({ module }) => module))
   for (const operation of alphaImportCoverage) {
     for (const entry of operation.entryPoints) classified.add(entry.surface)
@@ -42,7 +47,7 @@ test("every Finance Alpha surface and Settings wizard key has an explicit covera
       wizardTargets.set(key, native.target)
     }
   }
-  const visibleKeys = namesInSet("FINANCE_IMPORT_TARGETS").sort()
+  const visibleKeys = namesInSet("ALPHA_IMPORT_TARGETS").sort()
   assert.deepEqual([...wizardTargets.keys()].sort(), visibleKeys)
   for (const key of visibleKeys) {
     assert.equal(wizardTargets.get(key), WIZARD_IMPORT_ENTITIES.find(({ wizardKey }) => key === wizardKey)?.tableName, key)
@@ -51,7 +56,7 @@ test("every Finance Alpha surface and Settings wizard key has an explicit covera
 
 test("module CSV toolbar actions and their native registrations have exact coverage anchors", () => {
   const actionSources = [
-    "accounting", "crm", "documents", "expenses", "inventory", "purchasing", "reports", "sales",
+    "accounting", "crm", "documents", "expenses", "inventory", "purchasing", "reports", "sales", "hr", "manufacturing", "projects",
   ].map((module) => `frontend/web/app/(modules)/${module}/${module}-client.tsx`)
   const actions = new Set(alphaImportCoverage.flatMap(({ entryPoints }) => entryPoints)
     .map(({ path, marker }) => `${path}:${marker}`))

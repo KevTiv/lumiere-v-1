@@ -138,6 +138,9 @@ for (const width of [390, 768, 1440]) {
       await page.getByRole("button", { name: form.trigger, exact: true }).click()
       const modal = page.getByTestId(`form-modal-${form.id}`)
       await expect(modal).toHaveAttribute("data-size", form.preview ? "review" : "form")
+      await modal.evaluate(async (element) => {
+        await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
+      })
       // Capture the controls in one animation frame so the dialog's scale is the same for each.
       const controls = await modal.evaluate((dialog, fields) => {
         return fields.map((field) => {

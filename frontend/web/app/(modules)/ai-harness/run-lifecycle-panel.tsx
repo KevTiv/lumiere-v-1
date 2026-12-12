@@ -2,7 +2,8 @@
 
 import type { JsonObject } from "@lumiere/api-client/json-object"
 
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react"
+import Link from "next/link"
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { AlertCircle, GitCompareArrows, MessagesSquare, PauseCircle, PlayCircle } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
@@ -18,6 +19,7 @@ import { Skeleton } from "@lumiere/ui/components/skeleton"
 import { companyRowsToSelectOptions } from "@/lib/form-lookup"
 import {
   executeLifecycleAction,
+  lifecycleRunHref,
   type LifecycleAction,
   type RunLifecycleView,
 } from "./run-lifecycle"
@@ -31,6 +33,7 @@ import { eventKindLabel, questionStatusLabel, runStatusLabel } from "./enum-labe
 interface RunLifecyclePanelProps {
   companies: JsonObject[]
   timeZone?: string
+  savedRun?: { companyId: number; runId: number }
 }
 
 type CommandKind = "ask" | "reply" | "steer" | "interrupt" | "resume" | "fork" | "compare"
@@ -42,21 +45,23 @@ type RequestState =
   | { status: "success"; data: RunLifecycleView }
 
 
-export function RunLifecyclePanel({ companies, timeZone = "UTC" }: RunLifecyclePanelProps) {
+export function RunLifecyclePanel({ companies, timeZone = "UTC", savedRun }: RunLifecyclePanelProps) {
   const { t } = useTranslation()
   const companyOptions = useMemo(() => companyRowsToSelectOptions(companies), [companies])
-  const [companyId, setCompanyId] = useState(() => companyOptions[0]?.value ?? "")
-  const [runId, setRunId] = useState("")
+  const linkedCompany = savedRun && companyOptions.some(({ value }) => value === String(savedRun.companyId))
+    ? savedRun.companyId : undefined
+  const linkedRun = savedRun?.runId
+  const [companyId, setCompanyId] = useState(() => linkedCompany ? String(linkedCompany) : companyOptions[0]?.value ?? "")
+  const [runId, setRunId] = useState(() => linkedCompany && linkedRun ? String(linkedRun) : "")
   const [request, setRequest] = useState<RequestState>({ status: "idle" })
   const pendingRequest = useRef<AbortController | null>(null)
   const loading = request.status === "loading"
   useEffect(() => () => pendingRequest.current?.abort(), [])
 
-  const submit = async (action: LifecycleAction) => {
+  const runAction = useCallback(async (parsedCompanyId: number, action: LifecycleAction) => {
     pendingRequest.current?.abort()
     const controller = new AbortController()
     pendingRequest.current = controller
-    const parsedCompanyId = Number(companyId)
     if (!Number.isSafeInteger(parsedCompanyId) || parsedCompanyId <= 0) {
       setRequest({ status: "error", message: t("aiHarness.runLifecycle.errors.chooseCompany") })
       return
@@ -75,7 +80,18 @@ export function RunLifecyclePanel({ companies, timeZone = "UTC" }: RunLifecycleP
         setRequest({ status: "error", message: t("aiHarness.runLifecycle.errors.serviceUnavailable") })
       }
     }
-  }
+  }, [t])
+
+  useEffect(() => {
+    if (!linkedRun) return
+    if (!linkedCompany) {
+      setRequest({ status: "denied", message: t("aiHarness.runLifecycle.errors.runDenied") })
+      return
+    }
+    void runAction(linkedCompany, { kind: "inspect", runId: linkedRun })
+  }, [linkedCompany, linkedRun, runAction, t])
+
+  const submit = (action: LifecycleAction) => runAction(Number(companyId), action)
 
   const inspect = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -196,7 +212,7 @@ function LifecycleResult({ data, companyId, loading, submit, openRun }: { data: 
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <CardHeader><div className="flex flex-wrap items-center gap-2"><CardTitle className="text-base">{t("aiHarness.runLifecycle.runNumber", { id: data.runId })}</CardTitle><Badge>{runStatusLabel(t, data.state)}</Badge>{!continuation ? <Badge variant="destructive">{t("aiHarness.runLifecycle.noContinuation")}</Badge> : null}</div></CardHeader>
+        <CardHeader><div className="flex flex-wrap items-center gap-2"><CardTitle className="text-base"><Link className="underline-offset-4 hover:underline" href={lifecycleRunHref(companyId, data.runId)}>{t("aiHarness.runLifecycle.runNumber", { id: data.runId })}</Link></CardTitle><Badge>{runStatusLabel(t, data.state)}</Badge>{!continuation ? <Badge variant="destructive">{t("aiHarness.runLifecycle.noContinuation")}</Badge> : null}</div></CardHeader>
       </Card>
 
       <p className="text-sm leading-6 text-muted-foreground">{t("aiHarness.ux.lifecycle.nextStep", { defaultValue: "Review the output and any open questions before choosing an action below. Actions run only when you explicitly submit them; a missing continuation keeps controls unavailable." })}</p>

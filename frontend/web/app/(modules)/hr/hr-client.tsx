@@ -3,10 +3,14 @@ import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
+import type { KpiTileDef } from "@lumiere/ui/lib/kpi-tiles"
 import { withDetailInlineEdits, withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
+import { useErpSession } from "@lumiere/erp-session"
+import { useRouter } from "next/navigation"
+import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import {
   ModuleView,
   FormModal,
@@ -44,12 +48,12 @@ import {
 } from "@lumiere/ui"
 import { useHistoryPeriod } from "@/lib/use-history-period"
 import { InvalidHistoryPeriod } from "../../../components/invalid-history-period"
-import { headcountHistory, hrDateMs, leaveInHistory } from "./hr-history"
+import { headcountHistory, leaveInHistory } from "./hr-history"
 import { allocationOptionalColumns, mapAllocationRows } from "@lumiere/query-hooks/hooks/hr-allocations"
 import { HrOffboardingPanel } from "./hr-offboarding-panel"
 import { HrStatutoryIdsPanel } from "./hr-statutory-ids-panel"
 import type { QueryResourceState } from "@lumiere/api-client"
-import type { EntityAction, EntityInlineEdit, EntityRecordSheetConfig, EntityViewConfig, FormConfig, HrCsvImportKind, ModuleConfig } from "@lumiere/ui"
+import type { EntityAction, EntityInlineEdit, EntityRecordSheetConfig, EntityViewConfig, FormConfig, HrCsvImportKind, ModuleConfig, ModuleTab } from "@lumiere/ui"
 import type { QueryRows } from "@lumiere/query-hooks/http"
 import { hrModuleConfig } from "@/lib/module-dashboard-configs"
 import { useHrModuleSubscription } from "@/lib/module-subscription-hooks"
@@ -401,14 +405,27 @@ function HrClientLoaded({
 }: HrClientLoadedProps) {
   useHrModuleSubscription()
   const { t } = useTranslation()
+  const { identity } = useErpSession()
+  const { checkPermission, permissionsReady } = useRBAC()
+  const router = useRouter()
+  const canApproveLeave = permissionsReady !== false && checkPermission("hr_leave", "approve").allowed
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
+  const workspaceScopeKey = `${organizationId}:${operatingCompanyId}:${identity}`
   const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
   const [csvKind, setCsvKind] = useState<HrCsvImportKind | null>(null)
   const [toolbarError, setToolbarError] = useState<string | null>(null)
   const [rowAction, setRowAction] = useState<HrRowAction>(null)
   const [rowActionError, setRowActionError] = useState<string | null>(null)
   const [dashboardTimeRange, setDashboardTimeRange, invalidHistoryPeriod] = useHistoryPeriod("all")
+
+  useEffect(() => {
+    setQuickActionForm(null)
+    setRowAction(null)
+    setRowActionError(null)
+    setToolbarError(null)
+    setCsvKind(null)
+  }, [workspaceScopeKey])
 
   const employeesRead = moduleCollection(useEmployees(orgId, initialEmployees))
   const employees = employeesRead.rows
@@ -945,11 +962,6 @@ function HrClientLoaded({
     const openPositions = jobPositions.filter((j) => String(j.state) === "recruit").length
 
     const visibleLeaves = leaves.filter(l => leaveInHistory(l, dashboardTimeRange))
-    const currentLeaves = visibleLeaves.length
-    const previousLeaves = leaves.filter(l => {
-      const ms = hrDateMs(l.dateFrom)
-      return previousRange != null && ms != null && isTimestampInRange(ms, previousRange.startMs, previousRange.endMs)
-    }).length
     const currentContracts = contracts.filter((c) => inCurrentRange(c as Record<string, unknown>)).length
     const previousContracts = contracts.filter((c) => inPreviousRange(c as Record<string, unknown>)).length
 
@@ -961,12 +973,12 @@ function HrClientLoaded({
                   stats: [
                     { label: t("hr.dashboard.totalHeadcount"), value: activeEmployees.length.toString(), icon: "Users" },
                     { label: t("hr.dashboard.openPositions"), value: openPositions.toString(), icon: "UserPlus" },
-                    {
+                    ...(canApproveLeave ? [{
                       label: t("hr.dashboard.pendingLeaveRequests"),
                       value: pendingLeaves.toString(),
-                      change: previousRange ? percentChange(currentLeaves, previousLeaves) : undefined,
                       icon: "Calendar",
-                    },
+                      onClick: () => router.push("/hr?tab=leave-review"),
+                    }] : []),
                     {
                       label: t("hr.dashboard.payslipsToExport", { defaultValue: "Payslips to export" }),
                       value: payslipExportQueue.toString(),
@@ -1072,6 +1084,8 @@ function HrClientLoaded({
               })
   }, [
     employees,
+    canApproveLeave,
+    router,
     leaveTypes,
     departments,
     leaves,
@@ -1098,13 +1112,17 @@ function HrClientLoaded({
     () =>
       ({
         ...moduleConfig,
+        tabNavigation: "areas",
+        tabGroups: moduleConfig.tabGroups?.map((group) => group.tabIds.includes("leaves")
+          ? { ...group, tabIds: [...group.tabIds, "leave-review"] }
+          : group),
         tabs: [
           ...withDashboardSections(moduleConfig, [...liveSections, createPageContentSection({
             id: "hr-history-basis",
             title: t("hr.dashboard.historyBasisTitle"),
             content: <p className="text-sm text-muted-foreground">{t("hr.dashboard.historyBasis")}</p>,
-          })]).tabs.map((tab) => {
-          if (tab.id === "recruitment") return null
+          })]).tabs.flatMap((tab): ModuleTab | ModuleTab[] => {
+          if (tab.id === "recruitment") return []
           if (tab.id === "departments" && tab.entityConfig) {
             return {
               ...tab,
@@ -1127,62 +1145,88 @@ function HrClientLoaded({
             }
           }
           if (tab.id === "leaves" && tab.entityConfig) {
-            return {
+            const entityConfig = addCsvToolbar(tab.entityConfig, [
+              {
+                id: "csv-leave-type",
+                permission: { resource: "hr_leave_type", action: "create" },
+                label: t("hr.toolbar.importLeaveTypeCsv"),
+                onClick: () => setCsvKind("leave_type"),
+              },
+              {
+                id: "csv-leave",
+                permission: { resource: "hr_leave", action: "create" },
+                label: t("hr.toolbar.importLeaveCsv"),
+                onClick: () => setCsvKind("leave"),
+              },
+              {
+                id: "submit-leave",
+                permission: { resource: "hr_leave", action: "update" },
+                label: "Submit",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) => rows.every((row) => ["Draft"].includes(hrRowState(row))),
+                successMessage: t("common.actionCompleted", { action: "Submit" }),
+                onClick: (rows) => runSelectedRows(rows, "leave", (row) => submitLeave.mutateAsync(row.id as string | number)),
+              },
+              {
+                id: "approve-leave",
+                permission: { resource: "hr_leave", action: "approve" },
+                label: "Approve",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) => rows.every((row) => ["Confirm", "ValidatedOne"].includes(hrRowState(row))),
+                successMessage: t("common.actionCompleted", { action: "Approve" }),
+                onClick: (rows) => runSelectedRows(rows, "leave", (row) => approveLeave.mutateAsync(row.id as string | number)),
+              },
+              {
+                id: "refuse-leave",
+                permission: { resource: "hr_leave", action: "approve" },
+                label: "Refuse",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) => rows.every((row) => ["Confirm", "ValidatedOne"].includes(hrRowState(row))),
+                successMessage: t("common.actionCompleted", { action: "Refuse" }),
+                onClick: (rows) => runSelectedRows(rows, "leave", (row) => refuseLeave.mutateAsync(row.id as string | number)),
+              },
+              {
+                id: "reset-leave",
+                permission: { resource: "hr_leave", action: "update" },
+                label: "Reset to draft",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) => rows.every((row) => ["Refused", "Confirm", "ValidatedOne"].includes(hrRowState(row))),
+                successMessage: t("common.actionCompleted", { action: "Reset to draft" }),
+                onClick: (rows) => runSelectedRows(rows, "leave", (row) => resetLeave.mutateAsync(row.id as string | number)),
+              },
+            ])
+            const requestTab: ModuleTab = {
               ...tab,
               createForm: leaveFormConfig,
+              createPermission: { resource: "hr_leave", action: "create" },
               recordSheet: leaveRecordSheet,
-              entityConfig: attachEmptyStateAction(
-                addCsvToolbar(tab.entityConfig, [
-                {
-                  id: "csv-leave-type",
-                  label: t("hr.toolbar.importLeaveTypeCsv"),
-                  onClick: () => setCsvKind("leave_type"),
-                },
-                {
-                  id: "csv-leave",
-                  label: t("hr.toolbar.importLeaveCsv"),
-                  onClick: () => setCsvKind("leave"),
-                },
-                {
-                  id: "submit-leave",
-                  label: "Submit",
-                  requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) => rows.every((row) => ["Draft"].includes(hrRowState(row))),
-                  successMessage: t("common.actionCompleted", { action: "Submit" }),
-                  onClick: (rows) => runSelectedRows(rows, "leave", (row) => submitLeave.mutateAsync(row.id as string | number)),
-                },
-                {
-                  id: "approve-leave",
-                  label: "Approve",
-                  requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) => rows.every((row) => ["Confirm", "ValidatedOne"].includes(hrRowState(row))),
-                  successMessage: t("common.actionCompleted", { action: "Approve" }),
-                  onClick: (rows) => runSelectedRows(rows, "leave", (row) => approveLeave.mutateAsync(row.id as string | number)),
-                },
-                {
-                  id: "refuse-leave",
-                  label: "Refuse",
-                  requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) => rows.every((row) => ["Confirm", "ValidatedOne"].includes(hrRowState(row))),
-                  successMessage: t("common.actionCompleted", { action: "Refuse" }),
-                  onClick: (rows) => runSelectedRows(rows, "leave", (row) => refuseLeave.mutateAsync(row.id as string | number)),
-                },
-                {
-                  id: "reset-leave",
-                  label: "Reset to draft",
-                  requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) => rows.every((row) => ["Refused", "Confirm", "ValidatedOne"].includes(hrRowState(row))),
-                  successMessage: t("common.actionCompleted", { action: "Reset to draft" }),
-                  onClick: (rows) => runSelectedRows(rows, "leave", (row) => resetLeave.mutateAsync(row.id as string | number)),
-                },
-              ]),
-                openCreateLeaveRequest,
-              ),
+              entityConfig: attachEmptyStateAction(entityConfig, openCreateLeaveRequest),
             }
+            if (!canApproveLeave || entityConfig.view.mode !== "table") return requestTab
+
+            return [requestTab, {
+              id: "leave-review",
+              label: t("hr.leaveRequests.reviewTab", { defaultValue: "Review leave" }),
+              type: "entity",
+              description: t("hr.leaveRequests.reviewDescription", { defaultValue: "Submitted leave requests awaiting a decision." }),
+              recordSheet: leaveRecordSheet,
+              entityConfig: {
+                ...entityConfig,
+                id: "leave-review-table",
+                view: {
+                  ...entityConfig.view,
+                  actions: entityConfig.view.actions?.filter(({ id }) =>
+                    id === "approve-leave" || id === "refuse-leave"
+                  ),
+                  emptyState: undefined,
+                  emptyMessage: t("hr.leaveRequests.reviewEmpty", { defaultValue: "No leave requests are awaiting approval." }),
+                },
+              },
+            }]
           }
           if (tab.id === "leave-allocations") {
             const cols = allocationOptionalColumns(allocationRows)
@@ -1263,24 +1307,29 @@ function HrClientLoaded({
             return {
               ...tab,
               createForm: payslipFormConfig,
+              createPermission: { resource: "hr_payroll", action: "create" },
               entityConfig: addCsvToolbar(tab.entityConfig, [
                 {
                   id: "csv-payroll-structure",
+                  permission: { resource: "hr_payroll", action: "create" },
                   label: t("hr.toolbar.importPayrollStructureCsv"),
                   onClick: () => setCsvKind("payroll_structure"),
                 },
                 {
                   id: "csv-salary-rule",
+                  permission: { resource: "hr_payroll", action: "create" },
                   label: t("hr.toolbar.importSalaryRuleCsv"),
                   onClick: () => setCsvKind("salary_rule"),
                 },
                 {
                   id: "csv-payslip",
+                  permission: { resource: "hr_payroll", action: "create" },
                   label: t("hr.toolbar.importPayslipCsv"),
                   onClick: () => setCsvKind("payslip"),
                 },
                 {
                   id: "approve-payslip",
+                  permission: { resource: "hr_payroll", action: "confirm" },
                   label: "Approve for export",
                   requiresSelection: true,
                   selection: "multiple",
@@ -1298,6 +1347,7 @@ function HrClientLoaded({
                 },
                 {
                   id: "create-stp-intent",
+                  permission: { resource: "hr_payroll", action: "confirm" },
                   label: "STP unavailable",
                   requiresSelection: true,
                   selection: "multiple",
@@ -1314,6 +1364,7 @@ function HrClientLoaded({
                 },
                 {
                   id: "export-payslip",
+                  permission: { resource: "hr_payroll", action: "confirm" },
                   label: "Create export intent",
                   requiresSelection: true,
                   selection: "multiple",
@@ -1347,6 +1398,7 @@ function HrClientLoaded({
                 },
                 {
                   id: "post-payslip",
+                  permission: { resource: "hr_payroll", action: "confirm" },
                   label: "Post to GL",
                   requiresSelection: true,
                   selection: "multiple",
@@ -1364,6 +1416,7 @@ function HrClientLoaded({
                 },
                 {
                   id: "cancel-payslip",
+                  permission: { resource: "hr_payroll", action: "cancel" },
                   label: "Cancel",
                   requiresSelection: true,
                   selection: "multiple",
@@ -1424,6 +1477,7 @@ function HrClientLoaded({
               entityConfig: addCsvToolbar(tab.entityConfig, [
                 {
                   id: "csv-payroll-structure",
+                  permission: { resource: "hr_payroll", action: "create" },
                   label: t("hr.toolbar.importPayrollStructureCsv"),
                   onClick: () => setCsvKind("payroll_structure"),
                 },
@@ -1437,6 +1491,7 @@ function HrClientLoaded({
               entityConfig: addCsvToolbar(tab.entityConfig, [
                 {
                   id: "csv-salary-rule",
+                  permission: { resource: "hr_payroll", action: "create" },
                   label: t("hr.toolbar.importSalaryRuleCsv"),
                   onClick: () => setCsvKind("salary_rule"),
                 },
@@ -1458,7 +1513,7 @@ function HrClientLoaded({
             }
           }
           return tab
-        }).filter((tab): tab is NonNullable<typeof tab> => tab != null),
+        }),
           orgChartTab,
           performanceTab,
           benefitsTab,
@@ -1523,6 +1578,7 @@ function HrClientLoaded({
       openCreateContract,
       t,
       approveLeave,
+      canApproveLeave,
       refuseLeave,
       resetLeave,
       submitLeave,
@@ -1545,6 +1601,7 @@ function HrClientLoaded({
       employees: employees as unknown as Record<string, unknown>[],
       departments: departments as unknown as Record<string, unknown>[],
       leaves: leaves as unknown as Record<string, unknown>[],
+      "leave-review": leavesToApprove,
       contracts: contracts as unknown as Record<string, unknown>[],
       payslips: payslips as unknown as Record<string, unknown>[],
       "job-positions": jobPositions as unknown as Record<string, unknown>[],
@@ -1557,8 +1614,28 @@ function HrClientLoaded({
       attendance: attendance as unknown as Record<string, unknown>[],
       "compensation-events": compensationEvents as unknown as Record<string, unknown>[],
     }),
-    [employees, departments, leaves, contracts, payslips, jobPositions, recruitmentPositions, leaveTypes, allocationRows, payrollStructures, salaryRules, onboardingTemplates, attendance, compensationEvents]
+    [employees, departments, leaves, leavesToApprove, contracts, payslips, jobPositions, recruitmentPositions, leaveTypes, allocationRows, payrollStructures, salaryRules, onboardingTemplates, attendance, compensationEvents]
   )
+
+  const kpiStrips = useMemo(() => {
+    const tiles: KpiTileDef[] = [
+      {
+        key: "pending",
+        label: t("hr.dashboard.pendingLeaveRequests"),
+        value: data.leaves.filter((row) => isPendingLeaveState(hrRowState(row))).length,
+        tone: "warning",
+        matches: (row) => isPendingLeaveState(hrRowState(row)),
+      },
+      {
+        key: "validated",
+        label: t("hr.leaveRequests.filters.state.options.Validated"),
+        value: data.leaves.filter((row) => hrRowState(row) === "Validated").length,
+        tone: "success",
+        matches: (row) => hrRowState(row) === "Validated",
+      },
+    ]
+    return leavesRead.state.status === "ready" ? { leaves: { tiles } } : undefined
+  }, [data.leaves, leavesRead.state.status, t])
 
   const dataState = {
     dashboard: mergeModuleStates([
@@ -1568,6 +1645,7 @@ function HrClientLoaded({
     employees: employeesRead.state,
     departments: departmentsRead.state,
     leaves: leavesRead.state,
+    "leave-review": leavesToApproveRead.state,
     "leave-allocations": leaveAllocationsRead.state,
     attendance: attendanceRead.state,
     contracts: contractsRead.state,
@@ -1718,9 +1796,12 @@ function HrClientLoaded({
         </p>
       ) : null}
       <ModuleView
+        key={workspaceScopeKey}
+        quickCreate={{ companyId: operatingCompanyId }}
         config={config}
         data={data}
         dataState={dataState}
+        kpiStrips={kpiStrips}
         dataLoading={dataLoading}
         onFormSubmit={handleFormSubmit}
         isPending={isFormMutationPending}

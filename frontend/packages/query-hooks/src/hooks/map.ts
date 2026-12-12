@@ -1,40 +1,39 @@
 "use client"
 
-/**
- * Map hooks — Phase 4 of API Gateway Refactor
- *
- * Wraps REST API calls with React Query for the Map/Fleet module.
- * Fleet vehicles, POS terminals, and warehouse geo data are fetched
- * via the generic query endpoint. Falls back to empty arrays gracefully
- * (the MapClient uses live data only — no silent demo pins).
- */
-
 import { useQuery } from "@tanstack/react-query"
-
 import { fetchQueryListState } from "../http"
 
-// ── Reads ─────────────────────────────────────────────────────────────────────
+type MapResource = "fleet-vehicles" | "pos-terminals" | "warehouse-geo" | "warehouses"
 
-export function useFleetVehicles(organizationId: bigint) {
+export type MapQueryScope = {
+  organizationId: bigint
+  companyId: bigint
+  identity: string
+}
+
+function useMapRead(resource: MapResource, scope: MapQueryScope, enabled: boolean) {
   return useQuery({
-    queryKey: ["fleet-vehicles", organizationId.toString()],
-    queryFn: () => fetchQueryListState("/api/query/fleet-vehicles"),
+    // Keep the subscription invalidation prefix. The map uses a state
+    // envelope, so it must never share the ordinary record list cache.
+    queryKey: [resource, String(scope.organizationId), "map", String(scope.companyId), scope.identity],
+    queryFn: () => fetchQueryListState(`/api/query/${resource}?companyId=${scope.companyId}`),
+    enabled,
     staleTime: 15_000,
   })
 }
 
-export function usePosTerminals(organizationId: bigint) {
-  return useQuery({
-    queryKey: ["pos-terminals", organizationId.toString()],
-    queryFn: () => fetchQueryListState("/api/query/pos-terminals"),
-    staleTime: 30_000,
-  })
+export function useFleetVehicles(scope: MapQueryScope, enabled: boolean) {
+  return useMapRead("fleet-vehicles", scope, enabled)
 }
 
-export function useWarehouseGeo(organizationId: bigint) {
-  return useQuery({
-    queryKey: ["warehouse-geo", organizationId.toString()],
-    queryFn: () => fetchQueryListState("/api/query/warehouse-geo"),
-    staleTime: 60_000,
-  })
+export function usePosTerminals(scope: MapQueryScope, enabled: boolean) {
+  return useMapRead("pos-terminals", scope, enabled)
+}
+
+export function useWarehouseGeo(scope: MapQueryScope, enabled: boolean) {
+  return useMapRead("warehouse-geo", scope, enabled)
+}
+
+export function useMapWarehouses(scope: MapQueryScope, enabled: boolean) {
+  return useMapRead("warehouses", scope, enabled)
 }

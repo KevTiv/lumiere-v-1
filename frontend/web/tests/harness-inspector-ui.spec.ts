@@ -25,6 +25,38 @@ async function noPageOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 }
 
+test("reopens the scoped lifecycle record from its URL and denies a company outside the list", async ({ page }) => {
+  test.setTimeout(60_000)
+  const inspected: unknown[] = []
+  await page.route("**/api/ai/**", async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path !== "/api/ai/runs/lifecycle") return route.fulfill({ status: 404 })
+    inspected.push(route.request().postDataJSON())
+    return route.fulfill({ json: { runId: 42, state: "parked", questions: [], events: [] } })
+  })
+
+  await page.goto("/harness-inspector?tab=run-lifecycle&companyId=7&runId=42")
+  const expected = { companyId: 7, intent: { kind: "inspect", runId: 42 } }
+  const link = page.getByRole("link", { name: "Run #42", exact: true })
+  await expect(link).toHaveAttribute("href", "/ai-harness?tab=run-lifecycle&companyId=7&runId=42")
+  expect(inspected.length).toBeGreaterThan(0)
+  expect(inspected).toEqual(Array.from({ length: inspected.length }, () => expected))
+  const initialRequests = inspected.length
+
+  await page.reload()
+  await expect(link).toBeVisible()
+  expect(inspected.length).toBeGreaterThan(initialRequests)
+  expect(inspected).toEqual(Array.from({ length: inspected.length }, () => expected))
+  const reopenedRequests = inspected.length
+
+  await page.goto("/harness-inspector?tab=run-lifecycle&companyId=77&runId=42")
+  await expect(page.getByRole("alert").filter({
+    hasText: "This run is unavailable to the current session.",
+  })).toBeVisible()
+  await expect(link).toHaveCount(0)
+  expect(inspected).toHaveLength(reopenedRequests)
+})
+
 for (const width of [320, 390]) {
   test.describe(`AI inspector at ${width}px`, () => {
     test.use({ viewport: { width, height: 844 } })

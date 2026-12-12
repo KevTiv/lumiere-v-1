@@ -63,6 +63,37 @@ describe("stdbParamsToJson", () => {
     assert.deepEqual(stdbParamsToJson({ roleIds: [1n, 2n] }), { role_ids: [1, 2] })
   })
 
+  it("encodes optional POS order line and payment values for checkout", () => {
+    const params = stdbParamsToJson({
+      sessionId: 7n,
+      lines: [{ productId: 9n, name: "Laptop", fullProductName: "Demo laptop", loyaltyPoints: 0 }],
+      payments: [{ paymentMethodId: 5n, amount: 49.99, transactionId: "POS-1" }],
+    }, "CreatePosOrderParams")
+
+    assert.deepEqual(params, {
+      session_id: 7,
+      partner_id: { none: [] },
+      lines: [{
+        product_id: 9,
+        name: { some: "Laptop" },
+        full_product_name: { some: "Demo laptop" },
+        customer_note: { none: [] },
+        reward_id: { none: [] },
+        coupon_id: { none: [] },
+        refunded_orderline_id: { none: [] },
+        loyalty_points: { some: 0 },
+      }],
+      payments: [{
+        payment_method_id: 5,
+        amount: 49.99,
+        transaction_id: { some: "POS-1" },
+        card_type: { none: [] },
+        cardholder_name: { none: [] },
+        card_number: { none: [] },
+      }],
+    })
+  })
+
   it("fills every Option field of nested BOM lines", () => {
     const params = stdbParamsToJson(
       {

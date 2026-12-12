@@ -2,7 +2,7 @@
 
 import { WorkspaceProfileProvider, useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
 import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
-import { getProductSurface, isFirstOrgRouteAdmitted } from "@lumiere/ui/lib/product-surface-catalog"
+import { getProductSurface, isFirstOrgNavigationAdmitted, isFirstOrgRouteAdmitted } from "@lumiere/ui/lib/product-surface-catalog"
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
@@ -354,10 +354,16 @@ function ErpAiChatPanel({
   activeScope.current = actorHistoryScope
   const currentActionContext = useRef({ actionScope, scopeKey: actorHistoryScope, checkPermission, permissionsReady, allowedModules: allowedActionModules, pageComposition })
   currentActionContext.current = { actionScope, scopeKey: actorHistoryScope, checkPermission, permissionsReady, allowedModules: allowedActionModules, pageComposition }
-  const contextOptions = useMemo(
-    () => aiWorkspaceScopesForProfile(workspaceProfile, farmOperationsEnabled),
-    [workspaceProfile, farmOperationsEnabled],
-  )
+  const organizationAdmin = isAdmin()
+  const contextOptions = useMemo(() => aiWorkspaceScopesForProfile(
+    workspaceProfile,
+    farmOperationsEnabled,
+    (moduleId) => {
+      if (!permissionsReady || (firstOrgProfile && !isFirstOrgNavigationAdmitted(moduleId, organizationAdmin))) return false
+      const resource = getProductSurface(moduleId).requiredCapability
+      return resource !== null && checkPermission(resource, "read").allowed
+    },
+  ), [workspaceProfile, farmOperationsEnabled, firstOrgProfile, organizationAdmin, permissionsReady, checkPermission])
   const activeScopeOption = contextOptions.some(option => option.value === selectedScope) ? selectedScope : "current"
   const workspaceScope = useMemo(
     () => resolveAiWorkspaceScope(activeScopeOption, route, selection, contextOptions),

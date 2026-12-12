@@ -42,7 +42,6 @@ export default async function ModulesLayout({
   const firstOrgProfile = isFirstTestOrganization(session.organizationId)
   if (firstOrgProfile) {
     const pathname = headersList.get('x-lumiere-pathname')
-    if (pathname === '/overview') redirect('/accounting')
     const canManageTenantPrivacy = sessionAllowsPermission(session, 'organization', 'write')
     if (!pathname || !isFirstOrgPathAdmitted(pathname, sessionIsOrganizationAdmin(session), canManageTenantPrivacy)) {
       redirect('/first-org-unavailable')

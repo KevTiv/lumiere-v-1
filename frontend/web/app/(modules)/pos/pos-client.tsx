@@ -1,6 +1,13 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { useErpSession } from "@lumiere/erp-session"
+import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { WorkspaceKpiStrip } from "@lumiere/ui/pages/workspace-kpi-strip"
+import type { Action, Resource } from "@lumiere/ui/lib/rbac-types"
 import { useTranslation } from "@lumiere/i18n"
 import { POSPage } from "@lumiere/ui/pos/pos-page"
 import {
@@ -8,6 +15,7 @@ import {
   EntityView,
   FormModal,
   MissingOrganization,
+  mergeFieldDefaultValues,
   mergeSelectOptionsForFields,
   posFormConfigs,
   posConfigsAdminTableConfig,
@@ -30,7 +38,8 @@ import {
 import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { usePosLoyaltyPrograms } from "@lumiere/query-hooks/hooks/sales"
 import { usePOS } from "./use-pos"
-import { posSessionHref } from "./pos-session"
+import { isPosSessionOpen, posSessionCanClose, posSessionHref } from "./pos-session"
+import { posSessionOwner } from "./pos-checkout"
 import { useModuleTab } from "@/hooks/use-module-tab"
 import { ModulePageComposition, usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
 import type { PosConfig, PosSession, PosTerminal, Product } from "@lumiere/stdb/types"
@@ -52,7 +61,13 @@ export function PosClient(props: PosClientProps) {
     return <MissingOrganization />
   }
 
-  return <PosClientLoaded {...props} organizationId={props.organizationId} />
+  return <PosCompanyWorkspace {...props} organizationId={props.organizationId} />
+}
+
+function PosCompanyWorkspace(props: PosClientLoadedProps) {
+  const { activeCompanyReady } = useErpSession()
+  const companyId = useDefaultOperatingCompanyBigInt(props.organizationId) ?? 0n
+  return <PosClientLoaded key={`${props.organizationId}:${companyId}`} {...props} companyId={activeCompanyReady ? companyId : 0n} />
 }
 
 function PosClientLoaded({
@@ -61,24 +76,48 @@ function PosClientLoaded({
   initialTerminals,
   initialConfigs,
   initialSessions,
-}: PosClientLoadedProps) {
+  companyId,
+}: PosClientLoadedProps & { companyId: bigint }) {
   usePosModuleSubscription()
   const { t } = useTranslation()
   const { orgId } = orgBigInts(organizationId)
-  const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
+  const { identity } = useErpSession()
+  const { permissionsReady, checkPermission } = useRBAC()
+  const terminalParam = useSearchParams().get("terminal")
   const moduleConfig = useMemo(() => posModuleConfig(t), [t])
   const { activeTab, setActiveTab } = useModuleTab("register", moduleConfig.tabs.map((tab) => tab.id))
   const [posAction, setPosAction] = useState<PosFormAction | null>(null)
   const pos = usePOS(
     orgId,
-    operatingCompanyId,
+    companyId,
     initialProducts,
     initialTerminals,
     initialConfigs,
     initialSessions,
+    posAction === "createConfig",
   )
 
   const { data: loyaltyPrograms = [] } = usePosLoyaltyPrograms(orgId)
+
+  const terminalId = terminalParam != null && /^\d+$/.test(terminalParam) ? parseStrictU64(terminalParam) : undefined
+  const focusedTerminal = terminalId ? pos.terminals.find((terminal) => parseStrictU64(terminal.id) === terminalId) : undefined
+  const terminalRows = terminalParam == null ? pos.terminals : focusedTerminal ? [focusedTerminal] : []
+  const writeSession = checkPermission("pos_session", "write").allowed
+  const closeSessions = pos.sessions.filter((session) => posSessionCanClose(session) && posSessionOwner(session, identity))
+  const actionPermissions: Record<PosFormAction, readonly [Resource, Action]> = {
+    createTerminal: ["pos_terminal", "create"],
+    updateTerminal: ["pos_terminal", "write"],
+    createConfig: ["pos_config", "create"],
+    activateConfig: ["pos_config", "write"],
+    deactivateConfig: ["pos_config", "write"],
+    openSession: ["pos_session", "create"],
+    computeTotals: ["pos_session", "write"],
+    closeSession: ["pos_session", "close"],
+  }
+  function canRun(action: PosFormAction) {
+    return companyId > 0n && permissionsReady !== false && checkPermission(...actionPermissions[action]).allowed &&
+      (action !== "closeSession" || writeSession)
+  }
 
   const terminalOptions = useMemo(() => {
     const fromApi = posTerminalRowsToSelectOptions(pos.terminals)
@@ -101,19 +140,28 @@ function PosClientLoaded({
   const posActionForm = useMemo((): FormConfig | null => {
     if (!posAction) return null
     const base = posFormConfigs(t)[posAction]
+    if (posAction === "createConfig") {
+      return mergeSelectOptionsForFields(base, pos.setupOptions)
+    }
     if (posAction === "updateTerminal") {
-      return mergeSelectOptionsForFields(base, { terminalId: terminalOptions })
+      return mergeFieldDefaultValues(
+        mergeSelectOptionsForFields(base, { terminalId: terminalOptions }),
+        focusedTerminal ? { terminalId: String(focusedTerminal.id) } : {},
+      )
     }
     if (posAction === "activateConfig" || posAction === "deactivateConfig" || posAction === "openSession") {
       return mergeSelectOptionsForFields(base, { configId: configOptions })
     }
     if (posAction === "computeTotals" || posAction === "closeSession") {
-      return mergeSelectOptionsForFields(base, { sessionId: sessionOptions })
+      return mergeSelectOptionsForFields(base, {
+        sessionId: posAction === "closeSession" ? posSessionRowsToSelectOptions(closeSessions) : sessionOptions,
+      })
     }
     return base
-  }, [posAction, t, terminalOptions, configOptions, sessionOptions])
+  }, [posAction, t, terminalOptions, configOptions, sessionOptions, focusedTerminal, closeSessions, pos.setupOptions])
 
   const handlePosActionSubmit = async (data: Record<string, unknown>) => {
+    if (!posAction || !canRun(posAction)) throw new Error(t("common.permissionDenied", { defaultValue: "Permission denied" }))
     if (posAction === "createTerminal") await pos.createTerminal(data)
     else if (posAction === "updateTerminal") await pos.updatePrimaryTerminal(data)
     else if (posAction === "createConfig") await pos.createDefaultConfig(data)
@@ -157,52 +205,74 @@ function PosClientLoaded({
 
         <TabsContent value="register" className="mt-4 min-h-0 flex-1">
           <ModulePageComposition moduleId="pos" pageId="register" title={moduleConfig.tabs.find((tab) => tab.id === "register")?.label ?? moduleConfig.title} placement="content" actionTarget={target}>
-          <div className="flex h-[calc(100dvh-14rem)] min-h-96 min-w-0 flex-col">
-          <POSPage {...pos} onOpenPosAction={(action) => setPosAction(action as PosFormAction)} />
-          </div>
+            <div className="flex min-h-[32rem] min-w-0 flex-col md:h-[calc(100dvh-14rem)]">
+              <POSPage {...pos} />
+            </div>
           </ModulePageComposition>
         </TabsContent>
 
         <TabsContent value="admin" className="mt-4 space-y-6 overflow-y-auto">
           <ModulePageComposition moduleId="pos" pageId="admin" title={moduleConfig.tabs.find((tab) => tab.id === "admin")?.label ?? moduleConfig.title} placement="content" actionTarget={target}>
-          <div className="min-w-0 space-y-4">
-          <div className="rounded-lg border border-border p-4">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              {t("pos.admin.operations")}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {adminActions.map((action) => (
-                <Button
-                  key={action}
-                  size="sm"
-                  variant="outline"
-                  disabled={pos.isPosLifecyclePending}
-                  onClick={() => setPosAction(action)}
-                >
-                  {posFormConfigs(t)[action].title}
-                </Button>
-              ))}
+            <div className="min-w-0 space-y-4">
+              {!pos.sessionReadError && pos.isHydrated ? (
+                <WorkspaceKpiStrip items={[
+                  { id: "open-sessions", label: t("pos.register.openSessions", { defaultValue: "Open sessions" }), value: pos.sessions.filter(isPosSessionOpen).length },
+                  { id: "all-sessions", label: t("pos.admin.sessions.title"), value: pos.sessions.length },
+                ]} />
+              ) : null}
+              {adminActions.some(canRun) ? (
+                <div className="rounded-lg border border-border p-4">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {t("pos.admin.operations")}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {adminActions.filter(canRun).map((action) => (
+                      <Button
+                        key={action}
+                        size="sm"
+                        variant="outline"
+                        disabled={pos.isPosLifecyclePending}
+                        onClick={() => setPosAction(action)}
+                      >
+                        {posFormConfigs(t)[action].title}
+                      </Button>
+                    ))}
+                  </div>
+                  {loyaltyPrograms.length > 0 ? (
+                    <p className="mt-3 text-xs text-muted-foreground">
+                      {loyaltyPrograms.length} loyalty program(s) available — manage under Sales → Loyalty.
+                    </p>
+                  ) : null}
+                  {pos.posLifecycleError ? (
+                    <p className="mt-3 rounded-md border border-destructive/30 bg-destructive/10 p-2 text-xs text-destructive">
+                      {pos.posLifecycleError}
+                    </p>
+                  ) : null}
+                </div>
+                ) : null}
+              {terminalParam != null ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <p>{focusedTerminal?.name ?? t("pos.register.terminalUnavailable", { defaultValue: "The linked terminal is unavailable in this company." })}</p>
+                  <Link className="font-medium text-primary underline" href="/pos?tab=admin">
+                    {t("pos.register.allTerminals", { defaultValue: "Show all terminals" })}
+                  </Link>
+                </div>
+              ) : null}
+              {pos.terminalReadError ? <p role="alert">{pos.terminalReadError}</p> : (
+                <EntityView config={posTerminalsAdminTableConfig(t)} data={terminalRows} />
+              )}
+              {pos.configReadError ? <p role="alert">{pos.configReadError}</p> : (
+                <EntityView config={posConfigsAdminTableConfig(t)} data={pos.configs} />
+              )}
+              {pos.sessionReadError || pos.configReadError ? <p role="alert">{pos.sessionReadError ?? pos.configReadError}</p> : (
+                <EntityView config={posSessionsAdminTableConfig(t, { recordHref: posSessionHref })} data={pos.sessions} />
+              )}
             </div>
-            {loyaltyPrograms.length > 0 ? (
-              <p className="mt-3 text-xs text-muted-foreground">
-                {loyaltyPrograms.length} loyalty program(s) available — manage under Sales → Loyalty.
-              </p>
-            ) : null}
-            {pos.posLifecycleError ? (
-              <p className="mt-3 rounded-md border border-destructive/30 bg-destructive/10 p-2 text-xs text-destructive">
-                {pos.posLifecycleError}
-              </p>
-            ) : null}
-          </div>
-          <EntityView config={posTerminalsAdminTableConfig(t)} data={pos.terminals} />
-          <EntityView config={posConfigsAdminTableConfig(t)} data={pos.configs} />
-          <EntityView config={posSessionsAdminTableConfig(t, { recordHref: posSessionHref })} data={pos.sessions} />
-          </div>
           </ModulePageComposition>
         </TabsContent>
       </Tabs>
 
-      {posAction && posActionForm ? (
+      {posAction && posActionForm && canRun(posAction) ? (
         <FormModal
           open
           onOpenChange={(open) => !open && setPosAction(null)}

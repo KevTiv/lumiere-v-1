@@ -29,6 +29,12 @@ export const AI_WORKSPACE_SCOPES: readonly AiWorkspaceScopeOption[] = [
   { value: "module:warehouse", label: "Warehouse", group: "Modules", pathname: "/warehouse", commands: ["inventory"] },
   { value: "module:farm-batches", label: "Farm Batches", group: "Modules", pathname: "/farm-batches" },
   { value: "module:fleet", label: "Fleet", group: "Modules", pathname: "/fleet" },
+  { value: "module:workflows", label: "Workflows", group: "Modules", pathname: "/workflows" },
+  { value: "module:distributor", label: "Distributor", group: "Modules", pathname: "/distributor" },
+  { value: "module:pos", label: "Point of Sale", group: "Modules", pathname: "/pos" },
+  { value: "module:proposals", label: "Proposals", group: "Modules", pathname: "/proposals" },
+  { value: "module:projects", label: "Projects", group: "Modules", pathname: "/projects" },
+  { value: "module:hr", label: "Human Resources", group: "Modules", pathname: "/hr" },
   { value: "module:overview", label: "Overview", group: "Modules", pathname: "/overview" },
   { value: "module:tasks", label: "My work", group: "Modules", pathname: "/tasks" },
   { value: "module:approvals", label: "Approvals", group: "Modules", pathname: "/approvals" },
@@ -40,12 +46,15 @@ export const AI_WORKSPACE_SCOPES: readonly AiWorkspaceScopeOption[] = [
 export function aiWorkspaceScopesForProfile(
   profile: WorkspaceProfile,
   farmOperationsEnabled = false,
+  canDiscoverModule: (moduleId: string) => boolean = () => true,
 ): readonly AiWorkspaceScopeOption[] {
-  return AI_WORKSPACE_SCOPES.filter((option) =>
-    option.group !== "Modules" ||
-    (isWorkspaceSurfaceVisible(profile, option.value.slice("module:".length)) &&
-      (option.value !== "module:farm-batches" || farmOperationsEnabled)),
-  )
+  return AI_WORKSPACE_SCOPES.filter((option) => {
+    if (option.group !== "Modules") return true
+    const moduleId = option.value.slice("module:".length)
+    return isWorkspaceSurfaceVisible(profile, moduleId) &&
+      (moduleId !== "farm-batches" || farmOperationsEnabled) &&
+      canDiscoverModule(moduleId)
+  })
 }
 
 export function resolveAiWorkspaceScope(

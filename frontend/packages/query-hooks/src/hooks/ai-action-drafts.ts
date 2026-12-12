@@ -224,24 +224,30 @@ export function aiActionDraftRowToPayload(row: AiActionDraftRow): AiActionDraftP
   }
 }
 
-export async function fetchAiActionDraftInboxRows(): Promise<AiActionDraftRow[]> {
-  const r = await apiFetch("/api/query/ai-action-drafts-inbox")
-  if (!r.ok) throw new Error(await parseCallError(r))
-  const j = (await r.json()) as { data?: AiActionDraftRow[] }
-  return j.data ?? []
+export async function fetchAiActionDraftInboxRows(companyId?: number): Promise<AiActionDraftRow[]> {
+  const companyQuery = companyId == null ? "" : `?companyId=${encodeURIComponent(companyId)}`
+  const r = await apiFetch(`/api/query/ai-action-drafts-inbox${companyQuery}`, { cache: "no-store" })
+  if (!r.ok) throw await httpResponseError(r)
+  const { data } = (await r.json()) as { data?: AiActionDraftRow[] }
+  if (!Array.isArray(data)) throw new Error("Unable to read the pending AI drafts")
+  return data
 }
 
-export function useAiActionDraftInbox(organizationId: number, enabled = true, actorScopeKey?: string) {
+export function useAiActionDraftInbox(
+  organizationId: number, enabled = true, actorScopeKey?: string, companyId?: number,
+) {
   return useQuery({
-    queryKey: [...aiActionDraftInboxQueryKey(organizationId), actorScopeKey ?? "session"],
-    queryFn: fetchAiActionDraftInboxRows,
+    queryKey: [...aiActionDraftInboxQueryKey(organizationId), actorScopeKey ?? "session", companyId ?? null],
+    queryFn: () => fetchAiActionDraftInboxRows(companyId),
     enabled: enabled && organizationId > 0,
     refetchInterval: 30_000,
   })
 }
 
-export function useAiActionDraftInboxCount(organizationId: number, enabled = true) {
-  const query = useAiActionDraftInbox(organizationId, enabled)
+export function useAiActionDraftInboxCount(
+  organizationId: number, enabled = true, actorScopeKey?: string, companyId?: number,
+) {
+  const query = useAiActionDraftInbox(organizationId, enabled, actorScopeKey, companyId)
   return {
     ...query,
     count: query.data?.length ?? 0,

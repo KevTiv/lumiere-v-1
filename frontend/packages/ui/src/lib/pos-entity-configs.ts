@@ -102,7 +102,9 @@ export const posOrdersTableConfig = (t: TFunction): EntityViewConfig => ({
     columns: [
       { key: "reference", label: t("pos.orders.columns.reference", { defaultValue: "Reference" }), width: "min-w-32" },
       { key: "state", label: t("pos.orders.columns.state", { defaultValue: "State" }), type: "badge", width: "min-w-24" },
-      { key: "amountTotal", label: t("pos.orders.columns.total", { defaultValue: "Total" }), type: "currency", align: "right" },
+      { key: "amountTotal", label: t("pos.orders.columns.total", { defaultValue: "Total" }), type: "currency", currencyKey: "currencyId", align: "right" },
+      { key: "amountPaid", label: t("pos.orders.columns.amountPaid", { defaultValue: "Tendered" }), type: "currency", currencyKey: "currencyId", align: "right" },
+      { key: "amountReturn", label: t("pos.orders.columns.amountReturn", { defaultValue: "Change" }), type: "currency", currencyKey: "currencyId", align: "right" },
       { key: "partner", label: t("pos.orders.columns.partner", { defaultValue: "Customer" }), width: "min-w-24" },
       { key: "dateOrder", label: t("pos.orders.columns.date", { defaultValue: "Date" }), type: "datetime", width: "min-w-36" },
     ],

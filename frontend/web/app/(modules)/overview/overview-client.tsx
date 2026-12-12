@@ -120,7 +120,7 @@ function OverviewClientLoaded({
   const { target: compositionTarget, slot: compositionSlot } = usePageCompositionActionSlot()
   const historyBounds = useMemo(() => invalidPeriod ? null : resolveHistoryPeriod(timeRange, { timeZone: "UTC" }), [invalidPeriod, timeRange])
   const { orgId } = orgBigInts(organizationId)
-  const { activeCompanyReady } = useErpSession()
+  const { activeCompanyReady, identity } = useErpSession()
   const operatingCompanyId = useOperatingCompanyId(organizationId)
   const companies = useCompanies(organizationId, true)
   const companyName = companies.data?.find((company) => String(company.id) === String(operatingCompanyId))?.name
@@ -142,7 +142,9 @@ function OverviewClientLoaded({
   const expenseApprovalsQuery = useExpenseSheetsToApprove(orgId)
   const aiDraftsQuery = useAiActionDraftInboxCount(
     organizationId,
-    operatingCompanyId != null && operatingCompanyId > 0,
+    activeCompanyReady && Boolean(identity) && operatingCompanyId != null && operatingCompanyId > 0,
+    identity ?? undefined,
+    operatingCompanyId ?? undefined,
   )
   // Arrays are calculation inputs only; canonical statuses gate every displayed value.
   const orders = ordersQuery.data ?? []

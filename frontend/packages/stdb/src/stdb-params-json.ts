@@ -39,6 +39,10 @@ const NESTED_ARRAY_STRUCTS: Partial<
   CreateSaleOrderParams: {
     order_lines: "CreateSaleOrderLineParams",
   },
+  CreatePosOrderParams: {
+    lines: "CreatePosOrderLineParams",
+    payments: "CreatePosPaymentParams",
+  },
   CreateManualAccountInvoiceParams: {
     lines: "ManualAccountInvoiceLineInput",
   },

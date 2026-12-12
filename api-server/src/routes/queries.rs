@@ -206,6 +206,15 @@ pub(crate) async fn get_query(
         return Ok(Json(page));
     }
 
+    if resource == "ai-action-drafts-inbox" {
+        let mut data = action_drafts::read_inbox(&state.stdb, &context, q.company_id).await?;
+        context.require_current_placement(&state.organization_placements)?;
+        if let Some(limit) = q.limit {
+            data.truncate(limit as usize);
+        }
+        return Ok(Json(json!({ "data": data })));
+    }
+
     if let Some(result) = import_jobs::read(
         &context,
         &resource,

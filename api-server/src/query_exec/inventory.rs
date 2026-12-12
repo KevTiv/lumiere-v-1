@@ -23,7 +23,7 @@ pub(super) fn filter_inventory_company_rows(
     rows.retain(|row| row_company_matches(row, company_id, allow_shared));
 }
 
-pub(super) async fn filter_warehouse_zone_company_rows(
+pub(super) async fn filter_warehouse_owned_company_rows(
     client: &StdbClient,
     organization_id: u64,
     company_id: u64,
@@ -39,11 +39,11 @@ pub(super) async fn filter_warehouse_zone_company_rows(
         .iter()
         .filter_map(|warehouse| row_u64(warehouse, "id", "id").ok().flatten())
         .collect();
-    retain_warehouse_zone_rows(rows, &warehouse_ids);
+    retain_warehouse_owned_rows(rows, &warehouse_ids);
     Ok(())
 }
 
-pub(super) fn retain_warehouse_zone_rows(rows: &mut Vec<Value>, warehouse_ids: &HashSet<u64>) {
+pub(super) fn retain_warehouse_owned_rows(rows: &mut Vec<Value>, warehouse_ids: &HashSet<u64>) {
     rows.retain(|row| {
         row_u64(row, "warehouseId", "warehouse_id")
             .ok()
@@ -202,14 +202,14 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn warehouse_zones_follow_their_warehouse_company() {
+    fn warehouse_owned_rows_follow_their_warehouse_company() {
         let mut rows = vec![
             json!({"id": 1, "warehouse_id": 6}),
             json!({"id": 2, "warehouseId": "7"}),
             json!({"id": 3, "warehouse_id": 8}),
             json!({"id": 4, "warehouse_id": null}),
         ];
-        retain_warehouse_zone_rows(&mut rows, &HashSet::from([6, 7]));
+        retain_warehouse_owned_rows(&mut rows, &HashSet::from([6, 7]));
         assert_eq!(
             rows,
             vec![
@@ -217,5 +217,13 @@ mod tests {
                 json!({"id": 2, "warehouseId": "7"}),
             ]
         );
+    }
+
+    #[test]
+    fn warehouse_geo_requires_an_authorized_warehouse() {
+        let mut rows =
+            vec![json!({"id": 1, "warehouse_id": 6, "latitude": 0.0, "longitude": 30.0})];
+        retain_warehouse_owned_rows(&mut rows, &HashSet::new());
+        assert!(rows.is_empty());
     }
 }

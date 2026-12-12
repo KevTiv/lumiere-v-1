@@ -11,7 +11,7 @@ import { stdbBffCommandPost } from '@lumiere/stdb/commands';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { apiFetch, fetchQueryList, rqBigIntKey } from '../http';
+import { apiFetch, coalesceQueryInitialData, fetchQueryList, rqBigIntKey } from '../http';
 import { stdbParamsToJson } from '@lumiere/erp-shared/stdb-params-json';
 import {
   parseStrictU64,
@@ -45,7 +45,7 @@ export function usePosTerminals(
         'Failed to fetch POS terminals',
       ),
     staleTime: 30_000,
-    initialData,
+    initialData: coalesceQueryInitialData(initialData),
   });
 }
 
@@ -55,7 +55,7 @@ export function usePosConfigs(organizationId: bigint, initialData?: PosConfig[])
     queryFn: () =>
       fetchQueryList('/api/query/pos-configs', 'Failed to fetch POS configs'),
     staleTime: 30_000,
-    initialData,
+    initialData: coalesceQueryInitialData(initialData),
   });
 }
 
@@ -68,7 +68,7 @@ export function usePosSessions(
     queryFn: () =>
       fetchQueryList('/api/query/pos-sessions', 'Failed to fetch POS sessions'),
     staleTime: 15_000,
-    initialData,
+    initialData: coalesceQueryInitialData(initialData),
   });
 }
 
@@ -408,6 +408,9 @@ export function useComputePosSessionTotals(organizationId: bigint) {
   });
 }
 
+/** A server rejection guarantees the attempted order was not committed. */
+export class PosOrderRejectedError extends Error {}
+
 export function useCreatePosOrder(organizationId: bigint) {
   const qc = useQueryClient();
   return useMutation<void, Error, CreatePosOrderParams>({
@@ -416,7 +419,14 @@ export function useCreatePosOrder(organizationId: bigint) {
         params: stdbParamsToJson(params as object, 'CreatePosOrderParams'),
       });
       const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to create POS order');
+      if (!r.ok) {
+        const outcome = await decodeOperationDispatch(r, 'Failed to create POS order');
+        const message = 'message' in outcome && typeof outcome.message === 'string'
+          ? outcome.message
+          : 'Failed to create POS order';
+        if ([400, 401, 403, 422].includes(r.status)) throw new PosOrderRejectedError(message);
+        throw new Error(message);
+      }
     },
     onSuccess: () => invalidatePosQueries(qc, organizationId),
   });

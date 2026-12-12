@@ -6,7 +6,10 @@ import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { toCreateAiSkillParams } from "@lumiere/erp-shared/ai-create-params"
-import { Button, DashboardHeader, FormModal, MissingOrganization, useRBAC, type FormConfig } from "@lumiere/ui"
+import { Button, DashboardHeader, FormModal, Input, MissingOrganization, useRBAC, type FormConfig } from "@lumiere/ui"
+import { EmptyStateCard } from "@lumiere/ui/components/empty-state-card"
+import { Skeleton } from "@lumiere/ui/components/skeleton"
+import { ListToolbar, ListToolbarField, ListToolbarFields } from "@lumiere/ui/composed/list-toolbar"
 import {
   useRegisteredAiSkills,
   useAiTeamMemberSkills,
@@ -24,7 +27,7 @@ import { agentRunCanBeCancelled, useAiAgentRuns, useCancelAiAgentRun } from "@lu
 import { moduleQueryState, mergeModuleStates } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
-import { useDefaultOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
+import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 
 import { SkillRegistryPanel } from "./skill-registry-panel"
 import { SkillUserAccessPanel } from "./skill-user-access-panel"
@@ -97,7 +100,7 @@ const createSkillForm = (t: Translate): FormConfig => ({
   ],
 })
 
-const skillConfigForm = (t: Translate, skillId: number, skillName: string): FormConfig => ({
+const skillConfigForm = (t: Translate, skillName: string): FormConfig => ({
   id: "ai-skills-config",
   title: t("aiSkills.forms.configure.title", { skillName }),
   submitLabel: t("aiSkills.actions.saveConfig"),
@@ -105,15 +108,6 @@ const skillConfigForm = (t: Translate, skillId: number, skillName: string): Form
     {
       id: "config",
       fields: [
-        {
-          id: "skill-id",
-          type: "number",
-          name: "skillId",
-          label: t("aiSkills.fields.skillId"),
-          defaultValue: skillId,
-          required: true,
-          width: "1/2",
-        },
         { id: "is-enabled", type: "switch", name: "isEnabled", label: t("aiSkills.fields.enabled"), defaultValue: true, width: "1/2" },
         {
           id: "config-json",
@@ -137,7 +131,7 @@ const skillConfigForm = (t: Translate, skillId: number, skillName: string): Form
   ],
 })
 
-const setActiveSkillForm = (t: Translate, skillId: number, skillName: string): FormConfig => ({
+const setActiveSkillForm = (t: Translate, skillName: string): FormConfig => ({
   id: "ai-skills-set-active",
   title: t("aiSkills.forms.setActive.title", { skillName }),
   submitLabel: t("aiSkills.actions.update"),
@@ -145,15 +139,6 @@ const setActiveSkillForm = (t: Translate, skillId: number, skillName: string): F
     {
       id: "active",
       fields: [
-        {
-          id: "skill-id",
-          type: "number",
-          name: "skillId",
-          label: t("aiSkills.fields.skillId"),
-          defaultValue: skillId,
-          required: true,
-          width: "1/2",
-        },
         { id: "active", type: "switch", name: "active", label: t("aiSkills.fields.active"), defaultValue: true, width: "1/2" },
       ],
     },
@@ -210,16 +195,42 @@ function agentRunStatusLabel(t: Translate, status: string): string {
 
 export function AiSkillsClient({ organizationId }: { organizationId?: number }) {
   if (!hasValidOrganizationId(organizationId)) return <MissingOrganization />
-  return <AiSkillsLoaded key={organizationId} organizationId={organizationId} />
+  return <AiSkillsAccess organizationId={organizationId} />
 }
 
-function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
+function AiSkillsAccess({ organizationId }: { organizationId: number }) {
   const { t } = useTranslation()
   const { checkPermission, permissionsReady } = useRBAC()
   const { activeCompanyReady, identity } = useErpSession()
+  const selectedCompanyId = useOperatingCompanyId(organizationId)
+  const companyId = activeCompanyReady ? selectedCompanyId : null
+  if (permissionsReady !== true || !identity || !activeCompanyReady) {
+    return <Skeleton className="h-28 w-full" aria-label={t("aiSkills.states.loadingSkills")} />
+  }
+  if (!checkPermission("ai_skill", "read").allowed) return <ModuleDataNotice state={{ status: "denied" }} />
+  return (
+    <AiSkillsLoaded
+      key={JSON.stringify([identity, organizationId, companyId])}
+      organizationId={organizationId}
+      operatingCompanyId={companyId}
+      identity={identity}
+    />
+  )
+}
+
+function AiSkillsLoaded({
+  organizationId,
+  operatingCompanyId,
+  identity,
+}: {
+  organizationId: number
+  operatingCompanyId: number | null
+  identity: string
+}) {
+  const { t } = useTranslation()
+  const { checkPermission, permissionsReady } = useRBAC()
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
   const { orgId } = orgBigInts(organizationId)
-  const operatingCompanyId = useDefaultOperatingCompanyId(organizationId)
   const skillsQuery = useRegisteredAiSkills(organizationId)
   const membersQuery = useAiTeamMembers(orgId)
   const assignmentsQuery = useAiTeamMemberSkills(orgId)
@@ -236,10 +247,9 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
   const companySetup = operatingCompanyId != null && provisionSurfaces.data?.company_setup?.company_id === operatingCompanyId
     ? provisionSurfaces.data.company_setup
     : undefined
-  const canProvisionSurfaces = permissionsReady === true
-    && checkPermission("ai_skill", "create").allowed
-    && checkPermission("ai_skill", "write").allowed
-    && checkPermission("ai_agent", "write").allowed
+  const canCreateSkill = permissionsReady === true && checkPermission("ai_skill", "create").allowed
+  const canWriteSkill = permissionsReady === true && checkPermission("ai_skill", "write").allowed
+  const canProvisionSurfaces = canCreateSkill && canWriteSkill && checkPermission("ai_agent", "write").allowed
   const canManageSkillAccess = permissionsReady === true
     && checkPermission("role", "write").allowed
     && checkPermission("user_organization", "write").allowed
@@ -252,14 +262,14 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
   const upsertConfig = useUpsertAiSkillConfig()
   const assignSkill = useAssignTeamMemberSkill(organizationId)
   const unassignSkill = useUnassignTeamMemberSkill(organizationId)
-  const selectedRunCompanyId = activeCompanyReady ? operatingCompanyId : null
-  const agentRunsQuery = useAiAgentRuns(organizationId, selectedRunCompanyId, identity)
+  const agentRunsQuery = useAiAgentRuns(organizationId, operatingCompanyId, identity)
   const agentRunsState = moduleQueryState(agentRunsQuery)
   const canCancelRun = permissionsReady === true && checkPermission("ai_agent_run", "write").allowed
   const cancelRun = useCancelAiAgentRun(organizationId)
 
   const [modal, setModal] = useState<"create" | "assign" | "config" | "active" | null>(null)
-  const [configSkill, setConfigSkill] = useState<{ id: number; name: string } | null>(null)
+  const [configSkill, setConfigSkill] = useState<{ id: number; name: string; companyId: number } | null>(null)
+  const [skillSearch, setSkillSearch] = useState("")
   const [activeSkillTarget, setActiveSkillTarget] = useState<{ id: number; name: string } | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [syncMessage, setSyncMessage] = useState<string | null>(null)
@@ -275,6 +285,11 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
     () => [...skills].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)),
     [skills],
   )
+
+  const skillSearchTerm = skillSearch.trim().toLocaleLowerCase()
+  const matchingSkills = skillSearchTerm
+    ? sortedSkills.filter((skill) => [skill.name, skill.skill_key, skill.category].some((value) => value.toLocaleLowerCase().includes(skillSearchTerm)))
+    : sortedSkills
 
   const teamMemberNameById = useMemo(() => {
     const map = new Map<number, string>()
@@ -305,7 +320,7 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
   }, [skills])
 
   const handleSync = async () => {
-    if (provisionSurfaces.isPending) return
+    if (!canWriteSkill || provisionSurfaces.isPending) return
     setSyncMessage(null)
     try {
       const response = await syncSkills.mutateAsync()
@@ -318,16 +333,16 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
   const handleModalSubmit = async (formData: Record<string, unknown>) => {
     setSubmitError(null)
     try {
-      if (modal === "create") {
+      if (modal === "create" && canCreateSkill) {
         const params = toCreateAiSkillParams(formData)
         if (!params) throw new Error(t("common.paramsMapper.invalidSkill"))
         await createSkill.mutateAsync(params)
         setModal(null)
-      } else if (modal === "config" && configSkill) {
+      } else if (modal === "config" && canWriteSkill && configSkill && configSkill.companyId === operatingCompanyId) {
         const configRaw = String(formData.configJson ?? "{}").trim()
         JSON.parse(configRaw)
         await upsertConfig.mutateAsync({
-          companyId: operatingCompanyId ?? undefined,
+          companyId: configSkill.companyId,
           skillId: configSkill.id,
           isEnabled: Boolean(formData.isEnabled),
           configJson: configRaw,
@@ -344,9 +359,9 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
           moduleHint: String(formData.moduleHint ?? "").trim() || undefined,
         })
         setModal(null)
-      } else if (modal === "active") {
+      } else if (modal === "active" && canWriteSkill && activeSkillTarget) {
         await setSkillActive.mutateAsync({
-          skillId: Number(formData.skillId),
+          skillId: activeSkillTarget.id,
           active: Boolean(formData.active),
         })
         setModal(null)
@@ -372,25 +387,25 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
         title={t("aiSkills.title")}
         description={t("aiSkills.description")}
         actions={[
-          {
+          ...(canCreateSkill ? [{
             label: t("aiSkills.actions.createSkill"),
             testId: "ai-skills-create",
             onClick: () => {
               setSubmitError(null)
               setModal("create")
             },
-          },
-          {
+          }] : []),
+          ...(canWriteSkill ? [{
             label: syncSkills.isPending
               ? t("aiSkills.actions.syncing")
               : t("aiSkills.actions.syncBundledSkills"),
             onClick: () => handleSync(),
-            variant: "outline",
-          },
+            variant: "outline" as const,
+          }] : []),
         ]}
       />
 
-      <section aria-labelledby="ai-feature-setup-title" className="space-y-3 rounded-xl border border-border bg-card p-4">
+      {canProvisionSurfaces ? <section aria-labelledby="ai-feature-setup-title" className="space-y-3 rounded-xl border border-border bg-card p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1">
             <h2 id="ai-feature-setup-title" className="text-sm font-semibold">AI binding and catalog setup</h2>
@@ -409,9 +424,6 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
         {!operatingCompanyId ? (
           <p className="text-sm text-muted-foreground">{t("aiSkills.setup.companyRequired")}</p>
         ) : null}
-        {permissionsReady === true && !canProvisionSurfaces ? (
-          <p className="text-sm text-muted-foreground">Setup requires ai_skill:create, ai_skill:write and ai_agent:write permissions.</p>
-        ) : null}
         {companySetup ? (
           <div role="status" className="space-y-2 text-sm">
             <p>{companySetup.message}</p>
@@ -428,7 +440,7 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
         {provisionSurfaces.error ? (
           <p role="alert" className="text-sm text-destructive">{provisionSurfaces.error.message}</p>
         ) : null}
-      </section>
+      </section> : null}
 
       {syncMessage ? (
         <p className="text-sm text-muted-foreground" role="status">
@@ -444,11 +456,28 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
 
       {isLoading ? <p className="text-sm text-muted-foreground">{t("aiSkills.states.loadingSkills")}</p> : null}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {sortedSkills.map((skill) => (
+      {sortedSkills.length > 0 ? (
+        <ListToolbar>
+          <ListToolbarFields search={
+            <ListToolbarField label={t("aiSkills.catalog.search", { defaultValue: "Search skills" })}>
+              <Input type="search" value={skillSearch} onChange={(event) => setSkillSearch(event.target.value)} />
+            </ListToolbarField>
+          } />
+        </ListToolbar>
+      ) : null}
+      {!isLoading && !error && matchingSkills.length === 0 ? (
+        <EmptyStateCard
+          compact
+          title={skillSearchTerm
+            ? t("aiSkills.catalog.noResults", { defaultValue: "No skills match your search" })
+            : t("aiSkills.catalog.empty", { defaultValue: "No registered skills available" })}
+        />
+      ) : null}
+      <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {matchingSkills.map((skill) => (
           <div
             key={`${skill.skill_key}-${skill.id}`}
-            className="rounded-xl border border-border bg-card p-4"
+            className="min-w-0 rounded-xl border border-border bg-card p-4 [overflow-wrap:anywhere]"
           >
             <div className="flex items-start justify-between gap-2">
               <p className="text-sm font-semibold">{skill.name}</p>
@@ -460,7 +489,7 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
             <p className="mt-2 text-xs text-muted-foreground">
               {skill.description ?? t("aiSkills.labels.categorySkill", { category: skill.category })}
             </p>
-            {skill.id > 0 ? (
+            {skill.id > 0 && canWriteSkill ? (
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -478,9 +507,11 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
                 <button
                   type="button"
                   className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted/50"
+                  disabled={!operatingCompanyId}
                   onClick={() => {
+                    if (!operatingCompanyId) return
                     setSubmitError(null)
-                    setConfigSkill({ id: skill.id, name: skill.name })
+                    setConfigSkill({ id: skill.id, name: skill.name, companyId: operatingCompanyId })
                     setModal("config")
                   }}
                 >
@@ -576,7 +607,7 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
         ) : null}
       </section>
 
-      {modal === "create" ? (
+      {modal === "create" && canCreateSkill ? (
         <FormModal
           open
           onOpenChange={(open) => {
@@ -590,13 +621,13 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
         />
       ) : null}
 
-      {modal === "config" && configSkill ? (
+      {modal === "config" && canWriteSkill && configSkill && configSkill.companyId === operatingCompanyId ? (
         <FormModal
           open
           onOpenChange={(open) => {
             if (!open) closeModal()
           }}
-          config={skillConfigForm(t, configSkill.id, configSkill.name)}
+          config={skillConfigForm(t, configSkill.name)}
           isPending={isPending}
           closeOnSubmit={false}
           submitError={submitError}
@@ -618,13 +649,13 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
         />
       ) : null}
 
-      {modal === "active" && activeSkillTarget ? (
+      {modal === "active" && canWriteSkill && activeSkillTarget ? (
         <FormModal
           open
           onOpenChange={(open) => {
             if (!open) closeModal()
           }}
-          config={setActiveSkillForm(t, activeSkillTarget.id, activeSkillTarget.name)}
+          config={setActiveSkillForm(t, activeSkillTarget.name)}
           isPending={isPending}
           closeOnSubmit={false}
           submitError={submitError}
@@ -635,12 +666,12 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
       <section className="rounded-xl border border-border bg-card p-4 space-y-3" data-testid="ai-agent-runs-panel">
         <h2 className="text-base font-semibold">{t("aiSkills.agentRuns.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("aiSkills.agentRuns.description")}</p>
-        {!identity || !activeCompanyReady || agentRunsState.status === "loading" ? (
-          <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
-        ) : selectedRunCompanyId === null ? (
+        {operatingCompanyId === null ? (
           <p role="status" className="text-sm text-muted-foreground">{t("aiSkills.agentRuns.chooseCompany", { defaultValue: "Select a company to view its agent runs." })}</p>
+        ) : agentRunsState.status === "loading" ? (
+          <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
         ) : agentRunsState.status !== "ready" ? (
-          <ModuleDataNotice state={{ ...agentRunsState, message: t("aiSkills.agentRuns.unavailable", { defaultValue: "Agent runs could not be loaded for this company." }) }} />
+          <ModuleDataNotice state={agentRunsState} />
         ) : !agentRunsQuery.data?.length ? (
           <p className="text-sm text-muted-foreground">{t("aiSkills.agentRuns.empty")}</p>
         ) : (

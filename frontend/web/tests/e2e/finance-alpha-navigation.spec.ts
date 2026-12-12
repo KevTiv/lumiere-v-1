@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test"
 import { activeTabEntityTable, gotoModule, scalarQueryId } from "./helpers"
 
-const VISIBLE = ["overview", "tasks", "approvals", "accounting", "sales", "crm", "purchasing", "products", "warehouse", "inventory", "fleet", "reports", "subscriptions", "expenses", "documents", "calendar", "settings"]
-const HIDDEN = ["messages", "distributor", "pos", "manufacturing", "map", "helpdesk", "workflows", "hr", "projects", "proposals", "forensics", "trackers", "ai-skills", "ai-action-drafts", "iot"]
+const EXPANDED = ["workflows", "manufacturing", "distributor", "pos", "proposals", "projects", "hr"]
+const VISIBLE = ["overview", "tasks", "approvals", "accounting", "sales", "crm", "purchasing", "products", "warehouse", "inventory", "fleet", "reports", "subscriptions", "expenses", "documents", "calendar", "settings", "ai-harness", "ai-skills", ...EXPANDED]
+const HIDDEN = ["messages", "map", "helpdesk", "forensics", "trackers", "ai-action-drafts", "iot"]
 const sidebar = (page: Page) => page.locator('[data-testid="dashboard-sidebar"]:visible')
 
 async function expectFinanceNavigation(page: Page) {
@@ -67,10 +68,10 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
       await page.keyboard.press("Control+k")
       const palette = page.getByRole("dialog", { name: "Command Palette", exact: true })
       await expect(palette).toBeVisible()
-      for (const name of ["Accounting", "Sales", "Purchasing", "Products", "Warehouse", "Inventory", "Fleet", "Reports", "Expenses", "Settings"]) {
+      for (const name of ["Accounting", "Sales", "Purchasing", "Products", "Warehouse", "Inventory", "Fleet", "Reports", "Expenses", "Settings", "Workflows", "Manufacturing", "Projects", "Proposals", "AI Harness", "AI Skills"]) {
         await expect(palette.getByRole("option", { name, exact: true })).toBeVisible()
       }
-      for (const name of ["Messages", "Journal", "Notebook", "Manufacturing", "Projects", "Human Resources", "AI Skills", "IoT"]) {
+      for (const name of ["Messages", "Journal", "Notebook", "Helpdesk", "IoT"]) {
         await expect(palette.getByRole("option", { name, exact: true })).toHaveCount(0)
       }
       const box = await palette.boundingBox()
@@ -104,21 +105,21 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
     await expect(page.getByRole("button", { name: /AI chat archive/ })).toHaveCount(0)
     await page.getByTestId("settings-section-imports").click()
     await page.getByTestId("guided-import-entity").click()
-    for (const name of ["Contacts", "Products", "Employees", "Departments", "Journal entries", "Expenses", "Subscriptions"]) {
+    for (const name of ["Contacts", "Products", "Employees", "Departments", "Journal entries", "Expenses", "Subscriptions", "Projects", "Timesheets", "Payslips", "Manufacturing orders"]) {
       await expect(page.getByRole("option", { name, exact: true })).toBeVisible()
     }
-    for (const name of ["Stock quantities", "Warehouses", "Projects", "Timesheets", "Payslips", "Manufacturing orders", "Tickets"]) {
+    for (const name of ["Stock quantities", "Warehouses", "Tickets"]) {
       await expect(page.getByRole("option", { name, exact: true })).toHaveCount(0)
     }
     await page.keyboard.press("Escape")
     await page.getByTestId("settings-section-form-config").click()
     const cards = page.locator('[data-testid^="form-config-module-"]:visible')
-    await expect(cards).toHaveCount(10)
-    for (const id of ["accounting", "sales", "crm", "purchasing", "reports", "subscriptions", "expenses", "documents", "calendar", "inventory"]) {
+    await expect(cards).toHaveCount(14)
+    for (const id of ["accounting", "sales", "crm", "purchasing", "reports", "subscriptions", "expenses", "documents", "calendar", "inventory", "hr", "projects", "manufacturing", "proposals"]) {
       await expect(page.getByTestId(`form-config-module-${id}`)).toBeVisible()
     }
     await expect(page.getByTestId("form-config-module-journal")).toHaveCount(0)
-    for (const id of ["hr", "projects", "manufacturing", "helpdesk", "proposals", "forensic"]) {
+    for (const id of ["helpdesk", "forensic"]) {
       await expect(page.getByTestId(`form-config-module-${id}`)).toHaveCount(0)
     }
     await page.reload()
@@ -128,17 +129,28 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
     await page.screenshot({ path: test.info().outputPath("finance-support-settings.png"), fullPage: false })
   })
 
-  test("removes standalone stock and project discovery from Overview", async ({ page }) => {
+  test("keeps the Projects time-entry handoff in Overview", async ({ page }) => {
     const writes = observeWrites(page)
     await gotoModule(page, "/overview")
     const main = page.locator("main:visible")
     await expect(main.getByTestId("owner-control-loop")).toBeVisible()
-    await expect(main.locator('a[href^="/inventory"], a[href^="/projects"]')).toHaveCount(0)
-    await expect(main.getByRole("button", { name: "Log time", exact: true })).toHaveCount(0)
+    await expect(main.locator('a[href^="/inventory"]')).toHaveCount(0)
+    await expect(main.getByRole("button", { name: "Log time", exact: true })).toBeVisible()
     await expect(main.getByRole("link", { name: /Review owner reports/ })).toBeVisible()
     await page.reload()
     await expectFinanceNavigation(page)
-    await expect(main.locator('a[href^="/inventory"], a[href^="/projects"]')).toHaveCount(0)
+    await expect(main.locator('a[href^="/inventory"]')).toHaveCount(0)
+    expect(writes).toEqual([])
+  })
+
+  test("opens each expanded workspace by direct URL after reload", async ({ page }) => {
+    const writes = observeWrites(page)
+    for (const id of EXPANDED) {
+      await gotoModule(page, `/${id}`, id)
+      await page.reload()
+      await expect(page).toHaveURL((url) => url.pathname === `/${id}`)
+      await expect(page.getByTestId(`module-view-${id}`)).toBeVisible()
+    }
     expect(writes).toEqual([])
   })
 

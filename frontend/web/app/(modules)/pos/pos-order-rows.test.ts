@@ -3,12 +3,14 @@ import test from 'node:test';
 
 import { posOrderDisplayRow } from './pos-order-rows';
 
-test('an order row shows reference, state, total, partner and date', () => {
+test('an order row shows reference, state, total, tendered amount, change, partner and date', () => {
   const row = posOrderDisplayRow({
     id: 9,
     ticketNumber: ' T-1 ',
     state: { tag: 'Paid' },
     amountTotal: 12.5,
+    amountPaid: 15,
+    amountReturn: 2.5,
     partnerId: 4,
     dateOrder: { microsSinceUnixEpoch: 1_700_000_000_000_000 },
   });
@@ -17,6 +19,8 @@ test('an order row shows reference, state, total, partner and date', () => {
     reference: 'T-1',
     state: 'Paid',
     amountTotal: 12.5,
+    amountPaid: 15,
+    amountReturn: 2.5,
     partner: '#4',
     dateOrder: 'string',
   });

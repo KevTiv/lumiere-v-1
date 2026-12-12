@@ -19,24 +19,30 @@ spec.loader.exec_module(inventory)
 
 class ScopeTests(unittest.TestCase):
     def test_activity_covers_alpha_surfaces_using_general_history(self):
-        scope = inventory.profile_surfaces((ROOT / inventory.PROFILE).read_text())
+        scope = inventory.profile_surfaces((ROOT / inventory.PROFILE).read_text(), (ROOT / inventory.SURFACE_CATALOG).read_text())
         navigation = (ROOT / "frontend/web/lib/history-activity-navigation.ts").read_text()
         declaration = re.search(r"ALPHA_HISTORY_MODULES = \[([^]]*)\] as const", navigation, re.S)
         self.assertIsNotNone(declaration)
-        # Farm Batches reads its revisions through the dedicated farm history endpoint.
-        self.assertCountEqual(set(scope) - {"farm-batches"}, re.findall(r'"([^"]+)"', declaration[1]))
+        # These surfaces use their owning record, revision, or run reads. They
+        # are inventoried without enabling the generic Activity entry point.
+        without_generic_activity = {
+            "farm-batches", "workflows", "manufacturing", "distributor", "pos",
+            "proposals", "projects", "hr", "ai-harness", "ai-skills",
+        }
+        self.assertCountEqual(set(scope) - without_generic_activity, re.findall(r'"([^"]+)"', declaration[1]))
 
     def test_unknown_alpha_surface_cannot_silently_omit_history(self):
         source = (ROOT / inventory.PROFILE).read_text()
         with self.assertRaisesRegex(ValueError, "unclassified alpha surfaces: payroll"):
-            inventory.profile_surfaces(source.replace('"fleet"', '"fleet", "payroll"'))
+            inventory.profile_surfaces(source.replace('"fleet"', '"fleet", "payroll"'), (ROOT / inventory.SURFACE_CATALOG).read_text())
 
     def test_changed_profile_shape_requires_owner_review(self):
         with self.assertRaisesRegex(ValueError, "cannot resolve alpha profile set"):
-            inventory.profile_surfaces("export const ALPHA_MODULES = new Map()")
+            inventory.profile_surfaces("export const ALPHA_MODULES = new Map()", "")
 
     def test_sales_visibility_never_admits_pos(self):
         self.assertEqual(inventory.modules_for("create_pos_config", "sales/pos_config.rs", ["sales"])[0], [])
+        self.assertEqual(inventory.modules_for("create_pos_config", "sales/pos_config.rs", ["sales", "pos"])[0], ["pos"])
 
     def test_bounded_inventory_does_not_admit_arbitrary_inventory_files(self):
         self.assertEqual(inventory.modules_for("create_cross_dock", "inventory/cross_dock.rs", ["warehouse"])[0], [])
@@ -189,8 +195,10 @@ class RepositoryTests(unittest.TestCase):
 
     def test_raw_reported_audit_is_not_a_business_history_producer(self):
         self.assertNotIn("log_audit_event", self.rows)
-        self.assertNotIn("create_pos_config", self.rows)
-        self.assertNotIn("create_manufacturing_order", self.rows)
+        self.assertEqual(self.rows["create_pos_config"]["modules"], ["pos"])
+        self.assertFalse(self.rows["create_pos_config"]["capture_observation"]["private_providers"])
+        self.assertEqual(self.rows["create_manufacturing_order"]["modules"], ["manufacturing"])
+        self.assertNotIn("run_manufacturing_actual_cost_valuation_test", self.rows)
         self.assertEqual(self.rows["create_calendar_event"]["modules"], ["calendar"])
 
     def test_service_paths_cover_non_native_onboarding_decisions(self):

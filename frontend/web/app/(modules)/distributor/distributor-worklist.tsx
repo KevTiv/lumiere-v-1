@@ -1,0 +1,322 @@
+"use client"
+
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { useMemo, useRef } from "react"
+import { useAccountMoves, usePartnerCreditHolds, usePaymentTransactions } from "@lumiere/query-hooks/hooks/accounting"
+import { useContacts } from "@lumiere/query-hooks/hooks/crm"
+import { useStockPickings, useStockQuants } from "@lumiere/query-hooks/hooks/inventory"
+import {
+  orderToCashRows,
+  stateName,
+  type OrderToCashException,
+  type OrderToCashRow,
+  type OrderToCashStage,
+} from "@lumiere/query-hooks/hooks/order-to-cash"
+import { useSaleOrders } from "@lumiere/query-hooks/hooks/sales"
+import { useCurrencyFormat, usePermission, useRBAC } from "@lumiere/ui"
+import { ListToolbar, ListToolbarField, ListToolbarFields } from "@lumiere/ui/composed/list-toolbar"
+import { Skeleton } from "@lumiere/ui/components/skeleton"
+import { TablePager, usePagedRows } from "@lumiere/ui/components/table-pager"
+import { ErpDataGrid, type ErpGridColumn } from "@lumiere/ui/entity-views/erp-data-grid"
+import { mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
+import { WorkspaceKpiStrip } from "@lumiere/ui/pages/workspace-kpi-strip"
+import { RecordInspectorHeader, WorkspaceSplitView } from "@lumiere/ui/pages/workspace-split-view"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
+import { OrderHandoffLinks, orderHref } from "../../../components/order-handoff-links"
+
+const STAGE_LABELS: Record<OrderToCashStage, string> = {
+  to_deliver: "To deliver",
+  to_invoice: "To invoice",
+  to_collect: "To collect",
+  settled: "Settled",
+}
+
+const EXCEPTION_LABELS: Record<OrderToCashException, string> = {
+  no_delivery: "No delivery",
+  delivery_incomplete: "Delivery incomplete",
+  not_invoiced: "Not invoiced",
+  collection_overdue: "Overdue",
+  credit_hold: "Credit hold",
+}
+
+function updateWorklistUrl(updates: Record<string, string>) {
+  const url = new URL(window.location.href)
+  for (const [key, value] of Object.entries(updates)) {
+    if (value) url.searchParams.set(key, value)
+    else url.searchParams.delete(key)
+  }
+  window.history.replaceState(null, "", url)
+}
+
+export function DistributorWorklist({ organizationId, companyId }: { organizationId: bigint; companyId: bigint }) {
+  const searchParams = useSearchParams()
+  const search = searchParams.get("q") ?? ""
+  const requestedStage = searchParams.get("stage") ?? ""
+  const stage = Object.hasOwn(STAGE_LABELS, requestedStage) ? requestedStage : ""
+  const sort = searchParams.get("sort") ?? ""
+  const selection = searchParams.get("exception")
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const { codeFor, locale, money } = useCurrencyFormat()
+
+  const { permissionsReady } = useRBAC()
+  const canReadOrders = usePermission("sale_order", "read").allowed
+  const orders = moduleCollection(useSaleOrders(organizationId))
+  const pickings = moduleCollection(useStockPickings(organizationId, undefined, canReadOrders, companyId))
+  const invoices = moduleCollection(useAccountMoves(organizationId))
+  const holds = moduleCollection(usePartnerCreditHolds(organizationId, { enabled: canReadOrders }))
+  const contacts = moduleCollection(useContacts(organizationId))
+  const quants = moduleCollection(useStockQuants(organizationId, undefined, true, companyId))
+  const payments = moduleCollection(usePaymentTransactions(organizationId))
+  const sourceState = permissionsReady === false
+    ? { status: "loading" } as const
+    : !canReadOrders
+      ? { status: "denied" } as const
+      : mergeModuleStates([orders.state, pickings.state, invoices.state, holds.state])
+
+  const exceptionRows = useMemo(() => {
+    if (sourceState.status !== "ready") return []
+    return orderToCashRows(
+      orders.rows,
+      pickings.rows,
+      invoices.rows,
+      holds.rows,
+      { organizationId, companyId },
+      BigInt(Date.now()) * 1_000n,
+    ).filter((row) => row.exceptions.length > 0)
+  }, [sourceState.status, orders.rows, pickings.rows, invoices.rows, holds.rows, organizationId, companyId])
+
+  const customerNames = useMemo(
+    () => new Map(contacts.rows.flatMap((contact) =>
+      String(contact.organizationId) === String(organizationId) ? [[String(contact.id), contact.name] as const] : [],
+    )),
+    [contacts.rows, organizationId],
+  )
+  const customerName = (row: OrderToCashRow) =>
+    row.partnerId == null ? "—" : customerNames.get(String(row.partnerId)) || `Partner ${row.partnerId}`
+  const orderName = (row: OrderToCashRow) => row.reference || `Order #${row.orderId}`
+  const searchTerm = search.trim().toLocaleLowerCase()
+  const visibleRows = exceptionRows.filter((row) =>
+    (!stage || row.stage === stage) &&
+    (!searchTerm || [String(row.orderId), orderName(row), customerName(row)].some((value) => value.toLocaleLowerCase().includes(searchTerm))),
+  )
+  if (sort === "newest") visibleRows.reverse()
+  if (sort === "stage") visibleRows.sort((left, right) => STAGE_LABELS[left.stage].localeCompare(STAGE_LABELS[right.stage]))
+  const pager = usePagedRows(visibleRows, `${search}:${stage}:${sort}`)
+  const selected = visibleRows.find((row) => selection === `${companyId}:${row.orderId}`)
+  const inspect = (row: OrderToCashRow) => updateWorklistUrl({ exception: `${companyId}:${row.orderId}` })
+  const closeInspector = () => updateWorklistUrl({ exception: "" })
+
+  const currencyByInvoice = useMemo(() => new Map(invoices.rows
+    .filter((invoice) => String(invoice.companyId) === String(companyId))
+    .map((invoice) => [String(invoice.id), invoice.currencyId] as const)),
+  [invoices.rows, companyId])
+  const openBalances = (row: OrderToCashRow) => {
+    const balances = new Map<string, number>()
+    for (const invoice of row.handoffs.invoices) {
+      if (invoice.state !== "posted" || invoice.residual <= 0) continue
+      const currency = currencyByInvoice.get(String(invoice.id))
+      if (currency == null) return "Unavailable"
+      const key = String(currency)
+      balances.set(key, (balances.get(key) ?? 0) + invoice.residual)
+    }
+    return [...balances].map(([key, amount]) => codeFor(key)
+      ? money(amount, key)
+      : `${amount.toLocaleString(locale)} (currency #${key})`,
+    ).join(" · ") || "—"
+  }
+
+  const columns: ErpGridColumn<OrderToCashRow>[] = [
+    {
+      id: "order",
+      header: "Order",
+      kind: "identity",
+      render: (row) => (
+        <Button
+          className="h-auto min-h-8 whitespace-normal break-words text-left"
+          variant="link"
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.stopPropagation()
+          }}
+          onClick={(event) => {
+            event.stopPropagation()
+            inspect(row)
+          }}
+          data-testid={`distributor-o2c-row-${row.orderId}`}
+        >
+          {orderName(row)}
+        </Button>
+      ),
+    },
+    { id: "customer", header: "Customer", kind: "description", textValue: customerName, render: customerName },
+    {
+      id: "stage",
+      header: "Stage",
+      kind: "status",
+      render: (row) => <span data-testid={`distributor-o2c-stage-${row.orderId}`}>{STAGE_LABELS[row.stage]}</span>,
+    },
+    {
+      id: "exceptions",
+      header: "Exceptions",
+      render: (row) => (
+        <div className="flex flex-wrap gap-1">
+          {row.exceptions.map((exception) => (
+            <Badge key={exception} variant="destructive" data-testid={`distributor-o2c-exception-${row.orderId}-${exception}`}>
+              {EXCEPTION_LABELS[exception]}
+            </Badge>
+          ))}
+        </div>
+      ),
+    },
+    { id: "openBalance", header: "Open balance", kind: "money", render: openBalances },
+  ]
+
+  return (
+    <div className="min-w-0 space-y-4">
+      <WorkspaceKpiStrip label="Distributor metrics" items={[
+        {
+          id: "exception-backlog",
+          label: "Orders with exceptions",
+          value: sourceState.status === "ready" ? exceptionRows.length : "—",
+          onSelect: sourceState.status === "ready" ? () => updateWorklistUrl({ q: "", stage: "", exception: "" }) : undefined,
+        },
+        {
+          id: "open-orders",
+          label: "Open sales orders",
+          value: canReadOrders && orders.state.status === "ready"
+            ? orders.rows.filter((row) => String(row.companyId) === String(companyId) && !["done", "cancel", "cancelled"].includes(stateName(row.state))).length
+            : "—",
+        },
+        {
+          id: "open-invoices",
+          label: "Open customer balances",
+          value: invoices.state.status === "ready"
+            ? invoices.rows.filter((row) =>
+              String(row.companyId) === String(companyId) &&
+              stateName(row.state) === "posted" &&
+              stateName(row.moveType).replaceAll("_", "") === "outinvoice" &&
+              Number(row.amountResidual) > 0,
+            ).length
+            : "—",
+        },
+        {
+          id: "posted-payments",
+          label: "Posted payments",
+          value: payments.state.status === "ready"
+            ? payments.rows.filter((row) => String(row.companyId) === String(companyId) && stateName(row.status) === "posted").length
+            : "—",
+        },
+        {
+          id: "low-stock-alerts",
+          label: "Low-stock alerts",
+          value: quants.state.status === "ready"
+            ? quants.rows.filter((row) => String(row.companyId) === String(companyId) && (row.availableQuantity <= 0 || row.isOutdated === true)).length
+            : "—",
+        },
+      ]} />
+      <Card data-testid="distributor-o2c">
+        <CardHeader>
+          <CardTitle>Order-to-cash exceptions</CardTitle>
+          <CardDescription>Review orders with delivery, invoice, collection or credit-hold issues.</CardDescription>
+        </CardHeader>
+        <CardContent className="min-w-0 space-y-3">
+          {sourceState.status === "denied" && (
+            <p role="status" data-testid="distributor-o2c-denied" className="text-sm text-muted-foreground">
+              Reviewing exceptions requires access to the underlying sales, delivery and accounting records.
+            </p>
+          )}
+          {sourceState.status === "error" && <ModuleDataNotice state={sourceState} />}
+          {sourceState.status === "loading" && <Skeleton className="h-32 w-full" aria-label="Loading exceptions" />}
+          {sourceState.status === "ready" && (
+            <WorkspaceSplitView
+              listDefaultSize={65}
+              inspectorOpen={Boolean(selected)}
+              onInspectorClose={closeInspector}
+              inspectorTitle="Order exception"
+              list={
+                <div className="min-w-0 space-y-3">
+                  <ListToolbar>
+                    <ListToolbarFields search={
+                      <ListToolbarField label="Search orders">
+                        <Input
+                          ref={searchInputRef}
+                          type="search"
+                          value={search}
+                          placeholder="Order or customer"
+                          onChange={(event) => updateWorklistUrl({ q: event.target.value, exception: "" })}
+                        />
+                      </ListToolbarField>
+                    }>
+                      <ListToolbarField label="Stage">
+                        <Select
+                          value={stage || "all"}
+                          onValueChange={(value) => updateWorklistUrl({ stage: value === "all" ? "" : value, exception: "" })}
+                        >
+                          <SelectTrigger aria-label="Stage" data-testid="distributor-stage-filter">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All stages</SelectItem>
+                            {Object.entries(STAGE_LABELS).map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </ListToolbarField>
+                      <ListToolbarField label="Sort by">
+                        <Select
+                          value={sort === "newest" || sort === "stage" ? sort : "ascending"}
+                          onValueChange={(value) => updateWorklistUrl({ sort: value === "ascending" ? "" : value })}
+                        >
+                          <SelectTrigger aria-label="Sort by"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="ascending">Order ID ascending</SelectItem>
+                            <SelectItem value="newest">Order ID descending</SelectItem>
+                            <SelectItem value="stage">Stage</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </ListToolbarField>
+                    </ListToolbarFields>
+                  </ListToolbar>
+                  <ErpDataGrid
+                    data-testid="distributor-o2c-table"
+                    rows={pager.pageRows}
+                    columns={columns}
+                    getRowId={(row) => String(row.orderId)}
+                    onRowOpen={inspect}
+                    activeRowId={selected ? String(selected.orderId) : undefined}
+                    searchInputRef={searchInputRef}
+                    viewportLabel="Order-to-cash exceptions"
+                    emptyState={
+                      <p className="p-3 text-sm text-muted-foreground" data-testid="distributor-o2c-empty">
+                        {exceptionRows.length ? "No exceptions match these filters." : "No order-to-cash exceptions."}
+                      </p>
+                    }
+                  />
+                  <TablePager {...pager} />
+                </div>
+              }
+              inspector={selected && (
+                <div className="min-w-0 space-y-3 rounded-lg border p-3" data-testid="distributor-o2c-inspector">
+                  <RecordInspectorHeader
+                    title={orderName(selected)}
+                    subtitle={`${customerName(selected)} · ${STAGE_LABELS[selected.stage]}`}
+                    onClose={closeInspector}
+                  />
+                  <p className="text-sm">{selected.exceptions.map((exception) => EXCEPTION_LABELS[exception]).join(", ")}</p>
+                  <Link className="text-sm text-primary hover:underline" href={orderHref(selected.orderId)} data-testid={`distributor-o2c-order-${selected.orderId}`}>
+                    Open sales order
+                  </Link>
+                  <OrderHandoffLinks handoffs={selected.handoffs} testIdPrefix={`distributor-o2c-${selected.orderId}`} />
+                </div>
+              )}
+            />
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

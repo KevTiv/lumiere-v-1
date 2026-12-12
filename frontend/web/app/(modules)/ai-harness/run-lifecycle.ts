@@ -62,6 +62,17 @@ export type LifecycleIntent =
 export type LifecycleAction = Exclude<LifecycleIntent, { kind: 'compare' }>
   | Omit<Extract<LifecycleIntent, { kind: 'compare' }>, 'right'>
 
+export function savedLifecycleRun(params: Pick<URLSearchParams, "get">) {
+  const companyId = Number(params.get("companyId"))
+  const runId = Number(params.get("runId"))
+  return positiveInteger(companyId) && positiveInteger(runId) ? { companyId, runId } : undefined
+}
+
+export function lifecycleRunHref(companyId: number, runId: number) {
+  const params = new URLSearchParams({ tab: "run-lifecycle", companyId: String(companyId), runId: String(runId) })
+  return `/ai-harness?${params}`
+}
+
 const MAX_TEXT = 2_000
 const MAX_ITEMS = 100
 

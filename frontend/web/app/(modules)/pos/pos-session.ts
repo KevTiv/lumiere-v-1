@@ -31,6 +31,12 @@ export function isPosSessionOpen(session: Row): boolean {
   return state === 'opened' || state === 'closingcontrol' || state === 'openingcontrol';
 }
 
+/** The reducer accepts close from these states only. */
+export function posSessionCanClose(session: Row): boolean {
+  const state = variantTag(session.state).toLowerCase();
+  return state === 'opened' || state === 'closingcontrol';
+}
+
 /** Cash counted at close minus cash at open, when the session has been counted. */
 export function cashDifference(session: Row): number | null {
   const start = Number(session.cashRegisterBalanceStart ?? session.cash_register_balance_start);

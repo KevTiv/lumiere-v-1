@@ -76,10 +76,10 @@ export function saveRequest(state: DraftEditorState): SaveDraftRequest {
 export function stateAfterSave(
   state: DraftEditorState,
   saved: SavedDraft,
-  submittedDefinition: ModuleDraft,
+  definitionAtSubmission: ModuleDraft,
 ): DraftEditorState {
   const savedState = stateFromSavedDraft(saved)
-  if (JSON.stringify(state.definition) === JSON.stringify(submittedDefinition)) return savedState
+  if (JSON.stringify(state.definition) === JSON.stringify(definitionAtSubmission)) return savedState
   return {
     ...state,
     definition: { ...state.definition, baseRevision: saved.revision },

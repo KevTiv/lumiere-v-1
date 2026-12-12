@@ -1,4 +1,5 @@
 import { variantTag } from '@lumiere/erp-workflows';
+import { compatNumberToDate, isoToDate, stdbTimestampToDate } from '@lumiere/erp-shared/timestamp-values';
 
 type Row = Record<string, unknown>;
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -43,4 +44,40 @@ export function producedPercent(order: Row): number | null {
 /** The work orders of one manufacturing order. */
 export function workordersOfOrder(workorders: ReadonlyArray<Row>, orderId: string): Row[] {
   return workorders.filter((row) => String(row.productionId ?? row.production_id ?? '') === orderId);
+}
+
+/** Read dates from both canonical timestamp objects and older row projections. */
+export function manufacturingOrderDate(value: unknown): Date | null {
+  if (value && typeof value === 'object' && 'some' in value) {
+    return manufacturingOrderDate(value.some);
+  }
+  if (typeof value === 'string') return compatNumberToDate(value) ?? isoToDate(value);
+  return stdbTimestampToDate(value) ?? compatNumberToDate(value);
+}
+
+const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
+
+/** Count orders planned to finish and orders actually finished by UTC week. */
+export function manufacturingCompletionTrend(orders: readonly Row[], now: Date) {
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const currentMonday = today - ((now.getUTCDay() + 6) % 7) * DAY_MS;
+  const start = currentMonday - 7 * WEEK_MS;
+  const values = Array.from({ length: 8 }, (_, index) => ({
+    week: new Date(start + index * WEEK_MS).toISOString().slice(0, 10),
+    planned: 0,
+    finished: 0,
+  }));
+
+  for (const order of orders) {
+    const state = variantTag(order.state).toLowerCase();
+    if (state === 'cancel' || state === 'cancelled') continue;
+    const planned = manufacturingOrderDate(order.datePlannedFinished);
+    const finished = state === 'done' ? manufacturingOrderDate(order.dateFinished) : null;
+    const plannedWeek = planned ? values[Math.floor((planned.getTime() - start) / WEEK_MS)] : undefined;
+    const finishedWeek = finished ? values[Math.floor((finished.getTime() - start) / WEEK_MS)] : undefined;
+    if (plannedWeek) plannedWeek.planned += 1;
+    if (finishedWeek) finishedWeek.finished += 1;
+  }
+  return values.some((value) => value.planned > 0 || value.finished > 0) ? values : [];
 }

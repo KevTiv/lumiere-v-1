@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { executeLifecycleAction, lifecycleRequest, mapContinuation, mapRunLifecycle, type LifecycleIntent } from './run-lifecycle'
+import { executeLifecycleAction, lifecycleRequest, lifecycleRunHref, mapContinuation, mapRunLifecycle, savedLifecycleRun, type LifecycleIntent } from './run-lifecycle'
 import { recordedRunLineage } from './run-lineage'
 
 const continuation = {
@@ -10,6 +10,15 @@ const continuation = {
   cursor: 3,
   concurrencyVersion: 2,
 }
+
+test('a lifecycle link only reopens a run with both a company and a safe run identifier', () => {
+  const href = lifecycleRunHref(7, 42)
+  assert.equal(href, '/ai-harness?tab=run-lifecycle&companyId=7&runId=42')
+  assert.deepEqual(savedLifecycleRun(new URL(href, 'https://example.test').searchParams), { companyId: 7, runId: 42 })
+  for (const search of ['runId=42', 'companyId=7', 'companyId=-7&runId=42', 'companyId=7&runId=9007199254740992']) {
+    assert.equal(savedLifecycleRun(new URLSearchParams(search)), undefined)
+  }
+})
 
 test('maps bounded lifecycle state without exposing answer bodies', () => {
   const view = mapRunLifecycle({

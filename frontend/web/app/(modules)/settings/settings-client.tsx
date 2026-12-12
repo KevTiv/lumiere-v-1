@@ -6,7 +6,6 @@ import { useMemo, useState } from "react"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { useTranslation, i18n } from "@lumiere/i18n"
 import { useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
-import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
 import { Building2, Plug, Wrench } from "lucide-react"
 import { DashboardHeader, FormModal, MissingOrganization, SettingsModule, type FormConfig, type SettingsExtraSection } from "@lumiere/ui"
 import {
@@ -804,7 +803,7 @@ function SettingsLoaded({
     { id: "logAuditEvent", title: "Log audit event", description: "Insert a manual audit log entry." },
   ]
 
-  const visibleActions = actions.filter((action) => action.id !== "archiveAiChatSession" || isWorkspaceSurfaceVisible(workspaceProfile, "ai-skills"))
+  const visibleActions = actions.filter((action) => action.id !== "archiveAiChatSession" || workspaceProfile === "full")
   const integrationActions = visibleActions.filter((action) =>
     INTEGRATION_SETTINGS_ACTIONS.includes(action.id),
   )

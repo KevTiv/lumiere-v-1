@@ -51,14 +51,20 @@ test("all modules and unknown choices default to safe explicit contexts", () => 
   assert.equal(new Set(AI_WORKSPACE_SCOPES.map((scope) => scope.value)).size, AI_WORKSPACE_SCOPES.length)
 })
 
-test("Finance Alpha offers every active workspace and omits the full-profile modules", () => {
+test("Alpha offers every active workspace and honors the discovery policy", () => {
   const options = aiWorkspaceScopesForProfile("finance-alpha")
   const modules = options.filter(option => option.group === "Modules").map(option => option.value)
   assert.deepEqual(modules.sort(), [
     "accounting", "approvals", "calendar", "crm", "documents", "expenses", "fleet", "inventory", "overview",
     "products", "purchasing", "reports", "sales", "settings", "subscriptions", "tasks", "warehouse",
+    "workflows", "manufacturing", "distributor", "pos", "proposals", "projects", "hr",
   ].map(module => `module:${module}`).sort())
-  assert.equal(resolveAiWorkspaceScope("module:manufacturing", "/crm", null, options).pathname, "/crm")
+  assert.equal(resolveAiWorkspaceScope("module:manufacturing", "/crm", null, options).pathname, "/manufacturing")
+  const restricted = aiWorkspaceScopesForProfile("finance-alpha", false, (moduleId) => moduleId !== "hr")
+  assert.equal(resolveAiWorkspaceScope("module:hr", "/crm", null, restricted).pathname, "/crm")
+  for (const deferred of ["messages", "helpdesk", "iot"]) {
+    assert.equal(options.some(option => option.value === `module:${deferred}`), false)
+  }
   assert.ok(aiWorkspaceScopesForProfile("full").some(option => option.value === "module:manufacturing"))
   assert.ok(aiWorkspaceScopesForProfile("finance-alpha", true).some(option => option.value === "module:farm-batches"))
 })

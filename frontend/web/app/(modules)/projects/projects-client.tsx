@@ -1,8 +1,9 @@
 "use client"
-import { accountMoveHref, projectTimesheetsHref } from "@lumiere/erp-shared/record-links"
+import { accountMoveHref, moduleTabHref, projectTimesheetsHref } from "@lumiere/erp-shared/record-links"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 import { useProductivitySections } from "@/lib/use-productivity-sections"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
+import type { KpiTileDef } from "@lumiere/ui/lib/kpi-tiles"
 import { withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
 
 import { useMemo, useState, useCallback, useEffect, useRef } from "react"
@@ -31,7 +32,7 @@ import {
   projectsCsvImportForm,
   ImportAssistantWizard,
 } from "@lumiere/ui"
-import type { EntityAction, EntityRow, EntityViewConfig, FormConfig, ModuleConfig, ProjectsCsvImportKind } from "@lumiere/ui"
+import type { EntityAction, EntityRow, EntityViewConfig, FormConfig, ModuleConfig, ModuleTab, ProjectsCsvImportKind } from "@lumiere/ui"
 import {
   projectsParamsToJson,
   toCreateProjectParams,
@@ -43,6 +44,7 @@ import {
 } from "@/lib/projects-create-params"
 import { projectsModuleConfig } from "@/lib/module-dashboard-configs"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { getProjectFieldValue, projectHref } from "./project-record"
@@ -164,6 +166,7 @@ type LifecycleModalState =
   | { type: "taskState"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "taskParent"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "assignUsers"; rows: Record<string, unknown>[]; form: FormConfig }
+  | { type: "rejectTimesheets"; rows: EntityRow[]; form: FormConfig }
   | { type: "billTimesheets"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "expenseRebill"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "rateCardLine"; rows: Record<string, unknown>[]; form: FormConfig }
@@ -198,6 +201,16 @@ const taskStateForm: FormConfig = {
       ],
     },
   ],
+}
+
+const rejectTimesheetsForm: FormConfig = {
+  id: "projects-reject-timesheets",
+  title: "Reject timesheets",
+  submitLabel: "Reject timesheets",
+  sections: [{
+    id: "decision",
+    fields: [{ id: "reason", name: "reason", type: "textarea", label: "Reason", required: true, width: "full" }],
+  }],
 }
 
 const assignUsersForm = (userOptions: Array<{ value: string; label: string; disabled?: boolean }>): FormConfig => ({
@@ -336,8 +349,10 @@ function ProjectsClientLoaded({
   useProjectsModuleSubscription()
   const { t } = useTranslation()
   const session = useErpSession()
+  const router = useRouter()
   const { currentUser, roles, policies, permissionsReady, checkPermission } = useRBAC()
   const taskAuthorizationKey = JSON.stringify({ currentUser, roles, policies })
+  const canValidateTimesheets = permissionsReady !== false && checkPermission("project_timesheet", "validate").allowed
   const canAssignTask = permissionsReady !== false && !!currentUser && !!session.identity && session.organizationId === organizationId && session.activeCompanyReady !== false && checkPermission("project_task", "write").allowed
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
@@ -347,6 +362,7 @@ function ProjectsClientLoaded({
   const [csvKind, setCsvKind] = useState<ProjectsCsvImportKind | null>(null)
   const assignmentScopeKey = `${organizationId}:${operatingCompanyId}:${session.identity}:${taskAuthorizationKey}`
   const previousAssignmentScope = useRef(assignmentScopeKey)
+  const workspaceScopeKey = `${organizationId}:${operatingCompanyId}:${session.identity}`
   const assigningTasks = useRef(false)
   const [assignmentOnline, setAssignmentOnline] = useState(true)
   useEffect(() => {
@@ -362,6 +378,13 @@ function ProjectsClientLoaded({
       setLifecycleModal((current) => current.type === "assignUsers" ? { type: null } : current)
     }
   }, [assignmentScopeKey])
+
+  useEffect(() => {
+    setModal({ type: null })
+    setLifecycleModal({ type: null })
+    setLifecycleError(null)
+    setCsvKind(null)
+  }, [workspaceScopeKey])
 
   const projectsRead = moduleCollection(useProjects(orgId, initialProjects))
   const projects = projectsRead.rows
@@ -757,7 +780,18 @@ function ProjectsClientLoaded({
           searchable: true,
           searchKeys: ["decision", "reason"],
           columns: [
-            { key: "timesheetId", label: "Timesheet ID" },
+            {
+              key: "timesheetId",
+              label: "Timesheet ID",
+              render: (value: unknown) => value == null ? "—" : (
+                <Link
+                  href={moduleTabHref("projects", "timesheets", { id: String(value) })}
+                  className="font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  {String(value)}
+                </Link>
+              ),
+            },
             {
               key: "decision",
               label: "Decision",
@@ -963,10 +997,16 @@ function ProjectsClientLoaded({
             ...w,
             data: {
               stats: [
-                { label: t("projects.dashboard.activeProjects"), value: String(activeProjects), icon: "FolderKanban" },
-                { label: "To validate", value: String(toValidateCount), icon: "CheckSquare", testId: "proj-queue-to-validate" },
+                { label: t("projects.dashboard.activeProjects"), value: String(activeProjects), icon: "FolderKanban", onClick: () => router.push("/projects?tab=projects") },
+                ...(canValidateTimesheets ? [{
+                  label: t("projects.timesheets.awaitingReview", { defaultValue: "To validate" }),
+                  value: String(toValidateCount),
+                  icon: "CheckSquare",
+                  testId: "proj-queue-to-validate",
+                  onClick: () => router.push("/projects?tab=timesheet-review"),
+                }] : []),
                 { label: "Unbilled hours", value: `${Math.round(unbilledHours * 10) / 10}h`, icon: "AlertCircle", testId: "proj-queue-unbilled" },
-                { label: t("projects.dashboard.hoursLogged"), value: `${Math.round(totalHoursSpent)}h`, icon: "Clock" },
+                { label: t("projects.dashboard.hoursLogged"), value: `${Math.round(totalHoursSpent)}h`, icon: "Clock", onClick: () => router.push("/projects?tab=timesheets") },
               ],
             },
           }
@@ -1062,6 +1102,8 @@ function ProjectsClientLoaded({
     timesheetsToValidate,
     timesheetsUnbilled,
     projectMargins,
+    canValidateTimesheets,
+    router,
     t,
     moduleConfig,
     projectFormConfig,
@@ -1085,8 +1127,14 @@ function ProjectsClientLoaded({
     () =>
       ({
         ...moduleConfig,
+        tabNavigation: "areas",
+        tabGroups: [
+          { label: t("projects.title", { defaultValue: "Projects" }), tabIds: ["projects", "tasks", "gantt"] },
+          { label: t("projects.timesheets.title"), tabIds: ["timesheets", "timesheet-review", "timesheet-approvals"] },
+          { label: t("projects.resources.title", { defaultValue: "Resources" }), tabIds: ["resources", "resource-allocation", "utilisation", "rate-cards", "advanced-psa"] },
+        ],
         tabs: [
-          ...withDashboardSections(moduleConfig, dashboardSections).tabs.map((tab) => {
+          ...withDashboardSections(moduleConfig, dashboardSections).tabs.flatMap((tab): ModuleTab | ModuleTab[] => {
           if (tab.id === "projects" && tab.entityConfig && tab.entityConfig.view.mode === "table") {
             // The row opens the edit form; the project's name opens its page.
             const view = tab.entityConfig.view
@@ -1165,6 +1213,7 @@ function ProjectsClientLoaded({
             return {
               ...tab,
               createForm: taskFormConfig,
+              createPermission: { resource: "project_task", action: "create" },
               entityConfig: addCsvToolbar(tab.entityConfig, [
                 {
                   id: "csv-task",
@@ -1174,6 +1223,7 @@ function ProjectsClientLoaded({
                 },
                 {
                   id: "task-state",
+                  permission: { resource: "project_task", action: "write" },
                   label: "Update state",
                   requiresSelection: true,
                   selection: "multiple",
@@ -1184,6 +1234,7 @@ function ProjectsClientLoaded({
                 },
                 {
                   id: "task-parent",
+                  permission: { resource: "project_task", action: "write" },
                   label: "Set parent",
                   requiresSelection: true,
                   selection: "multiple",
@@ -1207,77 +1258,99 @@ function ProjectsClientLoaded({
             }
           }
           if (tab.id === "timesheets" && tab.entityConfig) {
-            return {
+            const entityConfig = withTimesheetLifecycleColumns(addCsvToolbar(tab.entityConfig, [
+              {
+                id: "csv-timesheet",
+                label: t("projects.toolbar.importTimesheetCsv"),
+                permission: { resource: CSV_IMPORT_CONTRACTS.timesheet.resource, action: "create" },
+                onClick: () => setCsvKind("timesheet"),
+              },
+              {
+                id: "stop-timer",
+                permission: { resource: "project_timesheet", action: "write" },
+                label: "Stop timer",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) =>
+                  rows.every((row) => (row.isTimerRunning ?? row.is_timer_running) === true),
+                successMessage: t("common.actionCompleted", { action: "Stop timer" }),
+                onClick: (rows) => runForSelectedIds(rows, (id) => stopTimer.mutateAsync(id)),
+              },
+              {
+                id: "validate-timesheets",
+                permission: { resource: "project_timesheet", action: "validate" },
+                label: "Validate",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) => rows.every((row) => timesheetStatus(row) === "draft"),
+                successMessage: t("common.actionCompleted", { action: "Validate" }),
+                onClick: (rows) =>
+                  validateTimesheets.mutateAsync({
+                    companyId: operatingCompanyId,
+                    timesheetIds: selectedIds(rows),
+                  }),
+              },
+              {
+                id: "reject-timesheets",
+                permission: { resource: "project_timesheet", action: "validate" },
+                label: "Reject",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) =>
+                  rows.every((row) => {
+                    const status = timesheetStatus(row)
+                    return status === "draft" || status === "submitted"
+                  }),
+                variant: "destructive" as const,
+                onClick: (rows) => {
+                  setLifecycleError(null)
+                  setLifecycleModal({ type: "rejectTimesheets", rows, form: rejectTimesheetsForm })
+                },
+              },
+              {
+                id: "bill-timesheets",
+                permission: { resource: "account_move", action: "create" },
+                label: "Bill",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) =>
+                  rows.every(
+                    (row) =>
+                      timesheetStatus(row) === "validated" &&
+                      (row.timesheetInvoiceId ?? row.timesheet_invoice_id) == null,
+                  ),
+                onClick: (rows) => {
+                  setLifecycleError(null)
+                  setLifecycleModal({ type: "billTimesheets", rows, form: billTimesheetsFormConfig })
+                },
+              },
+            ], { selectOnRowClick: true }))
+            const timesheetTab: ModuleTab = {
               ...tab,
               createForm: timesheetFormConfig,
               createAction: "logTimesheet",
-              entityConfig: withTimesheetLifecycleColumns(addCsvToolbar(tab.entityConfig, [
-                {
-                  id: "csv-timesheet",
-                  label: t("projects.toolbar.importTimesheetCsv"),
-                  permission: { resource: CSV_IMPORT_CONTRACTS.timesheet.resource, action: "create" },
-                  onClick: () => setCsvKind("timesheet"),
-                },
-                {
-                  id: "stop-timer",
-                  label: "Stop timer",
-                  requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) =>
-                    rows.every((row) => (row.isTimerRunning ?? row.is_timer_running) === true),
-                  successMessage: t("common.actionCompleted", { action: "Stop timer" }),
-                  onClick: (rows) => runForSelectedIds(rows, (id) => stopTimer.mutateAsync(id)),
-                },
-                {
-                  id: "validate-timesheets",
-                  label: "Validate",
-                  requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) => rows.every((row) => timesheetStatus(row) === "draft"),
-                  successMessage: t("common.actionCompleted", { action: "Validate" }),
-                  onClick: (rows) =>
-                    validateTimesheets.mutateAsync({
-                      companyId: operatingCompanyId,
-                      timesheetIds: selectedIds(rows),
-                    }),
-                },
-                {
-                  id: "reject-timesheets",
-                  label: "Reject",
-                  requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) =>
-                    rows.every((row) => {
-                      const status = timesheetStatus(row)
-                      return status === "draft" || status === "submitted"
-                    }),
-                  successMessage: t("common.actionCompleted", { action: "Reject" }),
-                  variant: "destructive" as const,
-                  onClick: (rows) =>
-                    rejectTimesheets.mutateAsync({
-                      companyId: operatingCompanyId,
-                      timesheetIds: selectedIds(rows),
-                      reason: "Rejected by manager",
-                    }),
-                },
-                {
-                  id: "bill-timesheets",
-                  label: "Bill",
-                  requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) =>
-                    rows.every(
-                      (row) =>
-                        timesheetStatus(row) === "validated" &&
-                        (row.timesheetInvoiceId ?? row.timesheet_invoice_id) == null,
-                    ),
-                  onClick: (rows) => {
-                    setLifecycleError(null)
-                    setLifecycleModal({ type: "billTimesheets", rows, form: billTimesheetsFormConfig })
-                  },
-                },
-              ], { selectOnRowClick: true })),
+              createPermission: { resource: "project_timesheet", action: "create" },
+              entityConfig,
             }
+            if (!canValidateTimesheets || entityConfig.view.mode !== "table") return timesheetTab
+
+            return [timesheetTab, {
+              id: "timesheet-review",
+              label: t("projects.timesheets.reviewTab", { defaultValue: "Review timesheets" }),
+              type: "entity",
+              description: t("projects.timesheets.reviewDescription", { defaultValue: "Draft timesheets awaiting manager validation." }),
+              entityConfig: {
+                ...entityConfig,
+                id: "timesheet-review-table",
+                view: {
+                  ...entityConfig.view,
+                  actions: entityConfig.view.actions?.filter(({ id }) =>
+                    id === "validate-timesheets" || id === "reject-timesheets"
+                  ),
+                  emptyMessage: t("projects.timesheets.reviewEmpty", { defaultValue: "No timesheets are awaiting validation." }),
+                },
+              },
+            }]
           }
           return tab
         }),
@@ -1311,6 +1384,7 @@ function ProjectsClientLoaded({
       billTimesheetsFormConfig,
       stopTimer,
       validateTimesheets,
+      canValidateTimesheets,
       updateProject,
       operatingCompanyId,
     ],
@@ -1324,9 +1398,26 @@ function ProjectsClientLoaded({
       "rate-cards": rateCards as unknown as Record<string, unknown>[],
       resources: employees as unknown as Record<string, unknown>[],
       "timesheet-approvals": timesheetApprovals as unknown as EntityRow[],
+      "timesheet-review": timesheetsToValidate,
     }),
-    [projects, tasks, timesheets, rateCards, employees, timesheetApprovals],
+    [projects, tasks, timesheets, rateCards, employees, timesheetApprovals, timesheetsToValidate],
   )
+
+  const kpiStrips = useMemo(() => {
+    const statusTiles: KpiTileDef[] = [
+      { key: "draft", label: t("projects.timesheets.awaitingReview", { defaultValue: "To validate" }), value: 0, tone: "warning" },
+      { key: "validated", label: t("projects.timesheets.validated", { defaultValue: "Validated" }), value: 0, tone: "success" },
+      { key: "rejected", label: t("projects.timesheets.rejected", { defaultValue: "Rejected" }), value: 0, tone: "destructive" },
+    ]
+    return timesheetsRead.state.status === "ready" ? {
+      timesheets: {
+        tiles: statusTiles.map((tile) => {
+          const matches = (row: EntityRow) => timesheetStatus(row) === tile.key
+          return { ...tile, matches, value: data.timesheets.filter(matches).length }
+        }),
+      },
+    } : undefined
+  }, [data.timesheets, timesheetsRead.state.status, t])
 
   const dataState = {
     dashboard: mergeModuleStates([
@@ -1339,6 +1430,7 @@ function ProjectsClientLoaded({
     "rate-cards": rateCardsRead.state,
     resources: employeesRead.state,
     "timesheet-approvals": timesheetApprovalsRead.state,
+    "timesheet-review": timesheetsToValidateRead.state,
     gantt: mergeModuleStates([projectsRead.state, tasksRead.state]),
     "resource-allocation": mergeModuleStates([employeesRead.state, allocationsRead.state, capacityRead.state]),
     utilisation: mergeModuleStates([employeesRead.state, utilisationRead.state]),
@@ -1354,6 +1446,7 @@ function ProjectsClientLoaded({
   }
   const lifecycleTabs: Record<NonNullable<LifecycleModalState["type"]>, ProjectsTab> = {
     taskState: "tasks", taskParent: "tasks", assignUsers: "tasks", billTimesheets: "timesheets",
+    rejectTimesheets: "timesheets",
     expenseRebill: "projects", projectMilestone: "projects", rateCardLine: "rate-cards",
     resourceAllocation: "resource-allocation", changeOrder: "advanced-psa",
     subcontractorCost: "advanced-psa", integrationIntent: "advanced-psa",
@@ -1490,9 +1583,12 @@ function ProjectsClientLoaded({
         </p>
       )}
       <ModuleView
+        key={workspaceScopeKey}
+        quickCreate={{ companyId: operatingCompanyId }}
         config={config}
         data={data}
         dataState={dataState}
+        kpiStrips={kpiStrips}
         onFormSubmit={handleFormSubmit}
         onRowClick={handleRowClick}
         isPending={isFormMutationPending}
@@ -1585,6 +1681,12 @@ function ProjectsClientLoaded({
                     }),
                   ),
                 ) } finally { assigningTasks.current = false }
+              } else if (lifecycleModal.type === "rejectTimesheets") {
+                if (!canValidateTimesheets) throw new Error("Timesheet validation permission is required")
+                const reason = String(formData.reason ?? "").trim()
+                if (!reason) throw new Error("Enter a rejection reason")
+                await rejectTimesheets.mutateAsync({ companyId: operatingCompanyId, timesheetIds: ids, reason })
+                showWorkflowToast({ kind: "success", title: "Timesheets rejected" })
               } else if (lifecycleModal.type === "billTimesheets") {
                 if (ids.length === 0) throw new Error("Select at least one timesheet")
                 if (operatingCompanyId == null) throw new Error("Select an active company")
