@@ -1,5 +1,7 @@
 'use client';
 
+import { createPageContentSection } from '@lumiere/ui/lib/page-composition';
+import { CustomerActivityPanel } from './customer-activity-panel';
 import { OrderSummaryNotices } from './order-summary-notices';
 import { saleOrderListFieldAliases } from '@lumiere/ui/lib/sales-entity-configs';
 import { ModuleBackfillRecords, useCanReadModuleBackfill } from "../../../components/module-backfill-records"
@@ -1542,9 +1544,12 @@ function SalesClientLoaded({
     };
   }, [t, returnOrderWorkflow.actions, returnOrderWorkflow.createCreditNote]);
 
-  const orderHistory = resolveModuleHistoryFilter('sales', 'orders', searchParams.get('period'), {
-    timeZone: searchParams.get('periodTimeZone') ?? 'UTC',
-  });
+  const orderPeriod = searchParams.get('period');
+  const orderTimeZone = searchParams.get('periodTimeZone') ?? 'UTC';
+  const orderHistory = useMemo(
+    () => resolveModuleHistoryFilter('sales', 'orders', orderPeriod, { timeZone: orderTimeZone }),
+    [orderPeriod, orderTimeZone],
+  );
   const orderSummaryHref = moduleBackfillEmptyHref('sales', {
     canRead: canReadBackfill,
     status: ordersRead.state.status,
@@ -2216,6 +2221,24 @@ function SalesClientLoaded({
           if (tab.id === 'orders' && tab.type === 'entity') {
             return {
               ...tab,
+              insightSections: [
+                ...(tab.insightSections ?? []),
+                createPageContentSection({
+                  id: 'sales-customer-activity',
+                  title: t('operationalWorkspaces.p1.salesActivity', { defaultValue: 'Customer orders and delivery risks' }),
+                  content: ordersRead.state.status === 'ready' && permissionsReady === true && checkPermission('sale_order', 'read').allowed ? (
+                    <CustomerActivityPanel
+                      orgId={orgId}
+                      companyId={operatingCompanyId}
+                      history={orderHistory}
+                      orders={orders}
+                      orderHref={orderHref}
+                      lines={orderLinesRead.state.status === 'ready' && checkPermission('sale_order_line', 'read').allowed ? orderLines : null}
+                      contacts={contactsRead.state.status === 'ready' && checkPermission('contact', 'read').allowed ? contacts : []}
+                    />
+                  ) : <p role="status">{t('common.recordsUnavailable')}</p>,
+                }),
+              ],
               entityConfig: saleOrdersWithBoard(
                 t, ordersEntityConfig, saleOrderPrimaryLabel, orderCustomPivotGroups(orderFields?.fields ?? []),
               ),
@@ -2494,6 +2517,7 @@ function SalesClientLoaded({
     [
       moduleConfig,
       liveSections,
+      orderHref, orderHistory, orderLinesRead.state.status, contactsRead.state.status, contacts, permissionsReady, checkPermission,
       saleOrderFormConfig,
       addSaleOrderLineFormConfig,
       editSaleOrderLineFormConfig,

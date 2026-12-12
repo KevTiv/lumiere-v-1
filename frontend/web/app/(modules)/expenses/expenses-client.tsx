@@ -19,6 +19,8 @@ import { canUseModuleData, mergeModuleStates, moduleCollection, moduleQueryState
 import { CompanyModuleInsights } from "../../../components/module-insights"
 import { withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
 import { useRouter } from "next/navigation"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { ExpensePatternsPanel } from "./expense-patterns-panel"
 import { ExpensesInboxPanel } from "./expenses-inbox-panel"
 import { useExpenseReportDecision } from "./expense-report-decision"
 import { companyWorkflowRows, eligibleExpenseReports, reportCurrencyTotals, workflowOptions } from "./expense-workflow-model"
@@ -606,6 +608,27 @@ function ExpensesClientLoaded({
             return {
               ...tab,
               createForm: expenseFormConfig,
+              insightSections: [
+                ...(tab.insightSections ?? []),
+                createPageContentSection({
+                  id: "expense-pattern-review",
+                  title: t("operationalWorkspaces.p1.expenseReview", { defaultValue: "Review expense patterns" }),
+                  content: expensesRead.state.status === "ready" && permissionsReady === true && checkPermission("hr_expense", "read").allowed ? (
+                    <ExpensePatternsPanel
+                      orgId={orgId}
+                      companyId={operatingCompanyId}
+                      rows={expensesRaw}
+                      employees={moduleQueryState(employeesQuery).status === "ready" && checkPermission("hr_employee", "read").allowed && checkPermission("hr_department", "read").allowed ? employees : []}
+                      currencies={moduleQueryState(currenciesQuery).status === "ready" ? currencies : []}
+                      locale={locale}
+                      onReview={(id) => {
+                        const row = expenses.find((expense) => String(expense.id) === id)
+                        if (row && companyWorkflowRows([row], orgId, operatingCompanyId).length) setRowAction({ tabId: "expenses", row })
+                      }}
+                    />
+                  ) : <p role="status">{t("common.recordsUnavailable")}</p>,
+                }),
+              ],
               entityConfig: withInlineEdits(
                 addCsvToolbar(tab.entityConfig, [
                   {
@@ -786,6 +809,8 @@ function ExpensesClientLoaded({
     [
       liveSections,
       moduleConfig,
+      expensesRead.state.status, permissionsReady, checkPermission, expensesRaw, expenses,
+      orgId, operatingCompanyId, employeesQuery, employees, currenciesQuery, currencies, locale,
       expenseFormConfig,
       expenseSheetFormConfig,
       t,

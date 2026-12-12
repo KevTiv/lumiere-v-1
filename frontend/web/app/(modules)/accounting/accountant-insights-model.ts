@@ -15,6 +15,7 @@ interface InsightAgingRecord {
   id: string
   name: string | null
   due: number | null
+  issued: number | null
   residual: number
 }
 export type InsightAgingSide = "invoices" | "bills"
@@ -168,6 +169,7 @@ export function buildAccountantInsights(data: AccountantOverviewData, selection:
         id: key(row.id),
         name: typeof row.name === "string" && row.name.trim() ? row.name : null,
         due,
+        issued: documentDate(row),
         residual: major(residual, places),
       })
     }
@@ -256,4 +258,43 @@ export function buildAccountantInsights(data: AccountantOverviewData, selection:
     return rows.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
   })
   return { currencies, currency, selectedId, companyCurrencyId, days, historyPeriod, timeZone, buckets: history.buckets, startMs, endMs, previousStartMs, asOfMs: now.getTime(), balances, period, aging, budgets, turnover, cash }
+}
+
+/** One currency and thirty business dates, starting today. Never assume when overdue cash will clear. */
+export function projectPaymentTiming(model: ReturnType<typeof buildAccountantInsights>, delayDays: number) {
+  const { aging, currency, timeZone, asOfMs } = model
+  const places = currency?.decimals
+  const scheduled = aging.value?.find((bucket) => bucket.bucket === "current")
+  if (!scheduled || places == null || !Number.isInteger(delayDays) || delayDays < 0 || delayDays > 30) return null
+  return panel(aging.state, () => {
+    const start = Date.parse(historyDateAt(asOfMs, timeZone))
+    const end = start + 30 * DAY
+    const entries = (["invoices", "bills"] as const).flatMap((side) =>
+      scheduled.records[side].flatMap((row) => {
+        if (required(row.issued) > asOfMs) return []
+        const due = Date.parse(historyDateAt(required(row.due), timeZone))
+        if (due < start || due >= end) return []
+        const delayed = side === "invoices" && due + delayDays * DAY >= end
+        return [{ ...row, due: required(row.due), side, delayed }]
+      })
+    ).sort((a, b) => a.due - b.due)
+    let receipts = 0n, payments = 0n, deferred = 0n
+    for (const row of entries) {
+      const amount = required(minor(row.residual, places))
+      if (row.side === "bills") payments += amount
+      else receipts += amount
+      if (row.delayed) deferred += amount
+    }
+    const cash = model.cash.value
+    const opening = cash?.accounts ? required(minor(cash.position, places)) : null
+    const net = receipts - payments
+    return {
+      entries,
+      receipts: major(receipts, places),
+      payments: major(payments, places),
+      baseline: major(net, places),
+      scenario: major(net - deferred, places),
+      projectedBalance: opening === null ? null : major(opening + net - deferred, places),
+    }
+  }).value
 }

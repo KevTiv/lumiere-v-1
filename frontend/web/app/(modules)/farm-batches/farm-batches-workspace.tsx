@@ -26,6 +26,9 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { farmPageCursors, farmPageHref } from "./farm-pagination"
 import { FarmNativeLinks } from "./farm-native-links"
 import { FarmMetricsView } from "./farm-metric-view"
+import { FarmAgeComparison } from "./farm-age-comparison-panel"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { ModulePageComposition, usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
 import { FarmEventHistory } from "./farm-event-history"
 import { farmEventPrefill, type FarmPrefill } from "./farm-assistant-prefill"
 import { CreateFarmBatchForm, FarmEventForm, FarmField, fieldValue } from "./farm-forms"
@@ -158,13 +161,28 @@ function FarmList({
   const query = useQuery({
     queryKey: ["farm-batches", scopeKey, beforeId],
     queryFn: ({ signal }) =>
-      farmResponse<{ data: FarmBatch[]; nextBeforeId: string | null }>(
+      farmResponse<{ data: FarmBatch[]; asOf: string; nextBeforeId: string | null }>(
         farmApiPath(companyId, "", beforeId ? { beforeId } : undefined),
         { signal },
       ),
     retry: false,
     enabled: canRead,
   })
+  const { slot, target } = usePageCompositionActionSlot()
+  const [showComparison, setShowComparison] = useState(false)
+  const [pinned, setPinned] = useState<HTMLDivElement | null>(null)
+  const comparisonTitle = t("operationalWorkspaces.p1.compareAge", { defaultValue: "Compare batches by age" })
+  const comparison = canRead && query.isSuccess && farmDate(query.data.asOf) ? (
+    <FarmAgeComparison
+      key={listHref}
+      batches={query.data.data}
+      today={query.data.asOf}
+      scopeKey={scopeKey}
+      companyId={companyId}
+      locale={locale}
+      detailHref={detailHref}
+    />
+  ) : null
   const [manualForm, setManualForm] = useState(false)
   const openFromUrl = searchParams.get("form") === "new-batch"
   const showForm = canCreate && query.isSuccess && (manualForm || openFromUrl)
@@ -207,8 +225,20 @@ function FarmList({
             </Button>
           ) : undefined
         }
-        secondaryAction={canCreate && query.isSuccess ? <ImportLink companyId={companyId} /> : undefined}
+        secondaryAction={
+          <>
+            {comparison && !pinned && (
+              <Button type="button" variant="outline" aria-expanded={showComparison}
+                onClick={() => setShowComparison((current) => !current)}>
+                {comparisonTitle}
+              </Button>
+            )}
+            {canCreate && query.isSuccess && <ImportLink companyId={companyId} />}
+            {slot}
+          </>
+        }
       />
+      {showComparison && !pinned && comparison}
       {permissionsReady === false || (canRead && query.isPending) ? (
         <FarmLoading />
       ) : !canRead ? (
@@ -287,6 +317,20 @@ function FarmList({
             </Button>
           )}
         </nav>
+      )}
+      {canRead && query.isSuccess && (
+        <ModulePageComposition
+          moduleId="farm-batches"
+          pageId="batches"
+          title={title}
+          placement="insights"
+          actionTarget={target}
+          sections={[createPageContentSection({
+            id: "farm-age-comparison",
+            title: comparisonTitle,
+            content: <div ref={setPinned}>{comparison ?? t("farmBatches.metricsAreUnavailableForThisBatch")}</div>,
+          })]}
+        />
       )}
       {showForm && (
         <CreateFarmBatchForm
