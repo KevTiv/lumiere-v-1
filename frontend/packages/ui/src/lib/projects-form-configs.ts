@@ -1031,11 +1031,75 @@ export const linkSubcontractorCostForm = (t: TFunction): FormConfig => ({
   ],
 })
 
+const integrationTypes = [
+  { value: "payroll_export", label: "Payroll export" },
+  { value: "calendar_sync", label: "Calendar sync" },
+  { value: "e_invoice", label: "E-invoice" },
+]
+
+/** A separate form prevents stored requests or browser drafts authorizing a send. */
+export function queueProjectDeliveryForm(t: TFunction, allowed: readonly string[]): FormConfig {
+  const calendar = { field: "intentType", equals: "calendar_sync" }
+  const document = { field: "intentType", oneOf: ["payroll_export", "e_invoice"] }
+  return {
+    id: "queue-project-delivery",
+    title: t("projects.delivery.action", { defaultValue: "Queue delivery" }),
+    submitLabel: t("projects.delivery.submit", { defaultValue: "Authorize and queue" }),
+    description: t("projects.delivery.description", {
+      defaultValue: "This authorizes one delivery to the configured provider. Unclaimed requests expire after 15 minutes. Keep credentials and personal information out of all fields.",
+    }),
+    sections: [{
+      id: "delivery",
+      fields: [
+        {
+          id: "projectId", name: "projectId", type: "select", required: true,
+          label: t("projects.delivery.project", { defaultValue: "Project" }),
+          options: emptySelect,
+        },
+        {
+          id: "intentType", name: "intentType", type: "select", required: true,
+          label: t("projects.delivery.type", { defaultValue: "Type" }),
+          options: integrationTypes.filter(({ value }) => allowed.includes(value)),
+        },
+        {
+          id: "idempotencyKey", name: "idempotencyKey", type: "text", required: true,
+          label: t("projects.delivery.key", { defaultValue: "Idempotency key" }),
+          description: t("projects.delivery.keyHelp", { defaultValue: "Use a new key for each delivery. Keep the same key if checking a retry." }),
+        },
+        {
+          id: "summary", name: "summary", type: "text", required: true, visibleWhen: calendar,
+          label: t("projects.delivery.summary", { defaultValue: "Calendar summary" }),
+        },
+        {
+          id: "start", name: "start", type: "text", required: true, visibleWhen: calendar,
+          label: t("projects.delivery.start", { defaultValue: "Start (UTC)" }),
+          placeholder: "2030-01-15T10:00:00Z",
+        },
+        {
+          id: "end", name: "end", type: "text", required: true, visibleWhen: calendar,
+          label: t("projects.delivery.end", { defaultValue: "End (UTC)" }),
+          placeholder: "2030-01-15T10:15:00Z",
+        },
+        {
+          id: "documentId", name: "documentId", type: "text", required: true, visibleWhen: document,
+          label: t("projects.delivery.document", { defaultValue: "Staged document ID" }),
+          description: t("projects.delivery.documentHelp", { defaultValue: "Use the ID of an immutable document already reviewed and staged at the gateway." }),
+        },
+        {
+          id: "documentSha256", name: "documentSha256", type: "text", required: true, visibleWhen: document,
+          label: t("projects.delivery.digest", { defaultValue: "Document SHA-256" }),
+          description: t("projects.delivery.digestHelp", { defaultValue: "Enter the 64 lowercase hexadecimal characters from the staged file digest." }),
+        },
+      ],
+    }],
+  }
+}
+
 /** Wave E — create project integration intent (payroll / calendar / e-invoice). */
 export const newProjectIntegrationIntentForm = (_t: TFunction): FormConfig => ({
   id: "new-project-integration-intent",
   title: "Save an integration request",
-  description: "Provider connections are unavailable. This request will be saved without sending data. Keep credentials out of the payload.",
+  description: "This request will be saved without sending data. Keep credentials out of the payload.",
   sections: [
     {
       id: "intent",
@@ -1057,11 +1121,7 @@ export const newProjectIntegrationIntentForm = (_t: TFunction): FormConfig => ({
           label: "Type",
           required: true,
           width: "full",
-          options: [
-            { value: "payroll_export", label: "Payroll export" },
-            { value: "calendar_sync", label: "Calendar sync" },
-            { value: "e_invoice", label: "E-invoice" },
-          ],
+          options: integrationTypes,
         },
         {
           id: "idempotencyKey",
@@ -1075,6 +1135,7 @@ export const newProjectIntegrationIntentForm = (_t: TFunction): FormConfig => ({
           id: "payload",
           name: "payload",
           type: "textarea",
+          format: "plain",
           label: "Payload (JSON)",
           required: true,
           width: "full",

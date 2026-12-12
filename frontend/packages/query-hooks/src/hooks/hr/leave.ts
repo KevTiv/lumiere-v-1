@@ -18,7 +18,7 @@ import {
   finalizeUpdateLeaveTypeParams,
 } from "../hr-params-merge"
 import type { CanonicalRecordRef } from "../operation-effect"
-import { resolveLeaveStateEffect, type HrLeaveStateTag } from "../hr-leave-approval"
+import { cancellationReason, resolveLeaveStateEffect, type HrLeaveStateTag } from "../hr-leave-approval"
 import { responseErrorMessage } from "@lumiere/api-client/response-error"
 
 async function readLeaveStateEffect(
@@ -156,6 +156,34 @@ export function useApproveLeave(organizationId: bigint, companyId: bigint) {
       return readLeaveStateEffect(organizationId, companyId, id, ["ValidatedOne", "Validated"], "Leave approval did not take effect; it may be waiting on a workflow review")
     },
     onSuccess: () => invalidateLeaveWorklists(qc, organizationId),
+  })
+}
+
+export function useCancelApprovedLeave(
+  organizationId: bigint,
+  companyId: bigint,
+  unverified: string,
+) {
+  const qc = useQueryClient()
+  return useMutation<CanonicalRecordRef, Error, { leaveId: bigint; reason: string }>({
+    mutationFn: async ({ leaveId, reason }) => {
+      const normalized = cancellationReason(reason)
+      if (!normalized || leaveId <= 0n || organizationId <= 0n || companyId <= 0n) {
+        throw new Error("A scoped leave request and a reason of 1 to 500 characters are required")
+      }
+      const { urlPath, init } = stdbBffCommandPost("cancel_approved_leave", {
+        companyId, leaveId, reason: normalized,
+      })
+      const response = await apiFetch(urlPath, init)
+      if (!response.ok) throw new Error(await responseErrorMessage(response))
+      try {
+        return await readLeaveStateEffect(organizationId, companyId, leaveId, ["Cancelled"], unverified)
+      } catch (cause) {
+        throw new Error(unverified, { cause })
+      }
+    },
+    // An interrupted response may have committed the reversal. Refresh even on error.
+    onSettled: () => invalidateLeaveWorklists(qc, organizationId),
   })
 }
 

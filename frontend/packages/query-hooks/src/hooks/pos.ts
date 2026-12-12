@@ -30,6 +30,7 @@ import {
   resolvePosConfigStateEffect,
   type PosConfigStateRef,
 } from './pos-config-state-effect';
+import { matchesDrawerChange, type DrawerChange } from './pos-drawer';
 
 // ── Reads ────────────────────────────────────────────────────────────────────
 
@@ -390,6 +391,56 @@ export function useClosePosSession(
 
       return requireResolvedOperationEffect(outcome);
     },
+  });
+}
+
+export class StaleDrawerError extends Error {}
+
+function drawerCommand(companyId: bigint, change: DrawerChange) {
+  if (change.kind === 'limit') {
+    return stdbBffCommandPost('set_pos_cash_variance_limit', {
+      companyId, configId: change.configId, limit: change.limit,
+    });
+  }
+  if (change.kind === 'review') {
+    return stdbBffCommandPost('review_pos_session_close', {
+      companyId, sessionId: change.sessionId, requestId: change.pending.requestId,
+      approve: change.approve, reviewReason: change.reason,
+    });
+  }
+  return stdbBffCommandPost('request_pos_session_close', {
+    companyId, sessionId: change.sessionId, requestId: change.decision.requestId,
+    cashRegisterBalanceEndReal: change.decision.counted, varianceReason: change.decision.reason,
+  });
+}
+
+export function usePosDrawerChange(organizationId: bigint, companyId: bigint) {
+  const qc = useQueryClient();
+  return useMutation({
+    retry: false,
+    networkMode: 'always',
+    mutationFn: async (change: DrawerChange) => {
+      const matches = async (stage: 'before' | 'after') => {
+        const [configs, sessions] = await Promise.all([
+          fetchQueryList('/api/query/pos-configs', 'Failed to read POS configs'),
+          fetchQueryList('/api/query/pos-sessions', 'Failed to read POS sessions'),
+        ]);
+        return matchesDrawerChange(configs, sessions, { organizationId, companyId }, change, stage);
+      };
+      if (!organizationId || !companyId || !(await matches('before'))) throw new StaleDrawerError();
+      const { urlPath, init } = drawerCommand(companyId, change);
+      const ref = change.kind === 'limit'
+        ? { resource: 'pos-configs', id: String(change.configId) }
+        : { resource: 'pos-sessions', id: String(change.sessionId) };
+      return requireResolvedOperationEffect(await executeOperationWithCanonicalReadback({
+        resolveBeforeDispatch: false,
+        resolveEffect: async () => await matches('after') ? ref : null,
+        dispatch: async () => decodeOperationDispatch(await apiFetch(urlPath, init), 'POS drawer change failed'),
+        readbackAttempts: 6,
+        readbackDelayMs: 150,
+      }));
+    },
+    onSettled: () => invalidatePosQueries(qc, organizationId),
   });
 }
 

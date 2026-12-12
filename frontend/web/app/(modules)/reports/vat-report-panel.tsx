@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import {
   useArchiveFinancialReport,
@@ -10,6 +10,7 @@ import {
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
 import {
   EntityTable,
+  useCurrencyFormat,
   vatReportsTableConfig,
   Button,
   Input,
@@ -17,11 +18,13 @@ import {
 } from "@lumiere/ui"
 import type { EntityTableConfig } from "@lumiere/ui"
 import { Archive, FileDown, FileSpreadsheet, PlayCircle } from "lucide-react"
-import { reportStateTag } from "@/lib/reports-create-params"
+import { reportTag, vatReportColumns, vatReportDates } from "./report-workspace-model"
+import { formatStatementAmount } from "./statement-tree"
 import { toast } from "sonner"
 import { currencyOptionsFromRows } from "@/lib/form-lookup"
 import type { PeriodReportContext } from "@lumiere/ui/lib/period-report-context"
-import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
+import { moduleQueryState, type ModuleDataState } from "@lumiere/ui/lib/module-data-state"
+import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
 import {
   Select,
   SelectContent,
@@ -34,89 +37,69 @@ import { DatePicker } from "@lumiere/ui/components/date-picker"
 type VatReportPanelProps = {
   organizationId: bigint
   companyId?: bigint
+  companyCurrencyId?: string
   financialReports: Record<string, unknown>[]
   periodContext?: PeriodReportContext
   sourceState?: ModuleDataState
 }
 
-function reportTypeTag(row: Record<string, unknown>): string {
-  const raw = row.reportType ?? row.report_type
-  if (typeof raw === "string") return raw
-  if (raw && typeof raw === "object" && "tag" in (raw as object)) {
-    return String((raw as { tag?: string }).tag ?? "")
-  }
-  return String(raw ?? "")
-}
-
-function parseBoxes(row: Record<string, unknown>): Record<string, number> {
-  const raw = row.reportData ?? row.report_data
-  if (typeof raw !== "string" || !raw.trim()) return {}
-  try {
-    const parsed = JSON.parse(raw) as { boxes?: Record<string, number> }
-    return parsed.boxes ?? {}
-  } catch {
-    return {}
-  }
-}
-
 function vatRowIsExportable(row: Record<string, unknown>): boolean {
-  return reportStateTag(row.state) === "generated"
+  return reportTag(row.state) === "generated"
 }
 
 function vatRowIsArchivable(row: Record<string, unknown>): boolean {
-  return reportStateTag(row.state) === "exported"
+  return reportTag(row.state) === "exported"
 }
 
 function mutationErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.trim() !== "" ? error.message : fallback
 }
 
-export function VatReportPanel({ organizationId, companyId, financialReports, periodContext, sourceState }: VatReportPanelProps) {
+export function VatReportPanel({ organizationId, companyId, companyCurrencyId, financialReports, periodContext, sourceState }: VatReportPanelProps) {
   const { t } = useTranslation()
+  const { locale: displayLocale } = useCurrencyFormat()
   const generateEuVatReport = useGenerateEuVatReport(organizationId, companyId)
   const exportFinancialReport = useExportFinancialReport(organizationId, companyId)
   const archiveFinancialReport = useArchiveFinancialReport(organizationId, companyId)
-  const { data: currencies = [] } = useCurrencies()
+  const currenciesQuery = useCurrencies()
+  const { data: currencies = [] } = currenciesQuery
+  const currenciesReady = moduleQueryState(currenciesQuery).status === "ready"
 
   const [name, setName] = useState("EU VAT Return")
   const [dateFrom, setDateFrom] = useState(periodContext?.dateFrom.slice(0, 10) ?? "")
   const [dateTo, setDateTo] = useState(periodContext?.dateTo.slice(0, 10) ?? "")
   const [locale, setLocale] = useState("EU")
-  const [currencyId, setCurrencyId] = useState("")
+  const [selectedCurrency, setCurrencyId] = useState("")
   const currencyOptions = useMemo(() => currencyOptionsFromRows(currencies), [currencies])
-
-  useEffect(() => {
-    if (!currencyId && currencyOptions[0]) setCurrencyId(currencyOptions[0].value)
-  }, [currencyId, currencyOptions])
+  const currencyId = currencyOptions.find(({ value }) => value === (selectedCurrency || companyCurrencyId))?.value
+    ?? (currencyOptions.length === 1 ? currencyOptions[0]?.value : "") ?? ""
 
   const vatReports = useMemo(
     () =>
       financialReports
-        .filter((r) => {
-          const tag = reportTypeTag(r as Record<string, unknown>).toLowerCase()
-          return tag.includes("vat")
-        })
-        .map((row) => {
-          const boxes = parseBoxes(row as Record<string, unknown>)
-          const net =
-            boxes.box_71_vat_payable != null
-              ? boxes.box_71_vat_payable
-              : (boxes.box_02_vat_due_on_sales ?? 0) - (boxes.box_04_vat_deductible ?? 0)
-          return {
-            ...row,
-            state: reportStateTag((row as { state?: unknown }).state),
-            box01TaxableSupplies: boxes.box_01_taxable_supplies ?? 0,
-            box02VatDue: boxes.box_02_vat_due_on_sales ?? 0,
-            netVat: net,
-          }
-        }),
+        .filter((row) => ["vatreturn", "euvatreturn"].includes(reportTag(row.reportType ?? row.report_type)))
+        .map((row) => ({
+          ...row,
+          state: reportTag(row.state),
+          ...vatReportColumns(row.reportData ?? row.report_data),
+        })),
     [financialReports],
   )
 
   const tableConfig = useMemo((): EntityTableConfig => {
     const base = vatReportsTableConfig(t).view as EntityTableConfig
+    const codes = currenciesReady ? currencyCodeMap(currencies) : new Map<string, string>()
     return {
       ...base,
+      columns: base.columns.map((column) => column.type === "currency" ? {
+        ...column,
+        render: (value, row) => {
+          if (typeof value !== "number") return "—"
+          const code = codes.get(String(row.resultCurrencyId ?? row.result_currency_id ?? row.currencyId ?? row.currency_id))
+          const amount = formatStatementAmount(value, displayLocale, code)
+          return code ? `${amount} ${code}` : amount
+        },
+      } : column),
       actions: [
         {
           id: "vat-exp-pdf",
@@ -183,7 +166,7 @@ export function VatReportPanel({ organizationId, companyId, financialReports, pe
           isApplicable: (rows) => rows.some((row) => vatRowIsArchivable(row)),
           onClick: (rows) => {
             for (const r of rows) {
-              const st = reportStateTag(r.state)
+              const st = reportTag(r.state)
               if (st === "archived") {
                 toast.error(t("reports.vat.errors.archiveBlocked"), {
                   description: t("reports.vat.errors.alreadyArchived"),
@@ -208,7 +191,7 @@ export function VatReportPanel({ organizationId, companyId, financialReports, pe
         },
       ],
     }
-  }, [t, exportFinancialReport, archiveFinancialReport])
+  }, [t, exportFinancialReport, archiveFinancialReport, currenciesReady, currencies, displayLocale])
 
   return (
     <div className="space-y-6 p-4">
@@ -250,14 +233,13 @@ export function VatReportPanel({ organizationId, companyId, financialReports, pe
       </div>
 
       <Button
-        disabled={!name.trim() || !dateFrom || !dateTo || !currencyId || generateEuVatReport.isPending || (sourceState != null && sourceState.status !== "ready") || Boolean(periodContext && (periodContext.organizationId !== String(organizationId) || periodContext.companyId !== String(companyId)))}
+        disabled={!companyId || !name.trim() || !dateFrom || !dateTo || !currenciesReady || !currencyId || generateEuVatReport.isPending || (sourceState != null && sourceState.status !== "ready") || Boolean(periodContext && (periodContext.organizationId !== String(organizationId) || periodContext.companyId !== String(companyId)))}
         data-testid="vat-report-generate"
         onClick={() =>
           void generateEuVatReport
             .mutateAsync({
               name,
-              dateFrom: periodContext?.dateFrom ?? `${dateFrom}T00:00:00.000Z`,
-              dateTo: periodContext?.dateTo ?? `${dateTo}T23:59:59.999Z`,
+              ...vatReportDates(dateFrom, dateTo, periodContext),
               currencyId: Number(currencyId),
               locale,
             })

@@ -852,7 +852,8 @@
     },
     "restore": "Restore",
     "previous": "Previous",
-    "permissionDenied": "Permission denied"
+    "permissionDenied": "Permission denied",
+    "continue": "Continue"
   },
   "navigation": {
     "overview": "Overview",
@@ -6237,6 +6238,18 @@
       "fallbackTitle": "Document",
       "metadata": "{{type}} · purpose: {{purpose}} · attachment: {{attachmentId}}",
       "remove": "Remove"
+    },
+    "leaveCancellation": {
+      "action": "Cancel approved leave",
+      "submit": "Confirm cancellation",
+      "reason": "Reason for cancellation",
+      "description": "Cancel leave #{{id}}. This restores the reserved balance and updates capacity. Prior approvals stay in the audit history.",
+      "reasonRequired": "Enter a reason of 1 to 500 characters.",
+      "changed": "This request is no longer eligible for cancellation. Refresh the leave list.",
+      "unverified": "Cancellation could not be verified. Refresh the leave list before retrying.",
+      "cancelled": "Cancelled",
+      "cancelledNote": "This leave was cancelled. Its original approvals are retained.",
+      "approvedNote": "A manager can cancel approved leave from the leave list while payroll is open. Leave requiring additional approval must follow the approval policy."
     }
   },
   "inventory": {
@@ -10665,7 +10678,34 @@
     "resources": {
       "title": "Resources"
     },
-    "title": "Projects"
+    "title": "Projects",
+    "delivery": {
+      "action": "Queue delivery",
+      "submit": "Authorize and queue",
+      "description": "This authorizes one delivery to the configured provider. Unclaimed requests expire after 15 minutes. Keep credentials and personal information out of all fields.",
+      "overview": "Saving a request does not send data. Queue a new delivery to authorize sending. Check earlier requests with the provider before resubmitting.",
+      "document": "Staged document ID",
+      "digest": "Document SHA-256",
+      "summary": "Calendar summary",
+      "start": "Start (UTC)",
+      "end": "End (UTC)",
+      "key": "Idempotency key",
+      "project": "Project",
+      "type": "Type",
+      "queued": "Queued",
+      "claimed": "Processing",
+      "verified": "Verified",
+      "waiting": "Awaiting pickup",
+      "checking": "Checking provider acceptance",
+      "accepted": "Provider accepted",
+      "review": "Review required",
+      "unverified": "Delivery unverified",
+      "notSent": "Not sent",
+      "saved": "Saved without sending",
+      "keyHelp": "Use a new key for each delivery. Keep the same key if checking a retry.",
+      "documentHelp": "Use the ID of an immutable document already reviewed and staged at the gateway.",
+      "digestHelp": "Enter the 64 lowercase hexadecimal characters from the staged file digest."
+    }
   },
   "calendar": {
     "confirmDelete": "Are you sure you want to delete this event?",
@@ -14314,6 +14354,28 @@
       "failed": "Some linked records could not be loaded.",
       "limited": "Some linked records are unavailable with your current access.",
       "partial": "This report covers only the receipts loaded so far."
+    },
+    "drawer": {
+      "stale": "The drawer changed or is unavailable. Refresh before continuing.",
+      "unconfirmed": "Could not confirm the result. Refresh the session before trying again.",
+      "limit": "Cash variance limit",
+      "aboveLimit": "A different manager must approve this count. Sales will pause until review.",
+      "reason": "Reason for the difference",
+      "reasonHint": "Required whenever counted and expected cash differ.",
+      "submit": "Submit count",
+      "reasonRequired": "Explain the cash difference before submitting.",
+      "pending": "Awaiting manager review",
+      "maximum": "Maximum difference without approval",
+      "limitHint": "Applies to shortages and overages. Zero requires approval for every difference.",
+      "approve": "Approve and close",
+      "reject": "Reject and reopen",
+      "rejected": "Count rejected. Recount the drawer.",
+      "approved": "Manager approved the count",
+      "closed": "Count within the approval limit",
+      "reviewReason": "Review note",
+      "rejectReason": "Explain why the cashier needs to recount.",
+      "locked": "Close active sessions to edit",
+      "editLimit": "Edit limit"
     }
   },
   "aiChat": {
@@ -18538,7 +18600,7 @@
     },
     "vat": {
       "title": "EU VAT return",
-      "description": "Generate VAT box summaries from posted invoices for a period.",
+      "description": "Summarize posted invoices, register sales, and refunds for the selected period.",
       "name": "Report name",
       "dateFrom": "Period start",
       "dateTo": "Period end",

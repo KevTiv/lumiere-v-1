@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { cashDifference, isPosSessionOpen, posSessionHref, posSessionStatusBar, registerSetup } from './pos-session';
+import { canManageDrawer, cashDifference, isPosSessionOpen, posSessionHref, posSessionStatusBar, registerSetup } from './pos-session';
 
 const t = (_key: string, options?: Record<string, unknown>) => String(options?.defaultValue ?? _key);
+
+test('only explicit drawer approvers and admins can manage counts, and both require register write', () => {
+  const rule = { id: 'manager', subject: 'manager', effect: 'allow', resource: 'pos_session', action: 'approve' } as const;
+  const access = { checkPermission: () => ({ allowed: true, rule }), isAdmin: () => false };
+  assert.equal(canManageDrawer(access), true);
+  assert.equal(canManageDrawer({ ...access, permissionsReady: false }), false);
+  assert.equal(canManageDrawer({ ...access, checkPermission: () => ({ allowed: true }) }), false);
+  assert.equal(canManageDrawer({ checkPermission: () => ({ allowed: true }), isAdmin: () => true }), true);
+  assert.equal(canManageDrawer({ ...access, checkPermission: resource => ({ allowed: resource !== 'pos_config', rule }) }), false);
+});
 
 test('register guidance leads to configuration, activation or a free register', () => {
   const active = { id: '9007199254740993', isActive: true };

@@ -14,6 +14,9 @@ export const POS_BFF_REDUCERS = [
   "create_pos_terminal",
   "deactivate_pos_config",
   "open_pos_session",
+  "request_pos_session_close",
+  "review_pos_session_close",
+  "set_pos_cash_variance_limit",
   "update_pos_terminal",
 ] as const;
 
@@ -29,6 +32,9 @@ const POS_HINT_OVERRIDES: Partial<Record<PosBffReducerKey, readonly string[]>> =
     create_pos_terminal: ["pos-terminals"],
     deactivate_pos_config: ["pos-terminals", "pos-configs"],
     open_pos_session: ["pos-terminals", "pos-sessions", "pos-configs"],
+    request_pos_session_close: ["pos-sessions", "pos-configs"],
+    review_pos_session_close: ["pos-sessions", "pos-configs"],
+    set_pos_cash_variance_limit: ["pos-configs"],
     update_pos_terminal: ["pos-terminals"],
   };
 

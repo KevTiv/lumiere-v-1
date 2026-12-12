@@ -1,6 +1,7 @@
 "use client"
 
 
+import { projectDeliveryEffect, projectDeliveryInput, type DeliveryForm, type DeliveryProject, type DeliveryScope, type DeliveryType } from "./project-delivery"
 import { invalidateCapacity } from "./capacity-refresh"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 /**
@@ -929,6 +930,8 @@ export function useProjectIntegrationIntents(
         '/api/query/project-integration-intents',
         'Failed to fetch project integration intents',
       ),
+    refetchInterval: (query) => query.state.data?.some((row) =>
+      row.status === "delivery_queued" || row.status === "delivery_claimed") ? 15_000 : false,
     staleTime: 30_000,
     initialData,
   })
@@ -977,7 +980,7 @@ export function useCreateProjectIntegrationIntent(organizationId: bigint) {
       const { urlPath, init } = stdbBffCommandPost("create_project_integration_intent", { params: stdbParamsToJson(params) })
       const r = await apiFetch(urlPath, init)
       if (!r.ok) {
-        throw new Error((await r.text().catch(() => '')) || 'Failed to create integration intent')
+        throw new Error('Failed to save the integration request.')
       }
     },
     onSuccess: () => {
@@ -985,6 +988,43 @@ export function useCreateProjectIntegrationIntent(organizationId: bigint) {
         queryKey: ['project-integration-intents', rqBigIntKey(organizationId)],
       })
     },
+  })
+}
+
+/** Only this explicit action authorizes delivery. Never replay a queued command automatically. */
+export function useQueueProjectDelivery(
+  scope: DeliveryScope,
+  projects: readonly DeliveryProject[],
+  allowed: readonly DeliveryType[],
+) {
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    networkMode: "always",
+    gcTime: 0,
+    mutationFn: async (form: DeliveryForm) => {
+      const input = projectDeliveryInput(scope, projects, allowed, form)
+      const command = stdbBffCommandPost("queue_project_delivery", input)
+      const outcome = await executeOperationWithCanonicalReadback({
+        resolveBeforeDispatch: false,
+        dispatch: async () => decodeOperationDispatch(await apiFetch(command.urlPath, command.init)),
+        resolveEffect: async () => projectDeliveryEffect(
+          await fetchQueryList("/api/query/project-integration-intents", "Could not read delivery status."),
+          scope,
+          input,
+        ),
+      })
+      if (outcome.kind === "rejected") {
+        throw new Error("Delivery was rejected. Check permissions, project, document details and request key.")
+      }
+      if (outcome.kind === "outcome-unknown") {
+        throw new Error("Delivery is unverified. Check the original request and provider before retrying.")
+      }
+      return outcome.ref
+    },
+    onSettled: () => qc.invalidateQueries({
+      queryKey: ["project-integration-intents", rqBigIntKey(scope.organizationId)],
+    }),
   })
 }
 

@@ -1,10 +1,17 @@
-use spacetimedb::{ReducerContext, Table};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use spacetimedb::{Identity, ReducerContext, Table};
 
+use crate::accounting::idempotency::{
+    accounting_operation_receipt, receipt_id, AccountingOperationReceipt,
+};
+use crate::core::persistence::{organization_commit, organization_row_change};
 use crate::sales::pos_config::{
     create_pos_config, pos_config, CreatePosConfigParams, ModuleConfigInput,
 };
 use crate::sales::pos_transactions::{
-    close_pos_session, open_pos_session, pos_session,
+    close_pos_session, compute_pos_session_totals, open_pos_session, pos_session,
+    request_pos_session_close, review_pos_session_close, set_pos_cash_variance_limit, PosSession,
 };
 use crate::test_harness::{ensure_test_superuser, OrgFixture};
 use crate::types::SessionState;
@@ -85,9 +92,7 @@ fn create_test_config(
         .ok_or_else(|| "POS config missing after create".to_string())
 }
 
-pub fn test_pos_session_close_is_exact_and_replay_safe(
-    ctx: &ReducerContext,
-) -> Result<(), String> {
+pub fn test_pos_session_close_is_exact_and_replay_safe(ctx: &ReducerContext) -> Result<(), String> {
     ensure_test_superuser(ctx)?;
     let fixture = OrgFixture::seed_minimal(ctx)?;
     let foreign = OrgFixture::seed_minimal(ctx)?;
@@ -153,7 +158,9 @@ pub fn test_pos_session_close_is_exact_and_replay_safe(
     match close_pos_session(ctx, fixture.organization_id, session_id, 125.0) {
         Err(error) if error.contains("Opened or Closing Control") => {}
         Err(error) => {
-            return Err(format!("unexpected POS session close replay error: {error}"))
+            return Err(format!(
+                "unexpected POS session close replay error: {error}"
+            ))
         }
         Ok(()) => return Err("POS session close replay unexpectedly succeeded".to_string()),
     }
@@ -182,5 +189,209 @@ pub fn test_pos_session_close_is_exact_and_replay_safe(
         return Err("POS session close replay changed the canonical effect".to_string());
     }
 
+    Ok(())
+}
+
+fn details(session: &PosSession) -> Result<Value, String> {
+    serde_json::from_str(session.metadata.as_deref().unwrap_or_default())
+        .map_err(|_| "Missing drawer close metadata".into())
+}
+
+/// A native test reducer runs as one identity. Seed a second cashier's pending
+/// request from the verified count to exercise the real manager reducer. The
+/// first request's receipt stays immutable and its old token must now fail.
+fn seed_other_cashier(
+    ctx: &ReducerContext,
+    fixture: &OrgFixture,
+    pending: PosSession,
+    key: &str,
+) -> Result<(), String> {
+    let owner = Identity::from_byte_array([76; 32]);
+    let owner_hex = owner.to_hex().to_string();
+    let mut metadata = details(&pending)?;
+    let close = &mut metadata["drawerClose"];
+    close["requestId"] = json!(key);
+    close["requestedBy"] = json!(owner_hex);
+    let digest = json!([pending.id, owner_hex, 10200, close["reason"]]);
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    let action = "request_pos_session_close";
+    ctx.db
+        .accounting_operation_receipt()
+        .insert(AccountingOperationReceipt {
+            id: receipt_id(org, company, action, key),
+            organization_id: org,
+            company_id: company,
+            action_kind: action.into(),
+            idempotency_key: key.into(),
+            payload_fingerprint: format!("{:x}", Sha256::digest(digest.to_string())),
+            result_table: "pos_session".into(),
+            result_id: pending.id,
+            created_at: ctx.timestamp,
+            created_by: owner,
+        });
+    ctx.db.pos_session().id().update(PosSession {
+        user_id: owner,
+        create_uid: owner,
+        write_uid: owner,
+        metadata: Some(metadata.to_string()),
+        ..pending
+    });
+    Ok(())
+}
+
+pub(super) fn assert_drawer_controls(
+    ctx: &ReducerContext,
+    fixture: &OrgFixture,
+    config_id: u64,
+) -> Result<(), String> {
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    let limit = |amount| set_pos_cash_variance_limit(ctx, org, company, config_id, amount);
+    if limit(-0.01).is_ok()
+        || limit(1.001).is_ok()
+        || set_pos_cash_variance_limit(ctx, org, 0, config_id, 1.0).is_ok()
+    {
+        return Err("Invalid or cross-company drawer limit accepted".into());
+    }
+    limit(1.25)?;
+    limit(1.25)?;
+    let fresh = || -> Result<u64, String> {
+        open_pos_session(ctx, org, config_id, 100.0)?;
+        ctx.db
+            .pos_session()
+            .session_by_config()
+            .filter(&config_id)
+            .find(|row| row.user_id == ctx.sender() && row.state == SessionState::Opened)
+            .map(|s| s.id)
+            .ok_or_else(|| "Missing drawer test session".into())
+    };
+    let get = |id| {
+        ctx.db
+            .pos_session()
+            .id()
+            .find(&id)
+            .ok_or("Missing drawer session")
+    };
+    let submit = |id, amount, reason: &str, key: &str| {
+        request_pos_session_close(ctx, org, company, id, amount, reason.into(), key.into())
+    };
+    let id = fresh()?;
+    let key = "7732c2d7-749a-4a2d-92be-feb8b68e2a35";
+    if limit(8.0).is_ok()
+        || close_pos_session(ctx, org, id, 98.75).is_ok()
+        || submit(id, 98.75, "  ", key).is_ok()
+        || request_pos_session_close(ctx, org, 0, id, 98.75, "Counted".into(), key.into()).is_ok()
+    {
+        return Err("Drawer limit or reason controls were bypassed".into());
+    }
+    submit(id, 98.75, "Till shortage", key)?;
+    submit(id, 98.75, "Till shortage", key)?;
+    let closed = get(id)?;
+    let receipt = details(&closed)?;
+    if closed.state != SessionState::Closed
+        || receipt["drawerClose"]["status"] != "closed"
+        || receipt["drawerClose"]["variance"] != -1.25
+        || submit(id, 98.75, "Changed", key).is_ok()
+    {
+        return Err("Exact-limit drawer close or replay mismatch".into());
+    }
+    for (approve, first_key, review_key) in [
+        (
+            true,
+            "ef495457-e407-47a2-8a25-285515431175",
+            "ef495457-e407-47a2-8a25-285515431176",
+        ),
+        (
+            false,
+            "ef495457-e407-47a2-8a25-285515431177",
+            "ef495457-e407-47a2-8a25-285515431178",
+        ),
+    ] {
+        let id = fresh()?;
+        let review = |key: &str, decision, reason: &str| {
+            review_pos_session_close(ctx, org, company, id, key.into(), decision, reason.into())
+        };
+        submit(id, 102.0, "Surplus on recount", first_key)?;
+        submit(id, 102.0, "Surplus on recount", first_key)?;
+        let pending = get(id)?;
+        if pending.state != SessionState::ClosingControl
+            || pending.stop_at.is_some()
+            || details(&pending)?["drawerClose"]["status"] != "pending"
+            || review(first_key, true, "").is_ok()
+            || close_pos_session(ctx, org, id, 100.0).is_ok()
+            || compute_pos_session_totals(ctx, org, id).is_ok()
+            || submit(id, 100.0, "", review_key).is_ok()
+        {
+            return Err("Pending drawer close was not frozen or allowed self-approval".into());
+        }
+        seed_other_cashier(ctx, fixture, pending, review_key)?;
+        if review(first_key, true, "").is_ok()
+            || review(review_key, false, " ").is_ok()
+            || review_pos_session_close(ctx, org, 0, id, review_key.into(), true, "".into()).is_ok()
+        {
+            return Err("Stale, unreasoned or cross-company review accepted".into());
+        }
+        // A stale opening changes the expected count even if no sale arrived.
+        ctx.db.pos_session().id().update(PosSession {
+            cash_register_balance_start: 101.0,
+            ..get(id)?
+        });
+        if review(review_key, true, "").is_ok() {
+            return Err("Approval failed to recheck drawer totals".into());
+        }
+        ctx.db.pos_session().id().update(PosSession {
+            cash_register_balance_start: 100.0,
+            ..get(id)?
+        });
+        review(review_key, approve, "Checked count")?;
+        review(review_key, approve, "Checked count")?;
+        let correlation = format!("pos-session:{id}:review_pos_session_close:{review_key}");
+        let commits: Vec<_> = ctx
+            .db
+            .organization_commit()
+            .organization_commit_by_organization()
+            .filter(&org)
+            .filter(|row| {
+                row.operation_id == "erp.review_pos_session_close"
+                    && row.correlation_id == correlation
+            })
+            .collect();
+        let [commit] = commits.as_slice() else {
+            return Err("Missing or repeated drawer decision commit".into());
+        };
+        let rows: Vec<_> = ctx
+            .db
+            .organization_row_change()
+            .organization_row_change_by_commit()
+            .filter((&org, &commit.sequence))
+            .map(|row| row.table_name)
+            .collect();
+        if ![
+            "pos_session",
+            "audit_log",
+            "business_change",
+            "accounting_operation_receipt",
+        ]
+        .iter()
+        .all(|table| rows.iter().any(|name| name == *table))
+            || rows.iter().any(|name| name == "pos_config") != approve
+        {
+            return Err("Missing or repeated manager decision evidence".into());
+        }
+        let result = get(id)?;
+        let receipt = details(&result)?;
+        let expected = if approve { "approved" } else { "rejected" };
+        if (approve
+            && (result.state != SessionState::Closed
+                || result.cash_register_balance_end_real != 102.0))
+            || (!approve && (result.state != SessionState::Opened || result.stop_at.is_some()))
+            || receipt["drawerClose"]["status"] != expected
+            || receipt["drawerClose"]["reviewedBy"] != ctx.sender().to_hex().to_string()
+            || review(review_key, !approve, "Changed decision").is_ok()
+        {
+            return Err("POS manager decision changed or did not match the reviewed count".into());
+        }
+    }
     Ok(())
 }

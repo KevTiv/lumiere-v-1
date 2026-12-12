@@ -218,6 +218,11 @@ static GLOBAL_HTTP_SQL_EXCLUDED_COLUMNS: Lazy<HashSet<String>> = Lazy::new(|| {
 // the actor's existing field selection in resolve_http_sql_columns.
 const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
     (
+        "leave-requests",
+        "HrLeave",
+        &["number_of_days", "date_from", "date_to"],
+    ),
+    (
         "pos-configs",
         "PosConfig",
         &[
@@ -227,7 +232,15 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
             "use_pricelist",
             "payment_method_ids",
             "update_stock_quantities",
+            "module_account",
+            "metadata",
         ],
+    ),
+    ("projects", "ProjectProject", &["active"]),
+    (
+        "project-integration-intents",
+        "ProjectIntegrationIntent",
+        &["attempt_count", "applied_at"],
     ),
     (
         "pos-payment-methods",
@@ -1409,6 +1422,8 @@ mod tests {
     fn operational_projections_include_checkout_and_stock_fields_and_respect_masks() {
         let operator = field_access(&[
             "module:pos:read",
+            "module:hr:read",
+            "module:projects:read",
             "module:manufacturing:read",
             "module:inventory:read",
         ]);

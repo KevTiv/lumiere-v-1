@@ -527,6 +527,7 @@
     }
   },
   "common": {
+    "continue": "Continuer",
     "importMenu": "Importer",
     "clearSearch": "Effacer la recherche",
     "name": "Nom",

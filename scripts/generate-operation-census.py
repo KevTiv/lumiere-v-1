@@ -83,6 +83,17 @@ OPERATION_OWNER_OVERRIDES = {
     "create_document_processing_job": "COV-18",
     "create_pos_terminal": "COV-13",
     "delete_calendar_event": "COV-19",
+    # These document contracts name a directory or describe an invariant
+    # without a file. Their reducers live in spacetimedb/src/documents/.
+    "move_document": "COV-18",
+    "move_document_folder": "COV-18",
+    "nominate_knowledge_guide": "COV-18",
+    "purge_reviewed_expired_documents": "COV-18",
+    "restore_document_folder": "COV-18",
+    "trash_document_folder": "COV-18",
+    "request_pos_session_close": "COV-13",
+    "review_pos_session_close": "COV-13",
+    "set_pos_cash_variance_limit": "COV-13",
     "update_calendar_event": "COV-19",
     "update_pos_terminal": "COV-13",
     "upsert_warehouse_geo": "COV-06",

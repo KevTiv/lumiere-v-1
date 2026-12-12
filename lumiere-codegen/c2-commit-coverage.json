@@ -33,6 +33,48 @@
   ],
   "reducers": [
     {
+      "source": "spacetimedb/src/hr/leaves/cancellation.rs",
+      "function": "cancel",
+      "operation": "cancel_approved_leave",
+      "operation_id": "erp.cancel_approved_leave",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/sales/pos_close.rs",
+      "function": "set_limit",
+      "operation": "set_pos_cash_variance_limit",
+      "operation_id": "erp.set_pos_cash_variance_limit",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/sales/pos_close.rs",
+      "function": "commit_close_request",
+      "operation": "request_pos_session_close",
+      "operation_id": "erp.request_pos_session_close",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "save"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/sales/pos_close.rs",
+      "function": "commit_close_review",
+      "operation": "review_pos_session_close",
+      "operation_id": "erp.review_pos_session_close",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "save"
+      ]
+    },
+    {
       "source": "spacetimedb/src/documents/documents.rs",
       "function": "move_document",
       "operation": "move_document",

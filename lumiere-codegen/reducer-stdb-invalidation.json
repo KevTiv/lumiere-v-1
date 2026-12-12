@@ -418,5 +418,32 @@
     "user-organization",
     "user-role-assignment",
     "user-roles"
+  ],
+  "cancel_approved_leave": [
+    "leave-requests",
+    "leaves-to-approve",
+    "hr-leave-allocations",
+    "resource-capacity-by-employee",
+    "capacity-forecast-by-employee"
+  ],
+  "set_pos_cash_variance_limit": [
+    "pos-configs"
+  ],
+  "request_pos_session_close": [
+    "pos-sessions",
+    "pos-configs"
+  ],
+  "review_pos_session_close": [
+    "pos-sessions",
+    "pos-configs"
+  ],
+  "queue_project_delivery": [
+    "project-integration-intents"
+  ],
+  "claim_project_delivery": [
+    "project-integration-intents"
+  ],
+  "record_project_delivery": [
+    "project-integration-intents"
   ]
 }

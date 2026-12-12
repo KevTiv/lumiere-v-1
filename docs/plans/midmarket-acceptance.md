@@ -59,7 +59,7 @@ Keep those artifacts separate from the checked-in example.
    dropping the checkout response. Reconnect and retry. Record the retry key, `pos_reference`, all
    session order IDs and payments, totals, change and net cash entries. Count 31,000 and close.
    Read the session's `close_pos_session` audit. Expected cash is 32,000 and variance is −1,000.
-   The planned 2,000 cash refund and 29,000 count belong to Wave 1C.
+   Keep receipt posting disabled for this original scenario so its ledger controls remain reproducible.
 2. **Production.** Race two orders for 60 each from the same 100. One reserves and the other
    lacks 20. Retry the winner and read the quant. Cancel it, read again, reserve the other
    order, consume and replay. Final stock is 40 with zero reserved.
@@ -75,6 +75,20 @@ Keep those artifacts separate from the checked-in example.
 6. **Access.** Use distinct owner, manager, reviewer and operator identities for balances,
    reservation cancellation, close and checkout. Test viewer close and external balance access
    against the same targets. Record actual denials separately from the reviewer's draft blocker.
+
+## Additional checks for integrated registers and deliveries
+
+Use separate fixtures for these checks. Keep the original `midmarket-rwf-v1` balances intact.
+
+| Area | Exercise | Expected evidence |
+| --- | --- | --- |
+| Drawer | Enable receipt posting. With a 1,000 RWF limit, submit a count 1,001 RWF short with a reason. Try to close directly and to approve as the cashier. | The count awaits independent review, sales pause and neither attempt closes the session. A manager can reject with a note. Recount within the limit and verify a single close. |
+| VAT | Post a taxed sale and a partial refund. Run both VAT commands for each period, then rerun after archiving the order. | Tax and taxable sales reconcile to the signed journal lines. The other company and copied references contribute nothing. |
+| Leave | Cancel approved single-manager leave in open payroll, then retry. Repeat with a locked payslip and a request requiring two approvals. | One private reason, unchanged approval history and one balance release. Both capacity views refresh. Locked and additional-approval requests remain unchanged. |
+| Projects | Save a request, enable an isolated test binding and queue a separate delivery. Drop its response and retry the same key. | The saved request stays unsent. Only one claim can send. Recovery performs a lookup. Missing proof requires review. An unclaimed request expires after 15 minutes. |
+
+Use the [calendar setup](project-calendar-worker.md) and [document gateway contract](../project-export-bridge.md)
+with test credentials and synthetic documents. Preserve redacted request IDs and provider readbacks.
 
 ## Remaining work
 

@@ -605,6 +605,12 @@ const PARAMS_CANCEL_AI_EMBEDDING_JOB: &[ReducerParam] = &[
     ReducerParam { name: "lease_token", kind: ScalarKind::String, ref_target: None },
     ReducerParam { name: "reason", kind: ScalarKind::String, ref_target: None },
 ];
+const PARAMS_CANCEL_APPROVED_LEAVE: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "leave_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "reason", kind: ScalarKind::String, ref_target: None },
+];
 const PARAMS_CANCEL_BUDGET: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "budget_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -754,6 +760,13 @@ const PARAMS_CLAIM_HUB_WITH_TOKEN: &[ReducerParam] = &[
     ReducerParam { name: "ip_address", kind: ScalarKind::OptionalString, ref_target: None },
     ReducerParam { name: "firmware_version", kind: ScalarKind::OptionalString, ref_target: None },
     ReducerParam { name: "credential_hash", kind: ScalarKind::String, ref_target: None },
+];
+const PARAMS_CLAIM_PROJECT_DELIVERY: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "intent_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "provider_key", kind: ScalarKind::String, ref_target: None },
+    ReducerParam { name: "delivery_id", kind: ScalarKind::String, ref_target: None },
 ];
 const PARAMS_CLAIM_QUEUE_JOB: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -3707,6 +3720,14 @@ const PARAMS_QUEUE_MAIL_FROM_TEMPLATE: &[ReducerParam] = &[
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("QueueMailFromTemplateParams") },
 ];
+const PARAMS_QUEUE_PROJECT_DELIVERY: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "project_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "intent_type", kind: ScalarKind::String, ref_target: None },
+    ReducerParam { name: "idempotency_key", kind: ScalarKind::String, ref_target: None },
+    ReducerParam { name: "payload", kind: ScalarKind::String, ref_target: None },
+];
 const PARAMS_RATE_SUBSCRIPTION_USAGE_EVENTS: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -3988,6 +4009,15 @@ const PARAMS_RECORD_PLATFORM_MIGRATION_BINDING: &[ReducerParam] = &[
 const PARAMS_RECORD_PRIVACY_CONSENT: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("RecordPrivacyConsentParams") },
+];
+const PARAMS_RECORD_PROJECT_DELIVERY: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "intent_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "provider_key", kind: ScalarKind::String, ref_target: None },
+    ReducerParam { name: "delivery_id", kind: ScalarKind::String, ref_target: None },
+    ReducerParam { name: "status", kind: ScalarKind::String, ref_target: None },
+    ReducerParam { name: "receipt", kind: ScalarKind::String, ref_target: None },
 ];
 const PARAMS_RECORD_PROPOSAL_BID_DECISION: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -4312,6 +4342,14 @@ const PARAMS_REQUEST_EXPENSE_POLICY_EXCEPTION: &[ReducerParam] = &[
     ReducerParam { name: "expense_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("RequestExpensePolicyExceptionParams") },
 ];
+const PARAMS_REQUEST_POS_SESSION_CLOSE: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "session_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "cash_register_balance_end_real", kind: ScalarKind::Float, ref_target: None },
+    ReducerParam { name: "variance_reason", kind: ScalarKind::String, ref_target: None },
+    ReducerParam { name: "request_id", kind: ScalarKind::String, ref_target: None },
+];
 const PARAMS_REQUEST_WORKFLOW_SUBJECT_SNAPSHOT: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -4489,6 +4527,14 @@ const PARAMS_REVIEW_MESSAGE_BATCH: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "batch_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("ReviewMessageBatchParams") },
+];
+const PARAMS_REVIEW_POS_SESSION_CLOSE: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "session_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "request_id", kind: ScalarKind::String, ref_target: None },
+    ReducerParam { name: "approve", kind: ScalarKind::Bool, ref_target: None },
+    ReducerParam { name: "review_reason", kind: ScalarKind::String, ref_target: None },
 ];
 const PARAMS_REVIEW_SUPPLIER_INTAKE: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -5386,6 +5432,12 @@ const PARAMS_SET_MEMBER_ACCESS: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "user_identity", kind: ScalarKind::Composite, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("SetMemberAccessParams") },
+];
+const PARAMS_SET_POS_CASH_VARIANCE_LIMIT: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "config_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "limit", kind: ScalarKind::Float, ref_target: None },
 ];
 const PARAMS_SET_PROJECT_ACTIVE: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -6830,6 +6882,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "cancel_account_move", contract_operation_id: "erp.cancel_account_move", params: PARAMS_CANCEL_ACCOUNT_MOVE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "cancel_ai_agent_run", contract_operation_id: "erp.cancel_ai_agent_run", params: PARAMS_CANCEL_AI_AGENT_RUN, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "cancel_ai_embedding_job", contract_operation_id: "erp.cancel_ai_embedding_job", params: PARAMS_CANCEL_AI_EMBEDDING_JOB, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "cancel_approved_leave", contract_operation_id: "erp.cancel_approved_leave", params: PARAMS_CANCEL_APPROVED_LEAVE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "cancel_budget", contract_operation_id: "erp.cancel_budget", params: PARAMS_CANCEL_BUDGET, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "cancel_consolidation", contract_operation_id: "erp.cancel_consolidation", params: PARAMS_CANCEL_CONSOLIDATION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "cancel_contract", contract_operation_id: "erp.cancel_contract", params: PARAMS_CANCEL_CONTRACT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
@@ -6861,6 +6914,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "claim_ai_metered_dispatch", contract_operation_id: "erp.claim_ai_metered_dispatch", params: PARAMS_CLAIM_AI_METERED_DISPATCH, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "claim_ai_skill_certification", contract_operation_id: "erp.claim_ai_skill_certification", params: PARAMS_CLAIM_AI_SKILL_CERTIFICATION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "claim_hub_with_token", contract_operation_id: "erp.claim_hub_with_token", params: PARAMS_CLAIM_HUB_WITH_TOKEN, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
+    ReducerContract { name: "claim_project_delivery", contract_operation_id: "erp.claim_project_delivery", params: PARAMS_CLAIM_PROJECT_DELIVERY, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "claim_queue_job", contract_operation_id: "erp.claim_queue_job", params: PARAMS_CLAIM_QUEUE_JOB, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "claim_reviewed_mail_delivery", contract_operation_id: "erp.claim_reviewed_mail_delivery", params: PARAMS_CLAIM_REVIEWED_MAIL_DELIVERY, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "claim_workflow_human_task", contract_operation_id: "erp.claim_workflow_human_task", params: PARAMS_CLAIM_WORKFLOW_HUMAN_TASK, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -7489,6 +7543,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "purge_expired_documents", contract_operation_id: "erp.purge_expired_documents", params: PARAMS_PURGE_EXPIRED_DOCUMENTS, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "purge_reviewed_expired_documents", contract_operation_id: "erp.purge_reviewed_expired_documents", params: PARAMS_PURGE_REVIEWED_EXPIRED_DOCUMENTS, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "queue_mail_from_template", contract_operation_id: "erp.queue_mail_from_template", params: PARAMS_QUEUE_MAIL_FROM_TEMPLATE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
+    ReducerContract { name: "queue_project_delivery", contract_operation_id: "erp.queue_project_delivery", params: PARAMS_QUEUE_PROJECT_DELIVERY, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "rate_subscription_usage_events", contract_operation_id: "erp.rate_subscription_usage_events", params: PARAMS_RATE_SUBSCRIPTION_USAGE_EVENTS, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "rebase_deferred_schedules_for_subscription", contract_operation_id: "erp.rebase_deferred_schedules_for_subscription", params: PARAMS_REBASE_DEFERRED_SCHEDULES_FOR_SUBSCRIPTION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "rebuild_manufacturing_associations", contract_operation_id: "erp.rebuild_manufacturing_associations", params: PARAMS_REBUILD_MANUFACTURING_ASSOCIATIONS, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -7544,6 +7599,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "record_payroll_export_result", contract_operation_id: "erp.record_payroll_export_result", params: PARAMS_RECORD_PAYROLL_EXPORT_RESULT, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "record_platform_migration_binding", contract_operation_id: "erp.record_platform_migration_binding", params: PARAMS_RECORD_PLATFORM_MIGRATION_BINDING, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "record_privacy_consent", contract_operation_id: "erp.record_privacy_consent", params: PARAMS_RECORD_PRIVACY_CONSENT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "record_project_delivery", contract_operation_id: "erp.record_project_delivery", params: PARAMS_RECORD_PROJECT_DELIVERY, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "record_proposal_bid_decision", contract_operation_id: "erp.record_proposal_bid_decision", params: PARAMS_RECORD_PROPOSAL_BID_DECISION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "record_purchasing_integration_result", contract_operation_id: "erp.record_purchasing_integration_result", params: PARAMS_RECORD_PURCHASING_INTEGRATION_RESULT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "record_report_run", contract_operation_id: "erp.record_report_run", params: PARAMS_RECORD_REPORT_RUN, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -7610,6 +7666,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "request_ai_skill_certification", contract_operation_id: "erp.request_ai_skill_certification", params: PARAMS_REQUEST_AI_SKILL_CERTIFICATION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "request_embedding_job", contract_operation_id: "erp.request_embedding_job", params: PARAMS_REQUEST_EMBEDDING_JOB, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "request_expense_policy_exception", contract_operation_id: "erp.request_expense_policy_exception", params: PARAMS_REQUEST_EXPENSE_POLICY_EXCEPTION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "request_pos_session_close", contract_operation_id: "erp.request_pos_session_close", params: PARAMS_REQUEST_POS_SESSION_CLOSE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "request_workflow_subject_snapshot", contract_operation_id: "erp.request_workflow_subject_snapshot", params: PARAMS_REQUEST_WORKFLOW_SUBJECT_SNAPSHOT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "reserve_ai_metered_spend", contract_operation_id: "erp.reserve_ai_metered_spend", params: PARAMS_RESERVE_AI_METERED_SPEND, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "reserve_ai_spend", contract_operation_id: "erp.reserve_ai_spend", params: PARAMS_RESERVE_AI_SPEND, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -7645,6 +7702,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "review_ai_knowledge_entry_version", contract_operation_id: "erp.review_ai_knowledge_entry_version", params: PARAMS_REVIEW_AI_KNOWLEDGE_ENTRY_VERSION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "review_ai_knowledge_skill_promotion", contract_operation_id: "erp.review_ai_knowledge_skill_promotion", params: PARAMS_REVIEW_AI_KNOWLEDGE_SKILL_PROMOTION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "review_message_batch", contract_operation_id: "erp.review_message_batch", params: PARAMS_REVIEW_MESSAGE_BATCH, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "review_pos_session_close", contract_operation_id: "erp.review_pos_session_close", params: PARAMS_REVIEW_POS_SESSION_CLOSE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "review_supplier_intake", contract_operation_id: "erp.review_supplier_intake", params: PARAMS_REVIEW_SUPPLIER_INTAKE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "revise_ai_artifact_component", contract_operation_id: "erp.revise_ai_artifact_component", params: PARAMS_REVISE_AI_ARTIFACT_COMPONENT, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "revoke_ai_work_program_recipe", contract_operation_id: "erp.revoke_ai_work_program_recipe", params: PARAMS_REVOKE_AI_WORK_PROGRAM_RECIPE, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
@@ -7954,6 +8012,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "set_intercompany_rule_active", contract_operation_id: "erp.set_intercompany_rule_active", params: PARAMS_SET_INTERCOMPANY_RULE_ACTIVE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "set_iot_threshold", contract_operation_id: "erp.set_iot_threshold", params: PARAMS_SET_IOT_THRESHOLD, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "set_member_access", contract_operation_id: "erp.set_member_access", params: PARAMS_SET_MEMBER_ACCESS, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "set_pos_cash_variance_limit", contract_operation_id: "erp.set_pos_cash_variance_limit", params: PARAMS_SET_POS_CASH_VARIANCE_LIMIT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "set_project_active", contract_operation_id: "erp.set_project_active", params: PARAMS_SET_PROJECT_ACTIVE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "set_purchase_approval_delegate", contract_operation_id: "erp.set_purchase_approval_delegate", params: PARAMS_SET_PURCHASE_APPROVAL_DELEGATE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "set_record_custom_field_values", contract_operation_id: "erp.set_record_custom_field_values", params: PARAMS_SET_RECORD_CUSTOM_FIELD_VALUES, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
@@ -8354,6 +8413,7 @@ pub mod reducer_names {
     pub const CANCEL_ACCOUNT_MOVE: ReducerName = ReducerName::new("cancel_account_move");
     pub const CANCEL_AI_AGENT_RUN: ReducerName = ReducerName::new("cancel_ai_agent_run");
     pub const CANCEL_AI_EMBEDDING_JOB: ReducerName = ReducerName::new("cancel_ai_embedding_job");
+    pub const CANCEL_APPROVED_LEAVE: ReducerName = ReducerName::new("cancel_approved_leave");
     pub const CANCEL_BUDGET: ReducerName = ReducerName::new("cancel_budget");
     pub const CANCEL_CONSOLIDATION: ReducerName = ReducerName::new("cancel_consolidation");
     pub const CANCEL_CONTRACT: ReducerName = ReducerName::new("cancel_contract");
@@ -8385,6 +8445,7 @@ pub mod reducer_names {
     pub const CLAIM_AI_METERED_DISPATCH: ReducerName = ReducerName::new("claim_ai_metered_dispatch");
     pub const CLAIM_AI_SKILL_CERTIFICATION: ReducerName = ReducerName::new("claim_ai_skill_certification");
     pub const CLAIM_HUB_WITH_TOKEN: ReducerName = ReducerName::new("claim_hub_with_token");
+    pub const CLAIM_PROJECT_DELIVERY: ReducerName = ReducerName::new("claim_project_delivery");
     pub const CLAIM_QUEUE_JOB: ReducerName = ReducerName::new("claim_queue_job");
     pub const CLAIM_REVIEWED_MAIL_DELIVERY: ReducerName = ReducerName::new("claim_reviewed_mail_delivery");
     pub const CLAIM_WORKFLOW_HUMAN_TASK: ReducerName = ReducerName::new("claim_workflow_human_task");
@@ -9013,6 +9074,7 @@ pub mod reducer_names {
     pub const PURGE_EXPIRED_DOCUMENTS: ReducerName = ReducerName::new("purge_expired_documents");
     pub const PURGE_REVIEWED_EXPIRED_DOCUMENTS: ReducerName = ReducerName::new("purge_reviewed_expired_documents");
     pub const QUEUE_MAIL_FROM_TEMPLATE: ReducerName = ReducerName::new("queue_mail_from_template");
+    pub const QUEUE_PROJECT_DELIVERY: ReducerName = ReducerName::new("queue_project_delivery");
     pub const RATE_SUBSCRIPTION_USAGE_EVENTS: ReducerName = ReducerName::new("rate_subscription_usage_events");
     pub const REBASE_DEFERRED_SCHEDULES_FOR_SUBSCRIPTION: ReducerName = ReducerName::new("rebase_deferred_schedules_for_subscription");
     pub const REBUILD_MANUFACTURING_ASSOCIATIONS: ReducerName = ReducerName::new("rebuild_manufacturing_associations");
@@ -9068,6 +9130,7 @@ pub mod reducer_names {
     pub const RECORD_PAYROLL_EXPORT_RESULT: ReducerName = ReducerName::new("record_payroll_export_result");
     pub const RECORD_PLATFORM_MIGRATION_BINDING: ReducerName = ReducerName::new("record_platform_migration_binding");
     pub const RECORD_PRIVACY_CONSENT: ReducerName = ReducerName::new("record_privacy_consent");
+    pub const RECORD_PROJECT_DELIVERY: ReducerName = ReducerName::new("record_project_delivery");
     pub const RECORD_PROPOSAL_BID_DECISION: ReducerName = ReducerName::new("record_proposal_bid_decision");
     pub const RECORD_PURCHASING_INTEGRATION_RESULT: ReducerName = ReducerName::new("record_purchasing_integration_result");
     pub const RECORD_REPORT_RUN: ReducerName = ReducerName::new("record_report_run");
@@ -9134,6 +9197,7 @@ pub mod reducer_names {
     pub const REQUEST_AI_SKILL_CERTIFICATION: ReducerName = ReducerName::new("request_ai_skill_certification");
     pub const REQUEST_EMBEDDING_JOB: ReducerName = ReducerName::new("request_embedding_job");
     pub const REQUEST_EXPENSE_POLICY_EXCEPTION: ReducerName = ReducerName::new("request_expense_policy_exception");
+    pub const REQUEST_POS_SESSION_CLOSE: ReducerName = ReducerName::new("request_pos_session_close");
     pub const REQUEST_WORKFLOW_SUBJECT_SNAPSHOT: ReducerName = ReducerName::new("request_workflow_subject_snapshot");
     pub const RESERVE_AI_METERED_SPEND: ReducerName = ReducerName::new("reserve_ai_metered_spend");
     pub const RESERVE_AI_SPEND: ReducerName = ReducerName::new("reserve_ai_spend");
@@ -9169,6 +9233,7 @@ pub mod reducer_names {
     pub const REVIEW_AI_KNOWLEDGE_ENTRY_VERSION: ReducerName = ReducerName::new("review_ai_knowledge_entry_version");
     pub const REVIEW_AI_KNOWLEDGE_SKILL_PROMOTION: ReducerName = ReducerName::new("review_ai_knowledge_skill_promotion");
     pub const REVIEW_MESSAGE_BATCH: ReducerName = ReducerName::new("review_message_batch");
+    pub const REVIEW_POS_SESSION_CLOSE: ReducerName = ReducerName::new("review_pos_session_close");
     pub const REVIEW_SUPPLIER_INTAKE: ReducerName = ReducerName::new("review_supplier_intake");
     pub const REVISE_AI_ARTIFACT_COMPONENT: ReducerName = ReducerName::new("revise_ai_artifact_component");
     pub const REVOKE_AI_WORK_PROGRAM_RECIPE: ReducerName = ReducerName::new("revoke_ai_work_program_recipe");
@@ -9478,6 +9543,7 @@ pub mod reducer_names {
     pub const SET_INTERCOMPANY_RULE_ACTIVE: ReducerName = ReducerName::new("set_intercompany_rule_active");
     pub const SET_IOT_THRESHOLD: ReducerName = ReducerName::new("set_iot_threshold");
     pub const SET_MEMBER_ACCESS: ReducerName = ReducerName::new("set_member_access");
+    pub const SET_POS_CASH_VARIANCE_LIMIT: ReducerName = ReducerName::new("set_pos_cash_variance_limit");
     pub const SET_PROJECT_ACTIVE: ReducerName = ReducerName::new("set_project_active");
     pub const SET_PURCHASE_APPROVAL_DELEGATE: ReducerName = ReducerName::new("set_purchase_approval_delegate");
     pub const SET_RECORD_CUSTOM_FIELD_VALUES: ReducerName = ReducerName::new("set_record_custom_field_values");
@@ -9863,6 +9929,7 @@ macro_rules! reducer_call {
     ("cancel_account_move", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CANCEL_ACCOUNT_MOVE, $args) };
     ("cancel_ai_agent_run", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CANCEL_AI_AGENT_RUN, $args) };
     ("cancel_ai_embedding_job", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CANCEL_AI_EMBEDDING_JOB, $args) };
+    ("cancel_approved_leave", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CANCEL_APPROVED_LEAVE, $args) };
     ("cancel_budget", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CANCEL_BUDGET, $args) };
     ("cancel_consolidation", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CANCEL_CONSOLIDATION, $args) };
     ("cancel_contract", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CANCEL_CONTRACT, $args) };
@@ -9894,6 +9961,7 @@ macro_rules! reducer_call {
     ("claim_ai_metered_dispatch", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CLAIM_AI_METERED_DISPATCH, $args) };
     ("claim_ai_skill_certification", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CLAIM_AI_SKILL_CERTIFICATION, $args) };
     ("claim_hub_with_token", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CLAIM_HUB_WITH_TOKEN, $args) };
+    ("claim_project_delivery", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CLAIM_PROJECT_DELIVERY, $args) };
     ("claim_queue_job", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CLAIM_QUEUE_JOB, $args) };
     ("claim_reviewed_mail_delivery", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CLAIM_REVIEWED_MAIL_DELIVERY, $args) };
     ("claim_workflow_human_task", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CLAIM_WORKFLOW_HUMAN_TASK, $args) };
@@ -10522,6 +10590,7 @@ macro_rules! reducer_call {
     ("purge_expired_documents", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::PURGE_EXPIRED_DOCUMENTS, $args) };
     ("purge_reviewed_expired_documents", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::PURGE_REVIEWED_EXPIRED_DOCUMENTS, $args) };
     ("queue_mail_from_template", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::QUEUE_MAIL_FROM_TEMPLATE, $args) };
+    ("queue_project_delivery", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::QUEUE_PROJECT_DELIVERY, $args) };
     ("rate_subscription_usage_events", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RATE_SUBSCRIPTION_USAGE_EVENTS, $args) };
     ("rebase_deferred_schedules_for_subscription", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REBASE_DEFERRED_SCHEDULES_FOR_SUBSCRIPTION, $args) };
     ("rebuild_manufacturing_associations", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REBUILD_MANUFACTURING_ASSOCIATIONS, $args) };
@@ -10577,6 +10646,7 @@ macro_rules! reducer_call {
     ("record_payroll_export_result", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_PAYROLL_EXPORT_RESULT, $args) };
     ("record_platform_migration_binding", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_PLATFORM_MIGRATION_BINDING, $args) };
     ("record_privacy_consent", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_PRIVACY_CONSENT, $args) };
+    ("record_project_delivery", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_PROJECT_DELIVERY, $args) };
     ("record_proposal_bid_decision", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_PROPOSAL_BID_DECISION, $args) };
     ("record_purchasing_integration_result", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_PURCHASING_INTEGRATION_RESULT, $args) };
     ("record_report_run", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_REPORT_RUN, $args) };
@@ -10643,6 +10713,7 @@ macro_rules! reducer_call {
     ("request_ai_skill_certification", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REQUEST_AI_SKILL_CERTIFICATION, $args) };
     ("request_embedding_job", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REQUEST_EMBEDDING_JOB, $args) };
     ("request_expense_policy_exception", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REQUEST_EXPENSE_POLICY_EXCEPTION, $args) };
+    ("request_pos_session_close", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REQUEST_POS_SESSION_CLOSE, $args) };
     ("request_workflow_subject_snapshot", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REQUEST_WORKFLOW_SUBJECT_SNAPSHOT, $args) };
     ("reserve_ai_metered_spend", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RESERVE_AI_METERED_SPEND, $args) };
     ("reserve_ai_spend", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RESERVE_AI_SPEND, $args) };
@@ -10678,6 +10749,7 @@ macro_rules! reducer_call {
     ("review_ai_knowledge_entry_version", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REVIEW_AI_KNOWLEDGE_ENTRY_VERSION, $args) };
     ("review_ai_knowledge_skill_promotion", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REVIEW_AI_KNOWLEDGE_SKILL_PROMOTION, $args) };
     ("review_message_batch", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REVIEW_MESSAGE_BATCH, $args) };
+    ("review_pos_session_close", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REVIEW_POS_SESSION_CLOSE, $args) };
     ("review_supplier_intake", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REVIEW_SUPPLIER_INTAKE, $args) };
     ("revise_ai_artifact_component", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REVISE_AI_ARTIFACT_COMPONENT, $args) };
     ("revoke_ai_work_program_recipe", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REVOKE_AI_WORK_PROGRAM_RECIPE, $args) };
@@ -10987,6 +11059,7 @@ macro_rules! reducer_call {
     ("set_intercompany_rule_active", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_INTERCOMPANY_RULE_ACTIVE, $args) };
     ("set_iot_threshold", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_IOT_THRESHOLD, $args) };
     ("set_member_access", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_MEMBER_ACCESS, $args) };
+    ("set_pos_cash_variance_limit", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_POS_CASH_VARIANCE_LIMIT, $args) };
     ("set_project_active", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_PROJECT_ACTIVE, $args) };
     ("set_purchase_approval_delegate", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_PURCHASE_APPROVAL_DELEGATE, $args) };
     ("set_record_custom_field_values", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_RECORD_CUSTOM_FIELD_VALUES, $args) };

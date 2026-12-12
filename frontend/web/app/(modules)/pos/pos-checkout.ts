@@ -9,18 +9,12 @@ import type { PosTender } from '@lumiere/erp-shared/pos-tenders';
 import { posOrderDisplayRow } from './pos-order-rows';
 import { unwrapSome } from '@lumiere/erp-shared/form-coercion';
 import { verifiedPosting } from './pos-refund';
+import { posActorHex } from '@lumiere/query-hooks/hooks/pos-drawer';
+
+export { posActorHex };
 
 type PosReceiptRow = Parameters<typeof posOrderDisplayRow>[0];
 type PosActor = { userId?: unknown; user_id?: unknown };
-
-export function posActorHex(value: unknown): string {
-  if (typeof value === 'string') return value.replace(/^0x/i, '').toLowerCase();
-  if (value && typeof value === 'object') {
-    const row = value as { __identity__?: unknown; hex?: unknown; Hex?: unknown };
-    return posActorHex(row.__identity__ ?? row.hex ?? row.Hex);
-  }
-  return '';
-}
 
 export function posSessionOwner(row: PosActor, identity: string | null | undefined): boolean {
   const actor = posActorHex(identity);

@@ -61,6 +61,7 @@ pub mod payments;
 pub(crate) mod pos_posting;
 pub(crate) mod relations;
 pub mod tax_management;
+mod vat;
 
 // Re-export Phase 7 types
 pub use bank_reconciliation::{

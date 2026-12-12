@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createInstance } from 'i18next';
+import { newProjectIntegrationIntentForm, queueProjectDeliveryForm } from '@lumiere/ui/lib/projects-form-configs';
 
 import { companyReviewRows } from '../../../lib/company-review-queue';
 import { capacityPeriod } from './capacity-view';
@@ -45,7 +47,7 @@ test('a project request without a provider is saved without promising delivery',
       result: 'Saved without sending',
     },
   );
-  assert.equal(projectIntegrationRow({ status: 'unavailable' }).status, 'Provider unavailable');
+  assert.equal(projectIntegrationRow({ status: 'unavailable' }).status, 'Not sent');
 });
 
 test('legacy results, uncertain attempts and incomplete evidence always need provider review', () => {
@@ -91,6 +93,54 @@ test('the project panel displays review and unsent states without exposing old r
   assert.match(html, /Saved without sending/);
   assert.match(html, /Check earlier requests with the provider/);
   assert.doesNotMatch(html, /stub:|applied/);
+});
+
+test('save-only requests and explicit delivery use separate forms and authorized choices', async () => {
+  const instance = createInstance();
+  const t = await instance.init({ lng: 'en', resources: {} });
+  const saved = newProjectIntegrationIntentForm(t);
+  const queued = queueProjectDeliveryForm(t, ['calendar_sync']);
+  assert.notEqual(saved.id, queued.id);
+  assert.match(saved.description ?? '', /saved without sending/);
+  assert.match(queued.description ?? '', /expire after 15 minutes/);
+  assert.equal(queued.submitLabel, 'Authorize and queue');
+  const fields = queued.sections.flatMap((section) => section.fields);
+  assert.equal(fields.some((field) => field.name === 'payload'), false);
+  assert.equal(fields.find((field) => field.name === 'projectId')?.required, true);
+  const types = fields.find((field) => field.name === 'intentType');
+  assert.ok(types?.type === 'select');
+  assert.deepEqual(types.options.map(({ value }) => value), ['calendar_sync']);
+  assert.deepEqual(fields.find((field) => field.name === 'summary')?.visibleWhen,
+    { field: 'intentType', equals: 'calendar_sync' });
+});
+
+test('project delivery status needs a scoped, single attempt and preserves redaction', () => {
+  const scope = { organizationId: 7n, companyId: 8n };
+  const verified = {
+    ...scope, id: 2, project_id: 12, intent_type: 'payroll_export', status: 'verified',
+    attempt_count: 1, applied_at: 123, result_ref: 'private-receipt', payload: 'private-payload',
+  };
+  assert.equal(projectIntegrationRow(verified).status, 'Review required');
+  assert.equal(projectIntegrationRow(verified, { ...scope, companyId: 9n }).status, 'Review required');
+  assert.equal(projectIntegrationRow(verified, scope).status, 'Verified');
+  Object.assign(globalThis, { React });
+  const html = renderToStaticMarkup(React.createElement(AdvancedPsaPanel, {
+    forecast: [], changeOrders: [], earnedValue: [], deliveryScope: scope,
+    intents: [
+      verified,
+      { ...verified, id: 3, attempt_count: 0, applied_at: null, result_ref: null, status: 'delivery_queued' },
+      { ...verified, id: 4, applied_at: null, status: 'delivery_claimed' },
+      { ...verified, id: 5, status: 'review_required', last_error: 'private-failure' },
+    ],
+    onNewChangeOrder: () => {}, onLinkSubcontractor: () => {}, onNewIntent: () => {},
+    onQueueDelivery: () => {}, onRefreshEvm: () => {},
+  }));
+  assert.match(html, /Queue delivery/);
+  assert.match(html, /Awaiting pickup/);
+  assert.match(html, /Checking provider acceptance/);
+  assert.match(html, /Provider accepted/);
+  assert.match(html, /Review required/);
+  assert.doesNotMatch(html, /private-/);
 });
 
 test('a project links to its own page', () => {

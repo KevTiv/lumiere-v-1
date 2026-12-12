@@ -101,7 +101,7 @@ const EXCLUDED_PREFIXES = [
   /^import_/,
   /^bootstrap_/,
   /^ensure_dev/,
-  /^queue_/,
+  /^queue_(?!project_delivery$)/,
   /^grant_field_permission/,
   /^revoke_field_permission/,
   /^load_casbin_policy/,
@@ -227,6 +227,8 @@ const EXPLICIT_REDUCER_MODULE: Record<string, string> = {
  */
 const PLATFORM_TRIAGE_EXCLUDED_FROM_PRODUCT: Record<string, string> = {
   migrate_all_organizations: 'platform_api',
+  claim_project_delivery: 'platform_api',
+  record_project_delivery: 'platform_api',
   create_country: 'platform_defer',
   create_currency: 'platform_defer',
   /**
@@ -816,6 +818,7 @@ function categorizeByModule(reducerName: string, backendFile?: string | null): s
     approve_supplier_intake: 'purchasing',
 
     create_project: 'projects',
+    queue_project_delivery: 'projects',
     update_project: 'projects',
     // Soft-archive is set_project_active(active=false) — no delete_project / archive_project
     set_project_active: 'projects',
@@ -886,6 +889,7 @@ function categorizeByModule(reducerName: string, backendFile?: string | null): s
     delete_job_position: 'hr',
     leave_: 'hr',
     approve_leave: 'hr',
+    cancel_approved_leave: 'hr',
     refuse_leave: 'hr',
     reset_leave_: 'hr',
     create_contract: 'hr',
