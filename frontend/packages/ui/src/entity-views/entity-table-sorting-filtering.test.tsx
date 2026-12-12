@@ -35,7 +35,7 @@ const baseConfig: EntityTableConfig = {
     { key: "total", label: "Total", sortable: true },
     { key: "state", label: "State" },
   ],
-  filters: [{ key: "state", label: "State", options: [{ value: "Draft", label: "Draft" }] }],
+  filters: [{ key: "state", label: "State", type: "select", options: [{ value: "Draft", label: "Draft" }] }],
 }
 
 const rows: EntityRow[] = [
