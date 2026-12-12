@@ -2,6 +2,7 @@
 use spacetimedb::{Identity, ReducerContext, Table};
 
 use crate::core::audit::audit_log;
+use crate::core::business_changes::business_change;
 use crate::core::organization::company;
 use crate::core::persistence::{organization_commit, organization_row_change};
 use crate::core::reference::{create_uom, uom, CreateUomParams};
@@ -314,10 +315,11 @@ pub fn test_convert_proposal_derives_product_uom(ctx: &ReducerContext) -> Result
                 && commit.correlation_id == format!("proposal:{proposal_id}:sale-order:{}", so.id)
         })
         .collect();
-    if commits.len() != 1 || commits[0].row_change_count != 3 {
+    if commits.len() != 1 || commits[0].row_change_count != 5 {
         return Err(format!(
-            "proposal conversion commit mismatch: {}",
-            commits.len()
+            "proposal conversion commit mismatch: {} commits, {:?} rows",
+            commits.len(),
+            commits.first().map(|commit| commit.row_change_count)
         ));
     }
     let mut changes: Vec<_> = ctx
@@ -333,12 +335,51 @@ pub fn test_convert_proposal_derives_product_uom(ctx: &ReducerContext) -> Result
         .iter()
         .map(|change| change.table_name.as_str())
         .collect();
-    if tables != ["proposal", "sale_order", "sale_order_line"]
+    if tables
+        != [
+            "proposal",
+            "sale_order",
+            "sale_order_line",
+            "audit_log",
+            "business_change",
+        ]
         || changes
             .iter()
             .any(|change| change.organization_id != org_id)
     {
         return Err(format!("proposal row order/scope mismatch: {tables:?}"));
+    }
+
+    let history: Vec<_> = ctx
+        .db
+        .business_change()
+        .iter()
+        .filter(|row| {
+            row.organization_id == org_id
+                && row.resource == "proposal"
+                && row.record_id == proposal_id
+                && row.operation == "convert_proposal_to_sale_order"
+        })
+        .collect();
+    if history.len() != 1
+        || history[0].company_id != company_id
+        || history[0].actor_identity != ctx.sender()
+    {
+        return Err(
+            "conversion history must identify the proposal, company and actor exactly once".into(),
+        );
+    }
+    let audit = ctx
+        .db
+        .audit_log()
+        .id()
+        .find(&history[0].audit_log_id)
+        .ok_or("missing proposal conversion audit")?;
+    if audit.table_name != "proposal"
+        || audit.record_id != proposal_id
+        || audit.company_id != Some(company_id)
+    {
+        return Err("conversion history references an unrelated audit".into());
     }
 
     // COV-17: a replayed conversion is rejected and creates no second order.
