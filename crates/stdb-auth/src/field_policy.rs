@@ -217,6 +217,7 @@ static GLOBAL_HTTP_SQL_EXCLUDED_COLUMNS: Lazy<HashSet<String>> = Lazy::new(|| {
 // Operational readbacks use these additional fields only when permitted by
 // the actor's existing field selection in resolve_http_sql_columns.
 const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
+    ("proposals", "Proposal", &["award_approved_at"]),
     (
         "pos-configs",
         "PosConfig",
@@ -1506,6 +1507,7 @@ mod tests {
     #[test]
     fn operational_projections_use_generated_columns_and_respect_masks() {
         let operator = field_access(&[
+            "module:proposals:read",
             "module:pos:read",
             "module:hr:read",
             "module:projects:read",

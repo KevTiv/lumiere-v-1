@@ -46,6 +46,14 @@ class ContractReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("ref: ${{ inputs.source_ref || github.event.pull_request.head.sha || github.sha }}", shared)
         self.assertNotIn("source_ref:", release)
 
+    def test_release_checks_presentation_schemas_before_skipping_an_unchanged_ir(self):
+        release = (ROOT / ".github/workflows/release-contracts.yml").read_text()
+        decision = release.split("        id: changes\n", 1)[1].split('echo "release=false"', 1)[0]
+        self.assertIn(
+            'diff -rq "$CHECKOUT/manifests/presentation" .contracts-staging/manifests/presentation',
+            decision,
+        )
+
     def test_release_uses_prepared_staging_and_cached_candidate_checks(self):
         release = (ROOT / ".github/workflows/release-contracts.yml").read_text()
         publisher = (ROOT / "scripts/publish-contracts.sh").read_text()

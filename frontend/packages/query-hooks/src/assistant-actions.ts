@@ -1169,7 +1169,7 @@ function resolvePageActionRequest(
   context: AssistantRequestContext,
 ): AssistantActionResolution | undefined {
   const edit =
-    /^(?:edit|customi[sz]e|rearrange|personali[sz]e)\s+(?:(?:the|this|current|my)\s+)?(?:(\w+)\s+)?(?:page|dashboard|layout)(?:\s+layout)?[.!?]*$/i.exec(
+    /^(?:edit|customi[sz]e|rearrange|personali[sz]e)\s+(?:(?:the|this|current|my)\s+)?(?:([\w-]+)\s+)?(?:page|dashboard|layout)(?:\s+layout)?[.!?]*$/i.exec(
       command,
     )
   const add =
