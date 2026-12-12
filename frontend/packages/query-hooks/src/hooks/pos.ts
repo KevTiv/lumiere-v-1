@@ -1,5 +1,6 @@
 'use client';
 
+import { dispatchNamedOperation } from '../operation-dispatch';
 import { decodeOperationDispatch } from '@lumiere/api-client';
 import { stdbBffCommandPost } from '@lumiere/stdb/commands';
 /**
@@ -396,24 +397,6 @@ export function useClosePosSession(
 
 export class StaleDrawerError extends Error {}
 
-function drawerCommand(companyId: bigint, change: DrawerChange) {
-  if (change.kind === 'limit') {
-    return stdbBffCommandPost('set_pos_cash_variance_limit', {
-      companyId, configId: change.configId, limit: change.limit,
-    });
-  }
-  if (change.kind === 'review') {
-    return stdbBffCommandPost('review_pos_session_close', {
-      companyId, sessionId: change.sessionId, requestId: change.pending.requestId,
-      approve: change.approve, reviewReason: change.reason,
-    });
-  }
-  return stdbBffCommandPost('request_pos_session_close', {
-    companyId, sessionId: change.sessionId, requestId: change.decision.requestId,
-    cashRegisterBalanceEndReal: change.decision.counted, varianceReason: change.decision.reason,
-  });
-}
-
 export function usePosDrawerChange(organizationId: bigint, companyId: bigint) {
   const qc = useQueryClient();
   return useMutation({
@@ -428,20 +411,37 @@ export function usePosDrawerChange(organizationId: bigint, companyId: bigint) {
         return matchesDrawerChange(configs, sessions, { organizationId, companyId }, change, stage);
       };
       if (!organizationId || !companyId || !(await matches('before'))) throw new StaleDrawerError();
-      const { urlPath, init } = drawerCommand(companyId, change);
       const ref = change.kind === 'limit'
         ? { resource: 'pos-configs', id: String(change.configId) }
         : { resource: 'pos-sessions', id: String(change.sessionId) };
       return requireResolvedOperationEffect(await executeOperationWithCanonicalReadback({
         resolveBeforeDispatch: false,
         resolveEffect: async () => await matches('after') ? ref : null,
-        dispatch: async () => decodeOperationDispatch(await apiFetch(urlPath, init), 'POS drawer change failed'),
+        dispatch: () => dispatchDrawerChange(companyId, change),
         readbackAttempts: 6,
         readbackDelayMs: 150,
       }));
     },
     onSettled: () => invalidatePosQueries(qc, organizationId),
   });
+}
+
+function dispatchDrawerChange(companyId: bigint, change: DrawerChange) {
+  if (change.kind === 'limit') {
+    return dispatchNamedOperation('set_pos_cash_variance_limit', {
+      companyId, configId: change.configId, limit: change.limit,
+    }, 'POS drawer change failed');
+  }
+  if (change.kind === 'review') {
+    return dispatchNamedOperation('review_pos_session_close', {
+      companyId, sessionId: change.sessionId, requestId: change.pending.requestId,
+      approve: change.approve, reviewReason: change.reason,
+    }, 'POS drawer change failed');
+  }
+  return dispatchNamedOperation('request_pos_session_close', {
+    companyId, sessionId: change.sessionId, requestId: change.decision.requestId,
+    cashRegisterBalanceEndReal: change.decision.counted, varianceReason: change.decision.reason,
+  }, 'POS drawer change failed');
 }
 
 export function useComputePosSessionTotals(organizationId: bigint) {

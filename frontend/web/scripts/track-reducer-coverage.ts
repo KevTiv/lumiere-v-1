@@ -264,7 +264,7 @@ const WEB_DETECTION_PATTERNS = {
   // useStdbCallMutation('name', ...)
   useStdbCallMutation: /useStdbCallMutation\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
   // stdbBffCommandPost('name', ...) - generated named BFF command client
-  stdbBffCommandPost: /stdbBffCommandPost\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
+  stdbBffCommandPost: /(?:stdbBffCommandPost|dispatchNamedOperation)\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
   // callReducer('name', ...) - server-side lib
   callReducerLiteral: /callReducer\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
   // callReducersBatch entries
@@ -595,7 +595,7 @@ function extractHookWrappers(): Map<string, Set<string>> {
     ...globSync('**/*.ts', { cwd: STDB_MUTATIONS_SRC, absolute: true }),
   ]
   const patterns = [
-    /\bstdbBffCommandPost\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
+    /\b(?:stdbBffCommandPost|dispatchNamedOperation)\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
     /['"]\/api\/call\/([a-z_][a-z0-9_]*)/g,
     /useAccountingCallMutation\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
     /useStdb(?:Reducer|CallMutation|ReducerWithInvalidation)?\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
@@ -603,6 +603,7 @@ function extractHookWrappers(): Map<string, Set<string>> {
   ]
 
   for (const file of files) {
+    if (/\.(?:test|spec)\.ts$/.test(file)) continue
     const content = readFileSync(file, 'utf-8')
     for (const pattern of patterns) {
       let match: RegExpExecArray | null

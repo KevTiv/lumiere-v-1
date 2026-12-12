@@ -17,7 +17,8 @@ import {
   finalizeCreateLeaveRequestParams,
   finalizeUpdateLeaveTypeParams,
 } from "../hr-params-merge"
-import type { CanonicalRecordRef } from "../operation-effect"
+import { dispatchNamedOperation } from "../../operation-dispatch"
+import { executeOperationWithCanonicalReadback, type CanonicalRecordRef } from "../operation-effect"
 import { cancellationReason, resolveLeaveStateEffect, type HrLeaveStateTag } from "../hr-leave-approval"
 import { responseErrorMessage } from "@lumiere/api-client/response-error"
 
@@ -166,21 +167,27 @@ export function useCancelApprovedLeave(
 ) {
   const qc = useQueryClient()
   return useMutation<CanonicalRecordRef, Error, { leaveId: bigint; reason: string }>({
+    retry: false,
+    networkMode: "always",
+    gcTime: 0,
     mutationFn: async ({ leaveId, reason }) => {
       const normalized = cancellationReason(reason)
       if (!normalized || leaveId <= 0n || organizationId <= 0n || companyId <= 0n) {
         throw new Error("A scoped leave request and a reason of 1 to 500 characters are required")
       }
-      const { urlPath, init } = stdbBffCommandPost("cancel_approved_leave", {
-        companyId, leaveId, reason: normalized,
+      const outcome = await executeOperationWithCanonicalReadback({
+        resolveBeforeDispatch: false,
+        dispatch: () => dispatchNamedOperation("cancel_approved_leave", {
+          companyId, leaveId, reason: normalized,
+        }, "Leave cancellation was rejected."),
+        resolveEffect: async () => resolveLeaveStateEffect(
+          await fetchQueryList("/api/query/leave-requests", unverified),
+          organizationId, companyId, leaveId, ["Cancelled"],
+        ),
       })
-      const response = await apiFetch(urlPath, init)
-      if (!response.ok) throw new Error(await responseErrorMessage(response))
-      try {
-        return await readLeaveStateEffect(organizationId, companyId, leaveId, ["Cancelled"], unverified)
-      } catch (cause) {
-        throw new Error(unverified, { cause })
-      }
+      if (outcome.kind === "rejected") throw outcome.error
+      if (outcome.kind === "outcome-unknown") throw new Error(unverified)
+      return outcome.ref
     },
     // An interrupted response may have committed the reversal. Refresh even on error.
     onSettled: () => invalidateLeaveWorklists(qc, organizationId),

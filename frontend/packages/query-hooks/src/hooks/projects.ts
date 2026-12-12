@@ -1,6 +1,7 @@
 "use client"
 
 
+import { dispatchNamedOperation } from "../operation-dispatch"
 import { projectDeliveryEffect, projectDeliveryInput, type DeliveryForm, type DeliveryProject, type DeliveryScope, type DeliveryType } from "./project-delivery"
 import { invalidateCapacity } from "./capacity-refresh"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
@@ -1004,10 +1005,9 @@ export function useQueueProjectDelivery(
     gcTime: 0,
     mutationFn: async (form: DeliveryForm) => {
       const input = projectDeliveryInput(scope, projects, allowed, form)
-      const command = stdbBffCommandPost("queue_project_delivery", input)
       const outcome = await executeOperationWithCanonicalReadback({
         resolveBeforeDispatch: false,
-        dispatch: async () => decodeOperationDispatch(await apiFetch(command.urlPath, command.init)),
+        dispatch: () => dispatchNamedOperation("queue_project_delivery", input, "Delivery was rejected."),
         resolveEffect: async () => projectDeliveryEffect(
           await fetchQueryList("/api/query/project-integration-intents", "Could not read delivery status."),
           scope,

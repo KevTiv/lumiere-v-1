@@ -1,9 +1,8 @@
 {
   "totalRustReducers": 1279,
   "productRustReducers": 1179,
-  "totalWebReducers": 871,
+  "totalWebReducers": 895,
   "missingFromWeb": [
-    "abandon_bank_statement_settlement",
     "accept_ai_provider_attempt",
     "accept_user_invite",
     "activate_pos_config",
@@ -11,7 +10,6 @@
     "add_purchase_rfq_line",
     "add_subscription_bundle_item",
     "advance_ai_run_checkpoint",
-    "allocate_payment_transaction",
     "answer_proposal_clarification",
     "append_ai_agent_run_step",
     "apply_global_migrations",
@@ -54,7 +52,6 @@
     "cancel_purchase_order",
     "cancel_purchase_requisition",
     "cancel_queue_job",
-    "cancel_replenishment_run",
     "cancel_return_order",
     "cancel_stock_package",
     "cancel_stock_picking",
@@ -66,7 +63,6 @@
     "claim_project_delivery",
     "claim_queue_job",
     "claim_reviewed_mail_delivery",
-    "cleanup_abandoned_account_move_import",
     "cleanup_stale_proposal_presence",
     "clear_document_presence",
     "clear_inventory_audit_violations",
@@ -90,8 +86,6 @@
     "configure_ai_metered_price",
     "configure_ai_spend",
     "configure_contact_identity_verification_authority",
-    "configure_manufacturing_valuation",
-    "configure_workcenter_cost_rate",
     "confirm_purchase_order",
     "confirm_return_order",
     "confirm_stock_picking",
@@ -106,9 +100,6 @@
     "create_ai_run_action_draft",
     "create_ai_skill_certification_environment",
     "create_billing_account",
-    "create_bom_byproduct",
-    "create_company_fleet_service_type",
-    "create_company_stock_location",
     "create_exchange_order_from_return",
     "create_fiscal_position",
     "create_fiscal_position_tax",
@@ -122,7 +113,6 @@
     "create_hr_skill",
     "create_incoterm",
     "create_loss_category",
-    "create_manual_account_invoice",
     "create_manual_invoice",
     "create_operational_message",
     "create_project_revenue_line",
@@ -142,7 +132,6 @@
     "create_whatsapp_business_account",
     "create_workflow_delegation",
     "create_working_calendar",
-    "create_workorder_quality_check",
     "crm_integrity_inventory",
     "deactivate_pos_config",
     "delete_ai_capability_role_grant",
@@ -175,7 +164,6 @@
     "fail_proposal_integration_intent",
     "fail_scheduled_owner_report_run",
     "fail_subscription_payment_intent",
-    "fail_workorder_quality_check",
     "finalize_embedding_job",
     "finalize_pos_order_archive",
     "finish_manufacturing_order_with_tracking",
@@ -276,7 +264,6 @@
     "register_cold_tier_service_identity",
     "register_crm_provider_principal",
     "register_queue_worker",
-    "release_document_legal_hold",
     "remove_helpdesk_team_member",
     "renew_queue_job_lease",
     "reorder_ai_run_follow_up",
@@ -286,15 +273,12 @@
     "request_embedding_job",
     "reserve_ai_metered_spend",
     "reserve_ai_spend",
-    "reset_account_move_to_draft",
     "resolve_ai_evidence_dependency",
     "resolve_ai_run_budget_park",
     "resolve_inventory_audit_violation",
     "restore_document_folder",
-    "resubmit_bank_statement_settlement",
     "resume_ai_run_checked",
     "retry_dead_letter_queue_job",
-    "reverse_bank_statement_settlement",
     "review_ai_artifact_component_links",
     "review_ai_evidence_claim",
     "review_ai_evidence_decision",
@@ -318,8 +302,6 @@
     "save_knowledge_guide",
     "save_personal_page_layout",
     "save_presentation_module",
-    "schedule_replenishment_run",
-    "scrap_finished_manufacturing_output",
     "scrap_manufacturing_material",
     "scrap_tracked_manufacturing_output",
     "seed_dev_data",
@@ -352,25 +334,21 @@
     "set_form_field_label",
     "set_google_drive_conflict_policy",
     "set_helpdesk_related_record",
-    "set_member_access",
     "set_whatsapp_primary_account",
     "set_workflow_candidate_group_member",
     "settle_ai_metered_spend",
     "settle_ai_spend",
     "share_ai_owner_agent",
     "stage_ai_workflow_node_provenance",
-    "stage_bank_statement_import",
     "steer_ai_run",
     "submit_purchase_requisition",
     "sync_external_file_to_document",
     "trash_document_folder",
     "unlock_sale_order",
     "unregister_payment_allocations",
-    "unreserve_stock_picking",
     "update_account_tax",
     "update_ai_chat_session_title",
     "update_billing_account",
-    "update_fleet_vehicle_details",
     "update_google_drive_connection",
     "update_hr_employee_skill",
     "update_hr_global_assignment",
@@ -378,7 +356,6 @@
     "update_integration_status",
     "update_knowledge_article_presence",
     "update_mail_template",
-    "update_manufacturing_order",
     "update_message_template",
     "update_owner_report_schedule",
     "update_payment_account",
@@ -390,7 +367,6 @@
     "update_resource_allocation",
     "update_sale_order_option",
     "update_statutory_id",
-    "update_stock_picking",
     "update_tax_deadlines",
     "update_user_email",
     "update_user_profile",
@@ -414,10 +390,10 @@
   ],
   "coverageModel": "matrix-hook-ui",
   "matrixStatusSummary": {
-    "backend-only": 212,
-    "reachable-ui": 866,
+    "reachable-ui": 890,
+    "backend-only": 195,
     "future-disabled": 34,
-    "command-only": 135,
+    "command-only": 128,
     "internal-intentional": 21,
     "api-only-intentional": 11
   },
@@ -606,7 +582,9 @@
         "apply_subscription_tax_settle_intent"
       ],
       "web": [
+        "abandon_bank_statement_settlement",
         "add_account_move_line",
+        "allocate_payment_transaction",
         "apply_reconciliation_rules",
         "approve_bank_statement_import",
         "approve_intercompany_transaction",
@@ -653,6 +631,7 @@
         "create_intercompany_rule",
         "create_intercompany_transaction",
         "create_invoice_from_sale_order",
+        "create_manual_account_invoice",
         "create_payment",
         "create_payment_account",
         "create_payment_fee",
@@ -702,7 +681,10 @@
         "reconcile_payment_with_invoice",
         "refresh_tax_deadline_statuses",
         "register_payment_on_invoice",
+        "reset_account_move_to_draft",
+        "resubmit_bank_statement_settlement",
         "retry_intercompany_transaction",
+        "reverse_bank_statement_settlement",
         "reverse_payment_transaction",
         "run_fx_revaluation",
         "run_fx_revaluation_batch",
@@ -712,6 +694,7 @@
         "set_consolidation_company_rate",
         "set_intercompany_rule_active",
         "setup_fiscal_calendar",
+        "stage_bank_statement_import",
         "unmatch_elimination_entry",
         "unreconciled_account_bank_statement_line",
         "update_account_account",
@@ -747,10 +730,6 @@
         "waive_tax_deadline"
       ],
       "missing": [
-        "stage_bank_statement_import",
-        "abandon_bank_statement_settlement",
-        "resubmit_bank_statement_settlement",
-        "reverse_bank_statement_settlement",
         "create_account_account",
         "backfill_consolidation_organization_ownership",
         "backfill_fiscal_period_organization_ownership",
@@ -758,15 +737,12 @@
         "apply_historical_payment_allocations",
         "backfill_intercompany_organization_ownership",
         "create_manual_invoice",
-        "reset_account_move_to_draft",
         "bill_project_milestone",
-        "create_manual_account_invoice",
         "run_accounting_ownership_backfill",
         "validate_accounting_ownership_backfill",
         "update_payment_account",
         "archive_payment_account",
         "update_payment_transaction",
-        "allocate_payment_transaction",
         "unregister_payment_allocations",
         "create_account_tax",
         "update_account_tax",
@@ -782,7 +758,7 @@
         "create_subscription_tax_settle_intent",
         "apply_subscription_tax_settle_intent"
       ],
-      "coverage": 80,
+      "coverage": 84,
       "productReducers": [
         "create_amortization_schedule",
         "recognize_amortization_line",
@@ -953,7 +929,7 @@
         "create_subscription_tax_settle_intent",
         "apply_subscription_tax_settle_intent"
       ],
-      "productCoverage": 80
+      "productCoverage": 85
     },
     "reports": {
       "rust": [
@@ -1818,6 +1794,7 @@
         "revoke_permission",
         "set_company_country_pack",
         "set_company_vertical_pack",
+        "set_member_access",
         "update_company",
         "update_company_address",
         "update_company_business",
@@ -1828,7 +1805,6 @@
       ],
       "missing": [
         "archive_ai_chat_session",
-        "set_member_access",
         "create_billing_account",
         "update_billing_account",
         "set_billing_status",
@@ -1857,7 +1833,7 @@
         "set_whatsapp_primary_account",
         "delete_whatsapp_business_account"
       ],
-      "coverage": 43,
+      "coverage": 45,
       "productReducers": [
         "archive_ai_chat_session",
         "set_member_access",
@@ -1903,7 +1879,7 @@
         "set_whatsapp_primary_account",
         "delete_whatsapp_business_account"
       ],
-      "productCoverage": 47
+      "productCoverage": 49
     },
     "documents": {
       "rust": [
@@ -1994,6 +1970,7 @@
         "lock_knowledge_article",
         "purge_reviewed_expired_documents",
         "record_document_view",
+        "release_document_legal_hold",
         "remove_article_member",
         "restore_document",
         "schedule_document_retention_purge",
@@ -2025,7 +2002,6 @@
         "restore_document_folder",
         "nominate_knowledge_guide",
         "save_knowledge_guide",
-        "release_document_legal_hold",
         "clear_document_presence",
         "update_knowledge_article_presence",
         "clear_knowledge_article_presence",
@@ -2034,7 +2010,7 @@
         "update_mail_template",
         "claim_reviewed_mail_delivery"
       ],
-      "coverage": 61,
+      "coverage": 62,
       "productReducers": [
         "acknowledge_insight",
         "create_document_processing_job",
@@ -2096,7 +2072,7 @@
         "update_mail_template",
         "claim_reviewed_mail_delivery"
       ],
-      "productCoverage": 59
+      "productCoverage": 61
     },
     "forms": {
       "rust": [
@@ -2692,6 +2668,7 @@
         "assign_stock_move",
         "block_serial",
         "cancel_quality_alert",
+        "cancel_replenishment_run",
         "cancel_stock_move",
         "complete_picking_wave",
         "confirm_stock_move",
@@ -2699,6 +2676,7 @@
         "create_adjustment_reason",
         "create_barcode_nomenclature",
         "create_barcode_rule",
+        "create_company_stock_location",
         "create_cycle_count_plan",
         "create_inventory_adjustment",
         "create_inventory_close",
@@ -2785,9 +2763,11 @@
         "run_cartonization",
         "run_inventory_close",
         "run_traceability_report",
+        "schedule_replenishment_run",
         "solve_quality_alert",
         "start_cycle_count_session",
         "start_quality_check",
+        "unreserve_stock_picking",
         "unreserve_stock_quant",
         "update_barcode_nomenclature",
         "update_barcode_rule",
@@ -2803,6 +2783,7 @@
         "update_quality_team",
         "update_stock_inventory_state",
         "update_stock_location",
+        "update_stock_picking",
         "update_stock_production_lot",
         "update_stock_production_serial",
         "update_stock_quant_quantity",
@@ -2820,22 +2801,17 @@
         "create_stock_package",
         "pack_moves_into_package",
         "cancel_stock_package",
-        "schedule_replenishment_run",
-        "cancel_replenishment_run",
         "run_scheduled_replenishment",
         "confirm_stock_picking",
         "assign_stock_picking",
-        "unreserve_stock_picking",
         "validate_stock_picking",
         "validate_stock_picking_backorder",
         "cancel_stock_picking",
-        "update_stock_picking",
-        "create_company_stock_location",
         "create_warehouse_3d_zone",
         "update_warehouse_3d_zone",
         "delete_warehouse_3d_zone"
       ],
-      "coverage": 88,
+      "coverage": 91,
       "productReducers": [
         "create_uom_category",
         "create_uom",
@@ -2977,7 +2953,7 @@
         "fail_warehouse_sync_intent",
         "link_device_to_quality_check"
       ],
-      "productCoverage": 88
+      "productCoverage": 91
     },
     "calendar": {
       "rust": [
@@ -3040,6 +3016,7 @@
         "import_workflow_csv"
       ],
       "web": [
+        "cleanup_abandoned_account_move_import",
         "delete_import_mapping_template",
         "finalize_import_assistant_job",
         "import_account_csv",
@@ -3077,10 +3054,9 @@
         "save_import_mapping_template"
       ],
       "missing": [
-        "import_csv_tracked",
-        "cleanup_abandoned_account_move_import"
+        "import_csv_tracked"
       ],
-      "coverage": 95,
+      "coverage": 97,
       "productReducers": [
         "save_import_mapping_template",
         "delete_import_mapping_template",
@@ -3088,7 +3064,7 @@
         "cleanup_abandoned_account_move_import",
         "rollback_import_job"
       ],
-      "productCoverage": 80
+      "productCoverage": 100
     },
     "helpdesk": {
       "rust": [
@@ -3412,15 +3388,20 @@
         "check_mo_availability",
         "complete_productivity_log",
         "compute_bom_cost",
+        "configure_manufacturing_valuation",
+        "configure_workcenter_cost_rate",
         "confirm_manufacturing_order",
         "consume_mo_materials",
         "create_bom",
+        "create_bom_byproduct",
         "create_manufacturing_order",
         "create_routing_workcenter",
         "create_workcenter",
         "create_workorder",
+        "create_workorder_quality_check",
         "delete_bom",
         "explode_bom",
+        "fail_workorder_quality_check",
         "finish_manufacturing_order",
         "finish_workorder",
         "import_bom_csv",
@@ -3429,27 +3410,22 @@
         "link_device_to_workcenter",
         "log_workcenter_productivity",
         "produce_manufacturing_order",
+        "scrap_finished_manufacturing_output",
         "start_manufacturing_order",
         "start_workorder",
         "unblock_workcenter",
         "update_bom",
+        "update_manufacturing_order",
         "update_workcenter"
       ],
       "missing": [
-        "create_workorder_quality_check",
-        "fail_workorder_quality_check",
-        "create_bom_byproduct",
         "set_bom_operations",
-        "configure_workcenter_cost_rate",
-        "configure_manufacturing_valuation",
-        "update_manufacturing_order",
         "finish_manufacturing_order_with_tracking",
-        "scrap_finished_manufacturing_output",
         "scrap_tracked_manufacturing_output",
         "scrap_manufacturing_material",
         "create_loss_category"
       ],
-      "coverage": 69,
+      "coverage": 87,
       "productReducers": [
         "create_workorder_quality_check",
         "fail_workorder_quality_check",
@@ -3488,7 +3464,7 @@
         "log_workcenter_productivity",
         "complete_productivity_log"
       ],
-      "productCoverage": 67
+      "productCoverage": 86
     },
     "subscriptions": {
       "rust": [
@@ -3725,18 +3701,18 @@
         "record_fleet_inspection"
       ],
       "web": [
+        "create_company_fleet_service_type",
         "create_fleet_vehicle",
         "record_fleet_inspection",
         "record_fleet_service",
         "update_fleet_vehicle",
+        "update_fleet_vehicle_details",
         "update_vehicle_position"
       ],
       "missing": [
-        "create_fleet_vehicle_service_type",
-        "create_company_fleet_service_type",
-        "update_fleet_vehicle_details"
+        "create_fleet_vehicle_service_type"
       ],
-      "coverage": 63,
+      "coverage": 88,
       "productReducers": [
         "create_fleet_vehicle",
         "create_fleet_vehicle_service_type",
@@ -3747,7 +3723,7 @@
         "record_fleet_service",
         "record_fleet_inspection"
       ],
-      "productCoverage": 63
+      "productCoverage": 88
     },
     "sales": {
       "rust": [
@@ -4607,7 +4583,7 @@
     "useStdbReducer": 3,
     "useStdbReducerWithInvalidation": 2,
     "useStdbCallMutation": 1,
-    "stdbBffCommandPost": 875,
+    "stdbBffCommandPost": 893,
     "callReducerLiteral": 5,
     "callReducersBatch": 3,
     "stdbBrowserCommand": 21,
