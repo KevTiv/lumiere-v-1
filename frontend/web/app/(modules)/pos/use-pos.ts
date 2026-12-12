@@ -56,6 +56,7 @@ export interface UsePOSReturn {
     sessionId: string;
     setSessionId: (id: string) => void;
     paymentMethods: RegisterMethod[];
+    paymentMethodsLoading: boolean;
     amountScale: number;
     postReceipts: boolean;
     currency: string | null;
@@ -155,7 +156,7 @@ export function usePOS(
   const { data: warehouses = [] } = useWarehouses(organizationId, undefined, readSetup, companyId);
   const { data: journals = [] } = useAccountJournals(organizationId, { enabled: readSetup });
   const { data: pricelists = [] } = usePricelists(organizationId);
-  const { data: paymentRows = [] } = usePosPaymentMethods(companyId);
+  const { data: paymentRows = [], isLoading: paymentMethodsLoading } = usePosPaymentMethods(companyId);
   const { data: currencies = [] } = useCurrencies();
   const [posLifecycleError, setPosLifecycleError] = useState<string | null>(
     null,
@@ -521,6 +522,7 @@ export function usePOS(
       sessionId: registerSession ? String(registerSession.id) : '',
       setSessionId,
       paymentMethods,
+      paymentMethodsLoading,
       currency,
       amountScale,
       postReceipts,
