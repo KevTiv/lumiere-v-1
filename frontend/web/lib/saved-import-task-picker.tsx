@@ -60,7 +60,7 @@ export function SavedImportTaskPicker({
     <section
       id="continue-import"
       tabIndex={-1}
-      className="min-w-0 scroll-mt-6 space-y-3 rounded-lg border p-4"
+      className="min-w-0 scroll-mt-6 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"
       aria-label={t("settings.importTask.savedTasks", {
         defaultValue: "Saved import tasks",
       })}
@@ -93,7 +93,7 @@ export function SavedImportTaskPicker({
         <label className="flex w-fit max-w-full flex-wrap items-center gap-2 text-sm">
           {t("settings.importOperator.filter")}
           <select
-            className="min-h-9 rounded-md border bg-background px-2 py-1 focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-h-(--control-height) rounded-(--control-radius) border bg-background px-2 py-1 focus-visible:ring-2 focus-visible:ring-ring"
             value={queue}
             onChange={event => setQueue(event.currentTarget.value as SavedImportQueue | "all")}
           >

@@ -84,9 +84,9 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
     </div>
   }
   function metric(title: string, state: ModuleDataState, value: number | undefined, hint: ReactNode, testId: string) {
-    return <div className="min-w-0 space-y-3 p-4 sm:p-5" data-testid={testId}>
+    return <div className="min-w-0 space-y-3 p-(--panel-padding)" data-testid={testId}>
       <h3 className="text-xs font-medium leading-5 text-muted-foreground">{title}</h3>
-      {state.status === "ready" && value !== undefined ? <><p className={`${workspaceStyles.metricValue} break-words text-xl sm:text-2xl`}>{money(value)}</p>{hint}</> : <ReadNotice state={state} />}
+      {state.status === "ready" && value !== undefined ? <><p className={`${workspaceStyles.metricValue} break-words text-(length:--metric-size) leading-tight`}>{money(value)}</p>{hint}</> : <ReadNotice state={state} />}
     </div>
   }
   function chart(widget: ChartWidget, state: ModuleDataState, hint: string, table: ReactNode, sourceModel = "account_move") {
@@ -101,7 +101,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
       startMs: widget.id === "insight-aging" ? undefined : model.startMs ?? undefined,
       endMs: widget.id === "insight-aging" ? undefined : model.endMs ?? undefined,
     })
-    return <section className={`${workspaceStyles.surface} min-w-0 p-4 sm:p-5`} aria-label={title} data-testid={widget.id}>
+    return <section className={`${workspaceStyles.surface} min-w-0 p-(--panel-padding)`} aria-label={title} data-testid={widget.id}>
       <p className="mb-3 text-xs leading-5 text-muted-foreground">{hint}</p>
       {state.status === "ready" ? <>
         <DashboardWidgetRenderer widget={{ ...widget, title, useCard: false }} widthClass="min-w-0" exportProvenance={provenance} emptyMessage={t(sourceModel === "crossovered_budget" && model.budgets.value?.length === 0 ? "accounting.insights.noBudgets" : "accounting.insights.zeroAmounts")} />
@@ -114,10 +114,10 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
       </> : <><h3 className={`${workspaceStyles.sectionTitle} mb-3`}>{title}</h3><ReadNotice state={state} /></>}
     </section>
   }
-  const dayMetric = (title: string, value: number | null | undefined, hint: string, testId: string) => <div className="min-w-0 space-y-3 p-4 sm:p-5" data-testid={testId}>
+  const dayMetric = (title: string, value: number | null | undefined, hint: string, testId: string) => <div className="min-w-0 space-y-3 p-(--panel-padding)" data-testid={testId}>
     <h3 className="text-xs font-medium leading-5 text-muted-foreground">{title}</h3>
     {model.turnover.state.status === "ready" && value !== undefined
-      ? <><p className={`${workspaceStyles.metricValue} break-words text-xl sm:text-2xl`}>{value === null ? "—" : t("accounting.insights.daysValue", { count: Math.round(value) })}</p><p className="text-xs leading-5 text-muted-foreground">{model.days === null ? t("accounting.insights.allDuration") : value === null ? t("accounting.insights.noPostings") : hint}</p></>
+      ? <><p className={`${workspaceStyles.metricValue} break-words text-(length:--metric-size) leading-tight`}>{value === null ? "—" : t("accounting.insights.daysValue", { count: Math.round(value) })}</p><p className="text-xs leading-5 text-muted-foreground">{model.days === null ? t("accounting.insights.allDuration") : value === null ? t("accounting.insights.noPostings") : hint}</p></>
       : <ReadNotice state={model.turnover.state} />}
   </div>
   const head = (first: string, left: string, right: string) => <thead><tr className="border-b"><th scope="col" className="py-3 pr-3 text-left font-medium">{first}</th><th scope="col" className="px-2 py-3 font-medium">{left}</th><th scope="col" className="pl-2 py-3 font-medium">{right}</th></tr></thead>
@@ -140,8 +140,8 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
   const budgets: BarChartWidget = { id: "insight-budgets", type: "bar-chart", width: "full", title: t("accounting.insights.budgetTitle"), data: { categoryKey: "budget", series: [{ name: plannedLabel, color: "hsl(var(--chart-1))" }, { name: actualLabel, color: "hsl(var(--chart-2))" }], values: (model.budgets.value ?? []).slice(0, 8).map((point) => ({ budget: `#${point.id}`, [plannedLabel]: point.planned, [actualLabel]: point.actual })) } }
 
   return <div className="min-w-0 space-y-5 [&_button]:min-h-11 [&_button]:min-w-11 [&_summary]:min-h-11" data-testid="accountant-insights">
-    <section aria-labelledby="financial-overview-title" className="space-y-4">
-      <div className="flex min-w-0 flex-col justify-between gap-4 xl:flex-row xl:items-end">
+    <section aria-labelledby="financial-overview-title" className="space-y-(--section-gap)">
+      <div className="flex min-w-0 flex-col justify-between gap-(--section-gap) xl:flex-row xl:items-end">
         <div className="space-y-1"><h2 id="financial-overview-title" className="flex scroll-mt-24 items-center gap-2 text-lg font-semibold tracking-tight"><ChartNoAxesCombined className="size-5 text-primary" aria-hidden="true" />{t("accounting.insights.title")}</h2><p className={workspaceStyles.sectionDescription}>{t("accounting.insights.description")}</p></div>
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
           <label className="min-w-0 space-y-1 text-xs font-medium"><span>{t("accounting.insights.currency")}</span><Select
@@ -187,13 +187,13 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
       </div>
       <p className="text-xs leading-5 text-muted-foreground">{t("accounting.insights.basisHint")}</p>
     </section>
-    <section aria-labelledby="accounting-insights-title" className="space-y-4">
+    <section aria-labelledby="accounting-insights-title" className="space-y-(--section-gap)">
       <h2 id="accounting-insights-title" className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("accounting.insights.insightsTitle")}</h2>
       {chart(trend, model.period.state, t("accounting.insights.historyTrendHint"), <>{head(t("common.historyPeriod.label"), invoiceLabel, billLabel)}<TableBody>{model.period.value?.months.map((point) => <tr key={point.startMs} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{month(point.startMs)}</th><td className="px-2 py-3">{money(point.invoices)}</td><td className="pl-2 py-3">{money(point.bills)}</td></tr>)}</TableBody></>)}
       {chart(bankBalance, model.cash.state, t("accounting.insights.historyBankHint"), <>
         <thead><tr className="border-b"><th scope="col" className="py-3 pr-3 text-left font-medium">{t("common.historyPeriod.label")}</th><th scope="col" className="pl-2 py-3 font-medium">{balanceLabel}</th></tr></thead>
         <TableBody>{model.cash.value?.months.map((point) => <tr key={point.startMs} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{point.label}</th><td className="pl-2 py-3">{point.balance === null ? "—" : money(point.balance)}</td></tr>)}</TableBody></>, "account_bank_statement")}
-      <div className="grid min-w-0 gap-5 xl:grid-cols-2">
+      <div className="grid min-w-0 gap-(--section-gap) xl:grid-cols-2">
         {chart(aging, model.aging.state, t("accounting.insights.agingHint"), <>
           {head(t("accounting.insights.daysOverdue"), invoiceLabel, billLabel)}
           <TableBody>{model.aging.value?.map((point) => (

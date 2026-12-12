@@ -10,6 +10,7 @@ for (const width of [320, 390, 768, 1440]) {
     page.on("request", (request) => {
       if (new URL(request.url()).pathname.startsWith("/api/")) apiRequests.push(request.url())
     })
+    await page.addInitScript(() => localStorage.setItem("lumiere-density", "comfortable"))
     await page.goto("/list-toolbar", { waitUntil: "domcontentloaded" })
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true)
     // SSR is visible before cold client chunks finish loading. Give hydration its
@@ -110,6 +111,7 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
 
     test("toolbar peers, sort targets, row menus and finance rows keep their geometry", async ({ page }) => {
       test.setTimeout(90_000)
+      await page.addInitScript(() => localStorage.setItem("lumiere-density", "comfortable"))
       await page.goto("/list-toolbar", { waitUntil: "domcontentloaded" })
       await expect(page.getByTestId("toolbar-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
       expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(hasTouch)

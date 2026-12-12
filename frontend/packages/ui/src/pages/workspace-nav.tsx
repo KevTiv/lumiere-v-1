@@ -38,7 +38,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
   }
 
   return (
-    <div className="min-w-0 space-y-2" data-testid={`module-tabs-${moduleId}`}>
+    <div className="min-w-0 space-y-(--control-gap)" data-testid={`module-tabs-${moduleId}`}>
       <nav aria-label={config.label ?? "Workspaces"} className={workspaceStyles.workspaceNav} data-ui="workspace-nav">
         {workspaces.map((workspace) => (
           <a
@@ -84,7 +84,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
                   {group.tabs.map((tab) => (
                     <DropdownMenuItem
                       key={tab.id}
-                      className="min-h-11"
+                      className="min-h-(--control-height) whitespace-normal [overflow-wrap:anywhere] pointer-coarse:min-h-11"
                       closeOnClick={false}
                       render={
                         <a

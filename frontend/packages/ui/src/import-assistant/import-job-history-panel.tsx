@@ -31,7 +31,7 @@ export function ImportJobHistoryPanel({
   if (jobs.length <= 1) return null
 
   return (
-    <div className="space-y-2 rounded-md border border-border p-4">
+    <div className="space-y-2 rounded-md border border-border p-(--panel-padding)">
       <p className="text-sm font-medium">{t("common.importAssistant.jobHistoryTitle")}</p>
       <ul className="space-y-2">
         {jobs.map((job) => {

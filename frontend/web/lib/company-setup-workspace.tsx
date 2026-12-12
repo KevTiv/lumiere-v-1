@@ -235,12 +235,12 @@ export function CompanySetupWorkspace({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-(--section-gap)">
       <div className="max-w-lg space-y-2">
         <Label htmlFor="setup-company">Company to set up</Label>
         <select
           id="setup-company"
-          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+          className="h-(--control-height) w-full rounded-(--control-radius) border border-input bg-background px-3 text-sm"
           value={companyId}
           onChange={(event) => setSelection(event.target.value)}
         >

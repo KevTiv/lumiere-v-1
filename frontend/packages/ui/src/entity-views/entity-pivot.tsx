@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { cn } from "../lib/utils"
 import type { EntityColumn, EntityPivotConfig, EntityTableConfig } from "../lib/entity-view-types"
@@ -129,30 +129,27 @@ export function EntityPivotView({
     downloadCsv(`pivot-${groupKey}`, rowsToCsv(headers, csvRows))
   }
 
-  const cellContent = (cell: PivotCell | undefined) =>
-    cell
-      ? [
-          <TableCell key="count" className="text-right tabular-nums">{cell.count}</TableCell>,
-          ...measures.map((column, index) => (
-            <TableCell key={column.key} className="text-right tabular-nums">
-              {money(cell.sums[index] ?? 0, column)}
-            </TableCell>
-          )),
-        ]
-      : [
-          <TableCell key="count" className="text-right text-muted-foreground">—</TableCell>,
-          ...measures.map((column) => (
-            <TableCell key={column.key} className="text-right text-muted-foreground">—</TableCell>
-          )),
-        ]
+  const cellContent = (cell: PivotCell | undefined, group?: string) => {
+    const style = cell ? "text-right tabular-nums" : "text-right text-muted-foreground"
+    return (
+      <Fragment key={group}>
+        <TableCell className={style}>{cell?.count ?? "—"}</TableCell>
+        {measures.map((column, index) => (
+          <TableCell key={column.key} className={style}>
+            {cell ? money(cell.sums[index] ?? 0, column) : "—"}
+          </TableCell>
+        ))}
+      </Fragment>
+    )
+  }
 
   const headSpan = 1 + measures.length
   const firstMeasure = measures[0]
   const maxBar = Math.max(0, ...result.rows.map((row) => row.total.sums[0] ?? 0))
 
   return (
-    <div className={cn("@container/entity-pivot min-w-0 space-y-4", className)} data-testid="entity-pivot">
-      <div className="flex flex-wrap items-center gap-3 text-sm">
+    <div className={cn("@container/entity-pivot min-w-0 space-y-(--section-gap)", className)} data-testid="entity-pivot">
+      <div className="flex flex-wrap items-center gap-(--control-gap) text-sm">
         <label className="flex max-w-full flex-wrap items-center gap-2">
           <span className="text-muted-foreground">{labels.groupBy}</span>
           <Select value={groupKey} onValueChange={setGroupKey}>
@@ -244,7 +241,7 @@ export function EntityPivotView({
               {result.rows.map((row) => (
                 <TableRow key={row.value} data-testid={`entity-pivot-row-${row.value}`}>
                   <TableCell className="font-medium">{row.label}</TableCell>
-                  {result.columns.flatMap((column) => cellContent(row.cells[column.value]))}
+                  {result.columns.map((column) => cellContent(row.cells[column.value], column.value))}
                   {cellContent(row.total)}
                 </TableRow>
               ))}
@@ -252,7 +249,7 @@ export function EntityPivotView({
             <TableFooter>
               <TableRow className="font-semibold" data-testid="entity-pivot-total">
                 <TableCell>{labels.total}</TableCell>
-                {result.columns.flatMap((column) => cellContent(result.columnTotals[column.value]))}
+                {result.columns.map((column) => cellContent(result.columnTotals[column.value], column.value))}
                 {cellContent(result.total)}
               </TableRow>
             </TableFooter>

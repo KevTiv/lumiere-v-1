@@ -135,7 +135,7 @@ export function SavedImportTaskIntake({
     <section
       id="start-import"
       tabIndex={-1}
-      className="min-w-0 scroll-mt-6 space-y-3 rounded-lg border p-4"
+      className="min-w-0 scroll-mt-6 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"
       aria-busy={busy}
     >
       <h2 className="font-semibold">

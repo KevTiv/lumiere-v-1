@@ -35,7 +35,7 @@ import {
   type FormConfig,
 } from '@lumiere/ui';
 import { Badge } from '@lumiere/ui/components/badge';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import { canUseModuleData } from '@lumiere/ui/lib/module-data-state';
@@ -175,11 +175,11 @@ function VehiclePageLoaded({
     if (workspace.states.vehicles.status === 'partial') return <ModuleDataNotice state={workspace.states.vehicles} />;
     if (workspace.states.vehicles.status === 'loading') {
       return (
-        <div className="space-y-4" data-testid="vehicle-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-full max-w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="vehicle-page-loading"
+        />
       );
     }
     return (
@@ -303,7 +303,7 @@ function VehiclePageLoaded({
             id: 'overview',
             label: t('common.overview', { defaultValue: 'Overview' }),
             content: (
-              <div className="space-y-6">
+              <div className="space-y-(--group-gap)">
                 <EntityDetail config={detailConfig} data={vehicle} />
                 <div className="grid items-start gap-4 xl:grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))]">
                   <VehicleLocationMap vehicle={vehicle as unknown as Row} />

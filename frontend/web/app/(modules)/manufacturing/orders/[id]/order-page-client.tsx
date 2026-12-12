@@ -32,7 +32,7 @@ import type { EntityAction, EntityTableConfig } from '@lumiere/ui';
 import { Badge } from '@lumiere/ui/components/badge';
 import { useConfirmDialog } from '@lumiere/ui/hooks/use-confirm-dialog';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import { parseStrictU64 } from '@lumiere/erp-shared/u64';
@@ -197,11 +197,11 @@ function ManufacturingOrderPageLoaded({
     }
     if (productionsRead.state.status === 'loading' || activeCompanyReady === false) {
       return (
-        <div className="space-y-4" data-testid="manufacturing-order-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="manufacturing-order-page-loading"
+        />
       );
     }
     return (
@@ -457,7 +457,7 @@ function ManufacturingOrderPageLoaded({
           {
             id: 'overview',
             label: t('common.overview', { defaultValue: 'Overview' }),
-            content: <div className="space-y-6"><EntityDetail config={detailConfig} data={order} /><ManufacturingCostReadback organizationId={orgId} companyId={operatingCompanyId} productionId={id} /></div>,
+            content: <div className="space-y-(--group-gap)"><EntityDetail config={detailConfig} data={order} /><ManufacturingCostReadback organizationId={orgId} companyId={operatingCompanyId} productionId={id} /></div>,
           },
           {
             id: 'materials',

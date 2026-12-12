@@ -35,7 +35,7 @@ const baseConfig: EntityTableConfig = {
     { key: "total", label: "Total", sortable: true },
     { key: "state", label: "State" },
   ],
-  filters: [{ key: "state", label: "State", options: [{ value: "Draft", label: "Draft" }] }],
+  filters: [{ key: "state", label: "State", type: "select", options: [{ value: "Draft", label: "Draft" }] }],
 }
 
 const rows: EntityRow[] = [
@@ -110,6 +110,16 @@ describe("EntityTable sorting", () => {
 })
 
 describe("EntityTable search and filters", () => {
+  it("only offers More on a search-only list when an action is available", () => {
+    renderTable({ columns: [{ key: "name", label: "Name" }], filters: [] })
+    expect(screen.queryByTestId("list-actions-toggle")).toBeNull()
+    fireEvent.change(screen.getByRole("textbox", { name: "Search records" }), { target: { value: "Alpha" } })
+    fireEvent.click(screen.getByTestId("list-actions-toggle"))
+    fireEvent.click(screen.getByTestId("entity-clear-filters"))
+    expect(screen.queryByTestId("list-actions-toggle")).toBeNull()
+    expect(drawnIds()).toHaveLength(3)
+  })
+
   it("searches the search keys, including one that is not a column", () => {
     renderTable()
 

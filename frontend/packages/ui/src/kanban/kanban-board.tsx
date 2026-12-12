@@ -181,13 +181,13 @@ export function KanbanBoard<T extends object = EntityRow>({
       onDragEnd={handleDragEnd}
       onDragCancel={clearDrag}
     >
-      <div className={cn("overflow-x-auto pb-4", className)}>
+      <div className={cn("overflow-x-auto pb-(--section-gap)", className)}>
         {moveError ? (
           <p role="alert" className="mb-3 text-sm text-destructive">
             {moveError}
           </p>
         ) : null}
-        <div className="flex gap-4 min-h-[420px]" data-testid="kanban-board">
+        <div className="flex gap-(--section-gap) min-h-[420px]" data-testid="kanban-board">
           {columns.map((column) => {
             const columnItems = itemsByColumn.get(column.id) ?? []
             return (

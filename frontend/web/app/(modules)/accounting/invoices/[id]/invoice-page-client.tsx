@@ -65,7 +65,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton, Skeleton } from '@lumiere/ui/components/skeleton';
 import { InvoiceDocument, formatInvoiceMoney, readInvoiceDocumentContent, resolveDraftInvoiceDocument } from '../../../../../../packages/ui/src/accounting-components/invoice-document';
 import { ModuleDataNotice } from '../../../../../../packages/ui/src/pages/module-data-notice';
 import { mergeModuleStates, moduleCollection } from '@lumiere/ui/lib/module-data-state';
@@ -161,7 +161,7 @@ function InvoicePageCompany(props: InvoicePageClientProps & { organizationId: nu
   if (operatingCompanyId != null) retainedCompany.current = operatingCompanyId;
   if (retainedCompany.current == null) {
     return (
-      <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground" role="status">
+      <div className="rounded-lg border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">
         Select an active company to open this document.
       </div>
     );
@@ -387,18 +387,22 @@ function InvoicePageLoaded({
     labelOf: (row) => String(row.name || row.id),
   });
 
-  if (!companyAvailable) return <>{emailDialog}{emailRecoveryButton}<div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground" role="status">Select an active company to open this document. Any original email queue review has been retained.</div></>;
+  if (!companyAvailable) return <>{emailDialog}{emailRecoveryButton}<div className="rounded-lg border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">Select an active company to open this document. Any original email queue review has been retained.</div></>;
   if (!move) {
     if (movesRead.state.status !== 'ready' && movesRead.state.status !== 'loading') {
       return <>{emailDialog}{emailRecoveryButton}<ModuleDataNotice state={movesRead.state} /></>;
     }
     if (movesRead.state.status === 'loading') {
       return (
-        <>{emailDialog}{emailRecoveryButton}<div className="space-y-4" data-testid="invoice-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-full max-w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div></>
+        <>
+          {emailDialog}
+          {emailRecoveryButton}
+          <PageSkeleton
+            kind="record"
+            aria-label={t('common.loading')}
+            data-testid="invoice-page-loading"
+          />
+        </>
       );
     }
     return (
@@ -873,7 +877,7 @@ function InvoicePageLoaded({
             id: 'overview',
             label: t('common.overview', { defaultValue: 'Overview' }),
             content: (
-              <div className="space-y-6" data-testid="invoice-financial-overview">
+              <div className="space-y-(--group-gap)" data-testid="invoice-financial-overview">
                 <div className="grid gap-3 sm:grid-cols-3">
                   {[
                     { label: t('accounting.invoices.total', { defaultValue: 'Document total' }), value: money(total) },
@@ -893,7 +897,7 @@ function InvoicePageLoaded({
                   initialView="edit"
                   editorLabel={t('financeReview.savedDetails', { defaultValue: 'Saved details' })}
                   previewLabel={t('financeReview.sourceTitle', { defaultValue: 'Source document' })}
-                  editor={<div className="min-w-0 space-y-6">
+                  editor={<div className="min-w-0 space-y-(--group-gap)">
                   <div className="min-w-0 space-y-4 rounded-xl bg-muted/40 p-3 sm:p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                       <h2 className="text-sm font-medium">{t('accounting.invoices.documentPreview', { defaultValue: 'Document preview' })}</h2>
@@ -960,7 +964,7 @@ function InvoicePageLoaded({
             id: 'discussion',
             label: t('accounting.invoices.discussion', { defaultValue: 'Discussion' }),
             content: (
-              <div className="grid gap-6 lg:grid-cols-2" data-testid="invoice-discussion">
+              <div className="grid gap-(--group-gap) lg:grid-cols-2" data-testid="invoice-discussion">
                 <RecordChatter
                   organizationId={organizationId}
                   resModel="account_move"

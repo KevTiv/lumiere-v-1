@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { KanbanBoard } from "@lumiere/ui/kanban/kanban-board"
 import { KanbanCardContent } from "@lumiere/ui/kanban/kanban-card"
 import { Badge } from "@lumiere/ui/components/badge"
@@ -592,7 +593,7 @@ export function WorkflowWorkContent({
       ) : (
         <>
           {rows.length === 0 && (
-            <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
+            <p className={workspaceStyles.emptyNotice}>
               {query.hasNextPage
                 ? t("workBoard.moreToSearch")
                 : t("workBoard.empty")}

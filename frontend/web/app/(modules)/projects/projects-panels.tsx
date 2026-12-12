@@ -51,7 +51,7 @@ export function ProjectGanttPanel({
   const rowsPager = usePagedRows(rows)
 
   return (
-    <div className="space-y-4 p-1">
+    <div className="space-y-(--section-gap) p-1">
       <div>
         <h2 className="text-lg font-semibold">{t("projects.gantt.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("projects.gantt.description")}</p>
@@ -195,7 +195,7 @@ export function ResourceAllocationPanel({
   const capacityPager = usePagedRows(capacityRows)
 
   return (
-    <div className="space-y-6 p-1">
+    <div className="space-y-(--group-gap) p-1">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{t("projects.resourceAllocation.title")}</h2>
@@ -325,7 +325,7 @@ export function ResourceUtilisationPanel({
   const rowsPager = usePagedRows(rows)
 
   return (
-    <div className="space-y-4 p-1" data-testid="proj-utilisation-panel">
+    <div className="space-y-(--section-gap) p-1" data-testid="proj-utilisation-panel">
       <div>
         <h2 className="text-lg font-semibold">Utilisation</h2>
         <p className="text-sm text-muted-foreground">

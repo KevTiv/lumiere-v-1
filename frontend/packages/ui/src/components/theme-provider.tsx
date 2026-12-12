@@ -1,12 +1,19 @@
 "use client";
 
 import { readPreference, writePreference } from "../lib/theme-storage";
+import {
+  COMPACT_DESKTOP_QUERY,
+  DENSITY_STORAGE_KEY,
+  parseDensity,
+  type Density,
+} from "../lib/workspace-density";
 
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useState,
   type ReactNode,
 } from "react";
@@ -16,7 +23,7 @@ export type Theme = "light" | "dark" | "system";
 export type PaletteId = "default" | "ocean";
 
 export type ShellId = "default" | "css-art";
-export type Density = "comfortable" | "compact";
+export type { Density } from "../lib/workspace-density";
 
 export interface ThemeContextValue {
   theme: Theme;
@@ -35,9 +42,6 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 const STORAGE_KEY = "lumiere-theme";
 const PALETTE_STORAGE_KEY = "lumiere-palette";
 const SHELL_STORAGE_KEY = "lumiere-shell";
-const DENSITY_STORAGE_KEY = "lumiere-density";
-
-
 
 function applyTheme(resolved: "light" | "dark") {
   const root = document.documentElement;
@@ -87,7 +91,9 @@ export function ThemeProvider({
   const [theme, setThemeState] = useState<Theme>(defaultTheme);
   const [palette, setPaletteState] = useState<PaletteId>(defaultPalette);
   const [shell, setShellState] = useState<ShellId>(defaultShell);
-  const [density, setDensityState] = useState<Density>("comfortable");
+  const [densityChoice, setDensityChoice] = useState<Density>();
+  const [automaticDensity, setAutomaticDensity] = useState<Density>();
+  const density = densityChoice ?? automaticDensity;
   const [systemTheme, setSystemTheme] = useState<"light" | "dark">("light");
 
   const resolvedTheme: "light" | "dark" = theme === "system" ? systemTheme : theme;
@@ -101,8 +107,6 @@ export function ThemeProvider({
     if (storedPalette !== null) setPaletteState(parsePalette(storedPalette));
     const storedShell = readPreference(shellStorageKey);
     if (storedShell !== null) setShellState(parseShell(storedShell));
-    const storedDensity = readPreference(DENSITY_STORAGE_KEY);
-    if (storedDensity === "compact" || storedDensity === "comfortable") setDensityState(storedDensity);
   }, [storageKey, paletteStorageKey, shellStorageKey]);
 
   useEffect(() => {
@@ -117,9 +121,27 @@ export function ThemeProvider({
     applyShell(shell);
   }, [shell]);
 
-  useEffect(() => {
-    document.documentElement.dataset.density = density;
-  }, [density]);
+  useLayoutEffect(() => {
+    if (densityChoice) return;
+    const saved = parseDensity(readPreference(DENSITY_STORAGE_KEY));
+    if (saved) {
+      setDensityChoice(saved);
+      return;
+    }
+    const desktop = window.matchMedia(COMPACT_DESKTOP_QUERY);
+    const update = () => setAutomaticDensity(desktop.matches ? "compact" : "comfortable");
+    update();
+    desktop.addEventListener("change", update);
+    return () => desktop.removeEventListener("change", update);
+  }, [densityChoice]);
+
+  useLayoutEffect(() => {
+    // Keep the pre-hydration attributes until preferences have actually loaded.
+    if (!density) return;
+    const root = document.documentElement;
+    root.toggleAttribute("data-density-auto", !densityChoice);
+    root.dataset.density = density;
+  }, [density, densityChoice]);
 
   useEffect(() => {
     if (theme !== "system") return;
@@ -156,7 +178,7 @@ export function ThemeProvider({
 
   const setDensity = useCallback((next: Density) => {
     writePreference(DENSITY_STORAGE_KEY, next);
-    setDensityState(next);
+    setDensityChoice(next);
   }, []);
 
   return (
@@ -169,7 +191,7 @@ export function ThemeProvider({
         setPalette,
         shell,
         setShell,
-        density,
+        density: density ?? "comfortable",
         setDensity,
       }}
     >

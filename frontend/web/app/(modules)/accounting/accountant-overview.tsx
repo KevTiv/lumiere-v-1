@@ -79,7 +79,7 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
   }
   function stateNotice(collection: OverviewCollection) {
     if (collection.state.status === "ready") return null
-    return <div role={collection.state.status === "error" ? "alert" : "status"} className="space-y-3 rounded-lg border border-dashed p-5 text-sm text-muted-foreground">
+    return <div role={collection.state.status === "error" ? "alert" : "status"} className="space-y-3 rounded-lg border border-dashed p-(--panel-padding) text-sm text-muted-foreground">
       <p>{stateText(collection)}</p>
       {"onRetry" in collection.state && collection.state.onRetry && <Button variant="outline" size="sm" onClick={collection.state.onRetry}>{tr("retry", "Retry")}</Button>}
     </div>
@@ -88,7 +88,7 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
     if (collection.state.status !== "ready") return <p className="text-sm text-muted-foreground" role="status">{stateText(collection)}</p>
     const totals = overviewMoneyTotals(collection.rows, data.currencies)
     if (!totals.length) return <p className={large ? "text-xl font-medium tracking-tight" : "text-sm text-muted-foreground"}>{empty}</p>
-    return <div className="space-y-1">{totals.map((total) => <p key={total.currencyId} className={large ? `${workspaceStyles.metricValue} flex flex-wrap items-baseline gap-x-2 break-words text-xl sm:text-2xl` : "text-sm tabular-nums"}>
+    return <div className="space-y-1">{totals.map((total) => <p key={total.currencyId} className={large ? `${workspaceStyles.metricValue} flex flex-wrap items-baseline gap-x-2 break-words text-(length:--metric-size) leading-tight` : "text-sm tabular-nums"}>
       {new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(total.amount)}
       <span className={large ? "text-xs font-normal tracking-normal text-muted-foreground" : "ml-1 text-xs text-muted-foreground"}>{currencyLabel(total)}</span>
     </p>)}</div>
@@ -126,8 +126,8 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
     : selectedQueue === "draft-invoices" ? "/accounting?tab=invoices&filter=status%3ADraft"
     : selectedQueue === "draft-bills" ? "/accounting?tab=bills&filter=status%3ADraft" : undefined
 
-  return <div className="space-y-6" data-testid="accountant-overview">
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+  return <div className="space-y-(--group-gap)" data-testid="accountant-overview">
+    <div className="flex flex-col gap-(--section-gap) sm:flex-row sm:items-center sm:justify-between">
       <div className="space-y-1">
         <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{companyName || tr("workspace", "Company workspace")}</p>
         <h2 className={`${workspaceStyles.sectionTitle} text-xl`}>{tr("deskTitle", "Your accounting desk")}</h2>
@@ -147,11 +147,11 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
     <h2 id="accountant-action-queues" className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("accounting.insights.queuesTitle")}</h2>
     <div className={`${workspaceStyles.surface} grid grid-cols-1 overflow-hidden min-[360px]:grid-cols-2`}>
       {summaryCards.slice(2).map((card, index) => {
-        const className = `flex min-w-0 flex-col gap-3 p-4 text-left transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring sm:gap-4 sm:p-5 ${index > 0 ? "border-t min-[360px]:border-t-0" : ""} ${index > 1 ? "min-[360px]:border-t xl:border-t-0" : ""} ${index % 2 === 1 ? "min-[360px]:border-l" : ""} ${index === 2 ? "xl:border-l" : ""}`
+        const className = `flex min-w-0 flex-col gap-(--item-padding) p-(--panel-padding) text-left transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring ${index > 0 ? "border-t min-[360px]:border-t-0" : ""} ${index > 1 ? "min-[360px]:border-t xl:border-t-0" : ""} ${index % 2 === 1 ? "min-[360px]:border-l" : ""} ${index === 2 ? "xl:border-l" : ""}`
         const content = <>
         <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground"><span>{card.label}</span><span className="[&>svg]:size-4">{card.icon}</span></div>
         <div className="flex-1">{card.key === "bank-lines"
-          ? <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{card.collection.state.status === "ready" ? card.collection.rows.length : <span className="text-sm font-normal text-muted-foreground">{stateText(card.collection)}</span>}</p>
+          ? <p className="text-(length:--metric-size) font-semibold tracking-tight tabular-nums">{card.collection.state.status === "ready" ? card.collection.rows.length : <span className="text-sm font-normal text-muted-foreground">{stateText(card.collection)}</span>}</p>
           : money(card.collection, card.empty!, true)}</div>
         <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>{card.hint}</span><ArrowRight className="size-3.5 shrink-0" /></p>
         </>
@@ -161,9 +161,9 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
       })}
     </div>
 
-    <div className="grid gap-3 xl:gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-      <section className="min-w-0 overflow-hidden rounded-xl border bg-card" aria-labelledby="accountant-attention-title">
-        <div className="space-y-3 px-4 py-3 xl:space-y-0 xl:border-b xl:px-5 xl:py-4">
+    <div className="grid gap-(--section-gap) xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <section className="min-w-0 overflow-hidden rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-attention-title">
+        <div className="space-y-3 px-4 py-3 xl:space-y-0 xl:border-b xl:px-(--panel-padding) xl:py-(--item-padding)">
           <div className="flex items-center justify-between gap-3">
             <h3 id="accountant-attention-title" className="font-semibold">{tr("attention", "Needs attention")}</h3>
             <span id="accountant-selected-queue-status" className="flex xl:hidden">{queueStatus(selectedQueue)}</span>
@@ -200,12 +200,12 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
         ))}</div>
       </section>
 
-      <section id="accountant-queue-records" className="flex min-w-0 flex-col rounded-xl border bg-card" aria-labelledby="accountant-queue-title" aria-live="polite">
+      <section id="accountant-queue-records" className="flex min-w-0 flex-col rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-queue-title" aria-live="polite">
         <div className="border-b px-5 py-4"><h3 id="accountant-queue-title" className="font-semibold">{activeDef.label}</h3><p className="mt-1 text-xs text-muted-foreground">{activeDef.hint}</p></div>
-        <div className="flex-1 p-5">
+        <div className="flex-1 p-(--panel-padding)">
           {stateNotice(activeQueue)}
           {activeQueue.state.status === "ready" && (activeRows.length === 0
-            ? <div className="flex h-full min-h-48 flex-col items-center justify-center gap-3 rounded-lg border border-dashed p-6 text-center"><CheckCheck className="size-7 text-muted-foreground" /><p className="text-sm font-medium">{tr("queueClear", "Nothing waiting in this queue")}</p><p className="max-w-xs text-xs text-muted-foreground">{tr("queueClearHint", "New items appear here as your accounting work progresses.")}</p></div>
+            ? <div className="flex h-full min-h-48 flex-col items-center justify-center gap-3 rounded-(--panel-radius) bg-muted/30 p-(--group-gap) text-center"><CheckCheck className="size-7 text-muted-foreground" /><p className="text-sm font-medium">{tr("queueClear", "Nothing waiting in this queue")}</p><p className="max-w-xs text-xs text-muted-foreground">{tr("queueClearHint", "New items appear here as your accounting work progresses.")}</p></div>
             : <div className="divide-y">{(showAll ? activeRows : activeRows.slice(0, 6)).map((row) => {
               const href = recordLink(row, selectedQueue)
               const due = overviewDueDate(row)
@@ -232,7 +232,7 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
         <div><h3 id="accountant-activity-title" className={workspaceStyles.sectionTitle}>{tr("activityTitle", "Document activity")}</h3><p className={`${workspaceStyles.sectionDescription} mt-1`}>{tr("activityHint", "Posted invoices and vendor bills in the selected analysis period")}</p></div>
         {model.activity.state.status === "ready" && <Badge variant="secondary" className="gap-2 tabular-nums">{tr("activityPosted", "Posted documents")}<span>{activityTotal}</span></Badge>}
       </div>
-      <div className="space-y-4 p-5">
+      <div className="space-y-(--section-gap) p-(--panel-padding)">
         {stateNotice({ rows: [], state: model.activity.state })}
         {model.activity.state.status === "ready" && <>
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground"><span className="flex items-center gap-2"><span className="size-2 rounded-sm bg-chart-1" />{tr("activityInvoices", "Customer invoices")}</span><span className="flex items-center gap-2"><span className="size-2 rounded-sm bg-chart-2" />{tr("activityBills", "Vendor bills")}</span></div>
@@ -263,7 +263,7 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
 
     </>}
 
-    <section className="min-w-0 overflow-hidden rounded-xl border bg-card" aria-labelledby="accountant-recent-title">
+    <section className="min-w-0 overflow-hidden rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-recent-title">
       <div className="flex items-center justify-between gap-3 border-b px-5 py-4"><div><h3 id="accountant-recent-title" className="font-semibold">{tr("recent", "Recent invoices and bills")}</h3><p className="mt-1 text-xs text-muted-foreground">{tr("recentHint", "Open a document to review its details and next action.")}</p></div><FileText className="size-4 shrink-0 text-muted-foreground" /></div>
       <div className="px-5">{stateNotice(model.recent)}{model.recent.state.status === "ready" && (model.recent.rows.length === 0
         ? <p className="py-8 text-center text-sm text-muted-foreground">{tr("noRecent", "Your invoices and bills will appear here.")}</p>

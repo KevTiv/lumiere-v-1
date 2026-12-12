@@ -11,6 +11,8 @@ import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader,
 import { StatCard, StatCardGrid } from "../../../../../packages/ui/src/components/stat-card"
 import { KpiStrip } from "../../../../../packages/ui/src/components/kpi-strip"
 import { KPIWidget } from "../../../../../packages/ui/src/pages/widgets/kpi-widget"
+import { Badge } from "../../../../../packages/ui/src/components/badge"
+import { PageSkeleton } from "../../../../../packages/ui/src/components/skeleton"
 import { EmptyStateCard } from "../../../../../packages/ui/src/components/empty-state-card"
 import { KanbanCardContent } from "../../../../../packages/ui/src/kanban/kanban-card"
 import { KanbanDraggableCard } from "../../../../../packages/ui/src/kanban/kanban-draggable-card"
@@ -217,6 +219,16 @@ export default function OverflowFixture() {
                     <KanbanDraggableCard id="stress-task" disabled>
                       <TaskCardContent task={{ id: "stress-task", key: longValue, title: longValue, type: "task", priority: "urgent", status: "todo", reporterId: "1", reporterName: "Example Owner", createdAt: "2020-01-01", updatedAt: "2020-01-01", attachments: [], labels: [longValue], comments: [], assigneeName: "Example Owner", storyPoints: 123456789, dueDate: "2020-01-01" }} />
                     </KanbanDraggableCard>
+                  </Sample>
+                  <Sample id="page-states">
+                    <PageSkeleton kind="workspace" aria-label="Loading workspace" />
+                    <PageSkeleton kind="record" aria-label="Loading record" />
+                    <Badge variant="secondary">{longValue}</Badge>
+                    <EmptyStateCard
+                      title="No orders yet"
+                      primaryAction={{ label: "Create order", onClick: () => setLastAction("new-order"), testId: "new-order" }}
+                      secondaryAction={{ label: "Import orders", onClick: () => setLastAction("import-orders"), testId: "import-orders" }}
+                    />
                   </Sample>
                   <Sample id="toolbar-sample">
                     <EntityTable

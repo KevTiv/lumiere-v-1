@@ -217,7 +217,7 @@ export function FormConfigSettings({ className }: FormConfigSettingsProps) {
   }
 
   return (
-    <div className={cn("space-y-6", className)}>
+    <div className={cn("space-y-(--group-gap)", className)}>
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -247,7 +247,7 @@ export function FormConfigSettings({ className }: FormConfigSettingsProps) {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value={activeTab} className="mt-6 space-y-6">
+        <TabsContent value={activeTab} className="mt-(--group-gap) space-y-(--group-gap)">
           {/* Form Info Card */}
           <Card>
             <CardHeader className="pb-3">

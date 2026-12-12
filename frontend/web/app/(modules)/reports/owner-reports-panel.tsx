@@ -325,7 +325,7 @@ export function OwnerReportsPanel({
   const entries = (catalog.data?.reports ?? []).filter(entry => !expenseReviewRequested || entry.key === "expense_posting_review_v1")
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <h2 className="text-xl font-semibold tracking-tight">
           {t("reports.ownerReports.title")}
@@ -589,7 +589,7 @@ function ReportPreviewPanel({ preview }: ReportPreviewPanelProps) {
   const report = preview.report
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <h3 className="text-lg font-semibold tracking-tight">
           {t("reports.ownerReports.previewTitle")}
@@ -799,7 +799,7 @@ function LedgerReportPreviewPanel({
   }
   if (preview.reportKey === "low_stock_v1") {
     return (
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-(--group-gap)">
         <div>
           <h3 className="text-lg font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3>
           <p className="text-sm text-muted-foreground">{preview.reportKey} · v{preview.schemaVersion}</p>
@@ -812,7 +812,7 @@ function LedgerReportPreviewPanel({
   }
   if (preview.reportKey === "stock_movement_v1") {
     return (
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-(--group-gap)">
         <div>
           <h3 className="text-lg font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3>
           <p className="text-sm text-muted-foreground">{preview.reportKey} · v{preview.schemaVersion}</p>
@@ -825,11 +825,11 @@ function LedgerReportPreviewPanel({
   }
   if (preview.reportKey === "sales_by_product_v1" || preview.reportKey === "purchase_spend_v1" || preview.reportKey === "payment_fee_summary_v1" || preview.reportKey === "monthly_owner_report_v1") {
     const values = preview.reportKey === "sales_by_product_v1" ? [["Gross sales", formatMoney(preview.report.grossSales)], ["Net sales", formatMoney(preview.report.netSales)], ["Margin", formatMoney(preview.report.margin)]] : preview.reportKey === "purchase_spend_v1" ? [["Purchase spend", formatMoney(preview.report.totalSpend)], ["Quantity purchased", preview.report.quantityPurchased.toLocaleString()]] : preview.reportKey === "payment_fee_summary_v1" ? [["Fee groups", String(preview.report.feeCount)], ["Total fees", formatMoney(preview.report.total)]] : [["Sales", formatMoney(preview.report.sales)], ["Purchase spend", formatMoney(preview.report.purchaseSpend)], ["Payment fees", formatMoney(preview.report.paymentFees)], ["Stock movement", formatMoney(preview.report.stockMovementValue)]]
-    return <div className="flex flex-col gap-6"><div><h3 className="text-lg font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3><p className="text-sm text-muted-foreground">{preview.reportKey} · v{preview.schemaVersion}</p></div><Alert variant="destructive"><AlertCircle /><AlertTitle>{t("reports.ownerReports.watermarkTitle")}</AlertTitle><AlertDescription>{preview.watermark}</AlertDescription></Alert><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{values.map(([label, value]) => <StatCard key={label} label={label} value={value} />)}</div><ReportMetadata preview={preview} /></div>
+    return <div className="flex flex-col gap-(--group-gap)"><div><h3 className="text-lg font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3><p className="text-sm text-muted-foreground">{preview.reportKey} · v{preview.schemaVersion}</p></div><Alert variant="destructive"><AlertCircle /><AlertTitle>{t("reports.ownerReports.watermarkTitle")}</AlertTitle><AlertDescription>{preview.watermark}</AlertDescription></Alert><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{values.map(([label, value]) => <StatCard key={label} label={label} value={value} />)}</div><ReportMetadata preview={preview} /></div>
   }
   const isCash = preview.reportKey === "cash_mobile_money_v1"
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <div>
         <h3 className="text-lg font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3>
         <p className="text-sm text-muted-foreground">{preview.reportKey} · v{preview.schemaVersion}</p>
@@ -933,7 +933,7 @@ function MarginSupplyOutlookCard({
 }) {
   const dashboard = createMarginSupplyDashboard(preview)
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <div>
         <h3 className="text-lg font-semibold tracking-tight">{dashboard.title}</h3>
         <p className="text-sm text-muted-foreground">{dashboard.description}</p>
@@ -1353,7 +1353,7 @@ function StatItem({ label, value }: { label: string; value: string }) {
 
 function OwnerReportsPanelSkeleton() {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <Skeleton className="h-8 w-64" />
       <Skeleton className="h-24 w-full" />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">

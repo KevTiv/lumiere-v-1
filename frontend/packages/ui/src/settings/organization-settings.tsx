@@ -398,7 +398,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <div className="flex items-center gap-4">
         <div className="p-3 rounded-lg bg-primary/10">
           <Building className="h-6 w-6 text-primary" />
@@ -749,7 +749,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
             <CardTitle>{t("settings.organization.privacy.cardTitle")}</CardTitle>
             <CardDescription>{t("settings.organization.privacy.cardDescription")}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent className="space-y-(--group-gap)">
             <ModularForm
               key={`privacy-dc-${privacyDcFormKey}`}
               config={privacyDcFormConfig}
@@ -1129,7 +1129,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
           <CardTitle>{t("settings.organization.integrations.title")}</CardTitle>
           <CardDescription>{t("settings.organization.integrations.description")}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="space-y-(--group-gap)">
           {/* Google Drive Integration */}
           <div className="flex items-start justify-between p-4 border rounded-lg">
             <div className="flex items-start gap-4">

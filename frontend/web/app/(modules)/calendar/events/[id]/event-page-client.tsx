@@ -42,7 +42,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import {
   useCalendarEvents,
@@ -181,11 +181,11 @@ function CalendarEventPageLoaded({
     if (eventsRead.state.status !== 'loading' && eventsRead.state.status !== 'ready') return <ModuleDataNotice state={eventsRead.state} />;
     if (eventsRead.state.status === 'loading' || !calendarTimezone.ready) {
       return (
-        <div className="space-y-4" data-testid="calendar-event-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="calendar-event-page-loading"
+        />
       );
     }
     return (
@@ -363,7 +363,7 @@ function CalendarEventPageLoaded({
             id: 'overview',
             label: t('common.overview', { defaultValue: 'Overview' }),
             content: (
-              <div className="space-y-6">
+              <div className="space-y-(--group-gap)">
                 <EntityDetail config={detailConfig} data={event} />
                 <section data-testid="calendar-event-attendees" className="space-y-2">
                   <h3 className="text-sm font-medium">{t('calendar.eventDetail.attendees', { defaultValue: 'Attendees' })}</h3>

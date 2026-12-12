@@ -18,13 +18,14 @@ td {
   align-items: start;
   gap: 0.75rem;
   padding-inline-start: 0;
+  padding-block-end: var(--page-header-inset, 1.25rem);
   border-inline-start: 0;
 }
 [data-ui="page-header"]::before {
   content: "";
   position: absolute;
   inset-inline-start: -0.5rem;
-  inset-block: 0 1.25rem;
+  inset-block: 0 var(--page-header-inset, 1.25rem);
   width: 2px;
   background: hsl(var(--primary) / 0.45);
 }
@@ -54,6 +55,29 @@ td {
   overflow-wrap: anywhere;
 }
 
+/* Keep the shorter layout on touch even when automatic density uses larger controls. */
+@media screen {
+  :root:is([data-density="compact"], [data-density-auto]) {
+    --page-header-inset: 0.5rem;
+    --module-panel-inset: 0.25rem;
+  }
+  :root:is([data-density="compact"], [data-density-auto]) .ui-workspace-content {
+    padding-block: 1rem;
+    padding-inline: clamp(1rem, 2%, 1.5rem);
+  }
+  :root:is([data-density="compact"], [data-density-auto]) .ui-page-title {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+  }
+  /* Let the actual title and action widths determine when to wrap, including in a docked pane. */
+  :root:is([data-density="compact"], [data-density-auto]) [data-ui="page-header"][data-layout="primary"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+}
 .ui-document {
   border-block-start: 3px solid hsl(var(--primary));
 }
@@ -61,8 +85,16 @@ td {
 /* Wrapped translated/configured labels grow the row; icon controls stay square. */
 .ui-actions > :is(button, a):not([data-size*="icon"]) {
   height: auto;
-  padding-block: 0.375rem;
+  padding-block: var(--control-padding-y);
   overflow-wrap: anywhere;
+}
+@media screen and (pointer: fine) {
+  :root[data-density="compact"] .ui-actions > [data-slot="button"][data-size="default"] {
+    min-height: var(--control-height);
+  }
+  :root[data-density="compact"] .ui-actions > [data-slot="button"][data-size="sm"] {
+    line-height: 1.125rem;
+  }
 }
 
 /* Density changes data whitespace, not the size of touch interaction targets. */

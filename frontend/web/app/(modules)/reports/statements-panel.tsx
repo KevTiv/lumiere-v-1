@@ -11,6 +11,7 @@ import {
 } from "@lumiere/query-hooks/hooks/bff-company-rows"
 import { statementKindForReportType, type StatementKind } from "@lumiere/query-hooks/hooks/read-ui-rows"
 import { Button, ReportContextBar, downloadCsv, resolveCurrencyCode, rowsToCsv } from "@lumiere/ui"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { reportBasisKey, reportPeriod } from "./report-workspace-model"
 import { ChevronDown, ChevronRight, FileSpreadsheet, Printer } from "lucide-react"
 import {
@@ -143,7 +144,7 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
 
   if (statementReports.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground" role="status">
+      <div className={workspaceStyles.emptyNotice} role="status">
         {t("reports.statements.noReports", {
           defaultValue:
             "No profit and loss, balance sheet or cash flow reports yet. Generate one in Financial Reports first.",
@@ -225,7 +226,7 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
       ) : null}
 
       {query.isLoading ? (
-        <div className="p-6 text-sm text-muted-foreground" role="status">
+        <div className="p-(--group-gap) text-sm text-muted-foreground" role="status">
           {t("common.loading", { defaultValue: "Loading..." })}
         </div>
       ) : query.isError ? (
@@ -236,7 +237,7 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
           <Button variant="outline" className="ml-3" onClick={() => { void query.refetch() }}>{t("common.retry")}</Button>
         </div>
       ) : rows.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground" role="status">
+        <div className={workspaceStyles.emptyNotice} role="status">
           {t("reports.statements.empty", {
             defaultValue: "This report has no saved statement lines. Check its period and accounting basis before regenerating.",
           })}

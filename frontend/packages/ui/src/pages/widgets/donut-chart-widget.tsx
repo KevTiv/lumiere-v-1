@@ -80,7 +80,7 @@ export function DonutChartWidget({ data }: { data: DonutChartWidgetType["data"] 
           </PieChart>
         </ChartContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-2xl font-semibold tabular-nums text-foreground">
+          <span className="text-(length:--metric-size) font-semibold tabular-nums text-foreground">
             {total.toLocaleString()}
           </span>
           {data.centerLabel ? (

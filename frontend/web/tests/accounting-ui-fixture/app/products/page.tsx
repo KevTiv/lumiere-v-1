@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createLumiereApiClient, LumiereApiProvider } from "@lumiere/api-client"
 import { ErpSessionProvider } from "@lumiere/erp-session"
 import { I18nProvider } from "@lumiere/i18n"
+import { ThemeProvider } from "@lumiere/ui/components/theme-provider"
 import { RBACProvider } from "@lumiere/ui/lib/rbac-context"
 import { ProductsClient } from "../../../../app/(modules)/products/products-client"
 
@@ -21,7 +22,9 @@ export default function ProductsFixture() {
         <I18nProvider language="en">
           <ErpSessionProvider value={session}>
             <RBACProvider useDefaultFixtures>
-              <ProductsClient organizationId={7} />
+              <ThemeProvider defaultTheme="light">
+                <ProductsClient organizationId={7} />
+              </ThemeProvider>
             </RBACProvider>
           </ErpSessionProvider>
         </I18nProvider>

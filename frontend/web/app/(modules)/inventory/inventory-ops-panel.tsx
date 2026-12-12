@@ -6,7 +6,8 @@ import {
   useInventoryExceptionsOpenQc,
   useInventoryExceptionsShortAtp,
 } from '@lumiere/query-hooks/hooks/inventory';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { TableSkeleton } from '@lumiere/ui/components/skeleton';
+import { ContextTabsList, ContextTabsTrigger } from '@lumiere/ui/components/context-tabs';
 import {
   Table,
   TableBody,
@@ -15,12 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '@lumiere/ui/components/table';
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '@lumiere/ui/components/tabs';
+import { Tabs, TabsContent } from '@lumiere/ui/components/tabs';
 import {
   canUseModuleData,
   moduleCollection,
@@ -58,7 +54,7 @@ export function InventoryOpsPanel({
   if (companyId === undefined || permissionsReady === false) {
     return (
       <div aria-busy="true">
-        <Skeleton className="h-28 w-full" />
+        <TableSkeleton rows={3} />
       </div>
     );
   }
@@ -102,23 +98,20 @@ export function InventoryOpsPanel({
   return (
     <Tabs
       defaultValue="short_atp"
-      className="min-w-0"
+      className="min-w-0 gap-(--section-gap)"
       data-testid="inventory-ops-panel"
     >
-      <TabsList
-        variant="line"
-        className="h-auto max-w-full flex-wrap justify-start"
-      >
+      <ContextTabsList>
         {queues.map(({ id, label }) => (
-          <TabsTrigger
+          <ContextTabsTrigger
             key={id}
             value={id}
             data-testid={`inventory-ops-queue-${id}`}
           >
             {label}
-          </TabsTrigger>
+          </ContextTabsTrigger>
         ))}
-      </TabsList>
+      </ContextTabsList>
       {queues.map(({ id, label, state, rows }) => {
         const companyRows = rows.filter(
           (row) => String(row.companyId) === companyKey,
@@ -128,12 +121,12 @@ export function InventoryOpsPanel({
           <TabsContent
             key={id}
             value={id}
-            className="min-w-0 space-y-3"
+            className="min-w-0 space-y-(--section-gap)"
             aria-busy={state.status === 'loading'}
           >
             <ModuleDataNotice state={state} />
             {state.status === 'loading' ? (
-              <Skeleton className="h-28 w-full" />
+              <TableSkeleton rows={3} />
             ) : canUseModuleData(state) ? (
               <Table bounded viewportLabel={label}>
                 <TableHeader>
@@ -151,7 +144,7 @@ export function InventoryOpsPanel({
                     <TableRow>
                       <TableCell
                         colSpan={2}
-                        className="py-4 text-muted-foreground"
+                        className="py-(--panel-padding) text-muted-foreground"
                       >
                         {t('inventory.ops.empty')}
                       </TableCell>

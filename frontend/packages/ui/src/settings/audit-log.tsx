@@ -159,7 +159,7 @@ export function AuditLog() {
   }
 
   return (
-    <div className="space-y-6" data-testid="audit-log-panel">
+    <div className="space-y-(--group-gap)" data-testid="audit-log-panel">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4 w-full sm:w-auto">
           <div className="relative flex-1 sm:flex-none sm:w-64">

@@ -115,7 +115,7 @@ export function RunLifecyclePanel({ companies, timeZone = "UTC", savedRun }: Run
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <MessagesSquare />
@@ -146,7 +146,7 @@ export function RunLifecyclePanel({ companies, timeZone = "UTC", savedRun }: Run
       <Card>
         <CardHeader><CardTitle className="text-base">{t("aiHarness.runLifecycle.inspectTitle")}</CardTitle><CardDescription>{t("aiHarness.runLifecycle.inspectDescription")}</CardDescription></CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-4 md:flex-row md:items-end" onSubmit={inspect}>
+          <form className="flex flex-col gap-(--section-gap) md:flex-row md:items-end" onSubmit={inspect}>
 
             <Field className="flex-1">
               <FieldLabel htmlFor="lifecycle-run-id">{t("aiHarness.runLifecycle.runId")}</FieldLabel>
@@ -210,7 +210,7 @@ function LifecycleResult({ data, companyId, loading, submit, openRun }: { data: 
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-(--section-gap)">
       <Card>
         <CardHeader><div className="flex flex-wrap items-center gap-2"><CardTitle className="text-base"><Link className="underline-offset-4 hover:underline" href={lifecycleRunHref(companyId, data.runId)}>{t("aiHarness.runLifecycle.runNumber", { id: data.runId })}</Link></CardTitle><Badge>{runStatusLabel(t, data.state)}</Badge>{!continuation ? <Badge variant="destructive">{t("aiHarness.runLifecycle.noContinuation")}</Badge> : null}</div></CardHeader>
       </Card>
@@ -233,7 +233,7 @@ function LifecycleResult({ data, companyId, loading, submit, openRun }: { data: 
         </dl> : <p>{t("aiHarness.runLifecycle.noValidContinuation")}</p>}
       </HarnessInspector>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-(--section-gap) lg:grid-cols-2">
         <Card>
           <CardHeader><CardTitle className="text-base">{t("aiHarness.runLifecycle.questions")}</CardTitle><CardDescription>{t("aiHarness.runLifecycle.answersHidden")}</CardDescription></CardHeader>
           <CardContent>{data.questions.length === 0 ? <p className="text-sm text-muted-foreground">{t("aiHarness.runLifecycle.noQuestions")}</p> : <ul className="flex flex-col gap-3">{data.questions.map((question) => <li key={question.id} className="rounded-md border p-3 text-sm"><div className="flex gap-2"><span className="font-medium">{question.contentAvailable ? question.prompt : t("aiHarness.runLifecycle.questionContentUnavailable", { defaultValue: "Question content unavailable" })}</span>{question.required ? <Badge variant="destructive">{t("aiHarness.runLifecycle.required")}</Badge> : null}</div><p className="text-muted-foreground">{t("aiHarness.runLifecycle.questionStatus", { status: questionStatusLabel(t, question.status), revision: question.revision, answered: question.answered ? t("aiHarness.runLifecycle.answeredSuffix") : "" })}</p></li>)}</ul>}</CardContent>
@@ -248,7 +248,7 @@ function LifecycleResult({ data, companyId, loading, submit, openRun }: { data: 
         <CardHeader><CardTitle className="text-base">{t("aiHarness.runLifecycle.controlTitle")}</CardTitle><CardDescription>{t("aiHarness.runLifecycle.controlDescription")}</CardDescription></CardHeader>
         <CardContent>
           {!continuation ? <Alert><AlertCircle /><AlertTitle>{t("aiHarness.runLifecycle.controlsUnavailable")}</AlertTitle><AlertDescription>{t("aiHarness.runLifecycle.noValidContinuation")}</AlertDescription></Alert> : (
-            <form className="flex flex-col gap-4" onSubmit={execute}>
+            <form className="flex flex-col gap-(--section-gap)" onSubmit={execute}>
               <Field><FieldLabel htmlFor="lifecycle-command">{t("aiHarness.runLifecycle.command")}</FieldLabel><Select value={command} onValueChange={(value) => setCommand(value as CommandKind)} disabled={loading}><SelectTrigger id="lifecycle-command"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ask">{t("aiHarness.runLifecycle.commands.ask")}</SelectItem><SelectItem value="reply">{t("aiHarness.runLifecycle.commands.reply")}</SelectItem><SelectItem value="steer">{t("aiHarness.runLifecycle.commands.steer")}</SelectItem><SelectItem value="interrupt">{t("aiHarness.runLifecycle.commands.interrupt")}</SelectItem><SelectItem value="resume">{t("aiHarness.runLifecycle.commands.resume")}</SelectItem><SelectItem value="fork">{t("aiHarness.runLifecycle.commands.fork")}</SelectItem><SelectItem value="compare">{t("aiHarness.runLifecycle.commands.compare")}</SelectItem></SelectContent></Select></Field>
               <CommandFields command={command} questions={data.questions} primary={primary} secondary={secondary} setPrimary={setPrimary} setSecondary={setSecondary} selectedQuestion={selectedQuestion} setSelectedQuestion={setSelectedQuestion} rightRunId={rightRunId} setRightRunId={setRightRunId} />
               <Button type="submit" disabled={loading || (command === "compare" && !validOtherId)}>{command === "interrupt" ? <PauseCircle /> : command === "compare" ? <GitCompareArrows /> : <PlayCircle />} {t("aiHarness.runLifecycle.executeCommand", { command: commandLabels[command] })}</Button>

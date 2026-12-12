@@ -26,7 +26,7 @@ export interface SmartButtonsProps {
 }
 
 const buttonClass =
-  "flex items-center gap-2 rounded-md border border-border bg-background px-3 py-1.5 text-left text-sm transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+  "inline-flex min-h-(--control-height) min-w-0 max-w-full items-center gap-1.5 rounded-(--control-radius) bg-muted/50 px-2 py-(--control-padding-y) text-start text-sm [overflow-wrap:anywhere] transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
 
 /**
  * A row of related-record buttons for a record's header ("2 Invoices", "1 Delivery"), each taking
@@ -41,7 +41,7 @@ export function SmartButtons({ buttons, testIdPrefix, className }: SmartButtonsP
       {shown.map((button) => {
         const content = (
           <>
-            {button.icon ? <span className="text-muted-foreground">{button.icon}</span> : null}
+            {button.icon ? <span className="shrink-0 text-muted-foreground [&>svg]:size-4">{button.icon}</span> : null}
             <span className="font-semibold tabular-nums">{button.count}</span>
             <span className="text-muted-foreground">{button.label}</span>
           </>

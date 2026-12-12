@@ -247,7 +247,7 @@ function PosClientLoaded({
           </ModulePageComposition>
         </TabsContent>
 
-        <TabsContent value="admin" className="mt-4 space-y-6 overflow-y-auto">
+        <TabsContent value="admin" className="mt-4 space-y-(--group-gap) overflow-y-auto">
           <ModulePageComposition moduleId="pos" pageId="admin" title={moduleConfig.tabs.find((tab) => tab.id === "admin")?.label ?? moduleConfig.title} placement="content" actionTarget={target}>
             <div className="min-w-0 space-y-4">
               {setupReady && !setupFailed ? (

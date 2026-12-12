@@ -771,7 +771,7 @@ function ExpensesClientLoaded({
             defaultValue: "Capture receipts and review retained expense saves",
           }),
           customContent: (
-            <div className="space-y-6">
+            <div className="space-y-(--group-gap)">
               <ExpensesCapturePanel organizationId={organizationId} />
             </div>
           ),
@@ -780,7 +780,7 @@ function ExpensesClientLoaded({
           customContent: <ExpensesOpsPanel organizationId={organizationId} section="cards" />,
         }, {
           id: "expense-settings", label: t("expenses.workflowUi.settings"), type: "custom" as const,
-          customContent: <div className="space-y-6"><ExpensesOpsPanel organizationId={organizationId} section="rates" /><ExpensesAdminPanel organizationId={organizationId} /></div>,
+          customContent: <div className="space-y-(--group-gap)"><ExpensesOpsPanel organizationId={organizationId} section="rates" /><ExpensesAdminPanel organizationId={organizationId} /></div>,
         }),
       }) as ModuleConfig,
     [

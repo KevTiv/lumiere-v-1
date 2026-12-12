@@ -11,6 +11,7 @@ import { Badge } from "@lumiere/ui/components/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@lumiere/ui/components/card"
 import { Field, FieldLabel } from "@lumiere/ui/components/field"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { Textarea } from "@lumiere/ui/components/textarea"
 
 import {
@@ -158,7 +159,7 @@ export function EvidenceReviewQueuePanel({ companyId, onInspect }: EvidenceRevie
           {t("aiHarness.reviewQueue.description")}
         </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+      <CardContent className="flex flex-col gap-(--section-gap)">
         {state.status === "loading" ? <Skeleton className="h-24 w-full" /> : null}
         {state.status === "denied" ? (
           <Alert variant="destructive"><ShieldX /><AlertTitle>{t("aiHarness.reviewQueue.accessDenied")}</AlertTitle><AlertDescription>{state.message}</AlertDescription></Alert>
@@ -176,11 +177,11 @@ export function EvidenceReviewQueuePanel({ companyId, onInspect }: EvidenceRevie
               <Textarea id="queue-review-note" maxLength={2000} value={note} onChange={(event) => setNote(event.target.value)} />
             </Field>
 
-            <section aria-label={t("aiHarness.reviewQueue.claimsAriaLabel")} className="flex flex-col gap-3">
+            <section aria-label={t("aiHarness.reviewQueue.claimsAriaLabel")} className="flex min-w-0 flex-col gap-1">
               <h3 className="text-sm font-semibold">{t("aiHarness.reviewQueue.claimsCount", { count: state.queue.claims.length, suffix: state.queue.claimsTruncated ? "+" : "" })}</h3>
               {state.queue.claims.length === 0 ? <p className="text-sm text-muted-foreground">{t("aiHarness.reviewQueue.noClaims")}</p> : null}
               {state.queue.claims.map((claim) => (
-                <div key={claim.id} data-testid={`queue-claim-${claim.id}`} className="flex flex-col gap-2 rounded-md border p-3">
+                <div key={claim.id} data-testid={`queue-claim-${claim.id}`} className="flex min-w-0 flex-col gap-2 border-t py-(--item-padding) [overflow-wrap:anywhere]">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">{t("aiHarness.reviewQueue.claimNumber", { id: claim.id })}</span>
                     <Badge variant={claim.queueReason === "needs_review" ? "destructive" : "secondary"}>
@@ -196,8 +197,8 @@ export function EvidenceReviewQueuePanel({ companyId, onInspect }: EvidenceRevie
                     {t("aiHarness.reviewQueue.createdBy", { creator: shortIdentity(claim.creatorUid), proposal: claim.proposerUid ? t("aiHarness.reviewQueue.proposedBy", { kind: proposerKindLabel(t, claim.proposerKind ?? "contributor"), proposer: shortIdentity(claim.proposerUid) }) : "" })}
                   </p>
                   <AffectedSteps steps={claim.affectedComponents} />
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={() => onInspect({ kind: "claim", id: claim.id })}>{t("aiHarness.reviewQueue.inspect")}</Button>
+                  <div className={workspaceStyles.actions}>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => onInspect({ kind: "claim", id: claim.id })}>{t("aiHarness.reviewQueue.inspect")}</Button>
                     {claim.reviewableByViewer ? (
                       <>
                         <Button type="button" size="sm" disabled={saving} onClick={() => void submit({ kind: "claim", id: claim.id, outcome: "supported" })}>{t("aiHarness.reviewQueue.supported")}</Button>
@@ -212,11 +213,11 @@ export function EvidenceReviewQueuePanel({ companyId, onInspect }: EvidenceRevie
               ))}
             </section>
 
-            <section aria-label={t("aiHarness.reviewQueue.decisionsAriaLabel")} className="flex flex-col gap-3">
+            <section aria-label={t("aiHarness.reviewQueue.decisionsAriaLabel")} className="flex min-w-0 flex-col gap-1">
               <h3 className="text-sm font-semibold">{t("aiHarness.reviewQueue.decisionsCount", { count: state.queue.decisions.length, suffix: state.queue.decisionsTruncated ? "+" : "" })}</h3>
               {state.queue.decisions.length === 0 ? <p className="text-sm text-muted-foreground">{t("aiHarness.reviewQueue.noDecisions")}</p> : null}
               {state.queue.decisions.map((decision) => (
-                <div key={decision.id} data-testid={`queue-decision-${decision.id}`} className="flex flex-col gap-2 rounded-md border p-3">
+                <div key={decision.id} data-testid={`queue-decision-${decision.id}`} className="flex min-w-0 flex-col gap-2 border-t py-(--item-padding) [overflow-wrap:anywhere]">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">{t("aiHarness.reviewQueue.decisionTitle", { id: decision.id, title: decision.title || t("aiHarness.reviewQueue.untitledDecision") })}</span>
                     <Badge variant={decision.status === "needs_review" ? "destructive" : "secondary"}>{evidenceStatusLabel(t, decision.status)}</Badge>
@@ -225,8 +226,8 @@ export function EvidenceReviewQueuePanel({ companyId, onInspect }: EvidenceRevie
                     {t("aiHarness.reviewQueue.adoptedClaims", { count: decision.adoptedClaimIds.length, claims: decision.adoptedClaimIds.join(", ") || t("aiHarness.reviewQueue.none"), creator: shortIdentity(decision.creatorUid) })}
                   </p>
                   <AffectedSteps steps={decision.affectedComponents} />
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={() => onInspect({ kind: "decision", id: decision.id })}>{t("aiHarness.reviewQueue.inspect")}</Button>
+                  <div className={workspaceStyles.actions}>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => onInspect({ kind: "decision", id: decision.id })}>{t("aiHarness.reviewQueue.inspect")}</Button>
                     {decision.reviewableByViewer ? (
                       <>
                         <Button type="button" size="sm" disabled={saving} onClick={() => void submit({ kind: "decision", id: decision.id, outcome: "accepted" })}>{t("aiHarness.reviewQueue.accept")}</Button>
@@ -240,18 +241,18 @@ export function EvidenceReviewQueuePanel({ companyId, onInspect }: EvidenceRevie
               ))}
             </section>
 
-            <section aria-label={t("aiHarness.reviewQueue.workflowStepsAriaLabel")} className="flex flex-col gap-3">
+            <section aria-label={t("aiHarness.reviewQueue.workflowStepsAriaLabel")} className="flex min-w-0 flex-col gap-1">
               <h3 className="text-sm font-semibold">{t("aiHarness.reviewQueue.workflowStepsCount", { count: state.queue.components.length, suffix: state.queue.componentsTruncated ? "+" : "" })}</h3>
               {state.queue.components.length === 0 ? <p className="text-sm text-muted-foreground">{t("aiHarness.reviewQueue.noWorkflowSteps")}</p> : null}
               {state.queue.components.map((component) => (
-                <div key={component.id} data-testid={`queue-component-${component.id}`} className="flex flex-col gap-2 rounded-md border p-3">
+                <div key={component.id} data-testid={`queue-component-${component.id}`} className="flex min-w-0 flex-col gap-2 border-t py-(--item-padding) [overflow-wrap:anywhere]">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">{stepLabel(component, t)}</span>
                     <Badge variant="destructive">{linkStateLabel(t, component.linkState)}</Badge>
                     <Badge variant="outline">v{component.version}</Badge>
                   </div>
                   <p className="break-all text-xs text-muted-foreground">{t("aiHarness.reviewQueue.contentHash", { hash: component.contentHash })}</p>
-                  <div className="flex flex-wrap gap-2">
+                  <div className={workspaceStyles.actions}>
                     {component.workflowVersionId && component.nodeKey ? (
                       <Button
                         type="button"

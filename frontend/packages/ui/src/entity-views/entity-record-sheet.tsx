@@ -76,14 +76,14 @@ export function EntityRecordSheet({
               <SheetTitle>{title}</SheetTitle>
             </SheetHeader>
 
-            <SheetBody className={cn(modalRegionClass, "flex flex-col gap-4")}>
+            <SheetBody className={cn(modalRegionClass, "flex flex-col gap-(--section-gap)")}>
               {(config.statusKey || config.actions || openHref) && (
                 <div className="flex flex-wrap items-center gap-2">
                   {config.statusKey && statusRaw && (
                     <Badge variant={statusVariant} className="max-w-full whitespace-normal">{statusLabel}</Badge>
                   )}
                   {actions && (
-                    <div className={cn("flex min-w-0 flex-wrap gap-2 [&_button]:h-auto [&_button]:min-h-8 [&_button]:max-w-full [&_button]:whitespace-normal", typeof config.actions === "function" && "w-full")}>{actions}</div>
+                    <div className={cn("flex min-w-0 flex-wrap gap-2 [&_button]:h-auto [&_button]:min-h-(--control-height-sm) [&_button]:max-w-full [&_button]:whitespace-normal", typeof config.actions === "function" && "w-full")}>{actions}</div>
                   )}
                   {openHref && (
                     <Button
@@ -94,14 +94,14 @@ export function EntityRecordSheet({
                       render={<Link href={openHref} onClick={() => commitRecordListFor(openHref)} />}
                       data-testid="entity-record-sheet-open"
                     >
-                      <ExternalLink className="mr-1 h-3.5 w-3.5" />
+                      <ExternalLink className="size-4" />
                       Open
                     </Button>
                   )}
                 </div>
               )}
 
-              <Tabs defaultValue="overview" className="min-w-0 flex flex-col">
+              <Tabs defaultValue="overview" className="flex min-w-0 flex-col gap-(--section-gap)">
                 <ContextTabsList aria-label="Record views">
                   <ContextTabsTrigger value="overview">Overview</ContextTabsTrigger>
                   {config.customTabs?.map((tab) => (
@@ -122,18 +122,18 @@ export function EntityRecordSheet({
                   <ContextTabsTrigger value="audit">{t("businessHistory.title")}</ContextTabsTrigger>
                 </ContextTabsList>
 
-                <TabsContent value="overview" className="mt-4">
+                <TabsContent value="overview" className="min-w-0">
                   {config.overviewContent ? config.overviewContent(record) : <EntityDetail config={config.detailConfig} data={record} />}
                 </TabsContent>
 
                 {config.customTabs?.map((tab) => (
-                  <TabsContent key={tab.id} value={tab.id} className="mt-4">
+                  <TabsContent key={tab.id} value={tab.id} className="min-w-0">
                     {tab.content(record)}
                   </TabsContent>
                 ))}
 
                 {showDiscussion && discussionModel && organizationId ? (
-                  <TabsContent value="discussion" className="mt-4 space-y-6">
+                  <TabsContent value="discussion" className="min-w-0 space-y-(--group-gap)">
                     <RecordChatter
                       organizationId={organizationId}
                       resModel={discussionModel}
@@ -144,7 +144,7 @@ export function EntityRecordSheet({
                   </TabsContent>
                 ) : null}
 
-                <TabsContent value="audit" className="mt-4">
+                <TabsContent value="audit" className="min-w-0">
                   {config.auditTableName ? (
                     <RecordAuditTab
                       tableName={config.auditTableName}

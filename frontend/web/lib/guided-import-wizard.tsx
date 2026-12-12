@@ -1078,7 +1078,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     : undefined
 
   return (
-    <div className="rounded-lg border p-4 space-y-4" data-testid="guided-import-wizard">
+    <div className="rounded-(--panel-radius) border p-(--panel-padding) space-y-(--section-gap)" data-testid="guided-import-wizard">
       <div>
         <h3 className="text-sm font-medium">{t("settings.import.title", "Guided data import")}</h3>
         <p className="text-xs text-muted-foreground">{stepLabel}</p>
@@ -1196,7 +1196,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       )}
 
       {connectedWorkbooks && workbookRecovery === "unavailable" ? (
-        <div className="space-y-2 rounded-md border p-3 text-sm">
+        <div className="space-y-2 rounded-(--control-radius) border p-3 text-sm">
           <p role="status">{t("settings.import.workbook.recoveryUnavailable")}</p>
           <Button type="button" size="sm" variant="outline" disabled={operationBusy} onClick={discardWorkbookProposal}>
             {t("settings.import.workbook.reviewAgain")}
@@ -1234,7 +1234,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
             />
           ) : null}
           {linkedWorkbook && !workbookProposal ? (
-            <section className="space-y-2 rounded-md border p-3 text-sm" aria-label={t("settings.import.workbook.connection")}>
+            <section className="space-y-2 rounded-(--control-radius) border p-3 text-sm" aria-label={t("settings.import.workbook.connection")}>
               <p>{t("settings.import.workbook.usingKey", { column: linkedWorkbook.rowKeyColumn })}</p>
               {workbookIssues.length ? (
                 <ul className="list-disc space-y-1 pl-4 text-destructive">{workbookIssues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
@@ -1371,8 +1371,8 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       ) : null}
 
       {step === "preview" && previewResult ? (
-        <div className="space-y-4" data-testid="guided-import-preview">
-          <div className="rounded-md border p-3" data-testid="guided-import-reconciliation">
+        <div className="space-y-(--section-gap)" data-testid="guided-import-preview">
+          <div className="rounded-(--control-radius) border p-3" data-testid="guided-import-reconciliation">
             <p className="mb-2 text-sm font-medium">
               {t("settings.import.reconciliation", "Pre-import reconciliation")}
             </p>
@@ -1455,7 +1455,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
                               setDuplicateAction(item.rowIndex, value as ImportDuplicateAction)
                             }
                           >
-                            <SelectTrigger className="h-8 w-40">
+                            <SelectTrigger className="w-40">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>

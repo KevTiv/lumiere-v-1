@@ -514,7 +514,7 @@ export function SettingsClient({
   }
   if (firstOrgProfile) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-(--group-gap)">
         <DashboardHeader title={t("settings.page.title")} description={t("settings.page.description")} />
         <SettingsModule firstOrgProfile extraSections={[dataImportSection(organizationId)]} />
       </div>
@@ -533,7 +533,7 @@ function FinanceAlphaSetup({
   description: string
 }) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <DashboardHeader title={title} description={description} />
       <CompanySetupWorkspace organizationId={organizationId} />
       <SettingsModule firstOrgProfile extraSections={[dataImportSection(organizationId)]} />
@@ -823,7 +823,7 @@ function SettingsLoaded({
         <button
           key={action.id}
           type="button"
-          className="rounded-lg border border-border bg-background p-3 text-left shadow-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+          className="rounded-lg border border-border bg-background p-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
           data-testid={testIdPrefix ? `${testIdPrefix}${action.id}` : undefined}
           onClick={() => openAction(action.id)}
         >
@@ -852,7 +852,7 @@ function SettingsLoaded({
         "Google Drive & WhatsApp Business: connect credentials, manage sync health, verification state, and primary WhatsApp accounts.",
       icon: Plug,
       content: (
-        <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <section className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
           <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
             These administration forms use existing account IDs and credential references. Have them ready before configuring a connection.
           </p>
@@ -867,7 +867,7 @@ function SettingsLoaded({
       description: "Developer & superuser controls for raw sessions, permissions, and audit records.",
       icon: Wrench,
       content: (
-        <section className="space-y-3 rounded-xl border border-dashed border-border bg-card p-4">
+        <section className="space-y-3 rounded-(--panel-radius) border border-dashed border-border bg-card p-(--panel-padding)">
           <div className="space-y-1">
             <p className="text-sm font-medium text-foreground">Developer &amp; superuser controls</p>
             <p className="max-w-2xl text-xs leading-5 text-muted-foreground">
@@ -888,7 +888,7 @@ function SettingsLoaded({
   ]
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <DashboardHeader title={title} description={description} />
       {successMessage ? (
         <div role="status" className="rounded-lg border border-success/25 bg-success/10 px-3 py-2 text-sm text-success">

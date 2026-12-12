@@ -58,7 +58,7 @@ function DiffValueCell({ label, value, mark, testId }: DiffValueCellProps) {
   return (
     <div
       className={cn(
-        'grid min-w-0 grid-cols-[1rem_minmax(0,1fr)] items-start gap-2 px-3 py-2',
+        'grid min-w-0 grid-cols-[1rem_minmax(0,1fr)] items-start gap-2 px-3 py-[min(0.5rem,var(--table-cell-y))]',
         mark === 'added' && 'bg-success/10 dark:bg-success/15',
         mark === 'removed' && 'bg-destructive/10 dark:bg-destructive/15',
       )}

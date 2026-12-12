@@ -92,7 +92,7 @@ export function MultiRecordPicker({
   return (
     <div
       className={cn(
-        "flex min-h-9 w-full flex-wrap items-center gap-1.5 rounded-md border border-input bg-background p-1",
+        "flex min-h-(--control-height) w-full flex-wrap items-center gap-1.5 rounded-(--control-radius) border border-input bg-background px-1 py-[3px] pointer-coarse:py-0",
         invalid && "border-destructive",
         disabled && "opacity-50",
         className,
@@ -105,7 +105,7 @@ export function MultiRecordPicker({
               key={chip.value}
               data-locked={chip.locked || undefined}
               className={cn(
-                "inline-flex max-w-full items-center gap-1 rounded-sm bg-muted py-0.5 pl-2 text-sm",
+                "inline-flex max-w-full items-center gap-1 rounded-sm bg-muted py-0.5 pl-2 text-sm pointer-coarse:py-0",
                 chip.locked ? "pr-2 text-muted-foreground" : "pr-0.5",
               )}
             >
@@ -118,7 +118,7 @@ export function MultiRecordPicker({
                     triggerRef.current?.focus()
                     remove(chip.value)
                   }}
-                  className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:size-8"
+                  className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:size-11"
                 >
                   <X className="size-3.5" aria-hidden="true" />
                 </button>
@@ -147,7 +147,7 @@ export function MultiRecordPicker({
               aria-describedby={describedBy}
               data-testid={testId}
               onKeyDown={removeLast}
-              className="flex min-h-7 min-w-24 flex-1 items-center justify-between gap-2 rounded-sm px-2 text-left text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed pointer-coarse:min-h-11"
+              className="flex min-h-[calc(var(--control-height)-8px)] min-w-24 flex-1 items-center justify-between gap-2 rounded-sm px-2 text-left text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed pointer-coarse:min-h-11"
             />
           }
         >
@@ -177,7 +177,7 @@ export function MultiRecordPicker({
                   data-checked={selected.has(option.value)}
                   aria-checked={selected.has(option.value)}
                   onSelect={() => toggle(option.value)}
-                  className="pointer-coarse:min-h-11 [&>svg:last-child]:hidden"
+                  className="[&>svg:last-child]:hidden"
                 >
                   <span
                     aria-hidden="true"

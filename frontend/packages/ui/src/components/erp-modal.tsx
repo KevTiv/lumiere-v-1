@@ -24,7 +24,7 @@ import {
 import { mergeOverlayClassName } from "./overlay-sizes"
 
 const stackSpacing = {
-  standard: "gap-4",
+  standard: "gap-(--section-gap)",
   compact: "gap-3",
 } as const
 
@@ -176,7 +176,7 @@ function ModalSplit({
       <div
         data-slot="modal-split-layout"
         className={cn(
-          "grid min-w-0 grid-cols-1 gap-4 [reading-flow:grid-rows]",
+          "grid min-w-0 grid-cols-1 gap-(--section-gap) [reading-flow:grid-rows]",
           asideWidth === "compact" ? "[--modal-aside-width:18rem]" : "[--modal-aside-width:20rem]",
           hasAside && layout[asideSide],
           fill && "min-h-0 flex-1 overflow-y-auto [@media(max-height:24rem)]:flex-none [@media(max-height:24rem)]:overflow-visible",

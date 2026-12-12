@@ -103,7 +103,7 @@ export function ImportMappingTable({
                       onMappingChange({ ...mapping, [header]: value })
                     }
                   >
-                    <SelectTrigger aria-label={header} className="h-auto min-h-9 [&>span]:min-w-0 [&>svg]:shrink-0">
+                    <SelectTrigger aria-label={header} className="h-auto min-h-(--control-height) [&>span]:min-w-0 [&>svg]:shrink-0">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

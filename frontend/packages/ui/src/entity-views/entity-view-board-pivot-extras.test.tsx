@@ -120,6 +120,20 @@ describe("currency formatting", () => {
 })
 
 describe("pivot columns by and CSV", () => {
+  it("keeps the correct cells when changing between split and combined summaries", () => {
+    render(<EntityView config={config} data={rows} />)
+    fireEvent.click(screen.getByRole("button", { name: "Summary" }))
+    const cells = (id: string) => within(screen.getByTestId(id)).getAllByRole("cell").map((cell) => cell.textContent)
+    const total = cells("entity-pivot-total")
+    const draft = cells("entity-pivot-row-Draft")
+    chooseSelectValue(screen.getByTestId("entity-pivot-columns"), "kind")
+    expect(cells("entity-pivot-row-Draft")).toEqual([...draft, "—", "—", ...draft.slice(1)])
+    expect(cells("entity-pivot-total")).toHaveLength(7)
+    chooseSelectValue(screen.getByTestId("entity-pivot-columns"), "__none__")
+    expect(cells("entity-pivot-row-Draft")).toEqual(draft)
+    expect(cells("entity-pivot-total")).toEqual(total)
+  })
+
   it("exports the pivot table as CSV", () => {
     render(<EntityView config={config} data={rows} />)
     fireEvent.click(screen.getByRole("button", { name: "Summary" }))

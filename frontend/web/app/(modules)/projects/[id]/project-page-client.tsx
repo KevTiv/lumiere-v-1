@@ -47,7 +47,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { useContacts } from '@lumiere/query-hooks/hooks/crm';
 import { usePricelists } from '@lumiere/query-hooks/hooks/sales';
 import {
@@ -161,11 +161,11 @@ function ProjectPageLoaded({
   if (!project) {
     if (isLoading) {
       return (
-        <div className="space-y-4" data-testid="project-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="project-page-loading"
+        />
       );
     }
     return (
