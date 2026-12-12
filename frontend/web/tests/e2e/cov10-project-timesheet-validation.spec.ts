@@ -82,7 +82,7 @@ async function worklistSnapshot(page: Page, timesheetId: number) {
 }
 
 async function selectTimesheet(page: Page, timesheetId: number) {
-  await gotoModule(page, "/projects", "projects")
+  await gotoModule(page, "/projects?tab=timesheets", "projects")
   await selectModuleTab(page, "projects", "timesheets")
   await selectEntityRowById(page, timesheetId)
 }

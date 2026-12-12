@@ -5,7 +5,7 @@ import {
 } from "./helpers"
 import { clickCanonicalHandoff, openCanonicalHandoffs } from "./cov25-link-navigation"
 import { matchesOperationResponse } from "./operation-response"
-import { approveProposal, awardProposal, selectProposal } from "./proposal-actions"
+import { approveProposal, awardProposal, openProposalConversion } from "./proposal-actions"
 
 test.describe("COV-25 proposal sale order link", { tag: ["@p0", "@cov25", "@unauthenticated"] }, () => {
   test("unconverted has none; conversion's exact sale_order_id link survives refresh/back", async ({ page }) => {
@@ -54,9 +54,7 @@ test.describe("COV-25 proposal sale order link", { tag: ["@p0", "@cov25", "@unau
     expect(approval.ok()).toBe(true)
     const awarded = await awardProposal(page, proposalId)
     expect(awarded.ok()).toBe(true)
-    await selectProposal(page, proposalId)
-    await page.getByTestId("entity-action-convert-proposal-order").click()
-    await expect(page.getByTestId("form-modal-convert-proposal-order")).toBeVisible()
+    await openProposalConversion(page, proposalId)
     const [converted] = await Promise.all([
       page.waitForResponse((candidate) => matchesOperationResponse(candidate, "convert_proposal_to_sale_order")),
       submitForm(page, "convert-proposal-order"),

@@ -12,8 +12,8 @@ import {
   smokeName,
 } from "./helpers"
 import { matchesOperationResponse } from "./operation-response"
-import { approveProposal, awardProposal, selectProposal } from "./proposal-actions"
-import { actorIdentity, canonicalRow, sessionActor } from "./sod-evidence"
+import { approveProposal, awardProposal, openProposalConversion } from "./proposal-actions"
+import { actorIdentity, canonicalOptionValue, canonicalRow, sessionActor } from "./sod-evidence"
 
 // COV-17 — see docs/plan/erp-cov17-proposal-approve-convert-status.md.
 const PERSONA_PASSWORD = process.env.E2E_FIRST_ORG_PERSONA_PASSWORD ?? "Password123$"
@@ -195,6 +195,7 @@ test.describe("COV-17 exact proposal award and conversion", { tag: ["@p0", "@cov
     await expect(async () => {
       const row = await canonicalRow(page, "proposals", othersProposal)
       expect(actorIdentity(row.awardApprovedBy ?? row.award_approved_by)).toBe(approverIdentity)
+      expect(canonicalOptionValue(row.awardApprovedAt ?? row.award_approved_at)).toBeTruthy()
     }).toPass({ timeout: 30_000 })
     expect(await proposalSnapshot(page, othersProposal)).toEqual(snapshot(othersProposal, "submitted"))
 
@@ -214,11 +215,7 @@ test.describe("COV-17 exact proposal award and conversion", { tag: ["@p0", "@cov
     }
 
     // Convert the awarded proposal through Proposals → Convert to sale order.
-    await selectProposal(page, othersProposal)
-    const convertAction = page.getByTestId("entity-action-convert-proposal-order")
-    await expect(convertAction).toBeEnabled()
-    await convertAction.click()
-    await expect(page.getByTestId("form-modal-convert-proposal-order")).toBeVisible()
+    await openProposalConversion(page, othersProposal)
     const [converted] = await Promise.all([
       page.waitForResponse(
         (candidate) => matchesOperationResponse(candidate, "convert_proposal_to_sale_order"),
