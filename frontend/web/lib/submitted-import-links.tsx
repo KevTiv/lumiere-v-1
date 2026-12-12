@@ -14,18 +14,28 @@ import { submittedImportLookup, submittedImportRecords, submittedImportTarget } 
 
 const PAGE_SIZE = 50
 
-export function SubmittedImportLinks({ job, companyId, organizationId, receipt }: {
+type SubmittedImportProps = {
   job: ImportJobRow
   companyId: number
   organizationId: bigint
   receipt?: CsvImportReceipt | null
+}
+
+export function SubmittedImportLinks(props: SubmittedImportProps) {
+  const target = submittedImportTarget(props.job)
+  if (!target) return null
+  const scope = `${props.organizationId}:${props.companyId}:${props.job.id}`
+  return <ReceiptLinks key={scope} {...props} target={target} />
+}
+
+function ReceiptLinks({ job, companyId, organizationId, receipt, target }: SubmittedImportProps & {
+  target: NonNullable<ReturnType<typeof submittedImportTarget>>
 }) {
   const { identity, organizationId: activeOrg, activeCompanyId, activeCompanyReady } = useErpSession()
   const { currentUser, roles, policies, permissionsReady, checkPermission } = useRBAC()
   const { t } = useTranslation()
   const [offset, setOffset] = useState(0)
-  const target = submittedImportTarget(job)
-  const allowed = !!target && !!identity && activeCompanyReady && Number(activeCompanyId) === companyId &&
+  const allowed = !!identity && activeCompanyReady && Number(activeCompanyId) === companyId &&
     String(activeOrg) === String(organizationId) && permissionsReady === true && currentUser?.id === identity &&
     checkPermission(`module:${target.module}`, "read").allowed
   const lookup = allowed && !receipt ? submittedImportLookup(job, companyId) : null
@@ -36,7 +46,7 @@ export function SubmittedImportLinks({ job, companyId, organizationId, receipt }
     gcTime: 0,
     retry: false,
   })
-  if (!target || !allowed) return null
+  if (!allowed) return null
   if (lookup && saved.isFetching) return <p role="status">{t("common.loading")}</p>
   const records = submittedImportRecords(job, companyId, receipt ?? (lookup && saved.isSuccess ? saved.data : null))
   if (!records.length) return (
