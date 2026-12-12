@@ -3,6 +3,7 @@ import {
   assistantPageHasWidget,
   decodeAssistantAction,
   getAssistantCapability,
+  isAssistantModelActionRelevant,
   parseAssistantActionId,
   parseAssistantWidgetKey,
   ASSISTANT_PROMPT_LIMIT,
@@ -88,7 +89,7 @@ export function parseAssistantUiProposals(
     )
       return []
     const capability = getAssistantCapability(raw.capability_key)
-    if (!capability || capability.explicitRecordOnly) return []
+    if (!capability) return []
     const needsRecord =
       capability.kind === "open_record" ||
       capability.kind === "prepare_workflow"
@@ -127,11 +128,38 @@ export function modelNativeChatActions(
   scope: AssistantActionScope,
   userText: string,
   page?: AssistantPageCatalog,
+  evidence?: {
+    moduleId?: string
+    sources: readonly Pick<
+      ChatMessageSourceRef,
+      "kind" | "trust" | "entity_type" | "entity_id"
+    >[]
+  },
 ): ChatAction[] {
   const seen = new Set<string>()
   return parseAssistantUiProposals(proposals).flatMap((proposal) => {
     const capability = getAssistantCapability(proposal.capability_key)
-    if (!capability) return []
+    if (
+      !capability ||
+      !isAssistantModelActionRelevant(
+        capability,
+        evidence?.moduleId ?? page?.moduleId,
+      )
+    )
+      return []
+    // Match the exact live snapshot released in this answer. A selected row,
+    // a previous turn or a retrieved passage cannot substantiate a model ID.
+    if (
+      proposal.record_id &&
+      !evidence?.sources.some(
+        (source) =>
+          source.kind === "live" &&
+          source.trust === "authoritative" &&
+          source.entity_type === capability.entityType &&
+          source.entity_id === proposal.record_id,
+      )
+    )
+      return []
     if (
       (capability.kind === "edit_page" || capability.kind === "add_widget") &&
       page?.moduleId !== capability.module
@@ -226,9 +254,17 @@ export function parseNativeChatActions(
 }
 
 /** Link only a known saved widget identity. The page host checks its current layout and permission. */
-export function assistantSavedWidgetHref(action: AssistantAction, companyId: number): string | undefined {
-  if (action.kind !== "add_widget" || action.scope.companyId !== String(companyId)
-    || !action.widgetKey?.startsWith("saved:") || !parseAssistantWidgetKey(action.widgetKey)) return undefined
+export function assistantSavedWidgetHref(
+  action: AssistantAction,
+  companyId: number,
+): string | undefined {
+  if (
+    action.kind !== "add_widget" ||
+    action.scope.companyId !== String(companyId) ||
+    !action.widgetKey?.startsWith("saved:") ||
+    !parseAssistantWidgetKey(action.widgetKey)
+  )
+    return undefined
   const href = assistantActionHref(action)
   if (!href) return undefined
   const url = new URL(href, "https://lumiere.invalid")

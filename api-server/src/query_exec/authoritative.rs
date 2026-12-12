@@ -1,7 +1,9 @@
 //! Actor-authorized single-record reads and bounded child projections.
 
+use super::authoritative_workspace;
 use super::row_values::{filter_and_strip_soft_deleted, row_company_matches, row_u64};
 use crate::error::ApiError;
+use lumiere_policy_core::assistant_records::{by_resource, POS_SESSION, WORKFLOW_VERSION};
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap};
 use stdb_auth::{
@@ -36,6 +38,11 @@ pub(crate) fn authoritative_resource_scope(resource: &str) -> Option<Authoritati
         | "expense-sheets"
         | "expenses"
         | "mrp-productions"
+        | "projects"
+        | "timesheets"
+        | "leave-requests"
+        | "proposals"
+        | "pos-sessions"
         | "subscriptions"
         | "subscription-lines"
         | "stock-pickings"
@@ -51,13 +58,23 @@ pub(crate) fn authoritative_resource_scope(resource: &str) -> Option<Authoritati
 }
 
 fn soft_deletable(resource: &str) -> bool {
-    matches!(resource, "contacts" | "leads" | "opportunities")
+    matches!(
+        resource,
+        "contacts" | "leads" | "opportunities" | "leave-requests"
+    )
 }
 
 fn authoritative_columns(
     resource: &str,
     field_access: Option<&FieldAccessContext>,
 ) -> Result<Vec<String>, ApiError> {
+    if let Some(spec) = by_resource(resource) {
+        return authoritative_workspace::columns(
+            spec,
+            field_access
+                .ok_or_else(|| ApiError::NotFound("Authoritative resource not found".into()))?,
+        );
+    }
     let mut columns =
         resolve_http_sql_columns(resource, field_access).map_err(ApiError::Internal)?;
     // These native detail fields are absent from their default list projection.
@@ -143,7 +160,9 @@ pub(crate) fn authoritative_record_sql(
         columns.join(", "),
         registry.table,
     );
-    if scope == AuthoritativeResourceScope::OrganizationAndCompany {
+    if scope == AuthoritativeResourceScope::OrganizationAndCompany
+        && resource != POS_SESSION.resource
+    {
         sql.push_str(&format!(" AND company_id = {company_id}"));
     }
     sql.push_str(&format!(" AND id = {record_id}"));
@@ -182,6 +201,21 @@ pub async fn execute_authorized_resource_record(
     record_id: u64,
     field_access: Option<&FieldAccessContext>,
 ) -> Result<Option<Value>, ApiError> {
+    if resource == WORKFLOW_VERSION.resource {
+        if record_id == 0 {
+            return Err(ApiError::Unprocessable("record ID must be positive".into()));
+        }
+        let access = field_access
+            .ok_or_else(|| ApiError::NotFound("Authoritative resource not found".into()))?;
+        let rows =
+            authoritative_workspace::workflow_versions(client, organization_id, company_id, access)
+                .await?;
+        let mut matches = rows
+            .into_iter()
+            .filter(|row| row_u64(row, "id", "id") == Ok(Some(record_id)));
+        let row = matches.next();
+        return Ok(if matches.next().is_none() { row } else { None });
+    }
     let (sql, scope) = authoritative_record_sql(
         resource,
         organization_id,
@@ -189,7 +223,22 @@ pub async fn execute_authorized_resource_record(
         record_id,
         field_access,
     )?;
-    let mut rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
+    let mut rows = if by_resource(resource).is_some() {
+        bounded_rows(client, &sql, 2)
+            .await
+            .map_err(ApiError::internal)?
+    } else {
+        client.query_sql(&sql).await.map_err(ApiError::internal)?
+    };
+    if resource == POS_SESSION.resource {
+        authoritative_workspace::bind_session_companies(
+            client,
+            &mut rows,
+            organization_id,
+            company_id,
+        )
+        .await?;
+    }
 
     rows.retain(|row| {
         record_matches_scope(row, organization_id, company_id, record_id, scope)
@@ -198,6 +247,9 @@ pub async fn execute_authorized_resource_record(
     });
     if soft_deletable(resource) {
         filter_and_strip_soft_deleted(&mut rows);
+    }
+    if by_resource(resource).is_some() && rows.len() != 1 {
+        return Ok(None);
     }
     Ok(rows.into_iter().next())
 }

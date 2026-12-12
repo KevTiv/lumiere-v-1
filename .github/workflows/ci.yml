@@ -202,6 +202,10 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::general::
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::sources::
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative_search::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative_workspace::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::tests::only_workflow_versions_add_private_authoritative_reads
+          python3 scripts/run-required-cargo-tests.py --locked -p lumiere-policy-core --lib assistant_records::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::tests::private_workflow_reads
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib realtime::
 

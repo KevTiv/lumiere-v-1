@@ -1,6 +1,6 @@
 import type { GuideDocument, GuideDraft, GuideReference, GuideVerificationInput, GuideVerificationChoice, GuideReviewInput, OpenGuideRequest } from "@lumiere/ui/lib/assistant-guide-types"
 import { AI_WORKSPACE_SCOPES } from "./ai-workspace-scope"
-import { recordPageHref } from "./record-page-href"
+import { resolveAiSourceHref } from "@lumiere/erp-shared/ai-source-links"
 
 const U64_MAX = 18_446_744_073_709_551_615n
 
@@ -76,9 +76,9 @@ export function guideQuestionContext(guide: GuideDraft) {
   if (option) {
     for (const source of guide.sources) {
       const entityId = guideId(source.entity_id)
-      if (source.kind !== "live" || !source.entity_type || !entityId) continue
-      const recordHref = recordPageHref(source.entity_type, entityId)
-      if (!recordHref || recordHref.split("/")[1] !== guide.module) continue
+      if (source.kind !== "live" || source.trust !== "authoritative" || !source.entity_type || !entityId) continue
+      const recordHref = resolveAiSourceHref({ entity_type: source.entity_type, entity_id: entityId })
+      if (!recordHref?.startsWith(`${pathname}/`) && !recordHref?.startsWith(`${pathname}?`)) continue
       const snapshot = historicalSnapshot(source.snapshot_at)
       selection = {
         entityType: source.entity_type,

@@ -3,6 +3,7 @@ import {
   ASSISTANT_PAGE_CAPABILITIES,
   ASSISTANT_PAGE_WIDGET_LIMIT,
   canPresentAssistantCapability,
+  isAssistantModelActionRelevant,
   isAssistantPageModule,
   parseAssistantWidgetKey,
   type AssistantActionKind,
@@ -11,7 +12,10 @@ import {
   type AssistantPageWidget,
 } from "@lumiere/query-hooks/assistant-actions"
 import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
-import { sessionAllowsPermission, type SessionPermissionAuthority } from "../../../../lib/session-permissions"
+import {
+  sessionAllowsPermission,
+  type SessionPermissionAuthority,
+} from "../../../../lib/session-permissions"
 
 const MAX_RAG_UI_ACTION_OFFERS = 128
 
@@ -46,18 +50,9 @@ export function serverRagUiActionOffers(
 ): RagUiActionOffer[] {
   const eligible = ALPHA_ASSISTANT_CAPABILITIES.filter((capability) => {
     if (
-      capability.explicitRecordOnly ||
+      !isAssistantModelActionRelevant(capability, page?.moduleId) ||
+      (capability.module === "farm-batches" && !farmOperationsEnabled) ||
       !isWorkspaceSurfaceVisible("finance-alpha", capability.module)
-    )
-      return false
-    // Farm records are read directly from the scoped farm API. The gateway
-    // has no corresponding retrieval snapshot for model-selected identities.
-    if (
-      capability.module === "farm-batches" &&
-      (!farmOperationsEnabled ||
-        capability.kind === "open_record" ||
-        capability.kind === "prepare_workflow" ||
-        capability.key.endsWith(".list"))
     )
       return false
     return canPresentAssistantCapability(
@@ -82,7 +77,10 @@ export function serverRagUiActionOffers(
   return [...offers, ...pageOffers]
 }
 
-function currentPageOffers(authority: SessionPermissionAuthority, page?: AssistantPageCatalog): RagUiActionOffer[] {
+function currentPageOffers(
+  authority: SessionPermissionAuthority,
+  page?: AssistantPageCatalog,
+): RagUiActionOffer[] {
   if (!page || !isAssistantPageModule(page.moduleId)) return []
   const seen = new Set<string>()
   const widgets = page.widgets
@@ -104,7 +102,11 @@ function currentPageOffers(authority: SessionPermissionAuthority, page?: Assista
   for (const capability of ASSISTANT_PAGE_CAPABILITIES) {
     if (
       capability.module !== page.moduleId ||
-      !sessionAllowsPermission(authority, capability.permission.resource, "read")
+      !sessionAllowsPermission(
+        authority,
+        capability.permission.resource,
+        "read",
+      )
     )
       continue
     pageOffers.push({

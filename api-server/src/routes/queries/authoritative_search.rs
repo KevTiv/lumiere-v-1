@@ -29,7 +29,7 @@ pub(crate) async fn get_authoritative_search(
     let context = TrustedOperationContext::for_resource_read(&state, &session)?;
     let organization_id = context.organization_id();
     context.require_current_placement(&state.organization_placements)?;
-    let owner_read = crate::query_exec::crm_resource(&resource);
+    let owner_read = authoritative_owner_read(&resource);
     if owner_read {
         require_owner_read_permission(&resource, &context)?;
     }

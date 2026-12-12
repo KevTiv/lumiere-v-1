@@ -175,7 +175,7 @@
         },
         "distributor": {
           "exception": {
-            "open": "Voir le problème de livraison de la commande #{{id}}",
+            "open": "Examiner la commande #{{id}} dans Distribution",
             "list": "Voir les problèmes de livraison"
           }
         },

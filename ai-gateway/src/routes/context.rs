@@ -4,7 +4,7 @@ use crate::{
     ai_agent::{ensure_allowed_action, resolve_surface_agent, ResolvedAgentConfig},
     error::{AppError, AppResult},
     harness::{
-        entity_registry::lookup_entity_spec, fetch_authorized_live_snapshots,
+        entity_registry::lookup_indexable_spec, fetch_authorized_live_snapshots,
         resolve_snapshot_candidates, ActorCredentials, EntityRef, LiveSnapshot,
     },
     non_llm_spend::{execute_metered, MeteredResult, MeteredScope, MeteredUnit},
@@ -125,7 +125,7 @@ fn references(resources: &[ActivityReference]) -> Result<Vec<EntityRef>> {
     resources
         .iter()
         .map(|r| {
-            let spec = lookup_entity_spec(&r.resource_kind)
+            let spec = lookup_indexable_spec(&r.resource_kind)
                 .context("unsupported activity resource kind")?;
             let id = r
                 .resource_id

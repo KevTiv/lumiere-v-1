@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 use chrono::NaiveDate;
+use lumiere_policy_core::assistant_records;
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -49,10 +50,18 @@ const ALIASES: &[(&str, RecordKind)] = &[
     ("payment", kind("account_payment")),
     ("sales order", kind("sale_order")),
     ("sale order", kind("sale_order")),
+    ("distributor order", kind("sale_order")),
+    ("commande distributeur", kind("sale_order")),
+    ("delivery exception for order", kind("sale_order")),
+    ("delivery exception", kind("sale_order")),
     ("purchase order", kind("purchase_order")),
     ("expense report", kind("expense_sheet")),
     ("expense", kind("hr_expense")),
     ("stock transfer", kind("stock_picking")),
+    ("stock movement", kind("stock_move")),
+    ("inventory movement", kind("stock_move")),
+    ("stock move", kind("stock_move")),
+    ("mouvement de stock", kind("stock_move")),
     ("warehouse transfer", kind("stock_picking")),
     ("cycle count", kind("stock_cycle_count")),
     ("stock location", kind("stock_location")),
@@ -70,7 +79,49 @@ const ALIASES: &[(&str, RecordKind)] = &[
     ("subscription", kind("subscription")),
     ("project task", kind("project_task")),
     ("task", kind("project_task")),
+    ("project", kind(assistant_records::PROJECT.entity)),
+    ("projet", kind(assistant_records::PROJECT.entity)),
+    ("umushinga", kind(assistant_records::PROJECT.entity)),
+    ("mradi", kind(assistant_records::PROJECT.entity)),
+    (
+        "project timesheet",
+        kind(assistant_records::TIMESHEET.entity),
+    ),
+    ("timesheet", kind(assistant_records::TIMESHEET.entity)),
+    ("time entry", kind(assistant_records::TIMESHEET.entity)),
+    (
+        "feuille de temps",
+        kind(assistant_records::TIMESHEET.entity),
+    ),
+    ("leave request", kind(assistant_records::LEAVE.entity)),
+    ("demande de congé", kind(assistant_records::LEAVE.entity)),
+    ("proposal", kind(assistant_records::PROPOSAL.entity)),
+    ("sales proposal", kind(assistant_records::PROPOSAL.entity)),
+    ("proposition", kind(assistant_records::PROPOSAL.entity)),
+    (
+        "workflow version",
+        kind(assistant_records::WORKFLOW_VERSION.entity),
+    ),
+    (
+        "version du workflow",
+        kind(assistant_records::WORKFLOW_VERSION.entity),
+    ),
+    ("pos session", kind(assistant_records::POS_SESSION.entity)),
+    (
+        "register session",
+        kind(assistant_records::POS_SESSION.entity),
+    ),
+    (
+        "point of sale session",
+        kind(assistant_records::POS_SESSION.entity),
+    ),
+    (
+        "session de caisse",
+        kind(assistant_records::POS_SESSION.entity),
+    ),
     ("manufacturing order", kind("mrp_production")),
+    ("production order", kind("mrp_production")),
+    ("ordre de fabrication", kind("mrp_production")),
 ];
 
 #[derive(Debug, PartialEq, Eq)]
@@ -111,9 +162,22 @@ fn primary_clause(query: &str) -> &str {
 /// over their generic components, including "expense journal entry".
 fn identify(query: &str, ui_module: Option<&str>) -> Option<(RecordKind, usize, usize)> {
     // ASCII normalization preserves byte positions for names such as Élodie.
-    let normalized = query.to_ascii_lowercase();
+    // A quoted title can itself contain a longer record alias.
+    let normalized = query.split('"').next()?.to_ascii_lowercase();
+    let normalized = [
+        " named ",
+        " titled ",
+        " called ",
+        " nommé ",
+        " nommée ",
+        " intitulée ",
+    ]
+    .iter()
+    .filter_map(|marker| normalized.find(marker))
+    .min()
+    .map_or(normalized.as_str(), |end| &normalized[..end]);
     let kinds = ALIASES.iter().copied().chain(match ui_module {
-        Some("sales") => Some(("order", kind("sale_order"))),
+        Some("sales" | "distributor") => Some(("order", kind("sale_order"))),
         Some("purchasing") => Some(("order", kind("purchase_order"))),
         Some("accounting") => Some(("entry", account_move("journal_entry"))),
         Some("warehouse") | Some("inventory") => Some(("transfer", kind("stock_picking"))),
@@ -121,7 +185,7 @@ fn identify(query: &str, ui_module: Option<&str>) -> Option<(RecordKind, usize, 
     });
     kinds
         .filter_map(|(name, kind)| {
-            let index = phrase(&normalized, name)?;
+            let index = phrase(normalized, name)?;
             Some((kind, index, index + name.len()))
         })
         .min_by_key(|(_, start, end)| (std::cmp::Reverse(end - start), *start))
@@ -202,9 +266,20 @@ fn dates(text: &str) -> Vec<NaiveDate> {
 fn locator_label(after: &str) -> Option<String> {
     let value = after.trim_start_matches(|c: char| c.is_whitespace() || c == ':');
     let normalized = value.to_ascii_lowercase();
-    let named = ["named ", "called ", "reference ", "ref ", "number "]
-        .into_iter()
-        .find(|prefix| normalized.starts_with(prefix));
+    let named = [
+        "named ",
+        "called ",
+        "titled ",
+        "reference ",
+        "ref ",
+        "number ",
+        "nommé ",
+        "nommée ",
+        "intitulée ",
+        "référence ",
+    ]
+    .into_iter()
+    .find(|prefix| normalized.starts_with(prefix));
     let value = named.map_or(value, |prefix| value[prefix.len()..].trim_start());
     let normalized = value.to_ascii_lowercase();
     if let Some(quote) = value.chars().next().filter(|c| matches!(c, '"' | '\'')) {
@@ -282,6 +357,51 @@ fn date_description(before: &str) -> Option<String> {
     (!words.is_empty() && words.len() <= 6).then(|| words.join(" "))
 }
 
+// Match the entire date phrase. Dropping an unsupported employee or register
+// qualifier could silently select a different person's only visible entry.
+fn workspace_date(before: &str, after: &str, date: NaiveDate) -> bool {
+    let before = before.trim().to_ascii_lowercase();
+    let before = ["please ", "can you ", "could you ", "would you "]
+        .iter()
+        .find_map(|prefix| before.strip_prefix(prefix))
+        .unwrap_or(&before);
+    if !matches!(
+        before,
+        "" | "open"
+            | "open the"
+            | "show"
+            | "show the"
+            | "show me"
+            | "show me the"
+            | "find"
+            | "find the"
+            | "view"
+            | "view the"
+            | "go to"
+            | "go to the"
+            | "take me to"
+            | "take me to the"
+            | "navigate to"
+            | "navigate to the"
+            | "ouvre la"
+            | "affiche la"
+    ) {
+        return false;
+    }
+    let tail = after
+        .trim()
+        .trim_end_matches(['.', '!'])
+        .to_ascii_lowercase();
+    let value = ["on ", "dated ", "for ", "le ", "du "]
+        .iter()
+        .find_map(|prefix| tail.strip_prefix(prefix))
+        .unwrap_or(&tail)
+        .replace(',', "");
+    ["%Y-%m-%d", "%B %e %Y", "%e %B %Y", "%b %e %Y", "%e %b %Y"]
+        .iter()
+        .any(|format| NaiveDate::parse_from_str(&value, format) == Ok(date))
+}
+
 fn parse_lookup(query: &str, ui_module: Option<&str>) -> Option<(RecordKind, Locator)> {
     let clause = primary_clause(query.trim()).trim();
     if clause.len() > 512 {
@@ -317,8 +437,12 @@ fn parse_lookup(query: &str, ui_module: Option<&str>) -> Option<(RecordKind, Loc
         [date] => Some(*date),
         _ => return None,
     };
+    let workspace_day = matches!(
+        kind.entity_type,
+        "project_timesheet" | "hr_leave" | "pos_session"
+    );
     if let Some(id) = explicit_id(after) {
-        let date = date.filter(|_| phrase(&after_lower, "dated").is_some());
+        let date = date.filter(|_| workspace_day || phrase(&after_lower, "dated").is_some());
         return Some((kind, Locator::Id { id, date, posted }));
     }
     // Broad arithmetic or date-range questions use their own report readers.
@@ -328,7 +452,34 @@ fn parse_lookup(query: &str, ui_module: Option<&str>) -> Option<(RecordKind, Loc
     {
         return None;
     }
+    if workspace_day {
+        if let Some(day) = date {
+            return workspace_date(before, after, day).then_some((
+                kind,
+                Locator::Label {
+                    label: None,
+                    date: Some(day),
+                    posted: false,
+                },
+            ));
+        }
+        if kind.entity_type != assistant_records::POS_SESSION.entity {
+            return None;
+        }
+    }
     let label = locator_label(after);
+    if assistant_records::by_entity(kind.entity_type).is_some() {
+        return label.map(|label| {
+            (
+                kind,
+                Locator::Label {
+                    label: Some(label),
+                    date: None,
+                    posted: false,
+                },
+            )
+        });
+    }
     let date_requested = ["dated", "on"]
         .iter()
         .any(|term| phrase(&after_lower, term).is_some());
@@ -458,6 +609,114 @@ pub(crate) async fn lookup_record_candidates(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_ids_are_lossless_and_compound_names_take_priority() {
+        for (alias, entity_type) in [
+            ("project", "project_project"),
+            ("mradi", "project_project"),
+            ("umushinga", "project_project"),
+            ("project task", "project_task"),
+            ("project timesheet", "project_timesheet"),
+            ("time entry", "project_timesheet"),
+            ("leave request", "hr_leave"),
+            ("sales proposal", "proposal"),
+            ("workflow version", "workflow_version"),
+            ("register session", "pos_session"),
+            ("stock movement", "stock_move"),
+            ("production order", "mrp_production"),
+            ("distributor order", "sale_order"),
+            ("order", "sale_order"),
+        ] {
+            let query = format!("Open {alias} #9007199254740993");
+            assert_eq!(
+                parse_lookup(&query, Some("distributor")),
+                Some((
+                    kind(entity_type),
+                    Locator::Id {
+                        id: 9007199254740993,
+                        date: None,
+                        posted: false
+                    }
+                )),
+                "{query}"
+            );
+        }
+        assert!(parse_lookup("Open project #18446744073709551616", None).is_none());
+    }
+
+    #[test]
+    fn labels_and_single_dates_are_not_confused_with_ids_or_private_descriptions() {
+        for (query, entity, name) in [
+            ("Ouvre le projet nommé Kigali", "project_project", "Kigali"),
+            (
+                "Show proposal titled \"New manufacturing order\"",
+                "proposal",
+                "New manufacturing order",
+            ),
+            (
+                "Open workflow version named Dispatch",
+                "workflow_version",
+                "Dispatch",
+            ),
+            ("Open POS session REG/34", "pos_session", "REG/34"),
+            ("Find production order MO-9", "mrp_production", "MO-9"),
+            ("Open distributor order SO-57", "sale_order", "SO-57"),
+            ("Open inventory movement ST-5", "stock_move", "ST-5"),
+            (
+                "Open project named New sales order",
+                "project_project",
+                "New sales order",
+            ),
+        ] {
+            assert_eq!(
+                parse_lookup(query, None),
+                Some((
+                    kind(entity),
+                    Locator::Label {
+                        label: Some(name.into()),
+                        date: None,
+                        posted: false
+                    }
+                )),
+                "{query}"
+            );
+        }
+        for (query, entity) in [
+            ("Open timesheet 2026-04-09", "project_timesheet"),
+            (
+                "Please view the timesheet on 2026-04-09",
+                "project_timesheet",
+            ),
+            ("Show the leave request on April 9, 2026", "hr_leave"),
+            ("Ouvre la demande de congé du 2026-04-09", "hr_leave"),
+            ("Find POS session dated 2026-04-09", "pos_session"),
+        ] {
+            assert_eq!(
+                parse_lookup(query, None),
+                Some((
+                    kind(entity),
+                    Locator::Label {
+                        label: None,
+                        date: NaiveDate::from_ymd_opt(2026, 4, 9),
+                        posted: false
+                    }
+                )),
+                "{query}"
+            );
+        }
+        for query in [
+            "Show leave request named Medical",
+            "Show timesheet named Internal",
+            "Open leave request for Alice on 2026-04-09",
+            "Show Bob's timesheet on 2026-04-09",
+            "Show timesheet on 2026-04-09 for Bob",
+            "Show timesheet on 2026-04-09 and 2026-04-10",
+            "Show project #9 and proposal #10",
+        ] {
+            assert!(parse_lookup(query, None).is_none(), "{query}");
+        }
+    }
 
     #[test]
     fn requested_electricity_entry_uses_date_kind_and_description() {

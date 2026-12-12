@@ -9,6 +9,8 @@ import { withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
 
 import { useMemo, useState, useCallback, useEffect, useRef } from "react"
 import { useErpSession } from "@lumiere/erp-session"
+import { assistantRecordQuestion } from "@lumiere/query-hooks/assistant-actions"
+import { useOpenErpAiChat } from "@/lib/erp-ai-context"
 import type { QueryResourceState } from "@lumiere/api-client"
 import { useTranslation } from "@lumiere/i18n"
 import {
@@ -350,6 +352,7 @@ function ProjectsClientLoaded({
   useProjectsModuleSubscription()
   const { t } = useTranslation()
   const session = useErpSession()
+  const openAssistant = useOpenErpAiChat()
   const router = useRouter()
   const { currentUser, roles, policies, permissionsReady, checkPermission } = useRBAC()
   const taskAuthorizationKey = JSON.stringify({ currentUser, roles, policies })
@@ -1263,7 +1266,24 @@ function ProjectsClientLoaded({
             }
           }
           if (tab.id === "timesheets" && tab.entityConfig) {
+            const question = (row?: EntityRow) => row && session.activeCompanyReady && permissionsReady
+              ? assistantRecordQuestion("projects.timesheet.open", {
+                id: row.id, companyId: row.companyId ?? row.company_id,
+              }, operatingCompanyId, (resource, action) => checkPermission(resource, action).allowed)
+              : undefined
             const entityConfig = withTimesheetLifecycleColumns(addCsvToolbar(tab.entityConfig, [
+              {
+                id: "ask-timesheet",
+                label: t("aiChat.workspace.askAboutRecord", { defaultValue: "Ask Lumière" }),
+                permission: { resource: "project_timesheet", action: "read" },
+                requiresSelection: true,
+                selection: "single",
+                isApplicable: ([row]) => Boolean(question(row)),
+                onClick: ([row]) => {
+                  const selection = question(row)
+                  if (selection) openAssistant({ selection })
+                },
+              },
               {
                 id: "csv-timesheet",
                 label: t("projects.toolbar.importTimesheetCsv"),
@@ -1350,7 +1370,7 @@ function ProjectsClientLoaded({
                 view: {
                   ...entityConfig.view,
                   actions: entityConfig.view.actions?.filter(({ id }) =>
-                    id === "validate-timesheets" || id === "reject-timesheets"
+                    id === "validate-timesheets" || id === "reject-timesheets" || id === "ask-timesheet"
                   ),
                   emptyMessage: t("projects.timesheets.reviewEmpty", { defaultValue: "No timesheets are awaiting validation." }),
                 },
@@ -1390,6 +1410,10 @@ function ProjectsClientLoaded({
       stopTimer,
       validateTimesheets,
       canValidateTimesheets,
+      session.activeCompanyReady,
+      permissionsReady,
+      checkPermission,
+      openAssistant,
       updateProject,
       operatingCompanyId,
     ],

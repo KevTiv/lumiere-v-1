@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
+import { AskAboutWorkspaceRecord } from "../../../components/ask-about-record-button"
 import { variantTag } from "@lumiere/erp-workflows"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
@@ -482,6 +483,9 @@ function ProposalsClientLoaded({
               titleKey: "title",
               statusKey: "status",
               auditTableName: "proposal",
+              actions: (row, close) => <AskAboutWorkspaceRecord actionKey="proposals.proposal.open"
+                companyId={row.companyId ?? row.company_id} recordId={row.id}
+                label={String(row.title ?? "")} activeTab={tab.id} closeRecord={close} />,
               detailConfig: { mode: "detail", sections: [{ id: "proposal", fields: [
                 { key: "title", label: t("proposals.proposals.columns.title") },
                 { key: "clientName", label: t("proposals.proposals.columns.clientName") },

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { AskAboutWorkspaceRecord } from "../../../components/ask-about-record-button"
 import Link from "next/link"
 import type { TFunction } from "i18next"
 import type { JsonObject } from "@lumiere/api-client/json-object"
@@ -293,6 +294,11 @@ export function WorkflowsRowDialog({
         </ErpModalHeader>
 
         <ErpModalBody className="text-sm" data-testid={`workflow-row-dialog-${tabId}`}>
+          {tabId === "versions" && (
+            <AskAboutWorkspaceRecord actionKey="workflows.version.open"
+              companyId={Object.hasOwn(row, "companyId") ? row.companyId : row.company_id}
+              recordId={row.id} label={String(row.name ?? "")} closeRecord={() => onOpenChange(false)} />
+          )}
           {error ? (
             <p
               className="rounded border border-destructive/40 bg-destructive/5 px-3 py-2 text-destructive"

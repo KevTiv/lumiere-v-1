@@ -1,6 +1,7 @@
 "use client"
 import { workspaceQueueRoutes } from "@lumiere/erp-shared/record-links"
 import { useCompanyReviewQueue } from "@/lib/use-company-review-queue"
+import { AskAboutWorkspaceRecord } from "../../../components/ask-about-record-button"
 import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
@@ -849,6 +850,9 @@ function HrClientLoaded({
       statusBadgeLabels: status.badgeLabels,
       detailConfig: leaveDetailConfig(t),
       auditTableName: "hr_leave",
+      actions: (row, close) => <AskAboutWorkspaceRecord actionKey="hr.leave.open"
+        companyId={row.companyId ?? row.company_id} recordId={row.id}
+        label={String(row.name ?? "")} closeRecord={close} />,
       discussion: {},
       customTabs: [
         {

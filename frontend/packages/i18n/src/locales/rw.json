@@ -175,7 +175,7 @@
         },
         "distributor": {
           "exception": {
-            "open": "Reba ikibazo cyo kugeza ibicuruzwa ku mukiriya ku itumiza #{{id}}",
+            "open": "Suzuma itumiza #{{id}} mu Ikwirakwiza",
             "list": "Reba ibibazo byo kugeza ibicuruzwa ku bakiriya"
           }
         },

@@ -1,5 +1,6 @@
 'use client';
 
+import { AskAboutWorkspaceRecord } from '../../../../../components/ask-about-record-button';
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -249,34 +250,38 @@ function PosSessionPageLoaded({
         statusBar={<StatusBar steps={status.steps} current={status.current} />}
         navigation={navigation}
         actions={
-          open ? (
-            <>
-              {canWrite ? <Button
-                variant="outline"
-                size="sm"
-                disabled={computeTotals.isPending}
-                data-testid="pos-session-compute-totals"
-                onClick={() =>
-                  void computeTotals.mutateAsync(id).catch((error: unknown) =>
-                    showWorkflowToast({
-                      kind: 'error',
-                      title: t('pos.admin.forms.computeTotals.title'),
-                      description: error instanceof Error ? error.message : String(error),
-                    }),
-                  )
-                }
-              >
-                {t('pos.admin.forms.computeTotals.title')}
-              </Button> : null}
-              {canCloseThisSession ? <Button size="sm" data-testid="pos-session-close" onClick={() => setClosing(true)}>
-                {t('pos.admin.forms.closeSession.title')}
-              </Button> : null}
-            </>
-          ) : configId && canOpen ? (
-            <Button variant="outline" size="sm" data-testid="pos-session-open-new" onClick={() => setOpening(true)}>
-              {t('pos.session.openNew', { defaultValue: 'Open a new session' })}
-            </Button>
-          ) : undefined
+          <>
+            <AskAboutWorkspaceRecord actionKey="pos.session.open" recordId={sessionId}
+              companyId={operatingCompanyId} label={label} activeTab={activeTab} />
+            {open ? (
+              <>
+                {canWrite ? <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={computeTotals.isPending}
+                  data-testid="pos-session-compute-totals"
+                  onClick={() =>
+                    void computeTotals.mutateAsync(id).catch((error: unknown) =>
+                      showWorkflowToast({
+                        kind: 'error',
+                        title: t('pos.admin.forms.computeTotals.title'),
+                        description: error instanceof Error ? error.message : String(error),
+                      }),
+                    )
+                  }
+                >
+                  {t('pos.admin.forms.computeTotals.title')}
+                </Button> : null}
+                {canCloseThisSession ? <Button size="sm" data-testid="pos-session-close" onClick={() => setClosing(true)}>
+                  {t('pos.admin.forms.closeSession.title')}
+                </Button> : null}
+              </>
+            ) : configId && canOpen ? (
+              <Button variant="outline" size="sm" data-testid="pos-session-open-new" onClick={() => setOpening(true)}>
+                {t('pos.session.openNew', { defaultValue: 'Open a new session' })}
+              </Button>
+            ) : null}
+          </>
         }
         activeTab={activeTab}
         onTabChange={setActiveTab}
