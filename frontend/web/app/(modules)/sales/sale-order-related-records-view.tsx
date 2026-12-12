@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslation } from '@lumiere/i18n';
-import { useOrderSelection } from '../../../components/order-flow-actions';
+import { useOrderDocumentHref, useOrderSelection } from '../../../components/order-flow-actions';
 import type { RecordGraphNode } from '@/lib/record-graph/record-graph';
 import { RecordGraphInspector } from '@/lib/record-graph/record-graph-inspector';
 import type { projectSaleOrderRelatedRecords } from './sale-order-related-records';
@@ -36,6 +36,7 @@ export function SaleOrderRelatedRecords({
   const title = t('sales.relatedRecords.title', {
     defaultValue: 'Related records',
   });
+  const documentHref = useOrderDocumentHref();
   const selected = useOrderSelection(
     graph.records,
     selectedId,
@@ -95,7 +96,7 @@ export function SaleOrderRelatedRecords({
           subtitle: recordSubtitle(record),
           column: record.column,
           tone: stateTone(record.state),
-          href: record.href,
+          href: documentHref(record.href),
         }))}
         edges={graph.edges.map(({ relation, ...edge }) => ({
           ...edge,

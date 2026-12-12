@@ -2656,6 +2656,7 @@ function SalesClientLoaded({
 
   const { locale } = useCurrencyFormat()
   const orderQuery = searchParams.toString();
+  const selectedOrderKpi = saleOrderKpiSelection(orderQuery, orgId, operatingCompanyId);
   const kpiStrips = useMemo(() => ({
     orders: {
       tiles: saleOrderKpis(filterModuleHistoryRows(data.orders, orderHistory), {
@@ -2664,15 +2665,15 @@ function SalesClientLoaded({
         locale,
         currencyCodeById: currencyCodeMap(currencies as Record<string, unknown>[]),
       }, activity && canReadLines ? { orgId, companyId: operatingCompanyId, overdue: activity.overdue } : undefined),
-      loading: ordersLoading,
+      loading: ordersLoading || (selectedOrderKpi === 'deliveryRisk' && orderLinesRead.state.status === 'loading'),
       selection: {
-        key: saleOrderKpiSelection(orderQuery, orgId, operatingCompanyId),
+        key: selectedOrderKpi,
         onChange: (key: string | null) => router.replace(
           saleOrderKpiHref(orderQuery, orgId, operatingCompanyId, key), { scroll: false },
         ),
       },
     },
-  }), [data.orders, orderHistory, currencies, ordersLoading, t, locale, activity, canReadLines, orgId, operatingCompanyId, orderQuery, router]);
+  }), [data.orders, orderHistory, currencies, ordersLoading, selectedOrderKpi, orderLinesRead.state.status, t, locale, activity, canReadLines, orgId, operatingCompanyId, orderQuery, router]);
 
   const dataState = {
     dashboard: mergeModuleStates([

@@ -53,7 +53,9 @@ import { decideListEmptyState, resolveEmptyCtas, type ResolvedEmptyCta } from ".
 import { Skeleton } from "../components/skeleton"
 import { Checkbox } from "../components/checkbox"
 import { showWorkflowToast } from "../lib/workflow-toast"
-import { commitRecordListFor, rememberRecordList } from "../lib/record-list-context"
+import { listScroller, useListReturn } from "./use-list-return"
+import { listSorting, type ListLocation } from "../lib/workspace-position"
+import { commitRecordListFor, readListAnchor, rememberRecordList } from "../lib/record-list-context"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/tooltip"
 import { ExplainPopover } from "../components/contextual-help"
 import { Kbd } from "../components/kbd"
@@ -107,6 +109,7 @@ export const ENTITY_TABLE_PAGE_SIZES = [10, 25, 50, 100] as const
 const LOADING_ROW_COUNT = 5
 
 interface EntityTableProps {
+  listLocation?: ListLocation
   config: EntityTableConfig
   /** Stable list identity for density when saved filters are not enabled. */
   densityKey?: string
@@ -158,6 +161,7 @@ export function EntityTable({
   onRowClick,
   className,
   isLoading = false,
+  listLocation,
   initialFilters,
   onInitialFilterClear,
   allowExport,
@@ -166,12 +170,15 @@ export function EntityTable({
   const { t } = useTranslation()
   const currencyFormat = useCurrencyFormat()
   const { checkPermission } = useRBAC()
-  const [search, setSearch] = useState("")
+  const [anchor] = useState(() => listLocation ? readListAnchor(listLocation) : undefined)
+  const [search, setSearch] = useState(config.searchable ? anchor?.search ?? "" : "")
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const [persistedFilters, setPersistedFilters] = useState<Record<string, string>>({})
   const [loadedListViewKey, setLoadedListViewKey] = useState<string | null>(null)
   const [pendingActionIds, setPendingActionIds] = useState<ReadonlySet<string>>(new Set())
-  const [pageSize, setPageSize] = useState<number>(PAGE_SIZE)
+  const [pageSize, setPageSize] = useState<number>(() =>
+    ENTITY_TABLE_PAGE_SIZES.find(size => size === anchor?.pageSize) ?? PAGE_SIZE,
+  )
 
   useEffect(() => {
     if (!config.searchable) return
@@ -356,6 +363,12 @@ export function EntityTable({
     rowKey,
     pageSize,
     searchKeys: config.searchKeys,
+    routeSorting: listLocation ? {
+      value: listSorting(listLocation.sort, columns),
+      onChange: ([sort]) => {
+        if (sort) listLocation.onSort(`${sort.id}.${sort.desc ? "desc" : "asc"}`)
+      },
+    } : undefined,
     search,
     filters,
     groupBy: view.groupBy,
@@ -550,6 +563,11 @@ export function EntityTable({
     if (viewportRef.current) viewportRef.current.scrollTop = 0
   }, [currentPage, pageSize])
 
+  const rowLeftList = useListReturn({
+    anchor, location: listLocation, rows: sorted, rowKey, pageSize, page: currentPage, setPage, viewport: viewportRef,
+    ready: !isLoading && loadedListViewKey === (config.listViewKey ?? "") && loadedViewKey === (config.listViewKey ?? ""),
+  })
+
   const controlsRem = selectColumnCount * SELECTION_COLUMN_REM + rowActionColumnCount * ACTION_COLUMN_REM
   const trackWidths = useMemo(() =>
     fixedTracks ? allocateEntityColumnWidths(columns, viewportRem == null ? undefined : viewportRem - controlsRem) : [],
@@ -615,12 +633,21 @@ export function EntityTable({
 
   // Opening a record from this list (a name link, or a row whose sheet has an Open button) files
   // the keys now shown, in order, so the record page's previous / next follow this list.
-  const publishRecordList = (event: MouseEvent<HTMLElement>) => {
+  const publishRecordList = (event: Pick<MouseEvent<HTMLElement>, "target">) => {
     try {
+      const target = event.target as Element
+      const rowId = target.closest<HTMLElement>("[data-record-return-id]")?.dataset.recordReturnId
+      if (!rowId) return
       const ids = sorted.map((row) => String(row[rowKey] ?? ""))
-      rememberRecordList(ids)
-      const anchor = (event.target as Element | null)?.closest?.("a[href]")
-      commitRecordListFor(anchor?.getAttribute("href") ?? undefined, ids)
+      const link = target.closest("a[href]")
+      const table = viewportRef.current
+      rememberRecordList(ids, undefined, listLocation ? {
+        owner: listLocation.owner, route: listLocation.route, search, pageSize, rowId, focus: link ? "link" : "row",
+        scrollTop: listScroller(table)?.scrollTop ?? 0,
+        scrollLeft: table?.scrollLeft ?? 0,
+        tableScrollTop: table?.scrollTop ?? 0,
+      } : undefined)
+      commitRecordListFor(link?.getAttribute("href") ?? undefined, ids)
     } catch {
       // Navigation must never depend on this.
     }
@@ -725,6 +752,11 @@ export function EntityTable({
         data-testid="entity-table"
         onClickCapture={publishRecordList}
       >
+        {rowLeftList && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t("common.entityView.recordLeftList", { defaultValue: "The previous record is no longer in this list." })}
+          </p>
+        )}
         {hiddenFilters.length > 0 && (
           <div className="flex flex-wrap items-center gap-2" data-testid="entity-active-filters">
             {hiddenFilters.map(([key, value]) => (
@@ -1235,6 +1267,7 @@ export function EntityTable({
                     <TableRow
                       key={key}
                       data-testid={`entity-row-${key}`}
+                      data-record-return-id={key}
                       data-ai-focus={isAiFocused ? "true" : undefined}
                       onClick={rowsAreInteractive ? () => activateRow(tableRow) : undefined}
                       onKeyDown={(event) => {
@@ -1244,6 +1277,7 @@ export function EntityTable({
                         if (event.target !== event.currentTarget) return
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault()
+                          publishRecordList(event)
                           activateRow(tableRow)
                         }
                       }}
@@ -1406,10 +1440,13 @@ export function EntityTable({
 
         {!isLoading && sorted.length > 0 && (
           <p className="text-xs text-muted-foreground">
-            {sorted.length > pageSize
-              ? `${(currentPage - 1) * pageSize + 1}-${Math.min(currentPage * pageSize, sorted.length)} of ${sorted.length}`
-              : `${sorted.length} of ${data.length}`}{" "}
-            record{sorted.length !== 1 ? "s" : ""}
+            {t("common.entityView.loadedRecordCount", {
+              defaultValue: "{{shown}} of {{total}} loaded records",
+              shown: sorted.length > pageSize
+                ? `${(currentPage - 1) * pageSize + 1}-${Math.min(currentPage * pageSize, sorted.length)}`
+                : sorted.length,
+              total: sorted.length > pageSize ? sorted.length : data.length,
+            })}
             {selectedCount > 0 && ` · ${selectedCount} selected`}
           </p>
         )}

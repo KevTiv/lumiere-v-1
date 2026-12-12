@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { useTranslation } from '@lumiere/i18n';
-import { useOrderSelection } from '../../../components/order-flow-actions';
+import { useOrderDocumentHref, useOrderSelection } from '../../../components/order-flow-actions';
 import { RecordGraphInspector } from '@/lib/record-graph/record-graph-inspector';
 import type { projectPurchaseOrderRelatedRecords } from './purchase-order-related-records';
 
@@ -38,6 +38,7 @@ export function PurchaseOrderRelatedRecords({
       defaultValue: 'Payment',
     }),
   };
+  const documentHref = useOrderDocumentHref();
   const selected = useOrderSelection(
     graph.records,
     selectedId,
@@ -63,6 +64,7 @@ export function PurchaseOrderRelatedRecords({
         ariaLabel={title}
         nodes={graph.records.map(({ kind, ...record }) => ({
           ...record,
+          href: documentHref(record.href),
           title: record.title || labels[kind],
           subtitle: labels[kind],
         }))}

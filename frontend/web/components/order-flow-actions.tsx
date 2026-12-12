@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { orderDocumentHref } from '../lib/record-list-route';
 import { Workflow } from 'lucide-react';
 import { useTranslation } from '@lumiere/i18n';
 import { Button, SmartButtons, type SmartButtonsProps } from '@lumiere/ui';
@@ -33,6 +34,12 @@ export function useOrderTabs(tabs: readonly string[]) {
     [setActiveTab],
   );
   return { activeTab, setActiveTab, selectRelatedRecord };
+}
+
+export function useOrderDocumentHref() {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  return (href: string) => orderDocumentHref(href, pathname, params.get('returnTo'));
 }
 
 /** Wait for all source reads, including the ones only enabled on the flow tab. */

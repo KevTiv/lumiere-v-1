@@ -40,6 +40,7 @@ import { exportDashboardToPng } from "../lib/export-dashboard-png"
 import { KpiStrip } from "../components/kpi-strip"
 import { filterRowsByKpi, activeKpiTile, toggleKpiKey, type KpiTileDef } from "../lib/kpi-tiles"
 import { WorkspaceNav } from "./workspace-nav"
+import { listLocation, workspaceOwner } from "../lib/workspace-position"
 import { moduleTabHref, moduleWorkspaceNavigation } from "../lib/workspace-navigation"
 import { HistoryPeriodSelect } from "../components/history-period-select"
 import { parseHistoryPeriod, resolveHistoryPeriod, serializeHistoryPeriod } from "@lumiere/erp-shared/history-period"
@@ -189,7 +190,9 @@ export function ModuleView({
   const { checkPermission, permissionsReady } = useRBAC()
   const createGate = (permission: EntitySurfacePermission | undefined) =>
     decideCreateGate(permission, (p) => checkPermission(p.resource, p.action).allowed, permissionsReady !== false)
-  const { identity, organizationId, companyIds, activeCompanyId, activeCompanyReady } = useErpSession()
+  const session = useErpSession()
+  const { identity, organizationId, companyIds, activeCompanyId, activeCompanyReady } = session
+  const owner = workspaceOwner(session, permissionsReady)
   const aiReporter = useErpAiSelectionReporter()
   const aiSelection = useErpAiSelectionState()
   const defaultCompanyId = activeCompanyReady === false ? undefined : Number(activeCompanyId ?? companyIds?.[0]) || undefined
@@ -208,6 +211,11 @@ export function ModuleView({
   }, [activeTabProp, routeTab, defaultTab])
   const [isHydrated, setIsHydrated] = useState(false)
   const activeTab = activeTabProp ?? internalTab
+  const location = owner && pathname ? listLocation(owner, pathname, activeTab, searchParams?.toString() ?? "", (sort) => {
+    const params = new URLSearchParams(searchParams?.toString())
+    params.set("listSort", sort)
+    router.replace(`${pathname}?${params}`, { scroll: false })
+  }) : undefined
   const rawHistoryPeriod = searchParams?.get("period") ?? null
   const periodTimeZone = historyTimeZone ?? searchParams?.get("periodTimeZone") ?? "UTC"
   const activeEntityView = config.tabs.find((tab) => tab.id === activeTab)?.entityConfig?.view
@@ -341,8 +349,9 @@ export function ModuleView({
     if (selection) selection.onChange(key)
     else setKpiSelection((previous) => ({ ...previous, [tabId]: key }))
   }
-  const [selectedRecord, setSelectedRecord] = useState<Record<string, unknown> | null>(null)
-  useEffect(() => { setSelectedRecord(null) }, [rawHistoryPeriod, periodTimeZone])
+  const [sheet, setSheet] = useState<{ owner?: string; tab: string; row: EntityRow } | null>(null)
+  const selectedRecord = sheet?.owner === owner && sheet?.tab === activeTab ? sheet.row : null
+  useEffect(() => { setSheet(null) }, [owner, rawHistoryPeriod, periodTimeZone])
   const dashboardGridRef = useRef<HTMLDivElement>(null)
 
   const handleDashboardExport = useCallback(async () => {
@@ -358,7 +367,7 @@ export function ModuleView({
     if (prevActiveTabRef.current === activeTab) return
     prevActiveTabRef.current = activeTab
     aiReporter?.setActiveTab(activeTab)
-    setSelectedRecord(null)
+    setSheet(null)
   }, [activeTab, aiReporter])
 
   // A create form or record sheet must not outlive the collection it was opened from.
@@ -372,7 +381,7 @@ export function ModuleView({
     if (!openFormUsable) setOpenForm(null)
   }, [openFormUsable])
   useEffect(() => {
-    if (!activeTabUsable) setSelectedRecord(null)
+    if (!activeTabUsable) setSheet(null)
   }, [activeTabUsable])
 
   const activeTabConfig = config.tabs.find((tab) => tab.id === activeTab)
@@ -686,6 +695,8 @@ export function ModuleView({
                         </div>
                       )}
                       <EntityView
+                        key={owner}
+                        listLocation={activeTab === tab.id ? location : undefined}
                         useCard={false}
                         moduleHeading={config}
                         config={
@@ -714,7 +725,7 @@ export function ModuleView({
                             ? filterRowsByKpi(entityRows(tab.id), kpiStrips[tab.id]!.tiles, selectedKpiKey(tab.id))
                             : entityRows(tab.id)
                         }
-                        isLoading={dataState?.[tab.id]?.status === "loading" || dataLoading?.[tab.id]}
+                        isLoading={dataState?.[tab.id]?.status === "loading" || dataLoading?.[tab.id] || kpiStrips?.[tab.id]?.loading}
                         initialFilters={activeTab === tab.id ? urlFilters : undefined}
                         onInitialFilterClear={clearRouteFilter}
                         boardColumns={entityBoardContext?.[tab.id]?.columns}
@@ -740,7 +751,7 @@ export function ModuleView({
                             )
                           }
                           if (tab.recordSheet) {
-                            setSelectedRecord(row)
+                            setSheet({ owner, tab: tab.id, row })
                           } else {
                             // A row has one record presentation owner. Opening the
                             // legacy dialog as well creates competing modal roots.
@@ -751,8 +762,8 @@ export function ModuleView({
 
                       {tab.recordSheet && (
                         <EntityRecordSheet
-                          open={selectedRecord != null}
-                          onOpenChange={(open) => !open && setSelectedRecord(null)}
+                          open={activeTab === tab.id && selectedRecord != null}
+                          onOpenChange={(open) => !open && setSheet(null)}
                           config={tab.recordSheet}
                           record={liveSheetRecord(data[tab.id], selectedRecord, getEntityRowKey(tab.entityConfig!))}
                         />

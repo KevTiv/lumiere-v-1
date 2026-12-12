@@ -1,5 +1,6 @@
 "use client";
 
+import { useGraphView } from "./use-graph-view";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState, type RefCallback } from "react";
 import { useTranslation } from "@lumiere/i18n";
@@ -61,7 +62,7 @@ export function RecordGraph({
   const { t } = useTranslation();
   const containerRef = useRef<HTMLElement>(null);
   const [defaultView, setDefaultView] = useState<GraphView>();
-  const [localView, setLocalView] = useState<GraphView>();
+  const [localView, setLocalView] = useGraphView(!onViewChange);
   const view = preferredView ?? localView ?? defaultView;
   const chooseView = onViewChange ?? setLocalView;
   const graph = useMemo(

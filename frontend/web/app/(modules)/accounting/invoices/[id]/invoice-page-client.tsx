@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { BillSourcePreview } from '../../../../../components/finance-source-preview';
 import { FinanceReviewWorkspace } from '@lumiere/ui/composed/finance-review-workspace';
 import { useResetAccountMoveToDraft } from '@lumiere/query-hooks/hooks/pass9-record-actions';
+import { linkedOrderHref } from '@/lib/record-list-route';
 import { useRBAC } from '@/lib/rbac-context';
 import { useUnsavedChangesGuard } from '@lumiere/ui';
 import { useConfirmDialog } from '@lumiere/ui/hooks/use-confirm-dialog';
@@ -775,7 +776,7 @@ function InvoicePageLoaded({
                       label: t('accounting.invoices.saleOrder', { defaultValue: 'Sales order' }),
                       count: 1,
                       icon: <ShoppingCart className="h-4 w-4" />,
-                      href: `/sales/orders/${String(saleOrderId)}`,
+                      href: linkedOrderHref('sales', String(saleOrderId), moveId, searchParams),
                     },
                   ]
                 : []),
@@ -786,7 +787,7 @@ function InvoicePageLoaded({
                       label: t('accounting.invoices.purchaseOrder', { defaultValue: 'Purchase order' }),
                       count: 1,
                       icon: <ShoppingCart className="h-4 w-4" />,
-                      href: `/purchasing/orders/${String(purchaseOrder.id)}`,
+                      href: linkedOrderHref('purchasing', String(purchaseOrder.id), moveId, searchParams),
                     },
                   ]
                 : []),

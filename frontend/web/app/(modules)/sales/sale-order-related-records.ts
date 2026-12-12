@@ -1,6 +1,7 @@
 import {
   accountMoveDetailHref,
   accountPaymentHref,
+  invoiceRecordPageHref,
   returnOrderHref,
   saleOrderRecordPageHref,
   stockTransferRecordPageHref,
@@ -88,7 +89,7 @@ const recordHref = {
   delivery: stockTransferRecordPageHref,
   return: returnOrderHref,
   'return-picking': stockTransferRecordPageHref,
-  invoice: accountMoveDetailHref,
+  invoice: invoiceRecordPageHref,
   'credit-note': accountMoveDetailHref,
   payment: accountPaymentHref,
 } satisfies Record<RelatedRecordKind, (id: bigint) => string>;

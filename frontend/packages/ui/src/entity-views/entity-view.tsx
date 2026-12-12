@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState, type ReactNode } from "react"
+import type { ListLocation } from "../lib/workspace-position"
 import type { TFunction } from "i18next"
 import { useTranslation } from "@lumiere/i18n"
 import { BarChart3, LayoutGrid, List } from "lucide-react"
@@ -42,6 +43,7 @@ import {
 } from "../components/select"
 
 interface EntityViewProps {
+  listLocation?: ListLocation
   config: EntityViewConfig
   data?: Record<string, unknown>[]
   record?: Record<string, unknown>
@@ -309,6 +311,7 @@ export function EntityView({
   onBoardMove,
   boardFilterItem,
   isLoading,
+  listLocation,
   initialFilters,
   onInitialFilterClear,
   externalFilter,
@@ -419,6 +422,7 @@ export function EntityView({
               aiFocusRowKey={aiFocusRowKey}
               onRowClick={onRowClick}
               isLoading={isLoading}
+              listLocation={listLocation}
               initialFilters={initialFilters}
               onInitialFilterClear={onInitialFilterClear}
               externalFilter={externalFilter}
@@ -511,6 +515,7 @@ export function EntityView({
           aiFocusRowKey={aiFocusRowKey}
           onRowClick={onRowClick}
           isLoading={isLoading}
+          listLocation={listLocation}
           initialFilters={initialFilters}
           onInitialFilterClear={onInitialFilterClear}
           externalFilter={externalFilter}

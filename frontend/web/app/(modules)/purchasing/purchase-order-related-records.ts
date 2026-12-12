@@ -1,5 +1,6 @@
 import {
   accountPaymentHref,
+  invoiceRecordPageHref,
   moduleTabHref,
   purchaseOrderRecordPageHref,
 } from '@lumiere/erp-shared/record-links';
@@ -116,7 +117,7 @@ export function projectPurchaseOrderRelatedRecords(
     for (const link of result.links) {
       const id = parseStrictU64(link.id);
       if (!id || link.kind !== kind) continue;
-      const target = addRecord(kind, id, link.label, link.href, 2);
+      const target = addRecord(kind, id, link.label, kind === 'bill' ? invoiceRecordPageHref(id) : link.href, 2);
       addEdge(root, target, kind);
       if (kind === 'bill') billsById.set(id, target);
     }

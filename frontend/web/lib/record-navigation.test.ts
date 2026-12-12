@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildRecordNavigation } from './record-navigation';
-import { listRouteFromQuery, recordHrefWithListRoute, recordListRoute } from './record-list-route';
+import { linkedOrderHref, orderDocumentHref, listRouteFromQuery, recordHrefWithListRoute, recordListRoute } from './record-list-route';
 
 const rows = [{ id: '1' }, { id: '2' }, { id: '3' }, { id: '10' }];
 const base = { rows, basePath: '/x', labelOf: (r: { id: string }) => `R${r.id}` };
@@ -92,4 +92,31 @@ test('a direct open or invalid return target keeps the canonical list', () => {
     assert.equal(recordListRoute(value, fallback), fallback);
   }
   assert.equal(recordHrefWithListRoute('/sales/orders/7'), '/sales/orders/7');
+});
+
+test('invoices and bills return through the loaded order to its filtered, sorted list', () => {
+  for (const [module, kind] of [['sales', 'invoice'], ['purchasing', 'bill']] as const) {
+    const order = '/' + module + '/orders/12';
+    const list = '/' + module + '?tab=orders&period=all&filter=partnerId%3A4&listSort=name.asc'
+      + (module === 'sales' ? '&kpi=7.11.deliveryRisk' : '');
+    const invoice = new URL(orderDocumentHref('/accounting/invoices/31', order, list), 'https://app.test');
+    assert.equal(invoice.pathname, '/accounting/invoices/31');
+    const back = new URL(linkedOrderHref(module, '12', '31', invoice.searchParams), 'https://app.test');
+    assert.equal(back.pathname, order);
+    assert.equal(back.searchParams.get('tab'), 'handoffs');
+    assert.equal(back.searchParams.get('relatedRecord'), kind + ':31');
+    assert.equal(back.searchParams.get('returnTo'), list);
+    assert.equal(linkedOrderHref(module, '22', '31', invoice.searchParams), '/' + module + '/orders/22');
+  }
+});
+
+test('rejects invalid sorting, unrelated queues and duplicate origins', () => {
+  const list = '/sales?tab=orders';
+  for (const sort of ['name', 'name.down', 'name.asc&listSort=id.desc', 'foo%3F.asc']) {
+    assert.equal(recordListRoute(list + '&listSort=' + sort, list), list);
+  }
+  const link = orderDocumentHref('/accounting/invoices/31', '/sales/orders/12', '/purchasing?tab=orders');
+  assert.equal(link, '/accounting/invoices/31?fromOrder=sales.12');
+  const params = new URLSearchParams('fromOrder=sales.12&fromOrder=sales.13');
+  assert.equal(linkedOrderHref('sales', '12', '31', params), '/sales/orders/12');
 });

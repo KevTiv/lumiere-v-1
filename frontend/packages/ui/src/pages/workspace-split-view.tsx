@@ -14,6 +14,7 @@ export interface WorkspaceSplitViewProps {
   inspectorOpen?: boolean
   onInspectorClose?: () => void
   inspectorTitle?: string
+  inspectorReturnFocus?: React.RefObject<HTMLElement | null>
   /** Container width threshold in px for side-by-side split view (default 896px / 56rem). */
   splitMinWidth?: number
   /** Narrow-container layout: slide-over `sheet` for triage queues, or `stack` for inline detail. */
@@ -31,6 +32,7 @@ export function WorkspaceSplitView({
   inspectorOpen = true,
   onInspectorClose,
   inspectorTitle = "Details",
+  inspectorReturnFocus,
   splitMinWidth = 896,
   narrowMode = "sheet",
   listDefaultSize = 38,
@@ -93,7 +95,7 @@ export function WorkspaceSplitView({
               if (!open) onInspectorClose?.()
             }}
           >
-            <SheetContent side="right" className="w-full max-w-xl overflow-y-auto sm:max-w-xl">
+            <SheetContent side="right" finalFocus={inspectorReturnFocus} className="w-full max-w-xl overflow-y-auto sm:max-w-xl">
               <SheetHeader>
                 <SheetTitle>{inspectorTitle}</SheetTitle>
               </SheetHeader>

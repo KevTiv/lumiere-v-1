@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 
-async function openOrder(page: Page, kind: "sale" | "purchase") {
+async function openOrder(page: Page, kind: "sale" | "purchase", url = "/order-flow?kind=" + kind) {
   const buying = kind === "purchase"
   const scope = { organizationId: "7", companyId: "11" }
   const order = {
@@ -46,7 +46,7 @@ async function openOrder(page: Page, kind: "sale" | "purchase") {
     const key = new URL(route.request().url()).pathname.split("/").pop()!
     return route.fulfill({ json: { data: resources[key] ?? [] } })
   })
-  await page.goto("/order-flow?kind=" + kind)
+  await page.goto(url)
   await expect(page.getByTestId(kind + "-order-view-flow")).toBeVisible({ timeout: 15000 })
 }
 
@@ -79,6 +79,34 @@ test("Sales opens a linked invoice from the order, then supports pointer and key
   await expect(inspector).toContainText("WH/OUT/0043")
 })
 
+test("A delivery-risk order retains the invoice branch, list view and queue after Back and refresh", async ({ page }) => {
+  test.setTimeout(150000)
+  const list = "/sales?tab=orders&kpi=7.11.deliveryRisk&period=all&listSort=name.asc"
+  await openOrder(page, "sale", "/sales/orders/12?" + new URLSearchParams({ returnTo: list }))
+  await page.getByTestId("sale-order-smart-invoices").click()
+  const inspector = page.getByTestId("sale-order-related-record-inspector")
+  await expect(inspector).toContainText("48,500")
+  await inspector.getByRole("link").click()
+  await expect(page).toHaveURL(/\/accounting\/invoices\/31\?/)
+  await expect(page.getByText(/48,500/).first()).toBeVisible({ timeout: 30000 })
+  const orderLink = page.getByTestId("invoice-smart-sale-order")
+  const back = new URL(await orderLink.getAttribute("href") ?? "", page.url())
+  expect(back.searchParams.get("returnTo")).toBe(list)
+  expect(back.searchParams.get("relatedRecord")).toBe("invoice:31")
+  await page.goBack()
+  await expect(inspector).toContainText("48,500")
+  const graph = page.getByTestId("record-graph")
+  const view = graph.getByRole("button", { name: "List", exact: true })
+  await view.click()
+  await page.reload()
+  await expect(inspector).toContainText("48,500")
+  await expect(view).toHaveAttribute("aria-pressed", "true")
+  await page.keyboard.press("Escape")
+  await expect(inspector).toHaveCount(0)
+  await expect(graph.getByRole("button", { name: /INV\/2026\/0103/ })).toBeFocused()
+  await expect(page.locator('a[href="' + list + '"]').first()).toBeVisible()
+})
+
 test.describe("Touch order flow", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
   test("Purchasing defaults to List, then opens a receipt from the diagram by touch", async ({ page }) => {
@@ -93,6 +121,8 @@ test.describe("Touch order flow", () => {
     await graph.getByRole("button", { name: "Diagram", exact: true }).tap()
     await graph.locator(".react-flow__node button").filter({ hasText: "WH/IN/0042" }).tap()
     const inspector = page.getByTestId("purchase-order-related-record-inspector")
+    await expect(inspector).toContainText("WH/IN/0042")
+    await page.reload()
     await expect(inspector).toContainText("WH/IN/0042")
     await inspector.getByRole("button", { name: "Close inspector" }).tap()
     await expect(graph.getByRole("button", { name: "Diagram", exact: true })).toHaveAttribute(
