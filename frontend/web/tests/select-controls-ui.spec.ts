@@ -1,14 +1,14 @@
 import { expect, test, type Page } from "@playwright/test"
 import { chooseSelectOptionByValue, chooseSelectOptionByLabel } from "./e2e/helpers-legacy"
 
-async function expectControlSizes(page: Page, minimum: number, aligned: boolean) {
+async function expectControlSizes(page: Page, density: "compact" | "comfortable", height: number, aligned: boolean) {
+  await page.locator("html").evaluate((root, value) => { root.dataset.density = value }, density)
   const controls = ["control-reference", "control-choice", "control-record", "control-save"].map((id) => page.getByTestId(id))
   for (const control of controls) await expect(control).toBeVisible()
   const boxes = await Promise.all(controls.map((control) => control.boundingBox()))
   for (const box of boxes) {
     expect(box).not.toBeNull()
-    expect(box!.height).toBeGreaterThanOrEqual(minimum)
-    expect(Math.abs(box!.height - boxes[0]!.height)).toBeLessThanOrEqual(1)
+    expect(box!.height).toBe(height)
     if (aligned) expect(Math.abs(box!.y - boxes[0]!.y)).toBeLessThanOrEqual(1)
   }
   expect(await page.getByTestId("control-sizing-sample").evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
@@ -20,10 +20,12 @@ for (const width of [320, 1440]) {
     test("form fields and actions share a height and retain persistent labels", async ({ page }) => {
       await page.goto("/select-controls")
       if (width < 768) expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true)
-      await expectControlSizes(page, width < 768 ? 44 : 36, width >= 768)
+      await expectControlSizes(page, "comfortable", width < 768 ? 44 : 36, width >= 768)
       await page.getByText("Control reference", { exact: true }).click()
       await expect(page.getByTestId("control-reference")).toBeFocused()
       await page.getByTestId("control-reference").fill("STAT-42")
+      await expectControlSizes(page, "compact", width < 768 ? 44 : 32, width >= 768)
+      await expect(page.getByTestId("control-reference")).toBeFocused()
       await expect(page.getByText("Control reference", { exact: true })).toBeVisible()
       await page.getByTestId("control-save").click()
       await expect(page.getByTestId("control-saved-reference")).toHaveText("STAT-42")
@@ -105,9 +107,18 @@ for (const width of [320, 1440]) {
     }, testInfo) => {
       await page.goto("/select-controls")
       await page.getByRole("button", { name: "Open select dialog" }).click()
+      if (width < 768) {
+        const remove = page.getByRole("button", { name: "Remove Account 02", exact: true })
+        await expect(remove).toHaveCSS("height", "44px")
+        await expect(remove).toHaveCSS("width", "44px")
+      }
       await page.getByTestId("multiple-accounts").click()
       const first = page.getByRole("option", { name: /Account 01/ })
       const selected = page.getByRole("option", { name: /Account 02/ })
+      if (width < 768) {
+        await expect(page.locator('[data-slot="command-input"]')).toHaveCSS("height", "44px")
+        await expect(first).toHaveCSS("min-height", "44px")
+      }
       await expect(first.locator('[data-slot="option-checkbox"]')).toHaveAttribute(
         "data-checked",
         "false",
@@ -144,5 +155,6 @@ test("shared controls retain equal heights with enlarged text", async ({ page })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/select-controls")
   await page.addStyleTag({ content: "html { font-size: 20px; }" })
-  await expectControlSizes(page, 44, true)
+  await expectControlSizes(page, "comfortable", 45, true)
+  await expectControlSizes(page, "compact", 40, true)
 })

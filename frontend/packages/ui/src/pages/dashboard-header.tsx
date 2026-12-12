@@ -67,9 +67,11 @@ export function DashboardHeader({
   historyCoverageDates,
 }: DashboardHeaderProps) {
   const trailing = useContext(HeaderTrailingContext)
+  const primaryLayout = primaryAction && !description && !breadcrumbs?.length && !actions?.length &&
+    !onTimeRangeChange && !onRefresh && !onExport && !trailing
 
   return (
-    <header className={workspaceStyles.pageHeader} data-ui="page-header">
+    <header className={workspaceStyles.pageHeader} data-ui="page-header" data-layout={primaryLayout ? "primary" : undefined}>
       {breadcrumbs && breadcrumbs.length > 0 ? (
         <Breadcrumb className="col-span-full">
           <BreadcrumbList>

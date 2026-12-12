@@ -45,7 +45,7 @@ export function KpiStrip({ tiles, loading = false, className }: KpiStripProps) {
   if (tiles.length === 0) return null
   return (
     <div
-      className={cn("grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6", className)}
+      className={cn("grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2", className)}
       data-testid="kpi-strip"
       data-loading={loading ? "true" : undefined}
     >
@@ -67,7 +67,7 @@ export function KpiStrip({ tiles, loading = false, className }: KpiStripProps) {
               <span
                 className={cn(
                   workspaceStyles.metricValue,
-                  "mt-1 max-w-full truncate text-xl",
+                  "mt-1 max-w-full text-lg leading-tight [overflow-wrap:anywhere]",
                   toneValueClass[tile.tone ?? "default"],
                 )}
                 title={String(tile.value)}
@@ -80,7 +80,7 @@ export function KpiStrip({ tiles, loading = false, className }: KpiStripProps) {
           </>
         )
         const base =
-          "flex min-w-0 flex-col items-start rounded-lg border bg-card px-3 py-2 text-left shadow-xs"
+          "flex min-w-0 flex-col items-start rounded-(--control-radius) border bg-card px-(--item-padding) py-2 text-left pointer-coarse:min-h-11"
         if (!tile.onSelect) {
           return (
             <div key={tile.key} className={cn(base, "border-border")} data-testid={`kpi-tile-${tile.key}`}>

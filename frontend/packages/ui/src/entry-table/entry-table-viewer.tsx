@@ -172,15 +172,15 @@ export function EntryTableViewer({
 
   return (
     <Card className={cn("bg-card border-border/50", className)}>
-      <CardHeader className="pb-4">
-        <div className="flex items-center justify-between">
+      <CardHeader className="pb-0">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle>{config.title}</CardTitle>
             {config.description && (
               <CardDescription>{config.description}</CardDescription>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {features.export && (
               <Button
                 variant="outline"
@@ -202,7 +202,7 @@ export function EntryTableViewer({
         </div>
         
         {features.search && (
-          <div className="relative mt-4">
+          <div className="relative mt-2">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search entries..."
@@ -221,9 +221,9 @@ export function EntryTableViewer({
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
-              <tr className="border-b border-border/50 bg-secondary/30">
+              <tr className="h-(--table-head-height) border-b border-border/50 bg-secondary/30">
                 {features.selection && (
-                  <th className="p-3 w-12">
+                  <th className="px-3 w-12">
                     <Checkbox
                       checked={allSelected}
                       onCheckedChange={handleSelectAll}
@@ -234,7 +234,7 @@ export function EntryTableViewer({
                   <th
                     key={col.id}
                     className={cn(
-                      "p-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider",
+                      "px-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider",
                       col.align === "center" && "text-center",
                       col.align === "right" && "text-right",
                       col.sortable && features.sort && "cursor-pointer hover:text-foreground transition-colors"
@@ -252,7 +252,7 @@ export function EntryTableViewer({
                   </th>
                 ))}
                 {(actions.view || actions.edit || actions.delete) && (
-                  <th className="p-3 w-24 text-right text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                  <th className="px-3 w-24 text-right text-xs font-medium text-muted-foreground uppercase tracking-wider">
                     Actions
                   </th>
                 )}
@@ -281,7 +281,7 @@ export function EntryTableViewer({
                       onClick={() => config.onRowClick !== "none" && handleRowClick(row)}
                     >
                       {features.selection && (
-                        <td className="p-3" onClick={(e) => e.stopPropagation()}>
+                        <td className="px-3 py-(--table-cell-y)" onClick={(e) => e.stopPropagation()}>
                           <Checkbox
                             checked={selectedRows.has(rowId)}
                             onCheckedChange={(checked) => handleSelectRow(rowId, !!checked)}
@@ -292,7 +292,7 @@ export function EntryTableViewer({
                         <td
                           key={col.id}
                           className={cn(
-                            "p-3",
+                            "px-3 py-(--table-cell-y)",
                             col.align === "center" && "text-center",
                             col.align === "right" && "text-right"
                           )}
@@ -306,7 +306,7 @@ export function EntryTableViewer({
                         </td>
                       ))}
                       {(actions.view || actions.edit || actions.delete) && (
-                        <td className="p-3" onClick={(e) => e.stopPropagation()}>
+                        <td className="px-3 py-0.5" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-end gap-1">
                             {actions.view && (
                               <Button
@@ -350,7 +350,7 @@ export function EntryTableViewer({
         </div>
 
         {sortedData.length > Math.min(pageSize, TABLE_PAGE_SIZE) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-border/50">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-(--panel-padding) border-t border-border/50">
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span>Rows per page:</span>
               <Select

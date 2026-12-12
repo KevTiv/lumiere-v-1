@@ -11,7 +11,8 @@ for (const viewport of [{ width: 320, height: 844 }, { width: 390, height: 844 }
   test.describe(`${viewport.width}px production components with synthetic data`, () => {
     // The Next dev fixture can recompile after its initial warmup.
     test.describe.configure({ timeout: 60_000 })
-    test.use({ viewport, hasTouch: viewport.width < 1024 })
+    const hasTouch = viewport.width < 1024
+    test.use({ viewport, hasTouch })
 
     test.beforeEach(async ({ page }) => {
       await page.goto("/")
@@ -50,18 +51,24 @@ for (const viewport of [{ width: 320, height: 844 }, { width: 390, height: 844 }
       await page.getByTestId("workspace-account-menu").click()
       await expect(page.getByTestId("workspace-user")).toContainText("Alpha Accountant")
       await expect(page.getByTestId("workspace-sign-out")).toBeVisible()
-      await expect(page.getByRole("group", { name: "Content width", exact: true })).toHaveCount(0)
-      await expect(page.getByRole("group", { name: "Table density", exact: true })).toHaveCount(0)
+      await expect(page.getByRole("group", { name: "Content width", exact: true })).toHaveCount(viewport.width >= 768 ? 1 : 0)
+      await expect(page.getByRole("group", { name: "Workspace density", exact: true })).toBeVisible()
+      const root = page.locator("html")
+      await expect(root).toHaveAttribute("data-density-auto", "")
+      await expect(root).toHaveAttribute("data-density", hasTouch ? "comfortable" : "compact")
+      const choice = hasTouch ? "compact" : "comfortable"
+      await page.getByTestId(`workspace-density-${choice}`).click()
       await page.getByRole("button", { name: "Dark", exact: true }).click()
       await page.keyboard.press("Escape")
       await expect(page.getByTestId("workspace-content")).toHaveAttribute("data-content-width", "centered")
       await page.reload()
       await expect(page.getByTestId("workspace-content")).toHaveAttribute("data-content-width", "centered")
-      await expect(page.locator("html")).toHaveClass(/dark/)
-      await expect(page.locator("html")).toHaveAttribute("data-density", "comfortable")
+      await expect(root).toHaveClass(/dark/)
+      await expect(root).toHaveAttribute("data-density", choice)
+      await expect(root).not.toHaveAttribute("data-density-auto", "")
       await page.getByTestId("module-workspace-accounting-ledger").click()
       await page.getByTestId("module-tab-accounting-move-lines").click()
-      await expect(page.getByTestId("fixture-density-cell")).toHaveCSS("padding-top", "10px")
+      await expect(page.getByTestId("fixture-density-cell")).toHaveCSS("padding-top", hasTouch ? "12px" : "10px")
     })
 
     test("journal review keeps typed values and actions readable at the viewport", { tag: "@dialog-fit" }, async ({ page }) => {
@@ -435,11 +442,19 @@ test(`refined invoice linked currency filters use business labels and clear only
   const filters = list.getByLabel("Linked record filters", { exact: true })
   await expect(filters).toContainText("Currency: Euro")
   await expect(filters).not.toContainText("currencyId:")
+  if (width === 390) {
+    const toggle = list.getByTestId("list-filters-toggle")
+    await expect(toggle).toContainText("1")
+    await expect(toggle).toHaveAttribute("aria-expanded", "false")
+    await toggle.click()
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  }
   await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toContainText("Euro (EUR)")
   await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toBeDisabled()
   await expect(list.getByTestId("entity-row-9007199254740992")).toHaveCount(0)
   await list.getByRole("textbox", { name: "Search", exact: true }).fill("Synthetic")
   await filters.getByRole("button", { name: "Clear Currency filter", exact: true }).click()
+  if (width === 390) await expect(list.getByTestId("list-filters-toggle")).not.toContainText("1")
   await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toBeEnabled()
   await expect(list.getByRole("textbox", { name: "Search", exact: true })).toHaveValue("Synthetic")
   await expect(list.getByTestId("entity-row-9007199254740992")).toBeVisible()
@@ -464,9 +479,16 @@ test("refined bills keep the first record above the fold while draft intake stay
   await expect(list.getByRole("heading", { name: "Bills (Accounts Payable)", exact: true })).toBeVisible()
   await expect(list.getByRole("button", { name: "New Bill", exact: true })).toBeVisible()
   await expect(list.getByRole("textbox", { name: "Search", exact: true })).toBeVisible()
+  await expect(page.getByTestId("finance-money-list")).toHaveAttribute("data-density", "compact")
+  const toolbar = list.getByTestId("accounting-worklist-toolbar")
+  const search = toolbar.getByRole("textbox", { name: "Search", exact: true })
+  const exportCsv = toolbar.getByRole("button", { name: "Export CSV", exact: true })
+  await expect(search).toHaveCSS("height", "32px")
+  await expect(exportCsv).toBeVisible()
+  expect((await search.boundingBox())!.y).toBeCloseTo((await exportCsv.boundingBox())!.y, 0)
   const first = list.getByTestId("entity-row-319")
   await expect(first).toBeVisible()
-  let bounds = await first.boundingBox()
+  const bounds = await first.boundingBox()
   expect(bounds!.y).toBeGreaterThanOrEqual(0)
   expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(720)
   await expectNoHorizontalOverflow(page)
@@ -482,8 +504,8 @@ test("refined bills keep the first record above the fold while draft intake stay
   await expect(list.getByRole("textbox", { name: "Search", exact: true })).toHaveValue("INTAKE-20")
   await expect(first).toBeVisible()
   await page.getByTestId("workspace-content").evaluate((element) => element.parentElement?.scrollTo(0, 0))
-  bounds = await first.boundingBox()
-  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(720)
+  // The intake panel animates closed after aria-expanded changes.
+  await expect(first).toBeInViewport({ ratio: 1 })
 })
 
 for (const width of [390, 1440]) {
@@ -500,9 +522,15 @@ for (const width of [390, 1440]) {
         await page.evaluate(async () => { await document.fonts.ready })
         const list = page.getByTestId("accounting-invoice-worklist")
         const search = list.getByRole("textbox", { name: "Search", exact: true })
-        const currency = list.getByRole("combobox", { name: "Currency", exact: true })
-        await expect(currency).toContainText("Euro (EUR)")
-        await expect(currency).toBeDisabled()
+        const checkLinkedCurrency = async () => {
+          const toggle = list.getByTestId("list-filters-toggle")
+          if (width === 390) await toggle.click()
+          const currency = list.getByRole("combobox", { name: "Currency", exact: true })
+          await expect(currency).toContainText("Euro (EUR)")
+          await expect(currency).toBeDisabled()
+          if (width === 390) await toggle.click()
+        }
+        await checkLinkedCurrency()
         await search.fill("Return journey")
         const numberColumn = list.getByRole("columnheader", { name: /^Invoices/ })
         await numberColumn.getByRole("button").click()
@@ -550,8 +578,6 @@ for (const width of [390, 1440]) {
         await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search).toBe(sourceHref)
         await expect(page.getByTestId("list-refinement-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: test.info().timeout })
         await expect(search).toHaveValue("Return journey")
-        await expect(currency).toContainText("Euro (EUR)")
-        await expect(currency).toBeDisabled()
         await expect(numberColumn).toHaveAttribute("aria-sort", "ascending")
         await expect(pagination).toContainText("2 / 3")
         await expect.poll(() => list.locator('[data-testid^="entity-row-"]').evaluateAll((elements) => elements.map((element) => element.getAttribute("data-testid")))).toEqual(rowOrderBefore)
@@ -565,6 +591,8 @@ for (const width of [390, 1440]) {
         await expect.poll(() => row.evaluate((element) => element === document.activeElement || element.contains(document.activeElement))).toBe(true)
         await expectNoHorizontalOverflow(page)
         await page.screenshot({ path: testInfo.outputPath(`worklist-return-${entry.replaceAll(" ", "-")}-${width}.png`) })
+        // Opening the narrow filter controls moves focus. Check them after restoration.
+        await checkLinkedCurrency()
         expect(requests, "Real fixture navigation must not call ERP APIs").toEqual([])
       })
     }

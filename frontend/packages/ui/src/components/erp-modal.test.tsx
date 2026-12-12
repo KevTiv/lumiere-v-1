@@ -68,5 +68,7 @@ it("allows custom fullscreen viewers to own scrolling without reserving a missin
   const body = screen.getByText("Document preview")
   expect(body.dataset.scroll).toBe("contained")
   expect(body.classList.contains("px-4")).toBe(false)
+  expect(body.classList.contains("py-(--panel-padding)")).toBe(false)
+  expect(dialog.classList.contains("rounded-none")).toBe(true)
   expect(dialog.querySelector("[data-slot=dialog-footer]")).toBeNull()
 })

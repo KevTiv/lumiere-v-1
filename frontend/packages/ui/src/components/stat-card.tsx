@@ -75,7 +75,7 @@ export function StatCard({
           : undefined
       }
       className={cn(
-        "min-w-0 max-w-full [overflow-wrap:anywhere] rounded-xl border border-border bg-card p-4 shadow-xs",
+        "min-w-0 max-w-full [overflow-wrap:anywhere] rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) shadow-xs",
         clickable && "cursor-pointer transition-colors hover:bg-muted/40",
         className,
       )}
@@ -90,12 +90,12 @@ export function StatCard({
           ) : null}
         </div>
         {Icon ? (
-          <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", toneIconClass[tone])}>
+          <span className={cn("flex size-(--control-height-sm) shrink-0 items-center justify-center rounded-(--control-radius)", toneIconClass[tone])}>
             <Icon className="h-4 w-4" />
           </span>
         ) : null}
       </div>
-      <p className="text-2xl font-semibold tabular-nums tracking-tight text-foreground">{value}</p>
+      <p className="text-(length:--metric-size) leading-snug font-semibold tabular-nums tracking-tight text-foreground">{value}</p>
       {change !== undefined && Number.isFinite(change) ? (
         <StatDelta change={change} label={changeLabel} invert={invertChange} />
       ) : null}
@@ -130,5 +130,5 @@ export function StatDelta({ change, label, invert = false }: { change: number; l
 
 /** Cards respond to their panel's width, including nested dashboards and enlarged text. */
 export function StatCardGrid({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-4", className)}>{children}</div>
+  return <div className={cn("grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-(--section-gap)", className)}>{children}</div>
 }

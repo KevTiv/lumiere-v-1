@@ -105,10 +105,12 @@ const CHART_WIDGET_TYPES = new Set<WidgetType>([
 
 export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading = false, exportProvenance, emptyMessage }: WidgetRendererProps) {
   const chartRef = useRef<HTMLDivElement>(null)
-  const useCard = widget.useCard !== false
+  // Tile groups already frame each action or value. Preserve explicit layout choices.
+  const useCard = widget.useCard ?? (widget.type !== "stat-cards" && widget.type !== "quick-actions")
   const isChart = CHART_WIDGET_TYPES.has(widget.type)
   const canExportCsv = (isChart && widget.type !== "radial-gauge") || widget.type === "table" || widget.type === "tabbed-table"
 
+  const showHeader = Boolean(widget.title) || isChart || canExportCsv
   const source = isLoading ? undefined : widget.sourceRecords
   const [selection, setSelection] = useState<{ scope: string; category: string } | null>(null)
   const selected = selection && selection.scope === source?.scopeKey ? selection.category : null
@@ -257,8 +259,8 @@ export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading 
   if (!useCard) {
     return (
       <div className={cn("min-w-0 max-w-full [overflow-wrap:anywhere]", widthClass)} data-testid={testId}>
-        {widget.title || isChart || canExportCsv ? (
-          <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
+        {showHeader ? (
+          <div className="mb-(--item-padding) flex min-w-0 flex-wrap items-center justify-between gap-2">
             {widget.title ? (
               <h3 className={workspaceStyles.sectionTitle}>{widget.title}</h3>
             ) : (
@@ -278,12 +280,14 @@ export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading 
   return (
     <div className={cn("min-w-0 max-w-full [overflow-wrap:anywhere]", widthClass)} data-testid={testId}>
       <Card className="h-full">
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-1">
-          <CardTitle className={workspaceStyles.sectionTitle}>{widget.title}</CardTitle>
-          {isChart || canExportCsv ? (
-            <div className="flex shrink-0 items-center gap-1">{exportButtons}</div>
-          ) : null}
-        </CardHeader>
+        {showHeader ? (
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-1">
+            {widget.title ? <CardTitle className={workspaceStyles.sectionTitle}>{widget.title}</CardTitle> : null}
+            {isChart || canExportCsv ? (
+              <div className="ml-auto flex shrink-0 items-center gap-1">{exportButtons}</div>
+            ) : null}
+          </CardHeader>
+        ) : null}
         <CardContent>
           <div ref={isChart ? chartRef : undefined}>{renderContent()}</div>
           {records}

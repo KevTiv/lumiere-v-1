@@ -273,7 +273,7 @@ export function FormFieldRenderer({
 
       case "switch":
         return (
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-3 py-2.5 shadow-xs">
+          <div className="flex items-center justify-between gap-(--section-gap) rounded-(--control-radius) border border-border bg-card px-3 py-2.5 shadow-xs">
             <div className="min-w-0">
               {field.label && (
                 <Label
@@ -320,7 +320,7 @@ export function FormFieldRenderer({
                   disabled={field.disabled || option.disabled}
                   onClick={() => onChange(option.value)}
                   className={cn(
-                    "rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-11",
+                    "min-h-(--control-height) rounded-(--control-radius) border px-3 py-(--control-padding-y) text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-11",
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20",
                     selected
                       ? "border-primary bg-primary text-primary-foreground"
@@ -492,7 +492,7 @@ export function FormFieldRenderer({
           <div id={recoveryId} className="space-y-1 text-xs leading-5 text-muted-foreground">
             <p>{field.recoveryHelp.message}</p>
             {field.recoveryHelp.retry && (
-              <button type="button" onClick={field.recoveryHelp.retry.onRetry} className="inline-block font-medium text-primary underline underline-offset-4">
+              <button type="button" onClick={field.recoveryHelp.retry.onRetry} className="inline-block font-medium text-primary underline underline-offset-4 pointer-coarse:py-3">
                 {field.recoveryHelp.retry.label}
               </button>
             )}
@@ -501,7 +501,7 @@ export function FormFieldRenderer({
                 href={field.recoveryHelp.action.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-block font-medium text-primary underline underline-offset-4"
+                className="inline-block font-medium text-primary underline underline-offset-4 pointer-coarse:py-3"
               >
                 {field.recoveryHelp.action.label}{" "}
                 <span>({t("common.form.setupOpensNewTab", { defaultValue: "opens in a new tab" })})</span>

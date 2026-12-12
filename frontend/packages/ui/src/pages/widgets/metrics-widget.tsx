@@ -4,14 +4,14 @@ import type { MetricsWidget as MetricsWidgetType } from "../../lib/dashboard-typ
 
 export function MetricsWidget({ data }: { data: MetricsWidgetType["data"] }) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-(--section-gap)">
       {data.metrics.map((metric, index) => {
         const percentage = Math.round((metric.value / metric.max) * 100)
         return (
           <div key={index} className="space-y-2">
-            <div className="flex items-center justify-between text-sm">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 text-sm [overflow-wrap:anywhere]">
               <span className="text-muted-foreground">{metric.label}</span>
-              <span className="font-medium">{metric.value.toLocaleString()} / {metric.max.toLocaleString()}</span>
+              <span className="ml-auto text-right font-medium tabular-nums">{metric.value.toLocaleString()} / {metric.max.toLocaleString()}</span>
             </div>
             <div className="h-2 bg-secondary rounded-full overflow-hidden">
               <div

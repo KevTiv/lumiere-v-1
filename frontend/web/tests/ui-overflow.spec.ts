@@ -70,6 +70,31 @@ for (const scenario of [
   })
 }
 
+test("dashboard and board spacing follows density without clipping values or losing keyboard actions", { tag: "@card-fit" }, async ({ page }) => {
+  await openFixture(page, 1280)
+  await page.getByLabel("Panel width").selectOption("320")
+  const stat = page.getByTestId("stress-stat-0")
+  const metric = stat.getByText("RWF 123,456,789,012,345.67", { exact: true })
+  const card = page.getByTestId("kanban-card-stress")
+  const value = page.getByTestId("kpi-tile-stress-value")
+  for (const [density, panel, item, font] of [
+    ["comfortable", "16px", "12px", "24px"],
+    ["compact", "12px", "8px", "20px"],
+  ] as const) {
+    await page.evaluate((choice) => { document.documentElement.dataset.density = choice }, density)
+    await expect(stat).toHaveCSS("padding-top", panel)
+    await expect(metric).toHaveCSS("font-size", font)
+    await expect(card).toHaveCSS("padding-top", item)
+    await expectContained(stat, metric)
+    await expectContained(value)
+    await expectContained(card, card.locator("h4, [data-slot=badge]"))
+  }
+  await card.press("Enter")
+  await expect(page.getByTestId("last-action")).toHaveText("kanban-card")
+  await stat.press("Enter")
+  await expect(page.getByTestId("last-action")).toHaveText("stat-card")
+})
+
 for (const width of [320, 390, 768, 1280]) {
   test(`shared layouts contain long content at ${width}px`, async ({ page }) => {
     await openFixture(page, width)

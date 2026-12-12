@@ -2,6 +2,7 @@ import { isWorkOsEnabled } from '@/lib/auth-mode'
 import { AuthModeProvider } from '@/lib/auth-mode-context'
 import type { Metadata } from 'next'
 import { Analytics } from '@vercel/analytics/next'
+import { densityInitScript } from '@lumiere/ui/lib/workspace-density'
 import { GeistMono } from 'geist/font/mono'
 import { GeistSans } from 'geist/font/sans'
 import { Providers } from './providers'
@@ -93,7 +94,7 @@ export default async function RootLayout({
     }
   }
 
-  const themeInitScript = `(function(){try{var d=document.documentElement,s=window.localStorage;var t=s.getItem("lumiere-theme");var r=t==="light"||t==="dark"?t:(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");d.classList.remove("light","dark");d.classList.add(r);var p=s.getItem("lumiere-palette");d.dataset.palette=p==="ocean"?"ocean":"default";var sh=s.getItem("lumiere-shell");d.dataset.shell=sh==="css-art"?"css-art":"default";var dn=s.getItem("lumiere-density");d.dataset.density=dn==="compact"?"compact":"comfortable";}catch(_){}})();`
+  const themeInitScript = `(function(){try{var d=document.documentElement,s=window.localStorage;var t=s.getItem("lumiere-theme");var r=t==="light"||t==="dark"?t:(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");d.classList.remove("light","dark");d.classList.add(r);var p=s.getItem("lumiere-palette");d.dataset.palette=p==="ocean"?"ocean":"default";var sh=s.getItem("lumiere-shell");d.dataset.shell=sh==="css-art"?"css-art":"default";}catch(_){}})();${densityInitScript}`
 
   return (
     <html

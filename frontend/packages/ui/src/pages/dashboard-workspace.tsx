@@ -276,9 +276,9 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <Button variant="ghost" size="sm" onClick={onOpenSearch} aria-label={t("workspaceShell.search", { defaultValue: "Search modules and records" })}
-                  data-testid="workspace-search" className="h-8 min-w-0 gap-2 border border-transparent text-muted-foreground hover:border-border/60 hover:bg-muted/60 @sm:w-52 @sm:justify-start">
+                  data-testid="workspace-search" className="h-8 min-w-0 gap-2 border border-transparent text-muted-foreground hover:border-border/60 hover:bg-muted/60 pointer-coarse:min-w-11 @lg:w-52 @lg:justify-start">
                   <Search className="size-3.5 shrink-0" />
-                  <span className="hidden truncate text-xs @sm:inline">{t("workspaceShell.searchShort", { defaultValue: "Search..." })}</span>
+                  <span className="hidden truncate text-xs @lg:inline">{t("workspaceShell.searchShort", { defaultValue: "Search..." })}</span>
                   <kbd className="ml-auto hidden rounded border border-border/80 bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground @lg:inline-block">{shortcutLabel}</kbd>
                 </Button>
                 {headerTools}
@@ -293,7 +293,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
             </header>
             <HeaderTrailingProvider value={null}>
               <div data-testid="workspace-content" data-content-width={width}
-                className={cn("mx-auto w-full min-w-0 flex-1 px-4 py-4 sm:px-6 lg:px-7 lg:py-6", width === "centered" && "max-w-[1600px]")}>
+                className={cn("ui-workspace-content mx-auto w-full min-w-0 flex-1 px-4 py-4 sm:px-6 lg:px-7 lg:py-6", width === "centered" && "max-w-[1600px]")}>
                 {children}
               </div>
             </HeaderTrailingProvider>
