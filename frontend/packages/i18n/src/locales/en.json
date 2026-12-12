@@ -17988,7 +17988,7 @@
       "cardNativeTitle": "Native import job receipts",
       "cardNativePending": "Awaiting job receipt",
       "cardNativeResultTitle": "{{entity}} import · {{state}}",
-      "cardNativeBoundary": "These counts come from native import jobs. They do not verify the current product, contact or location records.",
+      "cardNativeBoundary": "These counts come from the import job. Open the saved task to check individual records.",
       "cardNativeJob": "Job #{{job}} · {{state}}",
       "cardNativeCounts": "Job reports {{imported}} of {{total}} rows imported · {{errors}} row errors",
       "cardNativeAwaiting": "Request saved; the native job receipt is not available yet.",
