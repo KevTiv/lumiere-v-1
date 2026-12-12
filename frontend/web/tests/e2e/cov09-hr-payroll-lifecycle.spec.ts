@@ -100,7 +100,7 @@ test.describe("COV-09 operator payroll lifecycle", { tag: ["@p0", "@cov09"] }, (
     const creatorIdentity = await sessionActor(page)
     const employeeName = smokeName("cov09-payroll-employee")
 
-    await openEntityCreate(page, "/hr?tab=employees", "hr", "employees", "new-employee")
+    await openEntityCreate(page, "/hr", "hr", "employees", "new-employee")
     await fillField(page, "name", employeeName)
     await chooseFirstOption(page, "employmentType")
     await fillField(page, "workEmail", `${employeeName.toLowerCase()}@example.test`)
@@ -108,7 +108,7 @@ test.describe("COV-09 operator payroll lifecycle", { tag: ["@p0", "@cov09"] }, (
     const employeeId = await exactId(page, "employees", (row) => row.name === employeeName, employeeName)
 
     const contractName = smokeName("cov09-payroll-contract")
-    await openEntityCreate(page, "/hr?tab=contracts", "hr", "contracts", "new-contract")
+    await openEntityCreate(page, "/hr", "hr", "contracts", "new-contract")
     await fillField(page, "name", contractName)
     await chooseSelectOptionByLabel(page, "employeeId", employeeName)
     await fillField(page, "wage", "5500")
@@ -125,7 +125,7 @@ test.describe("COV-09 operator payroll lifecycle", { tag: ["@p0", "@cov09"] }, (
     const structureName = String(structure?.name ?? "").trim()
     if (structId == null || structureName === "") throw new Error("no active payroll structure seeded")
 
-    await openEntityCreate(page, "/hr?tab=payslips", "hr", "payslips", "new-payslip")
+    await openEntityCreate(page, "/hr", "hr", "payslips", "new-payslip")
     await chooseSelectOptionByLabel(page, "employeeId", employeeName)
     await chooseSelectOptionByLabel(page, "structId", structureName)
     await fillField(page, "dateFrom", isoDate(-1))
