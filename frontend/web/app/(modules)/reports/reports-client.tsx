@@ -479,11 +479,14 @@ function ReportsClientLoaded({
     )
   }, [viewDashboard, dashboardRows, shopSales.filters, dashboardTimeZone, storedDashboardDataSources, storedDashboardSourceStates, storedDashboardCustomDimensions, viewDashboardTimeRange, dashboardDrill])
 
+  const incompleteLayout = layout && !layout.complete && Boolean(
+    ((viewDashboard?.widgetIds ?? viewDashboard?.widget_ids) as unknown[] | undefined)?.length,
+  )
   const storedDashboardExport = useMemo(
     () => storedDashboardResolution && layout?.complete
       ? storedDashboardExportGate(storedDashboardResolution)
-      : { allowed: false, reason: "No dashboard is selected." },
-    [storedDashboardResolution, layout?.complete],
+      : { allowed: false, reason: incompleteLayout ? t("reports.placement.incomplete") : undefined },
+    [storedDashboardResolution, layout?.complete, incompleteLayout, t],
   )
 
   const storedDashboardRef = useRef<HTMLDivElement>(null)
@@ -1808,8 +1811,10 @@ function ReportsClientLoaded({
                       </Button>
                     </div>
                   ) : null}
-                  {layout && !layout.complete && !!((viewDashboard.widgetIds ?? viewDashboard.widget_ids) as unknown[] | undefined)?.length && (
-                    <p role="alert">{t("reports.placement.incomplete")}</p>
+                  {incompleteLayout && (
+                    <p role="alert" data-testid="stored-dashboard-incomplete">
+                      {t("reports.placement.incomplete")}
+                    </p>
                   )}
                   {layout && viewDashboardId && operatingCompanyId && storedDashboardExport.allowed && (
                     <DashboardLayoutEditor
