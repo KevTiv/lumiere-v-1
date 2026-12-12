@@ -540,6 +540,8 @@ test("continuing a review checks the exact confirmed revisions before opening im
 test("confirming a proposed price preserves unknown weight, original unit and cost after refresh", async ({
   page,
 }, testInfo) => {
+  // mockReview intercepts requests, so the refresh loads the uncached fixture a second time.
+  test.setTimeout(90_000)
   const next = source("12")
   next.source.label = "Next unresolved product"
   const server = await mockReview(page, [source(), next])
