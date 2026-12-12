@@ -42,6 +42,8 @@ export function mapRecords({
   const geoByWarehouse = new Map<string, EntityRow>()
   for (const geo of warehouseGeo) {
     const id = readId(geo.warehouseId ?? geo.warehouse_id)
+    // Some projections carry only the warehouse ID. Reject a conflicting explicit scope.
+    if (("companyId" in geo || "company_id" in geo) && parseStrictU64(geo.companyId ?? geo.company_id) !== companyId) continue
     if (id && parseStrictU64(geo.organizationId ?? geo.organization_id) === organizationId) {
       geoByWarehouse.set(id, geo)
     }

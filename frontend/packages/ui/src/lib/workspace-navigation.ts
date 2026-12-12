@@ -67,6 +67,7 @@ export function moduleTabHref(
   params.delete("highlight")
   params.delete("ownerQueue")
   params.delete("kpi")
+  params.delete("listSort")
   params.delete("backfillTask")
   params.delete("backfillCompany")
   params.delete("backfillRecord")

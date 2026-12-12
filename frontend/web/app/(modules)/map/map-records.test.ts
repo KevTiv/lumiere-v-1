@@ -23,6 +23,7 @@ test("scope map records and warehouse positions to authorized records in the act
     ],
     warehouseGeo: [
       { organization_id: "4", warehouse_id: "25", latitude: -1.9, longitude: 30.1, city: "Kigali" },
+      { organization_id: "4", company_id: "8", warehouse_id: "26", latitude: -1, longitude: 30.1 },
       { organization_id: "6", warehouse_id: "26", latitude: -1, longitude: 30.1 },
       { organization_id: "4", warehouse_id: "99", latitude: -1, longitude: 30.1 },
     ],

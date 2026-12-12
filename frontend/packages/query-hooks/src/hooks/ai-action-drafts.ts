@@ -13,6 +13,7 @@ import { apiFetch } from "../http"
 
 import { httpResponseError, responseErrorMessage as parseCallError } from "@lumiere/api-client/response-error"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { identityHex } from "./identity-hex"
 import { mutateAiActionDraftWithReadback } from "./ai-action-draft-result"
 
 function draftsQueryKey(organizationId: number, companyId?: number) {
@@ -47,6 +48,7 @@ export type AiActionDraftRow = {
   sourceQuery?: string | null
   executionError?: string | null
   executionRecordId?: number | string | null
+  proposedBy?: unknown
   expiresAt?: unknown
   createDate?: unknown
   reviewedAt?: unknown
@@ -68,6 +70,7 @@ export type AiActionDraftPayload = {
   executionRecordId?: number | string | null
   executionRecordHref?: string
   expiresAt?: string | null
+  proposedBy?: string
   proposedAt?: string | null
   reviewedAt?: string | null
   executedAt?: string | null
@@ -215,6 +218,7 @@ export function aiActionDraftRowToPayload(row: AiActionDraftRow): AiActionDraftP
     executionRecordId,
     executionRecordHref: status === "approved" ? resolveActionDraftRecordHref(reducerName, executionRecordId) : undefined,
     expiresAt: expiryToIso(row.expiresAt),
+    proposedBy: identityHex(row.proposedBy),
     proposedAt: stbTimestampToExactIso(row.createDate),
     reviewedAt: stbTimestampToExactIso(row.reviewedAt),
     executedAt: stbTimestampToExactIso(row.executedAt),

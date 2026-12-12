@@ -269,3 +269,9 @@ test("reads the pending inbox for the selected company and keeps denial distinct
     registerLumiereApiClient(null)
   }
 })
+
+test("review normalizes server requester identities and ignores a masked requester", () => {
+  const id = "ad".repeat(32)
+  assert.equal(aiActionDraftRowToPayload({ id: 1, proposedBy: { __identity__: "0x" + id.toUpperCase() } }).proposedBy, id)
+  assert.equal(aiActionDraftRowToPayload({ id: 1, proposedBy: "hidden" }).proposedBy, undefined)
+})

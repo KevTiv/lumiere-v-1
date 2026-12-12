@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from '@lumiere/i18n'
 import { useErpSession } from '@lumiere/erp-session'
 import { DashboardHeader } from '@lumiere/ui/pages/dashboard-header'
 import { ComposedCollectionDetailHost } from '@lumiere/ui/composed/ComposedCollectionDetailHost'
@@ -13,18 +14,6 @@ import type { ModuleDraft, PageNode } from '@lumiere/presentation-core/module-co
 import type { PreviewOptions, PreviewRequest, PreviewResponse } from '@lumiere/presentation-core/preview-contract'
 import type { SavedDraft, SavedDraftList, SavedDraftSummary } from '@lumiere/presentation-core'
 import { createInitialDraft, draftScopeKey, saveRequest, stateAfterConflict, stateAfterSave, stateFromSavedDraft, type DraftEditorState, updateDraft } from './draft-state'
-
-type EvidenceBoundModuleDraft = ModuleDraft & {
-  evidenceBinding?: {
-    companyId: string
-    decisionIds: string[]
-    claimIds: string[]
-  } | null
-}
-
-function evidenceBinding(definition: ModuleDraft | undefined) {
-  return (definition as EvidenceBoundModuleDraft | undefined)?.evidenceBinding
-}
 
 export function PreviewComposer({ organizationId }: { organizationId: number }) {
   const { identity, activeCompanyId, activeCompanyReady } = useErpSession()
@@ -76,14 +65,16 @@ function fieldsFor(definition: ModuleDraft, kind: PageNode['kind']): string[] {
   return node && (node.kind === 'collection' || node.kind === 'detail') ? [...node.fields] : []
 }
 
-function evidenceIds(value: string, required: boolean): string[] | null {
+function evidenceIds(value: string): string[] | null {
   const parts = value.split(',').map((part) => part.trim()).filter(Boolean)
-  if (required && parts.length === 0) return null
   if (parts.some((id) => !/^[1-9][0-9]*$/.test(id))) return null
   return [...new Set(parts)]
 }
 
 function Composer({ organizationId, identity, companyId }: { organizationId: number; identity: string | null; companyId: string | undefined }) {
+  const { t } = useTranslation()
+  const titleInput = useRef<HTMLInputElement>(null)
+  const previewHeading = useRef<HTMLHeadingElement>(null)
   const moduleKey = 'collections-preview'
   const scopeKey = draftScopeKey(organizationId, identity, moduleKey)
   const [options, setOptions] = useState<PreviewOptions | null>(null)
@@ -103,14 +94,19 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
   const saveRequestRef = useRef<AbortController | null>(null)
   const reopenRequestRef = useRef<AbortController | null>(null)
   const scopeKeyRef = useRef(scopeKey)
-  const draftRef = useRef(draft)
-  draftRef.current = draft
-  const key = JSON.stringify([companyId, draft?.definition])
-  const binding = evidenceBinding(draft?.definition)
+  const key = JSON.stringify([companyId, draft?.definition, decisionIdsInput, claimIdsInput])
+  const currentPreview = result?.key === key ? result.value : null
+  useEffect(() => {
+    if (currentPreview) previewHeading.current?.focus()
+  }, [currentPreview])
+  const binding = draft?.definition.evidenceBinding
   const boundElsewhere = Boolean(binding && binding.companyId !== companyId)
   const visibleDecisions = boundElsewhere ? '' : (binding?.decisionIds.join(', ') ?? '')
   const visibleClaims = boundElsewhere ? '' : (binding?.claimIds.join(', ') ?? '')
   const evidenceDirty = decisionIdsInput.trim() !== visibleDecisions || claimIdsInput.trim() !== visibleClaims
+
+  const dirtyRef = useRef(false)
+  dirtyRef.current = Boolean(draft?.dirty || evidenceDirty)
 
   const loadSavedDraft = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch(`/api/presentation/drafts/${encodeURIComponent(moduleKey)}`, { signal, cache: 'no-store' })
@@ -168,7 +164,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
     try {
       const saved = await loadSavedDraft(controller.signal)
       if (controller.signal.aborted || scopeKeyRef.current !== requestScope) return
-      if (draftRef.current?.dirty || evidenceDirty) setPendingSaved(saved)
+      if (dirtyRef.current) setPendingSaved(saved)
       else applySavedDraft(saved)
       setError(undefined)
     } catch (reason: unknown) {
@@ -181,7 +177,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
     setSavedRevision(undefined)
   }
   function applySavedDraft(saved: SavedDraft) {
-    const next = evidenceBinding(saved.definition)
+    const next = saved.definition.evidenceBinding
     setDecisionIdsInput(next?.companyId === companyId ? next?.decisionIds.join(', ') ?? '' : '')
     setClaimIdsInput(next?.companyId === companyId ? next?.claimIds.join(', ') ?? '' : '')
     setDraft(stateFromSavedDraft(saved))
@@ -196,14 +192,36 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
     if (fields.length <= 32) editDefinition(updateNode(draft.definition, kind, fields))
   }
 
+  function editorDefinition(definition: ModuleDraft, companyId: string): ModuleDraft | undefined {
+    const decisionIds = evidenceIds(decisionIdsInput)
+    const claimIds = evidenceIds(claimIdsInput)
+    if (!decisionIds || !claimIds || !/^[1-9][0-9]*$/.test(companyId)) {
+      setError('Evidence decision and claim IDs must be positive comma-separated integers.'); return
+    }
+    if (claimIds.length > 0 && decisionIds.length === 0) {
+      setError('Evidence claims cannot be bound without at least one accepted decision.'); return
+    }
+    return {
+      ...definition,
+      evidenceBinding: decisionIds.length > 0
+        ? { companyId, decisionIds, claimIds }
+        : null,
+    }
+  }
+
   async function preview() {
     if (!options || !draft || !companyId || boundElsewhere) return
+    const definition = editorDefinition(draft.definition, companyId)
+    if (!definition) return
     activeRequest.current?.abort()
     const controller = new AbortController(); activeRequest.current = controller
     setLoading(true); setError(undefined); setResult(null)
     try {
-      const response = await fetch('/api/presentation/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ companyId, definition: draft.definition } satisfies PreviewRequest), signal: controller.signal, cache: 'no-store' })
+      const response = await fetch('/api/presentation/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ companyId, definition } satisfies PreviewRequest), signal: controller.signal, cache: 'no-store' })
       const value = decodePreviewResponse(await readResponse(response))
+      if (value.definition.moduleId !== moduleKey || (value.definition.baseRevision ?? null) !== (definition.baseRevision ?? null)) {
+        throw new Error(t('specialistTools.previewMismatch'))
+      }
       if (!controller.signal.aborted) setResult({ key, value })
     } catch (reason: unknown) { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Unable to load preview') }
     finally { if (!controller.signal.aborted) setLoading(false) }
@@ -211,24 +229,12 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
 
   async function save() {
     if (!draft || !companyId || boundElsewhere || conflict || saving) return
-    const decisionIds = evidenceIds(decisionIdsInput, false)
-    const claimIds = evidenceIds(claimIdsInput, false)
-    if (!decisionIds || !claimIds || !/^[1-9][0-9]*$/.test(companyId)) {
-      setError('Evidence decision and claim IDs must be positive comma-separated integers.'); return
-    }
-    if (claimIds.length > 0 && decisionIds.length === 0) {
-      setError('Evidence claims cannot be bound without at least one accepted decision.'); return
-    }
+    const submittedDefinition = editorDefinition(draft.definition, companyId)
+    if (!submittedDefinition) return
     saveRequestRef.current?.abort()
     const controller = new AbortController()
     saveRequestRef.current = controller
     const requestScope = scopeKey
-    const submittedDefinition: EvidenceBoundModuleDraft = {
-      ...draft.definition,
-      evidenceBinding: decisionIds.length > 0
-        ? { companyId, decisionIds, claimIds }
-        : null,
-    }
     setSaving(true); setError(undefined)
     try {
       const response = await fetch('/api/presentation/drafts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(saveRequest({ ...draft, definition: submittedDefinition })), signal: controller.signal })
@@ -261,14 +267,14 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
     {!companyId ? <p role="status">Select an active company to preview this draft.</p> : null}
     {boundElsewhere ? <p role="status">Switch to the company that owns this draft’s evidence to preview or update it.</p> : null}
     {savedRevision && !draft.dirty && !evidenceDirty ? <p role="status">Draft saved.</p> : null}
-    {error ? <p role="alert">{error}</p> : null}
     {conflict ? <div role="alert" className="space-y-2"><p>This draft changed elsewhere. Your edits are preserved.</p><Button type="button" onClick={() => void reopen()}>Reload saved draft</Button></div> : null}
     {pendingSaved ? <div role="alert" className="space-y-2"><p>A newer saved draft is available.</p><Button type="button" onClick={() => applySavedDraft(pendingSaved)}>Load saved draft</Button><Button type="button" variant="ghost" onClick={() => setPendingSaved(null)}>Keep editing</Button></div> : null}
     <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void preview() }}>
-      <fieldset disabled={saving} className="space-y-4">
+      <fieldset className="space-y-4">
         <Field>
           <FieldLabel htmlFor="presentation-module-title">Module title</FieldLabel>
           <Input
+            ref={titleInput}
             id="presentation-module-title"
             value={draft.definition.title}
             maxLength={160}
@@ -299,11 +305,11 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
         {!boundElsewhere && <FieldGroup className="grid gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="presentation-decision-ids">Accepted decision IDs</FieldLabel>
-            <Input id="presentation-decision-ids" placeholder="12, 18" value={decisionIdsInput} onChange={(event) => setDecisionIdsInput(event.target.value)} />
+            <Input disabled={saving} id="presentation-decision-ids" placeholder="12, 18" value={decisionIdsInput} onChange={(event) => setDecisionIdsInput(event.target.value)} />
           </Field>
           <Field>
             <FieldLabel htmlFor="presentation-claim-ids">Linked claim IDs (optional)</FieldLabel>
-            <Input id="presentation-claim-ids" placeholder="4, 7" value={claimIdsInput} onChange={(event) => setClaimIdsInput(event.target.value)} />
+            <Input disabled={saving} id="presentation-claim-ids" placeholder="4, 7" value={claimIdsInput} onChange={(event) => setClaimIdsInput(event.target.value)} />
           </Field>
         </FieldGroup>}
       </fieldset>
@@ -313,7 +319,21 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
         {savedSummary ? <Button type="button" variant="ghost" disabled={saving} onClick={() => void reopen()}>Reopen saved draft</Button> : null}
       </div>
     </form>
-    {result?.key === key ? <h2 className="text-xl font-semibold">{result.value.definition.title}</h2> : null}
-    <ComposedCollectionDetailHost preview={result?.key === key ? result.value : null} loading={loading} error={error} />
+    {currentPreview ? <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0">
+        <h2 ref={previewHeading} tabIndex={-1} className="scroll-mt-20 text-xl font-semibold [overflow-wrap:anywhere]">
+          {currentPreview.definition.title}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {draft.revision ? t('specialistTools.revision', { revision: draft.revision }) : t('specialistTools.newDraft')}
+          {draft.dirty || evidenceDirty ? ' · ' + t('specialistTools.unsaved') : null}
+        </p>
+      </div>
+      <Button type="button" variant="outline" onClick={() => {
+        setResult(null)
+        titleInput.current?.focus()
+      }}>{t('specialistTools.backToEditor')}</Button>
+    </div> : null}
+    <ComposedCollectionDetailHost preview={currentPreview} loading={loading} error={error} />
   </div>
 }
