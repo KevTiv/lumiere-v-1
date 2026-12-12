@@ -87,15 +87,15 @@ export function ReportAnalysisPanel({ organizationId, companies, savedRun }: {
   const blockedBeforeDispatch = analysis.error instanceof AiReportReadinessBlockedError
     ? parseReportReadiness(analysis.error.readiness, Number(companyId), Number(selectedAgentId)) : null
   const run = analysis.data?.run
-  return <div className="flex flex-col gap-6">
+  return <div className="flex flex-col gap-(--group-gap)">
     <Card>
       <CardHeader>
         <CardTitle>{t("aiHarness.reportAnalysis.title")}</CardTitle>
         <CardDescription>{t("aiHarness.ux.reportAnalysis.description", { defaultValue: "Ask a question about this company’s reports, choose an available assistant, and review the answer against its sources." })}</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+        <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-(--section-gap)">
+          <div className="grid gap-(--section-gap) sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="report-analysis-company">{t("aiHarness.reportAnalysis.company")}</FieldLabel>
               <Select value={companyId} disabled={analysis.isPending} onValueChange={(value) => { setCompanyId(value); setAgentId(""); analysis.reset() }}>
@@ -138,7 +138,7 @@ export function ReportAnalysisPanel({ organizationId, companies, savedRun }: {
         <CardTitle>{t("aiHarness.reportAnalysis.result")}</CardTitle>
         {run && <Badge variant={run.status === "completed" ? "default" : "secondary"}>{runStatusLabel(t, run.status)}</Badge>}
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+      <CardContent className="flex flex-col gap-(--section-gap)">
         <p className="whitespace-pre-wrap">{analysis.data.summary}</p>
         {run && run.run_id > 0 && <a className="underline" href={`/ai-harness?tab=report-analysis&companyId=${companyId}&runId=${run.run_id}`}>{t("aiHarness.reportAnalysis.inspect")}</a>}
       </CardContent>

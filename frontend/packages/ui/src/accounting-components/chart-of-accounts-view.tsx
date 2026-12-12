@@ -306,13 +306,13 @@ export function ChartOfAccountsView({
   ]
 
   const main = (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       {/* Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-(--section-gap)">
         {(["asset", "liability", "equity", "income", "expense"] as DisplayGroup[]).map((g) => {
           const conf = groupConfig[g]
           return (
-            <Card key={g}><CardContent className="p-4">
+            <Card key={g}><CardContent>
               <div className="flex items-center gap-3">
                 <div className={cn("p-2 rounded-lg", conf.iconSurfaceClass)}>{conf.icon}</div>
                 <div>
@@ -371,7 +371,7 @@ export function ChartOfAccountsView({
         <ErpModalContent size="form">
           <ErpModalHeader><DialogTitle>{t("accounting.forms.newAccount.createTitle")}</DialogTitle></ErpModalHeader>
           <ErpModalBody>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-(--section-gap) sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="coa-create-code">{t("accounting.forms.newAccount.fields.code")}</Label>
                   <Input
@@ -466,7 +466,7 @@ export function ChartOfAccountsView({
 
   if (chartStructureContent) {
     return (
-      <Tabs defaultValue="accounts" className="flex flex-col gap-6">
+      <Tabs defaultValue="accounts" className="flex flex-col gap-(--group-gap)">
         <ContextTabsList>
           <ContextTabsTrigger value="accounts">{t("accounting.accounts.coasTab")}</ContextTabsTrigger>
           <ContextTabsTrigger value="structure">{t("accounting.chartStructure.tabLabel")}</ContextTabsTrigger>

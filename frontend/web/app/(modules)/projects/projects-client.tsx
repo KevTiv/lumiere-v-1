@@ -694,7 +694,7 @@ function ProjectsClientLoaded({
       label: "Advanced PSA",
       type: "custom" as const,
       customContent: (
-        <div className="space-y-6">
+        <div className="space-y-(--group-gap)">
           <AdvancedPsaPanel
             forecast={capacityForecast as Record<string, unknown>[]}
             changeOrders={changeOrders as Record<string, unknown>[]}

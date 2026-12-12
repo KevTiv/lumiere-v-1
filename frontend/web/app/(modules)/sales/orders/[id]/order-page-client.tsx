@@ -47,7 +47,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { buttonVariants } from '@lumiere/ui/components/button';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { moduleQueryState } from '@lumiere/ui/lib/module-data-state';
@@ -390,11 +390,11 @@ function SaleOrderPageLoaded({
   if (!order) {
     if (ordersLoading) {
       return (
-        <div className="space-y-4" data-testid="sale-order-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="sale-order-page-loading"
+        />
       );
     }
     return (
@@ -867,7 +867,7 @@ function SaleOrderPageLoaded({
             id: 'discussion',
             label: t('sales.order.discussion', { defaultValue: 'Discussion' }),
             content: (
-              <div className="grid gap-6 lg:grid-cols-2" data-testid="sale-order-discussion">
+              <div className="grid gap-(--group-gap) lg:grid-cols-2" data-testid="sale-order-discussion">
                 <RecordChatter
                   organizationId={organizationId}
                   resModel="sale_order"

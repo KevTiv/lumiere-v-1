@@ -44,7 +44,7 @@ export function InvoiceComposer({ form, preview, className }: InvoiceComposerPro
           </button>
         ))}
       </div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <div className="grid gap-(--group-gap) lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <div className={cn("min-w-0", pane === "preview" && "hidden lg:block")}>{form}</div>
         <div className={cn("min-w-0 lg:sticky lg:top-0 lg:self-start", pane === "form" && "hidden lg:block")}>
           <InvoicePreview model={preview} />

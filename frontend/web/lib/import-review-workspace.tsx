@@ -1272,7 +1272,7 @@ function ReviewWorkspace({
       <div
         className={
           editing
-            ? "grid items-start gap-4 @5xl/review:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+            ? "grid items-start gap-(--section-gap) @5xl/review:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
             : undefined
         }
       >
@@ -1298,16 +1298,16 @@ function ReviewWorkspace({
         <div
           className={
             editing
-              ? "contents @5xl/review:col-start-1 @5xl/review:row-start-1 @5xl/review:flex @5xl/review:min-w-0 @5xl/review:flex-col @5xl/review:gap-4"
-              : "flex min-w-0 flex-col gap-4"
+              ? "contents @5xl/review:col-start-1 @5xl/review:row-start-1 @5xl/review:flex @5xl/review:min-w-0 @5xl/review:flex-col @5xl/review:gap-(--section-gap)"
+              : "flex min-w-0 flex-col gap-(--section-gap)"
           }
         >
           <div
             ref={queue}
             className={
               editing
-                ? "hidden min-w-0 flex-col gap-4 @5xl/review:flex"
-                : "flex min-w-0 flex-col gap-4"
+                ? "hidden min-w-0 flex-col gap-(--section-gap) @5xl/review:flex"
+                : "flex min-w-0 flex-col gap-(--section-gap)"
             }
           >
             {queueContent}

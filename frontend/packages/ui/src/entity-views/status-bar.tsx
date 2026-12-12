@@ -39,7 +39,7 @@ export function StatusBar({ steps, current, terminal, className }: StatusBarProp
       aria-label="Status"
       data-testid="status-bar"
       className={cn(
-        "inline-flex flex-wrap items-center gap-1 rounded-lg border border-border/60 bg-muted/25 px-2.5 py-1.5 text-xs",
+        "inline-flex max-w-full flex-wrap items-center gap-1 text-xs [overflow-wrap:anywhere]",
         className,
       )}
     >
@@ -52,7 +52,7 @@ export function StatusBar({ steps, current, terminal, className }: StatusBarProp
             data-testid={`status-bar-step-${step.id}`}
             data-state={state}
             aria-current={state === "current" ? "step" : undefined}
-            className="inline-flex items-center gap-1"
+            className="inline-flex min-w-0 max-w-full items-center gap-1"
           >
             {index > 0 ? (
               <span
@@ -65,9 +65,9 @@ export function StatusBar({ steps, current, terminal, className }: StatusBarProp
             ) : null}
             <span
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium transition-colors",
-                state === "current" && "bg-primary text-primary-foreground shadow-2xs",
-                state === "done" && "bg-primary/10 text-primary",
+                "inline-flex min-w-0 items-center gap-1.5 rounded-(--control-radius) px-2 py-1 font-medium transition-colors",
+                state === "current" && "bg-primary text-primary-foreground",
+                state === "done" && "text-primary",
                 state === "upcoming" && "text-muted-foreground",
               )}
             >

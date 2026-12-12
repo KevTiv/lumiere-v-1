@@ -195,7 +195,7 @@ export function SavedImportTrace({
     ? rows.filter((row) => (row.recordId ? "verified" : "exceptions") === selected.outcome)
     : rows
   return (
-    <section className="space-y-4" data-testid="saved-import-trace">
+    <section className="space-y-(--section-gap)" data-testid="saved-import-trace">
       <RecordGraph
         nodes={panels}
         edges={edges}
@@ -203,7 +203,7 @@ export function SavedImportTrace({
         selectedNodeId={selected?.id}
         onSelectNode={setSelectedNodeId}
       />
-      {selected && <section aria-label={selected.title} className="space-y-3 rounded-lg border p-4 text-sm">
+      {selected && <section aria-label={selected.title} className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
         <h3 className="break-words font-semibold">{selected.title}</h3>
         {selected.subtitle && <p className="text-muted-foreground">{selected.subtitle}</p>}
         {(selected.kind === "task" || selected.kind === "file") && (

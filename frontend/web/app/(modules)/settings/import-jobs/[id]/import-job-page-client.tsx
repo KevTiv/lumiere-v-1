@@ -134,10 +134,10 @@ function ImportJobPageLoaded({
   }
 
   return (
-    <main className="mx-auto w-full min-w-0 max-w-4xl space-y-6 p-4 sm:p-6">
+    <main className="mx-auto w-full min-w-0 max-w-4xl space-y-(--group-gap) p-(--panel-padding) sm:p-(--group-gap)">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{title}</h1>
+          <h1 className="ui-page-title">{title}</h1>
           <p className="text-sm text-muted-foreground">#{jobId}</p>
         </div>
         <Button

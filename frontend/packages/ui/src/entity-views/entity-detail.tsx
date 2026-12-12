@@ -79,18 +79,18 @@ export function EntityDetail({ config, data, className }: EntityDetailProps) {
     <TooltipProvider>
     <div
       className={cn(
-        "@container/entity-detail min-w-0 space-y-8",
+        "@container/entity-detail min-w-0 space-y-(--group-gap)",
         "[&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:max-w-full [&_[data-slot=badge]]:whitespace-normal",
         className
       )}
     >
       {sections.map((section, sectionIndex) => (
         <div key={section.id}>
-          {sectionIndex > 0 && <Separator className="mb-8" />}
+          {sectionIndex > 0 && <Separator className="mb-(--group-gap)" />}
           {(section.title || section.description) && (
-            <div className="mb-4 space-y-1">
+            <div className="mb-(--section-gap) space-y-1">
               {section.title && (
-                <h3 className="text-sm font-semibold text-foreground uppercase tracking-wide">
+                <h3 className="text-sm font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">
                   {section.title}
                 </h3>
               )}
@@ -99,7 +99,7 @@ export function EntityDetail({ config, data, className }: EntityDetailProps) {
               )}
             </div>
           )}
-          <div className="grid grid-cols-1 gap-y-5 @md/entity-detail:grid-cols-12 @md/entity-detail:gap-x-6">
+          <div className="grid grid-cols-1 gap-y-(--form-row-gap) @md/entity-detail:grid-cols-12 @md/entity-detail:gap-x-(--group-gap)">
             {section.fields.map((field) => {
               const width = field.width ?? "1/2"
               const value = data[field.key]

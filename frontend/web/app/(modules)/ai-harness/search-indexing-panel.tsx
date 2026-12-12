@@ -50,7 +50,7 @@ export function SearchIndexingPanel({
       </CardHeader>
       <CardContent>
         {company && activeCompanyId != null ? (
-          <div key={company.value} className="space-y-6">
+          <div key={company.value} className="space-y-(--group-gap)">
             <p className="text-sm font-medium">{company.label} · #{activeCompanyId}</p>
             <CatalogIndexForm companyId={activeCompanyId} />
             <details className="space-y-4">

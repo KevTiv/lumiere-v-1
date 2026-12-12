@@ -226,7 +226,7 @@ export function ConfigurableForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(handleSubmit)} className={cn("space-y-6", className)}>
+      <form onSubmit={form.handleSubmit(handleSubmit)} className={cn("space-y-(--group-gap)", className)}>
         {showDescription && config.config.description && (
           <p className="text-sm text-muted-foreground">{config.config.description}</p>
         )}

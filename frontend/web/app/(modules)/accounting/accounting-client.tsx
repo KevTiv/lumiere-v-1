@@ -663,12 +663,12 @@ function AccountingClientLoaded(props: AccountingClientLoadedProps) {
   if (switchingCompany) return <p role="status">Switching operating company…</p>
   if (retainedCompany.current == null) {
     return (
-      <div className="space-y-4 rounded-lg border border-dashed p-6 text-sm text-muted-foreground" role="status">
+      <div className="space-y-4 rounded-lg border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">
         <QuickCreateCompanyNotice moduleId="accounting" ready={activeCompanyReady !== false} />
         <p>Select an active company to open the accounting workspace.</p>
         <a
           href="/settings?section=finance-setup"
-          className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+          className="inline-flex min-h-(--control-height) items-center rounded-(--control-radius) bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
         >
           Complete Finance setup
         </a>
@@ -5784,7 +5784,7 @@ function AccountingClientReady({
       /> : null}
 
       {showPaymentOperations ? (
-        <section className="mt-6 space-y-3" aria-label="Payment operations">
+        <section className="mt-(--group-gap) space-y-3" aria-label="Payment operations">
           {accountingActiveTab !== "payment-operations" ? <p role="status" className="rounded-lg border p-3 text-sm">The original payment operation is retained here until its result is confirmed.</p> : null}
           <PaymentOperationsPanel
             organizationId={organizationId}

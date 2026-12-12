@@ -73,12 +73,12 @@ export function QuickActionsWidget({ data }: { data: QuickActionsData }) {
               data-testid={`quick-action-${action.id}`}
               className={cn(
                 "group flex min-w-0 flex-col items-center gap-2 [overflow-wrap:anywhere] rounded-(--panel-radius) p-(--panel-padding)",
-                "border border-border bg-card shadow-xs hover:border-border/90 hover:bg-muted/20",
-                "transition-[background-color,border-color,box-shadow] duration-150"
+                "border border-border bg-card hover:border-border/90 hover:bg-muted/20",
+                "transition-colors duration-150"
               )}
             >
               <div className={cn(
-                "rounded-(--control-radius) border border-border bg-muted/40 p-2 transition-colors",
+                "rounded-(--control-radius) bg-muted/40 p-1.5 transition-colors",
                 colors.icon
               )}>
                 <IconComponent className="h-4 w-4" />

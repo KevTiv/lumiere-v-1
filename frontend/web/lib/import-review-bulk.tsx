@@ -214,7 +214,7 @@ export function ImportReviewBulk({
   return (
     <section
       aria-label={t("settings.importReview.grouped.bulk")}
-      className="flex min-w-0 flex-col gap-3 rounded-lg border p-4"
+      className="flex min-w-0 flex-col gap-3 rounded-(--panel-radius) border p-(--panel-padding)"
     >
       <h4 className="font-semibold">
         {t("settings.importReview.grouped.bulkSelected", {

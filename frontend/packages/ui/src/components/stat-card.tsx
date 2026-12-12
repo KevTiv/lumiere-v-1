@@ -75,7 +75,7 @@ export function StatCard({
           : undefined
       }
       className={cn(
-        "min-w-0 max-w-full [overflow-wrap:anywhere] rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) shadow-xs",
+        "min-w-0 max-w-full [overflow-wrap:anywhere] rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)",
         clickable && "cursor-pointer transition-colors hover:bg-muted/40",
         className,
       )}

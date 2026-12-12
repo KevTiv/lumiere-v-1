@@ -45,7 +45,7 @@ export function AssistantActionCard({
       aria-label={ariaLabel}
       data-testid={testId}
       className={cn(
-        "w-full min-w-0 space-y-(--item-padding) rounded-(--panel-radius) border border-border bg-card p-3 text-sm [overflow-wrap:anywhere]",
+        "w-full min-w-0 space-y-(--item-padding) rounded-(--panel-radius) border border-border bg-card p-(--item-padding) text-sm [overflow-wrap:anywhere]",
         className,
       )}
     >

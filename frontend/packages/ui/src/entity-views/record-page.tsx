@@ -85,9 +85,9 @@ export function RecordPage({
 }: RecordPageProps) {
   const { t } = useTranslation()
   return (
-    <div className={cn("min-w-0 space-y-6", className)} data-testid={`${testIdPrefix}-page`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Breadcrumb aria-label={t("workspaceShell.breadcrumb", { defaultValue: "Breadcrumb" })} data-slot="record-breadcrumbs">
+    <div className={cn("min-w-0 space-y-(--group-gap)", className)} data-testid={`${testIdPrefix}-page`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Breadcrumb className="min-w-0 max-w-full [overflow-wrap:anywhere]" aria-label={t("workspaceShell.breadcrumb", { defaultValue: "Breadcrumb" })} data-slot="record-breadcrumbs">
           <BreadcrumbList>
             {breadcrumbs.map((crumb, index) => {
               const isLast = index === breadcrumbs.length - 1
@@ -111,7 +111,7 @@ export function RecordPage({
 
         {navigation && navigation.total > 1 ? (
           <div className="flex items-center gap-1" data-testid={`${testIdPrefix}-navigation`}>
-            <span className="mr-1 text-sm text-muted-foreground">
+            <span className="mr-1 text-xs tabular-nums text-muted-foreground">
               {navigation.position} / {navigation.total}
             </span>
             <NavButton direction="previous" target={navigation.previous} testIdPrefix={testIdPrefix} />
@@ -120,10 +120,10 @@ export function RecordPage({
         ) : null}
       </div>
 
-      <header className="space-y-4">
+      <header className="space-y-(--section-gap)">
         <div className={workspaceStyles.pageHeader} data-ui="page-header">
           <div className="min-w-0 space-y-1" data-ui="page-header-copy">
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h1 className={workspaceStyles.pageTitle} data-ui="page-title" data-testid={`${testIdPrefix}-title`}>
                 {title}
               </h1>
@@ -143,7 +143,7 @@ export function RecordPage({
 
       {guidance}
 
-      <Tabs value={activeTab} onValueChange={(tabId) => onTabChange(String(tabId))} className="flex min-w-0 flex-col">
+      <Tabs value={activeTab} onValueChange={(tabId) => onTabChange(String(tabId))} className="flex min-w-0 flex-col gap-(--section-gap)">
         <div className="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
           <ContextTabsList aria-label="Record views">
             {tabs.map((tab) => (
@@ -158,7 +158,7 @@ export function RecordPage({
           </ContextTabsList>
         </div>
         {tabs.map((tab) => (
-          <TabsContent key={tab.id} value={tab.id} className="mt-6">
+          <TabsContent key={tab.id} value={tab.id} className="min-w-0">
             {tab.content}
           </TabsContent>
         ))}
@@ -180,14 +180,14 @@ function NavButton({
   const label = direction === "previous" ? "Previous record" : "Next record"
   if (!target) {
     return (
-      <Button variant="outline" size="icon" disabled aria-label={label} data-testid={`${testIdPrefix}-${direction}`}>
+      <Button variant="ghost" size="icon" disabled aria-label={label} data-testid={`${testIdPrefix}-${direction}`}>
         <Icon className="h-4 w-4" />
       </Button>
     )
   }
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="icon"
       aria-label={`${label}: ${target.label}`}
       title={target.label}

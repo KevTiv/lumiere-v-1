@@ -124,12 +124,12 @@ export function DashboardHeader({
           />
         ) : null}
         {onRefresh ? (
-          <Button variant="outline" size="icon" onClick={onRefresh} aria-label="Refresh dashboard">
+          <Button variant="ghost" size="icon" onClick={onRefresh} aria-label="Refresh dashboard">
             <RefreshCw className="h-4 w-4" />
           </Button>
         ) : null}
         {onExport ? (
-          <Button variant="outline" size="icon" onClick={onExport} aria-label="Export dashboard">
+          <Button variant="ghost" size="icon" onClick={onExport} aria-label="Export dashboard">
             <Download className="h-4 w-4" />
           </Button>
         ) : null}

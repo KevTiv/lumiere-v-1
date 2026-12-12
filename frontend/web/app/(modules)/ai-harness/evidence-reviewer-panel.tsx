@@ -298,7 +298,7 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <BookOpenCheck />
@@ -366,8 +366,8 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
           <CardDescription>{t("aiHarness.evidenceReviewer.sessionIdentity")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={inspect}>
-            <FieldGroup className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <form className="flex flex-col gap-(--section-gap)" onSubmit={inspect}>
+            <FieldGroup className="grid grid-cols-1 gap-(--section-gap) md:grid-cols-3">
 
               <Field>
                 <FieldLabel htmlFor="evidence-record-kind">{t("aiHarness.evidenceReviewer.recordType")}</FieldLabel>
@@ -429,8 +429,8 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
           <CardDescription>{t("aiHarness.evidenceReviewer.captureDecisionDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={captureDecision}>
-            <FieldGroup className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <form className="flex flex-col gap-(--section-gap)" onSubmit={captureDecision}>
+            <FieldGroup className="grid grid-cols-1 gap-(--section-gap) md:grid-cols-2">
               <Field><FieldLabel htmlFor="decision-title">{t("aiHarness.evidenceReviewer.decisionTitle")}</FieldLabel><Input ref={decisionTitleInput} id="decision-title" maxLength={512} value={decisionTitle} onChange={(event) => { captureEventRef.current = null; setDecisionTitle(event.target.value) }} /></Field>
               <Field><FieldLabel htmlFor="adopted-claims">{t("aiHarness.evidenceReviewer.adoptedClaimIds")}</FieldLabel><Input id="adopted-claims" inputMode="numeric" placeholder={t("aiHarness.evidenceReviewer.adoptedClaimIdsPlaceholder")} value={adoptedClaims} onChange={(event) => { captureEventRef.current = null; setAdoptedClaims(event.target.value) }} /></Field>
             </FieldGroup>
@@ -468,8 +468,8 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
         <Card>
           <CardHeader><CardTitle className="text-base">{t("aiHarness.evidenceReviewer.recordVerdict")}</CardTitle><CardDescription>{t("aiHarness.evidenceReviewer.recordVerdictDescription")}</CardDescription></CardHeader>
           <CardContent>
-            <form className="flex flex-col gap-4" onSubmit={review}>
-              <FieldGroup className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <form className="flex flex-col gap-(--section-gap)" onSubmit={review}>
+              <FieldGroup className="grid grid-cols-1 gap-(--section-gap) md:grid-cols-2">
                 <Field><FieldLabel>{t("aiHarness.evidenceReviewer.outcome")}</FieldLabel><Select value={reviewOutcome} onValueChange={setReviewOutcome}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{kind === "decision" ? <><SelectItem value="accepted">{t("aiHarness.evidenceReviewer.accepted")}</SelectItem><SelectItem value="rejected">{t("aiHarness.evidenceReviewer.rejected")}</SelectItem></> : <><SelectItem value="supported">{t("aiHarness.evidenceReviewer.supported")}</SelectItem><SelectItem value="qualified">{t("aiHarness.evidenceReviewer.qualified")}</SelectItem><SelectItem value="unsupported">{t("aiHarness.evidenceReviewer.unsupported")}</SelectItem></>}</SelectGroup></SelectContent></Select></Field>
                 <Field><FieldLabel htmlFor="review-note">{t("aiHarness.evidenceReviewer.reviewNote")}</FieldLabel><Textarea id="review-note" maxLength={2000} value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} /></Field>
               </FieldGroup>
@@ -508,7 +508,7 @@ function InspectionResult({ inspection }: { inspection: EvidenceInspectionView }
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-(--section-gap)">
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center gap-2">
@@ -545,7 +545,7 @@ function InspectionResult({ inspection }: { inspection: EvidenceInspectionView }
         <Card key={claim.id}><CardHeader><CardTitle className="text-base">{t("aiHarness.evidenceReviewer.claimHeading", { id: claim.id })}</CardTitle><CardDescription>{claimKindLabel(t, claim.kind)} · {evidenceMethodLabel(t, claim.verificationMethod)} · {evidenceOutcomeLabel(t, claim.verificationOutcome)}{claim.reviewerUid ? t("aiHarness.evidenceReviewer.reviewedBy", { reviewer: `${claim.reviewerUid.slice(0, 8)}…` }) : ""}</CardDescription></CardHeader><CardContent className="text-sm leading-relaxed">{claim.statement}</CardContent></Card>
       ))}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-(--section-gap) lg:grid-cols-2">
         {inspection.passages.map((passage) => (
           <Card key={passage.id}><CardHeader><CardTitle className="text-base">{t("aiHarness.evidenceReviewer.passageHeading", { id: passage.id })}</CardTitle><CardDescription>{availabilityLabel(t, passage.availability)}{passage.coordinates.length > 0 ? ` · ${passage.coordinates.join(", ")}` : ""}</CardDescription></CardHeader><CardContent><p className="whitespace-pre-wrap text-sm leading-relaxed">{passage.excerpt ?? t("aiHarness.evidenceReviewer.excerptUnavailable")}{passage.excerptTruncated ? " …" : ""}</p></CardContent></Card>
         ))}

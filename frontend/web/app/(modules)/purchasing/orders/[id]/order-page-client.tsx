@@ -47,7 +47,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import {
   variantTag,
@@ -310,11 +310,11 @@ function PurchaseOrderPageLoaded({
   if (!order) {
     if (ordersState.status === 'loading') {
       return (
-        <div className="space-y-4" data-testid="purchase-order-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="purchase-order-page-loading"
+        />
       );
     }
     if (ordersState.status !== 'ready') return <ModuleDataNotice state={ordersState} />;
@@ -649,7 +649,7 @@ function PurchaseOrderPageLoaded({
             id: 'handoffs',
             label: t('purchasing.relatedRecords.title', { defaultValue: 'Related records' }),
             content: (
-              <div className="space-y-6" data-testid="purchase-order-handoff-sections">
+              <div className="space-y-(--group-gap)" data-testid="purchase-order-handoff-sections">
                 {graph?.records.length ? (
                   <PurchaseOrderRelatedRecords
                     graph={graph}
@@ -700,7 +700,7 @@ function PurchaseOrderPageLoaded({
             id: 'discussion',
             label: t('purchasing.order.discussion', { defaultValue: 'Discussion' }),
             content: (
-              <div className="grid gap-6 lg:grid-cols-2" data-testid="purchase-order-discussion">
+              <div className="grid gap-(--group-gap) lg:grid-cols-2" data-testid="purchase-order-discussion">
                 <RecordChatter
                   organizationId={organizationId}
                   resModel="purchase_order"

@@ -344,7 +344,7 @@ export function SavedImportWorkspace({
   return (
     <section
       id="import-task"
-      className="min-w-0 space-y-4"
+      className="min-w-0 space-y-(--section-gap)"
       aria-busy={saved.busy}
       data-testid="saved-import-workspace"
     >
@@ -473,7 +473,7 @@ export function SavedImportWorkspace({
           </TabsTrigger>
           {canTrace && <TabsTrigger value="trace">{t("settings.importTrace.title")}</TabsTrigger>}
         </TabsList>
-        <TabsContent value="sources" keepMounted className="space-y-4">
+        <TabsContent value="sources" keepMounted className="space-y-(--section-gap)">
           {canReview && <ImportDestinationSupport
             capabilities={workflowData?.capabilities}
             failed={workflow.isError}
@@ -769,7 +769,7 @@ export function SavedImportWorkspace({
             />
           </TabsContent>
         )}
-        <TabsContent value={executionView} keepMounted className="space-y-4">
+        <TabsContent value={executionView} keepMounted className="space-y-(--section-gap)">
           {allowImport ? (
             <>
               {executionView === "preview" && reviews && reviews.length > 1 ? (
@@ -804,7 +804,7 @@ export function SavedImportWorkspace({
                   <ul className="space-y-1">
                     {pendingReviews.map(review => (
                       <li key={review.id}>
-                        <Button type="button" variant="link" className="h-auto min-h-9 whitespace-normal px-0 text-left" onClick={() =>
+                        <Button type="button" variant="link" className="h-auto min-h-(--control-height) whitespace-normal px-0 text-left" onClick={() =>
                           navigate("decisions", review.id, true, "needs_review")
                         }>
                           {t("settings.importWorkflow.openPendingSource", { title: review.title, rows: review.pending })}

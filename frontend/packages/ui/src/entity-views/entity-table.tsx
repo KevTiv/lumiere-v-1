@@ -500,9 +500,9 @@ export function EntityTable({
         data-testid={`entity-action-${action.id}`}
       >
         {isPending ? (
-          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          <Loader2 className="size-4 motion-safe:animate-spin" />
         ) : (
-          Icon && <Icon className="mr-2 h-4 w-4" />
+          Icon && <Icon className="size-4" />
         )}
         <span className="min-w-0 [overflow-wrap:anywhere]">{action.label}</span>
       </Button>
@@ -654,7 +654,7 @@ export function EntityTable({
           className="h-auto min-h-7 max-w-full whitespace-normal"
           data-testid="entity-table-export"
         >
-          <FileDown className="mr-2 h-4 w-4" />
+          <FileDown className="size-4" />
           {exportLabel}
         </Button>
       )}
@@ -995,7 +995,7 @@ export function EntityTable({
           </ListSelectionActions>
         )}
 
-        <div className="overflow-hidden rounded-(--panel-radius) border border-border bg-card shadow-xs">
+        <div className="overflow-hidden rounded-(--panel-radius) border border-border bg-card">
           <Table
             pagination={false}
             bounded={bounded}
@@ -1112,7 +1112,7 @@ export function EntityTable({
                     )}
                     {columns.map((col) => (
                       <TableCell key={col.key} className={!fixedTracks ? col.width : undefined}>
-                        <Skeleton className="h-4 w-full max-w-32" />
+                        <Skeleton className="my-0.5 h-4 w-full max-w-32" />
                       </TableCell>
                     ))}
                     {rowActionColumnCount > 0 && <TableCell className="w-10" />}

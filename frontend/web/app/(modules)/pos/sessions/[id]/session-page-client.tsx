@@ -30,7 +30,7 @@ import {
   type FormConfig,
 } from '@lumiere/ui';
 import { Badge } from '@lumiere/ui/components/badge';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton, Skeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import {
   useClosePosSession,
@@ -160,11 +160,11 @@ function PosSessionPageLoaded({
   if (!session) {
     if (!activeCompanyReady || sessionRead.isLoading || configRead.isLoading) {
       return (
-        <div className="space-y-4" data-testid="pos-session-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="pos-session-page-loading"
+        />
       );
     }
     return (

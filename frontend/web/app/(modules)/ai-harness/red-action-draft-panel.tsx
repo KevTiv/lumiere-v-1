@@ -112,7 +112,7 @@ export function RedActionDraftPanel({ companies }: RedActionDraftPanelProps) {
   const createdDraftId = createDraft.data?.draftId
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <h2 className="text-xl font-semibold tracking-tight">
@@ -135,7 +135,7 @@ export function RedActionDraftPanel({ companies }: RedActionDraftPanelProps) {
           <CardDescription>{t("aiHarness.redAction.formDescription")}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
-          <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <FieldGroup className="grid grid-cols-1 gap-(--section-gap) sm:grid-cols-2 lg:grid-cols-3">
             <Field>
               <FieldLabel>{t("aiHarness.redAction.companyLabel")}</FieldLabel>
               <Select

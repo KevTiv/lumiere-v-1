@@ -195,7 +195,7 @@ export function ActivationChecklistPanel({ organizationId, companyId, collapseWh
           ? t("activation.outcome.busy", { defaultValue: "Another form or retained request is open. Review it in the workspace before trying again." })
           : status === "unavailable" ? t("activation.outcome.unavailable", { defaultValue: "The form could not open. Review the workspace and try again." }) : null
   const completed = collapseWhenReady && confirmed && !searchParams.has("activation")
-  const content = <section aria-labelledby="activation-title" data-testid="activation-checklist" className="min-w-0 rounded-xl border p-4 sm:p-6">
+  const content = <section aria-labelledby="activation-title" data-testid="activation-checklist" className="min-w-0 rounded-(--panel-radius) border p-(--panel-padding) sm:p-(--group-gap)">
     {!completed && <h2 id="activation-title" className="text-lg font-semibold">{t("activation.title", { defaultValue: "Getting started" })}</h2>}
     <p className="mt-1 text-sm text-muted-foreground">{t("activation.description", { defaultValue: "Choose a first task and check your company setup before starting." })}</p>
     {!permissionsCurrent ? <p role="status" className="mt-3 text-sm">{t("activation.permissionsUnavailable", { defaultValue: "Current permissions are unavailable. Refresh your session before choosing a task." })}</p> : <>
@@ -255,7 +255,7 @@ export function ActivationChecklistPanel({ organizationId, companyId, collapseWh
     </>}
     <Button type="button" variant="outline" className="mt-4" disabled={companies.isFetching || contacts.isFetching || (canReadWarehouses && warehouses.isFetching) || (canCheckPrices && (pricelists.isFetching || currencies.isFetching)) || readback.isFetching} onClick={() => { void Promise.allSettled([companies.refetch(), contacts.refetch(), ...(canReadWarehouses ? [warehouses.refetch()] : []), ...(canCheckPrices ? [pricelists.refetch(), currencies.refetch()] : []), ...(canVerifyReceipt ? [readback.refetch()] : [])]) }}>{t("activation.refresh", { defaultValue: "Refresh checks" })}</Button>
   </section>
-  return completed ? <details className="min-w-0 rounded-xl border p-4 sm:p-6">
+  return completed ? <details className="min-w-0 rounded-(--panel-radius) border p-(--panel-padding) sm:p-(--group-gap)">
     <summary className="w-fit cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <h2 id="activation-title" className="inline text-lg font-semibold">{t("activation.title", { defaultValue: "Getting started" })}</h2>
       <span className="ml-3 text-sm text-muted-foreground">{t("activation.reviewSetup", { defaultValue: "Review setup and first tasks" })}</span>

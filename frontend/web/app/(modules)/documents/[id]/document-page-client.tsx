@@ -52,7 +52,7 @@ import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
 import { Textarea } from '@lumiere/ui/components/textarea';
 import { useConfirmDialog } from '@lumiere/ui/hooks/use-confirm-dialog';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton, Skeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { optionalBigIntU64 } from '@lumiere/erp-shared/form-coercion';
 import {
@@ -357,11 +357,11 @@ function DocumentPageLoaded({
   if (!document) {
     if (isLoading || deletedQuery.isLoading) {
       return (
-        <div className="space-y-4" data-testid="document-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96 max-w-full" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="document-page-loading"
+        />
       );
     }
     if (documentsQuery.isError || deletedQuery.isError) {

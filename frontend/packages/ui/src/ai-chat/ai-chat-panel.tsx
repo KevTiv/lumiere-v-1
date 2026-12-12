@@ -1147,7 +1147,7 @@ function AIChatConversation({
                   <span className="inline-block size-1.5 rounded-full bg-primary" aria-hidden="true" />
                   {context?.activeView ?? "Your organization"}
                 </div>
-                <h3 className={docked ? "text-xl font-semibold tracking-tight text-foreground" : workspaceStyles.pageTitle}>
+                <h3 className={docked ? "text-base font-semibold leading-6 tracking-tight text-foreground" : workspaceStyles.pageTitle}>
                   What would you like to work on?
                 </h3>
                 <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">

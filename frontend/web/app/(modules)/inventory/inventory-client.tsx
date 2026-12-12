@@ -384,10 +384,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 function InventoryViewLoading() {
   const { t } = useTranslation();
   return (
-    <div role="status" className="space-y-3">
+    <div role="status" className="space-y-(--section-gap)">
       <span className="sr-only">{t('common.loading')}</span>
-      <Skeleton aria-hidden="true" className="h-6 w-48 max-w-full motion-reduce:animate-none" />
-      <Skeleton aria-hidden="true" className="h-40 w-full motion-reduce:animate-none" />
+      <Skeleton aria-hidden="true" className="h-6 w-48" />
+      <Skeleton aria-hidden="true" className="h-40 w-full" />
     </div>
   );
 }
@@ -2038,7 +2038,7 @@ function InventoryClientLoaded({
       customContent: !isMounted || warehouseViewerState.status === 'loading' ? <InventoryViewLoading /> : activeWarehouses.length === 0 ? (
         <EmptyStateCard compact title={t('inventory.warehouse3d.noWarehouses', { defaultValue: 'No active warehouses in this company.' })} />
       ) : (
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-(--section-gap)">
           <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
             <label htmlFor="warehouse-3d-selection">{t('inventory.forms.newWarehouse3dZone.fields.warehouseId')}</label>
             <Select

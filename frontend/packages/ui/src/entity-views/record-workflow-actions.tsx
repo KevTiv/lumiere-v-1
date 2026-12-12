@@ -2,6 +2,7 @@
 
 import { presentableActions, type AnyWorkflowAction } from "@lumiere/erp-workflows"
 
+import { workspaceStyles } from "../lib/workspace-styles"
 import { Button } from "../components/button"
 import { BlockerPopover } from "../components/contextual-help"
 
@@ -11,7 +12,7 @@ export interface RecordWorkflowActionsProps<TRecord> {
   /** Runs an action for this record; the surface owns confirmation/forms for non-immediate kinds. */
   onRun: (action: AnyWorkflowAction<TRecord>, record: TRecord) => void
   pendingActionIds?: ReadonlySet<string>
-  /** Actions shown as the record's main next step; the rest are outlined. */
+  /** Actions shown as the record's main next step; the rest use a quieter treatment. */
   primaryActionIds?: ReadonlySet<string>
   className?: string
 }
@@ -30,8 +31,9 @@ export function RecordWorkflowActions<TRecord>({
 }: RecordWorkflowActionsProps<TRecord>) {
   const presentable = presentableActions(actions, record)
   if (presentable.length === 0) return null
+  const secondaryVariant = presentable.some((action) => primaryActionIds?.has(action.id)) ? "ghost" : "outline"
   return (
-    <div className={className ?? "flex flex-wrap items-center gap-2"} data-testid="record-workflow-actions">
+    <div className={className ?? workspaceStyles.actions} data-testid="record-workflow-actions">
       {presentable.map((action) => {
         const blocked = action.blockedReason?.(record)
         const button = (
@@ -43,7 +45,7 @@ export function RecordWorkflowActions<TRecord>({
                 ? "destructive"
                 : primaryActionIds?.has(action.id)
                   ? "default"
-                  : "outline"
+                  : secondaryVariant
             }
             disabled={blocked != null || pendingActionIds?.has(action.id)}
             onClick={() => onRun(action, record)}

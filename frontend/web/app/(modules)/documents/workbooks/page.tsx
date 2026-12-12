@@ -25,7 +25,7 @@ export default function WorkbookActivityPage() {
     retry: false,
   })
   const title = t("workbookActivity.title", { defaultValue: "Connected Sales workbooks" })
-  return <section className="mx-auto w-full max-w-5xl space-y-4 p-4 sm:p-6">
+  return <section className="mx-auto w-full max-w-5xl space-y-(--section-gap) p-(--panel-padding) sm:p-(--group-gap)">
     <Link href="/documents" className="text-sm text-primary underline">{t("workbookActivity.documents", { defaultValue: "Documents" })}</Link>
     <h1 className="text-2xl font-semibold">{title}</h1>
     {inCompany && <WorkbookDirectory key={`${identity}:${organizationId}:${companyId}`}

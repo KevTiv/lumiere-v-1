@@ -244,7 +244,7 @@ export function RoleManagement() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       {roleError && <p role="alert" className="text-sm text-destructive">{roleError}</p>}
       <div className="flex items-center justify-between">
         <div>
@@ -423,7 +423,7 @@ export function RoleManagement() {
             className="flex min-h-0 flex-auto flex-col"
           >
             <ErpModalBody>
-            <fieldset disabled={isSaving} className="flex min-w-0 flex-col gap-6">
+            <fieldset disabled={isSaving} className="flex min-w-0 flex-col gap-(--group-gap)">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="name">{t("settings.roles.roleName")}</Label>

@@ -211,13 +211,13 @@ export function VatReportPanel({ organizationId, companyId, financialReports, pe
   }, [t, exportFinancialReport, archiveFinancialReport])
 
   return (
-    <div className="space-y-6 p-4">
+    <div className="space-y-(--group-gap) p-(--panel-padding)">
       <div>
         <h2 className="text-lg font-semibold">{t("reports.vat.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("reports.vat.description")}</p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-(--section-gap) md:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-2">
           <Label>{t("reports.vat.name")}</Label>
           <Input value={name} onChange={(e) => setName(e.target.value)} />
