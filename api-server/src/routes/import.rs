@@ -1361,6 +1361,52 @@ fn can_read_submitted_rows(
         )
 }
 
+/// The generic job projection omits metadata. On an exact job read, expose only
+/// the fields the submitter needs to recover the same authorized receipt.
+pub(super) fn submitted_receipt_metadata(
+    row: &Value,
+    company_id: u64,
+    access: &FieldAccessContext,
+) -> Option<String> {
+    if !stdb_auth::has_resource_field_projection_permission(Some(access), "import-jobs", "metadata")
+    {
+        return None;
+    }
+    let table = row_value(row, "table_name", "tableName")?.as_str()?;
+    let spec = resolve_import_entity(table)?;
+    let columns = import_read_columns(spec, access).ok()?;
+    if !can_read_submitted_rows(
+        table,
+        row.get("status")?.as_str()?,
+        &columns,
+        ReceiptProjection::SubmittedRows,
+    ) {
+        return None;
+    }
+    let metadata: Value = serde_json::from_str(option_string(row.get("metadata")?)?).ok()?;
+    let request_id = metadata.get("request_id")?.as_str()?;
+    validate_request_id(request_id).ok()?;
+    match_receipt(
+        std::slice::from_ref(row),
+        access.organization_id,
+        &access.identity_hex,
+        spec,
+        request_id,
+        company_id,
+        ReceiptCurrency::Exact(None),
+    )
+    .ok()?;
+    Some(
+        json!({
+            "correlation_version": 1,
+            "company_id": company_id,
+            "request_id": request_id,
+            "sha256": metadata.get("sha256")?,
+        })
+        .to_string(),
+    )
+}
+
 /// Each admitted reducer creates exactly one row per successful submission.
 /// Older jobs may have no mappings. Never infer them from nearby records.
 fn submitted_rows_complete(

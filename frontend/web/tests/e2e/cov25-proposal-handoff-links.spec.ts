@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test"
 import {
-  selectModuleTab,
   callReducerBff, callReducerOwner, fetchContactIdByName, fetchDefaultCompanyId, fetchProductIdByName,
-  fetchSessionOrganizationId, gotoModule, scalarQueryId, selectEntityRowById, signIn, smokeName, submitForm,
+  fetchSessionOrganizationId, scalarQueryId, signIn, smokeName, submitForm,
 } from "./helpers"
 import { clickCanonicalHandoff, openCanonicalHandoffs } from "./cov25-link-navigation"
 import { matchesOperationResponse } from "./operation-response"
+import { awardViaUi, selectProposal } from "./proposal-award"
 
 test.describe("COV-25 proposal sale order link", { tag: ["@p0", "@cov25", "@unauthenticated"] }, () => {
   test("unconverted has none; conversion's exact sale_order_id link survives refresh/back", async ({ page }) => {
@@ -50,19 +50,10 @@ test.describe("COV-25 proposal sale order link", { tag: ["@p0", "@cov25", "@unau
     await callReducerBff(page, "update_proposal_status", [organizationId, companyId, proposalId, "review"])
     await callReducerBff(page, "record_proposal_bid_decision", [organizationId, companyId, proposalId, { decision: "bid", rationale: "COV25 source fixture" }])
     await callReducerBff(page, "update_proposal_status", [organizationId, companyId, proposalId, "submitted"])
-    await gotoModule(page, "/proposals", "proposals")
-    await selectModuleTab(page, "proposals", "proposals")
-    await selectEntityRowById(page, proposalId)
-    const statusResponse = page.waitForResponse((candidate) => matchesOperationResponse(candidate, "update_proposal_status"))
-    const [awarded] = await Promise.all([
-      page.waitForResponse((candidate) => matchesOperationResponse(candidate, "approve_proposal")),
-      page.getByTestId("entity-action-award-proposal").click(),
-    ])
-    expect(awarded.ok()).toBe(true)
-    expect((await statusResponse).ok()).toBe(true)
-    await gotoModule(page, "/proposals", "proposals")
-    await selectModuleTab(page, "proposals", "proposals")
-    await selectEntityRowById(page, proposalId)
+    const award = await awardViaUi(page, proposalId)
+    expect(award.approve.ok()).toBe(true)
+    expect(award.status?.ok()).toBe(true)
+    await selectProposal(page, proposalId)
     await page.getByTestId("entity-action-convert-proposal-order").click()
     await expect(page.getByTestId("form-modal-convert-proposal-order")).toBeVisible()
     const [converted] = await Promise.all([
