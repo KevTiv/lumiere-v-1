@@ -112,6 +112,7 @@ pub fn test_stock_correction_regressions(ctx: &ReducerContext) -> Result<(), Str
     adjustment_stale_and_reservation_conflicts(ctx)?;
     adjustment_invalid_and_ambiguous_targets(ctx)?;
     correction_period_lock(ctx)?;
+    rotation_scope_and_replay(ctx)?;
     cycle_count_preflights_all_lines(ctx)?;
     Ok(())
 }
@@ -257,6 +258,136 @@ fn correction_period_lock(ctx: &ReducerContext) -> Result<(), String> {
     assert_quant(ctx, quant(ctx, &fixture)?.id, 100.0, 0.0, 1000.0)
 }
 
+fn rotation_scope_and_replay(ctx: &ReducerContext) -> Result<(), String> {
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let other = OrgFixture::seed_minimal(ctx)?;
+    let original = quant(ctx, &fixture)?;
+    let product = ctx
+        .db
+        .product()
+        .id()
+        .find(fixture.product_id)
+        .ok_or("product missing")?;
+    let unit = product.uom_id;
+    let extra = ctx.db.product().insert(Product {
+        id: 0,
+        name: "Outside rotation".into(),
+        ..product
+    });
+    let params = CreateCycleCountPlanParams {
+        name: Some("Rotation".into()),
+        count_by: "rotation".into(),
+        frequency: "weekly".into(),
+        tolerance_percentage: 2.5,
+        tolerance_value: 0.0,
+        next_count_date: Some(ctx.timestamp),
+        user_id: None,
+        team_id: None,
+        product_ids: vec![fixture.product_id],
+        product_category_ids: vec![],
+        reason: None,
+        notes: None,
+        metadata: Some("count-request:rotation-proof".into()),
+    };
+    let create = |location, params| {
+        create_cycle_count_plan(
+            ctx,
+            fixture.organization_id,
+            fixture.company_id,
+            location,
+            params,
+        )
+    };
+    rejected(
+        create(other.location_id, params.clone()),
+        "internal location",
+    )?;
+    rejected(
+        create(
+            fixture.location_id,
+            CreateCycleCountPlanParams {
+                product_ids: vec![other.product_id],
+                ..params.clone()
+            },
+        ),
+        "stock product",
+    )?;
+    create(fixture.location_id, params.clone())?;
+    rejected(create(fixture.location_id, params.clone()), "already saved")?;
+    rejected(
+        create(
+            fixture.location_id,
+            CreateCycleCountPlanParams {
+                metadata: None,
+                ..params.clone()
+            },
+        ),
+        "already planned",
+    )?;
+    rejected(
+        create(
+            fixture.location_id,
+            CreateCycleCountPlanParams {
+                next_count_date: Some(spacetimedb::Timestamp::from_micros_since_unix_epoch(
+                    ctx.timestamp.to_micros_since_unix_epoch() + 86_400_000_000,
+                )),
+                metadata: None,
+                ..params.clone()
+            },
+        ),
+        "open count",
+    )?;
+    let mut plans = ctx
+        .db
+        .stock_cycle_count()
+        .cycle_count_by_org()
+        .filter(fixture.organization_id);
+    let plan = plans.next().ok_or("rotation was not saved")?;
+    if plans.next().is_some()
+        || plan.product_ids != params.product_ids
+        || plan.next_count_date != params.next_count_date
+        || plan.state != "draft"
+    {
+        return Err("unexpected rotation readback".into());
+    }
+    assert_quant(
+        ctx,
+        original.id,
+        original.quantity,
+        original.reserved_quantity,
+        original.value,
+    )?;
+    start_cycle_count_session(ctx, fixture.organization_id, fixture.company_id, plan.id)?;
+    let record = |product_id, uom_id| {
+        record_cycle_count_line(
+            ctx,
+            fixture.organization_id,
+            fixture.company_id,
+            plan.id,
+            RecordCycleCountLineParams {
+                product_id,
+                location_id: fixture.location_id,
+                lot_id: None,
+                qty_counted: 10.0,
+                uom_id,
+                notes: None,
+                metadata: None,
+            },
+        )
+    };
+    rejected(record(extra.id, unit), "outside this count")?;
+    rejected(record(fixture.product_id, u64::MAX), "stock unit")?;
+    record(fixture.product_id, unit)?;
+    rejected(record(fixture.product_id, unit), "already exists")?;
+    assert_quant(
+        ctx,
+        original.id,
+        original.quantity,
+        original.reserved_quantity,
+        original.value,
+    )
+}
+
 fn cycle_count_preflights_all_lines(ctx: &ReducerContext) -> Result<(), String> {
     let fixture = OrgFixture::seed_minimal(ctx)?;
     let first_quant = quant(ctx, &fixture)?;
@@ -367,6 +498,12 @@ fn cycle_count_preflights_all_lines(ctx: &ReducerContext) -> Result<(), String> 
                 metadata: None,
             },
         )?;
+        if product_id == fixture.product_id {
+            rejected(
+                validate_cycle_count(ctx, fixture.organization_id, fixture.company_id, cycle_id),
+                "each selected product",
+            )?;
+        }
     }
     validate_cycle_count(ctx, fixture.organization_id, fixture.company_id, cycle_id)?;
     // Package changes after recording must also reject before any line is changed.

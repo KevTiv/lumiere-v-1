@@ -6430,6 +6430,36 @@
     "moreInsights": "Autres analyses"
   },
   "inventory": {
+    "countPlan": {
+      "location": "Tous les produits d’un emplacement",
+      "product": "Produits sélectionnés",
+      "category": "Catégories de produits",
+      "rotation": "Comptages échelonnés",
+      "manual": "Une fois",
+      "daily": "Chaque jour",
+      "weekly": "Chaque semaine",
+      "monthly": "Chaque mois",
+      "quarterly": "Chaque trimestre",
+      "yearly": "Chaque année",
+      "owner": "Responsable ou équipe qualité",
+      "unassigned": "Non attribué",
+      "due": "Date du premier comptage (UTC)",
+      "capacity": "Produits par emplacement et par jour (1–100)",
+      "window": "Période en jours (1–31)",
+      "weekdays": "Du lundi au vendredi uniquement",
+      "preview": "Choisissez une date, 20 emplacements et 500 produits au maximum. Chaque produit est compté à chaque emplacement. Enregistrez jusqu’à 50 brouillons. Les comptages suivants nécessitent un nouveau plan.",
+      "history": "La liste complète des comptages est nécessaire pour l’aperçu.",
+      "coverage": "{{count}} brouillons · {{blocked}} déjà en cours · {{overflow}} en excédent · {{upcoming}} à venir",
+      "create": "Créer les brouillons ({{count}})",
+      "saving": "Enregistrement des brouillons ({{count}} envoyés)…",
+      "saved": "Brouillons vérifiés · {{ids}}",
+      "interrupted": "Arrêt après {{count}} envois. Vérifiez les brouillons avant de réessayer.",
+      "unverified": "Impossible de vérifier tous les brouillons enregistrés.",
+      "invalid": "Vérifiez la date, la sélection et les tolérances.",
+      "noOptions": "Aucun résultat",
+      "lot": "Lot",
+      "addLine": "Ajouter une ligne"
+    },
     "products": {
       "searchPlaceholder": "Nom ou référence",
       "unitLabel": "Unité"

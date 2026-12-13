@@ -224,7 +224,7 @@ export function useCreateCycleCountPlan(
   return useMutation<
     void,
     Error,
-    { locationId: ScalarId; params: CreateCycleCountPlanParams }
+    { locationId: ScalarId; params: CreateCycleCountPlanParams; deferRefresh?: boolean }
   >({
     mutationFn: async ({ locationId, params }) => {
       if (companyId == null || companyId <= 0n)
@@ -238,12 +238,15 @@ export function useCreateCycleCountPlan(
         ),
       });
       const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to create cycle count plan');
+      if (!r.ok) throw workflowErrorFromResponse(r.status, await r.text().catch(() => ''), 'Failed to create cycle count plan');
     },
-    onSuccess: () =>
-      qc.invalidateQueries({
+    // A rotation submits one reducer per slot. Refresh once at the end or on any failure.
+    onSettled: (_, error, { deferRefresh }) => {
+      if (deferRefresh && !error) return;
+      return qc.invalidateQueries({
         queryKey: ['stock-cycle-counts', rqBigIntKey(organizationId)],
-      }),
+      });
+    },
   });
 }
 
@@ -292,7 +295,7 @@ export function useRecordCycleCountLine(
         ),
       });
       const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to record cycle count line');
+      if (!r.ok) throw workflowErrorFromResponse(r.status, await r.text().catch(() => ''), 'Failed to record cycle count line');
     },
     onSuccess: () =>
       qc.invalidateQueries({
@@ -315,7 +318,7 @@ export function useValidateCycleCount(
         cycleCountId: toScalarU64(cycleCountId),
       });
       const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to validate cycle count');
+      if (!r.ok) throw workflowErrorFromResponse(r.status, await r.text().catch(() => ''), 'Failed to validate cycle count');
     },
     onSuccess: () =>
       qc.invalidateQueries({

@@ -5958,6 +5958,36 @@
     "addBelowNamed": "Ongeraho widget munsi ya {{title}}"
   },
   "inventory": {
+    "countPlan": {
+      "location": "Ibicuruzwa byose aho bibikwa hamwe",
+      "product": "Ibicuruzwa byatoranyijwe",
+      "category": "Ibyiciro by’ibicuruzwa",
+      "rotation": "Ibarura mu byiciro",
+      "manual": "Rimwe",
+      "daily": "Buri munsi",
+      "weekly": "Buri cyumweru",
+      "monthly": "Buri kwezi",
+      "quarterly": "Buri mezi atatu",
+      "yearly": "Buri mwaka",
+      "owner": "Ushinzwe ibarura cyangwa itsinda ry’ubuziranenge",
+      "unassigned": "Ntawe uragenerwa",
+      "due": "Itariki ya mbere y’ibarura (UTC)",
+      "capacity": "Ibicuruzwa kuri buri hantu ku munsi (1–100)",
+      "window": "Iminsi y’igenamigambi (1–31)",
+      "weekdays": "Kuva ku wa mbere kugeza ku wa gatanu gusa",
+      "preview": "Hitamo itariki, ahantu hatarenze 20 n’ibicuruzwa bitarenze 500. Buri gicuruzwa kibarurwa ahantu hose wahisemo. Bika imishinga itarenze 50. Ibarura rikurikira risaba gahunda nshya.",
+      "history": "Urutonde rw’ibarura rwose rurakenewe ngo werekwe gahunda.",
+      "coverage": "Imishinga {{count}} · {{blocked}} ziri gukorwa · {{overflow}} zirenze ubushobozi · {{upcoming}} zizakurikiraho",
+      "create": "Kora imishinga ({{count}})",
+      "saving": "Turimo kubika imishinga ({{count}} yoherejwe)…",
+      "saved": "Imishinga yemejwe · {{ids}}",
+      "interrupted": "Byahagaze nyuma yo kohereza {{count}}. Reba imishinga ibitswe mbere yo kongera kugerageza.",
+      "unverified": "Ntibyashobotse kugenzura imishinga yose yabitswe.",
+      "invalid": "Genzura itariki, ibyo wahisemo n’ikinyuranyo cyemewe.",
+      "noOptions": "Nta byabonetse",
+      "lot": "Icyiciro",
+      "addLine": "Ongeraho undi murongo"
+    },
     "products": {
       "searchPlaceholder": "Izina cyangwa SKU",
       "unitLabel": "Igipimo"

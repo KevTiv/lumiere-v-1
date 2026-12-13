@@ -5664,6 +5664,36 @@
     "addBelowNamed": "Ongeza wijeti chini ya {{title}}"
   },
   "inventory": {
+    "countPlan": {
+      "location": "Bidhaa zote katika eneo moja",
+      "product": "Bidhaa zilizochaguliwa",
+      "category": "Makundi ya bidhaa",
+      "rotation": "Hesabu kwa zamu",
+      "manual": "Mara moja",
+      "daily": "Kila siku",
+      "weekly": "Kila wiki",
+      "monthly": "Kila mwezi",
+      "quarterly": "Kila miezi mitatu",
+      "yearly": "Kila mwaka",
+      "owner": "Mhusika au timu ya ubora",
+      "unassigned": "Haijapangiwa",
+      "due": "Tarehe ya kwanza ya kuhesabu (UTC)",
+      "capacity": "Bidhaa kwa kila eneo kwa siku (1–100)",
+      "window": "Kipindi cha kupanga kwa siku (1–31)",
+      "weekdays": "Jumatatu hadi Ijumaa pekee",
+      "preview": "Chagua tarehe, hadi maeneo 20 na bidhaa 500. Kila bidhaa huhesabiwa katika kila eneo. Hifadhi hadi rasimu 50. Hesabu za baadaye zinahitaji mpango mpya.",
+      "history": "Orodha kamili ya hesabu inahitajika ili kuona zamu.",
+      "coverage": "Rasimu {{count}} · {{blocked}} zinazoendelea · {{overflow}} zaidi ya uwezo · {{upcoming}} za baadaye",
+      "create": "Unda rasimu ({{count}})",
+      "saving": "Inahifadhi rasimu ({{count}} zimetumwa)…",
+      "saved": "Rasimu zilizothibitishwa · {{ids}}",
+      "interrupted": "Imesimama baada ya kutuma {{count}}. Kagua rasimu kabla ya kujaribu tena.",
+      "unverified": "Haikuwezekana kuthibitisha kila rasimu.",
+      "invalid": "Kagua tarehe, chaguo na viwango vya tofauti.",
+      "noOptions": "Hakuna rekodi zinazolingana",
+      "lot": "Fungu",
+      "addLine": "Ongeza mstari mwingine"
+    },
     "products": {
       "searchPlaceholder": "Jina au SKU",
       "unitLabel": "Kipimo"

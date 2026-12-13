@@ -586,7 +586,7 @@ function InventoryClientLoaded({
   const productsRead = moduleCollection(useProducts(orgId, initialProducts, readEnabled('products')));
   const products = productsRead.rows;
   const productsLoading = productsRead.state.status === 'loading';
-  const productCategoriesRead = moduleCollection(useProductCategories(orgId, undefined, readEnabled('product-categories'), operatingCompanyId));
+  const productCategoriesRead = moduleCollection(useProductCategories(orgId, undefined, readEnabled('product-categories') || activeTab === 'cycle-wizard', operatingCompanyId));
   const productCategories = productCategoriesRead.rows;
   const uomsRead = moduleCollection(useUoms(orgId, initialUoms, readEnabled('uoms')));
   const uoms = uomsRead.rows;
@@ -630,7 +630,7 @@ function InventoryClientLoaded({
   const qualityChecks = qualityChecksRead.rows;
   const qualityAlertsRead = moduleCollection(useQualityAlerts(orgId, undefined, activeTab === 'quality-alerts' && readEnabled('quality-alerts'), operatingCompanyId));
   const qualityAlerts = qualityAlertsRead.rows;
-  const { data: qualityTeams = [] } = useQualityTeams(orgId, undefined, readEnabled('quality-teams'));
+  const { data: qualityTeams = [] } = useQualityTeams(orgId, undefined, readEnabled('quality-teams') || activeTab === 'cycle-wizard');
   const cycleCountsRead = moduleCollection(useStockCycleCounts(orgId, undefined, readEnabled('stock-cycle-counts'), operatingCompanyId));
   const cycleCounts = cycleCountsRead.rows;
   const pickingWavesRead = moduleCollection(usePickingWaves(orgId, undefined, readEnabled('picking-waves'), operatingCompanyId));
@@ -2306,6 +2306,10 @@ function InventoryClientLoaded({
           operatingCompanyId={operatingCompanyId}
           locations={locations}
           cycleCounts={cycleCounts}
+          categories={referenceCategories}
+          users={orgUsers}
+          teams={qualityTeams}
+          lots={lots}
           products={products}
           uoms={uoms}
           initialCycleCountId={wizardCycleCountId}
@@ -2319,6 +2323,10 @@ function InventoryClientLoaded({
       currentUser?.id,
       locations,
       cycleCounts,
+      referenceCategories,
+      orgUsers,
+      qualityTeams,
+      lots,
       products,
       uoms,
       wizardCycleCountId,
