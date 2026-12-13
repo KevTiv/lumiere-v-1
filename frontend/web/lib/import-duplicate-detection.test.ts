@@ -1,0 +1,190 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import {
+  defaultDuplicateActions,
+  detectImportDuplicates,
+  type ImportDuplicateMatch,
+} from "./import-duplicate-detection"
+import { wizardEntityByKey } from "./import-entities"
+
+type Row = Record<string, unknown>
+
+function detect(kind: string, previewRows: Row[], existing: Row[], mapping: Record<string, string> = {}) {
+  const entity = wizardEntityByKey(kind)
+  assert.ok(entity)
+  return detectImportDuplicates({ entity, previewRows, mapping, contacts: existing, products: existing })
+}
+
+function checkReview(match: ImportDuplicateMatch) {
+  assert.notEqual(match.confidence, "exact")
+  assert.equal(match.existingId, "")
+  assert.equal(defaultDuplicateActions([match])[0].action, "review")
+}
+
+test("name alone or name with company suggests a candidate without choosing an ID", () => {
+  for (const kind of ["product", "contact", "vendor"]) {
+    const row = { name: "  POULET entier ", company_id: "9" }
+    const [match] = detect(kind, [row], [{ id: 17n, name: "Poulet entier", companyId: 9, isVendor: true }])
+    checkReview(match)
+    assert.equal(match.matchReason, "name")
+    assert.equal(match.confidence, "weak")
+    assert.deepEqual(match.candidateIds, ["17"])
+    assert.equal(match.previewValues, row)
+    assert.equal(row.name, "  POULET entier ")
+  }
+})
+
+test("only exact identifiers can default a unique visible product to skip", () => {
+  const rows = [{ article: "0008" }, { article: "8" }, { barcode: "000123" }, { internal_reference: "Ab-12" }]
+  const matches = detect(
+    "product",
+    rows,
+    [
+      { id: 1n, internalReference: "0008" },
+      { id: "18446744073709551615", barcode: "000123" },
+      { id: 3, sku: "Ab-12" },
+    ],
+    { article: "default_code" },
+  )
+  assert.deepEqual(
+    matches.map((match) => [match.rowIndex, match.matchReason, match.existingId]),
+    [
+      [0, "sku", "1"],
+      [2, "barcode", "18446744073709551615"],
+      [3, "sku", "3"],
+    ],
+  )
+  assert.ok(defaultDuplicateActions(matches).every((item) => item.action === "skip"))
+  assert.deepEqual(
+    detect("product", [{ sku: "ab-12" }, { barcode: 123 }, { sku: 8 }], [{ id: 1, sku: "Ab-12", barcode: "123" }]),
+    [],
+  )
+})
+
+test("a header redirected to another field cannot supply duplicate evidence", () => {
+  const [match] = detect("product", [{ name: "Tea", sku: "A" }], [{ id: 1, name: "Tea", sku: "A" }], {
+    sku: "description",
+  })
+  checkReview(match)
+  assert.equal(match.matchReason, "name")
+})
+
+test("a shared code cannot override a conflicting product, scope, pack, cut, or variant", () => {
+  const target = {
+    id: 7,
+    name: "Whole chicken 1 kg",
+    companyId: 3n,
+    organizationId: 2,
+    variantId: 4,
+    uomId: 9,
+    sku: "0008",
+    barcode: "0123",
+    packSize: "1 kg",
+    cut: "whole",
+  }
+  for (const [extra, expected] of [
+    [{ product_id: 8 }, "record"],
+    [{ company_id: 8 }, "company"],
+    [{ organization_id: 8 }, "organization"],
+    [{ variant_id: "5" }, "variantId"],
+    [{ uom_id: 8 }, "unit"],
+    [{ barcode: "123" }, "barcode"],
+    [{ internal_reference: "8", barcode: "0123" }, "sku"],
+    [{ name: "Whole chicken 2 kg" }, "name"],
+    [{ name: "Half chicken 1 kg" }, "name"],
+    [{ pack_size: "2 kg" }, "pack"],
+    [{ cut: "breast" }, "cut"],
+  ] as const) {
+    const [match] = detect("product", [{ default_code: "0008", ...extra }], [target])
+    checkReview(match)
+    assert.equal(match.matchField, expected)
+    assert.equal(match.confidence, "conflict")
+  }
+  const [unverified] = detect("product", [{ sku: "0008", company_id: 3 }], [{ id: 7, sku: "0008" }])
+  checkReview(unverified)
+  assert.equal(unverified.matchReason, "unverified")
+})
+
+test("all possible IDs are returned independently of order, even when one matches a stronger field", () => {
+  const rows = [
+    { id: "91", name: "Coffee" },
+    { id: 77, sku: "K", name: "Coffee" },
+    { id: 32, barcode: "BC" },
+  ]
+  const preview = [{ name: "Coffee", sku: "K", barcode: "BC" }]
+  const [match] = detect("product", preview, rows)
+  checkReview(match)
+  assert.equal(match.matchReason, "multiple")
+  assert.deepEqual(match.candidateIds, ["32", "77", "91"])
+  assert.deepEqual(detect("product", preview, rows.reverse()), [match])
+
+  const [split] = detect(
+    "contact",
+    [{ email: "one@a.test", ref: "REF" }],
+    [
+      { id: 2, email: "one@a.test" },
+      { id: 1, ref: "REF" },
+    ],
+  )
+  checkReview(split)
+  assert.deepEqual(split.candidateIds, ["1", "2"])
+})
+
+test("invalid record IDs and unresolved candidates prevent automatic skip", () => {
+  const preview = [{ sku: "A" }]
+  for (const id of [
+    null,
+    undefined,
+    "",
+    " ",
+    0,
+    "0",
+    -1,
+    0.1,
+    "1_2",
+    "12,3",
+    "x",
+    {},
+    { some: 1 },
+    [],
+    2 ** 53,
+    "18446744073709551616",
+  ]) {
+    const [match] = detect("product", preview, [{ id, sku: "A" }])
+    checkReview(match)
+    assert.equal(match.matchReason, "missing_id")
+    assert.deepEqual(match.candidateIds, [])
+  }
+  const [mixed] = detect("product", preview, [{ id: 1, sku: "A" }, { sku: "A" }])
+  checkReview(mixed)
+  assert.deepEqual(mixed.candidateIds, ["1"])
+})
+
+test("contact and vendor checks preserve exact email, external ref, and name with phone fallback", () => {
+  const existing = {
+    id: 88,
+    is_vendor: true,
+    name: "Ana",
+    email: "a@b.test",
+    phone: "",
+    mobile: "+123",
+    externalRef: "A-001",
+    companyId: 3,
+  }
+  const matches = detect(
+    "vendor",
+    [{ email: " A@b.TEST " }, { ref: "A-001" }, { name: "ana", phone: "+123" }],
+    [{ ...existing, id: 1, is_vendor: "false" }, existing],
+  )
+  assert.deepEqual(
+    matches.map((match) => match.matchReason),
+    ["email", "external_ref", "name_phone"],
+  )
+  assert.ok(defaultDuplicateActions(matches).every((item) => item.action === "skip" && item.match.existingId === "88"))
+  for (const extra of [{ company_id: "4" }, { ref: "a-001" }, { phone: "+124" }, { phone: 123 }, { ref: {} }]) {
+    const [match] = detect("contact", [{ email: "a@b.test", ...extra }], [existing])
+    checkReview(match)
+    assert.equal(match.confidence, "conflict")
+  }
+  assert.deepEqual(detect("sale_order", [{ name: "Ana" }], [existing]), [])
+})

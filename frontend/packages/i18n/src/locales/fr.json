@@ -5404,6 +5404,36 @@
       "description": "Gérez votre compte et la configuration du système"
     },
     "import": {
+      "duplicatesUnavailable": "En attente des données pour vérifier les doublons.",
+      "duplicatesPending": "Choisissez une action pour chaque doublon potentiel. Lignes restantes {{total}}.",
+      "duplicatesChanged": "Les correspondances ont changé. Vérifiez-les avant l’import.",
+      "duplicatesRetry": "Vérifier à nouveau",
+      "duplicateReview": "Vérifier",
+      "duplicateRowAction": "Action pour la ligne {{row}}",
+      "duplicateReason": {
+        "sku": "SKU",
+        "barcode": "Code-barres",
+        "email": "Courriel",
+        "external_ref": "Référence externe",
+        "name_phone": "Nom et téléphone",
+        "name": "Nom identique uniquement",
+        "conflict": "Données contradictoires",
+        "unverified": "Données non vérifiées",
+        "multiple": "Plusieurs correspondances possibles",
+        "missing_id": "Identifiant absent ou invalide"
+      },
+      "duplicateField": {
+        "record": "Enregistrement",
+        "organization": "Organisation",
+        "company": "Société",
+        "name": "Nom",
+        "phone": "Téléphone",
+        "variant": "Variante du produit",
+        "variantId": "Identifiant de variante",
+        "pack": "Conditionnement",
+        "cut": "Découpe",
+        "unit": "Unité"
+      },
       "formulaReview": {
         "title": "Vérifier les résultats enregistrés",
         "explanation": "Ces valeurs proviennent du dernier calcul enregistré dans Excel. Vérifiez-les avec les formules avant l’importation.",
