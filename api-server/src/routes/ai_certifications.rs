@@ -572,12 +572,9 @@ fn sha256(bytes: &[u8]) -> String {
 }
 
 fn valid_sha256(value: &str) -> bool {
-    value.strip_prefix("sha256:").is_some_and(|digest| {
-        digest.len() == 64
-            && digest
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    })
+    value
+        .strip_prefix("sha256:")
+        .is_some_and(crate::wire_format::sha256_hex)
 }
 
 fn value_u64_list(row: &Value, camel: &str, snake: &str) -> Option<Vec<u64>> {

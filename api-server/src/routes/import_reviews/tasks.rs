@@ -1,5 +1,6 @@
 //! Chat uploads prepare durable source review; only the existing import routes
 //! may create business records after the operator reviews the result.
+pub(super) use super::model::valid_request_id;
 use super::{model::Dataset, scope, task_company_scope, StorageScope};
 use axum::{
     extract::{DefaultBodyLimit, Path, Query, State},
@@ -145,13 +146,6 @@ struct Preparation {
     coverage: Option<Value>,
     #[serde(default, rename = "preparationReceipt")]
     preparation_receipt: Option<Value>,
-}
-
-pub(super) fn valid_request_id(value: &str) -> bool {
-    value.len() == 32
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 fn decode_submission(body: &Submission) -> Result<(Vec<Original>, String), ApiError> {

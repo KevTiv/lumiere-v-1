@@ -520,18 +520,11 @@ mod revision_key_tests {
 }
 
 fn gate_transition_hash(start_key: &str, edge_id: u64, revision: u64) -> String {
-    use sha2::{Digest, Sha256};
-
-    let mut hasher = Sha256::new();
-    for field in [
+    super::encoding::hash_fields(&[
         start_key.to_string(),
         edge_id.to_string(),
         revision.to_string(),
-    ] {
-        hasher.update((field.len() as u64).to_be_bytes());
-        hasher.update(field.as_bytes());
-    }
-    format!("sha256:{:x}", hasher.finalize())
+    ])
 }
 
 fn version_requires_singleton(metadata: Option<&str>) -> Result<bool, String> {

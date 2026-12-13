@@ -2,6 +2,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { elementName, normalizeIdentity, unwrapSats } from './lib/stdb-identity.mjs'
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const envPath = path.resolve(process.argv[2] ?? path.join(root, '.env.docker'))
@@ -26,33 +27,6 @@ function readEnv(file) {
 function required(values, name) {
   const value = values.get(name)?.trim()
   if (!value || value.startsWith('replace-with-')) fail(`${name} is not configured`)
-  return value
-}
-
-function normalizeIdentity(value) {
-  if (Array.isArray(value) && value.length === 1) return normalizeIdentity(value[0])
-  if (typeof value === 'string') {
-    const normalized = value.replace(/^0x/iu, '').toLowerCase()
-    return /^[0-9a-f]{64}$/u.test(normalized) ? normalized : ''
-  }
-  if (value && typeof value === 'object' && '__identity__' in value) {
-    return normalizeIdentity(value.__identity__)
-  }
-  return ''
-}
-
-function elementName(element) {
-  const name = element?.name
-  return name && typeof name === 'object' && typeof name.some === 'string' ? name.some : ''
-}
-
-function unwrapSats(value) {
-  if (Array.isArray(value) && value.length === 2 && value[0] === 0) return unwrapSats(value[1])
-  if (Array.isArray(value) && value.length === 1 && value[0] === 1) return undefined
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    if ('some' in value) return unwrapSats(value.some)
-    if ('none' in value) return undefined
-  }
   return value
 }
 

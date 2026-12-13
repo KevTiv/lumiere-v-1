@@ -1,5 +1,6 @@
 "use client"
 
+import { rowNumber } from "@/lib/row-number"
 import { useCompanyHandoff } from "@/lib/use-company-handoff"
 import { AskAboutRecordButton } from "../../../components/ask-about-record-button"
 
@@ -152,14 +153,6 @@ export function ExpensesClient(props: ExpensesClientProps) {
 
 function rowId(row: Record<string, unknown>): string {
   return String(row.id ?? "")
-}
-
-function numField(row: Record<string, unknown>, ...keys: string[]): number {
-  for (const k of keys) {
-    const v = row[k]
-    if (v != null && v !== "") return Number(v)
-  }
-  return 0
 }
 
 /** The report's name opens its page; the row itself still opens the actions dialog. */
@@ -930,14 +923,14 @@ function ExpensesClientLoaded({
       return preserveExpenseEditSelections(mergeFieldDefaultValues(editExpenseFormConfig, {
         name: String(row.name ?? ""),
         lineKind: expenseVariantTag(row.lineKind ?? row.line_kind) || "Standard",
-        unitAmount: numField(row, "unitAmount", "unit_amount"),
-        quantity: numField(row, "quantity") || 1,
-        mileageDistance: numField(row, "mileageDistance", "mileage_distance") || "",
+        unitAmount: rowNumber(row, "unitAmount", "unit_amount"),
+        quantity: rowNumber(row, "quantity") || 1,
+        mileageDistance: rowNumber(row, "mileageDistance", "mileage_distance") || "",
         mileageRateId:
           row.mileageRateId != null || row.mileage_rate_id != null
             ? String(row.mileageRateId ?? row.mileage_rate_id)
             : "",
-        perDiemDays: numField(row, "perDiemDays", "per_diem_days") || "",
+        perDiemDays: rowNumber(row, "perDiemDays", "per_diem_days") || "",
         perDiemRateId:
           row.perDiemRateId != null || row.per_diem_rate_id != null
             ? String(row.perDiemRateId ?? row.per_diem_rate_id)

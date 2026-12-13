@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use sha2::{Digest, Sha256};
+use super::encoding::hash_fields;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::journal_entries::account_move;
@@ -1612,7 +1612,7 @@ fn start_input_hash(organization_id: u64, params: &StartWorkflowParams) -> Strin
         params.subject_revision_hash.clone(),
         params.singleton_trigger_key.clone().unwrap_or_default(),
     ];
-    canonical_field_hash(&fields)
+    hash_fields(&fields)
 }
 
 fn signal_input_hash(organization_id: u64, params: &SignalWorkflowParams) -> String {
@@ -1624,7 +1624,7 @@ fn signal_input_hash(organization_id: u64, params: &SignalWorkflowParams) -> Str
         params.signal_key.clone(),
         params.snapshot.subject_revision_hash.clone(),
     ];
-    canonical_field_hash(&fields)
+    hash_fields(&fields)
 }
 
 fn cancel_input_hash(organization_id: u64, params: &CancelWorkflowParams) -> String {
@@ -1635,16 +1635,7 @@ fn cancel_input_hash(organization_id: u64, params: &CancelWorkflowParams) -> Str
         params.expected_revision.to_string(),
         params.reason.clone(),
     ];
-    canonical_field_hash(&fields)
-}
-
-fn canonical_field_hash(fields: &[String]) -> String {
-    let mut hasher = Sha256::new();
-    for field in fields {
-        hasher.update((field.len() as u64).to_be_bytes());
-        hasher.update(field.as_bytes());
-    }
-    format!("sha256:{:x}", hasher.finalize())
+    hash_fields(&fields)
 }
 
 fn command_kind_tag(kind: &WorkflowCommandKind) -> &'static str {

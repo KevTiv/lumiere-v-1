@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use super::{access, changed, db, drive::WatchChannel, unlinked, Book, Scope, KEY};
+use crate::wire_format::lower_hex;
 use crate::{error::ApiError, state::AppState, web_session::OrgSession};
 
 const CALLBACK_PATH: &str = "/api/documents/workbook-remote/notifications";
@@ -56,13 +57,6 @@ fn random_hex<const N: usize>() -> String {
     let mut random = [0; N];
     OsRng.fill_bytes(&mut random);
     hex::encode(random)
-}
-
-fn lower_hex(value: &str, len: usize) -> bool {
-    value.len() == len
-        && value
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn resource_id_valid(value: &str) -> bool {

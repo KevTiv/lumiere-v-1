@@ -1,5 +1,6 @@
-import { contactPrimaryLabel } from "@lumiere/stdb/read-models"
+import { recordIdFromRow } from "@lumiere/erp-shared/u64"
 import {
+  contactPrimaryLabel,
   purchaseOrderPrimaryLabel,
   saleOrderPrimaryLabel,
 } from "@lumiere/stdb/read-models"
@@ -31,21 +32,19 @@ const MODULE_TAB_RES_MODEL: Record<string, Record<string, string>> = {
   },
 }
 
-export function rowIdBigInt(row: Record<string, unknown>): bigint {
-  const r = row.id ?? row.Id
-  if (typeof r === "bigint") return r
-  if (typeof r === "number" && Number.isFinite(r)) return BigInt(Math.trunc(r))
-  if (typeof r === "string" && r.trim() !== "") return BigInt(r)
-  if (typeof r === "object" && r !== null && !Array.isArray(r)) {
-    const obj = r as Record<string, unknown>
-    if ("some" in obj) {
-      const inner = obj.some
-      if (typeof inner === "bigint") return inner
-      if (typeof inner === "number" && Number.isFinite(inner)) return BigInt(Math.trunc(inner))
-      if (typeof inner === "string" && inner.trim() !== "") return BigInt(inner)
-    }
+/** Reject an invalid selection before a mutation can report a successful edit. */
+export function requireRecordId(row: Record<string, unknown> | undefined): bigint {
+  const id = row && recordIdFromRow(row)
+  if (!id) throw new RangeError("Invalid record ID")
+  return id
+}
+
+/** Bind record sheet content only when the row identifies a real target. */
+export function withRecordId<T>(render: (id: bigint, row: Record<string, unknown>) => T) {
+  return (row: Record<string, unknown>): T | null => {
+    const id = recordIdFromRow(row)
+    return id === undefined ? null : render(id, row)
   }
-  return BigInt(String(r ?? 0))
 }
 
 export function moduleTabToResModel(moduleId: string, tabId: string): string | null {
@@ -128,10 +127,11 @@ export function chatterTargetFromRow(
   row: Record<string, unknown>,
 ): ChatterTarget | null {
   const resModel = moduleTabToResModel(moduleId, tabId)
-  if (!resModel) return null
+  const resId = recordIdFromRow(row)
+  if (!resModel || !resId) return null
   return {
     resModel,
-    resId: rowIdBigInt(row),
+    resId,
     recordTitle: rowChatterLabel(moduleId, tabId, row),
   }
 }

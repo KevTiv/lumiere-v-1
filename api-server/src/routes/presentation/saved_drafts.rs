@@ -27,21 +27,15 @@ use lumiere_contracts::bindings::{
 use spacetimedb_sats::serde::SerdeWrapper;
 
 fn revision_input(value: Option<&str>) -> Result<Option<u64>, ApiError> {
-    let Some(value) = value else { return Ok(None) };
-    if value.is_empty() || value == "0" || value.starts_with('0') {
-        return Err(ApiError::BadRequest(
-            "expectedRevision must be a canonical positive decimal string".into(),
-        ));
-    }
-    let revision = value.parse::<u64>().map_err(|_| {
-        ApiError::BadRequest("expectedRevision must be a canonical positive decimal string".into())
-    })?;
-    if revision == 0 || revision.to_string() != value {
-        return Err(ApiError::BadRequest(
-            "expectedRevision must be a canonical positive decimal string".into(),
-        ));
-    }
-    Ok(Some(revision))
+    value
+        .map(|value| {
+            crate::wire_format::positive_decimal_id(value).ok_or_else(|| {
+                ApiError::BadRequest(
+                    "expectedRevision must be a canonical positive decimal string".into(),
+                )
+            })
+        })
+        .transpose()
 }
 
 fn module_key_path(value: &str) -> Result<&str, ApiError> {

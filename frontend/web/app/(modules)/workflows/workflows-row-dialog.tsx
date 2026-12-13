@@ -1,5 +1,6 @@
 "use client"
 
+import { rowNumber } from "@/lib/row-number"
 import { useState } from "react"
 import { AskAboutWorkspaceRecord } from "../../../components/ask-about-record-button"
 import Link from "next/link"
@@ -60,14 +61,6 @@ function newKey(prefix: string): string {
 
 function workflowRuntimeKey(): string {
   return crypto.randomUUID()
-}
-
-function num(row: Record<string, unknown>, ...keys: string[]): number {
-  for (const k of keys) {
-    const v = row[k]
-    if (v != null && v !== "") return Number(v)
-  }
-  return 0
 }
 
 function isJsonObject(value: unknown): value is JsonObject {
@@ -203,7 +196,7 @@ export function WorkflowsRowDialog({
     ? rawDescription.some
     : rawDescription
   const draftRevision = parseStrictU64(row.draftRevision ?? row.draft_revision)?.toString()
-  const companyId = num(row, "companyId", "company_id")
+  const companyId = rowNumber(row, "companyId", "company_id")
   const workflowId = parseStrictU64(row.workflowId ?? row.workflow_id)
   const workflowVersionId =
     parseStrictU64(tabId === "versions" ? row.id : row.workflowVersionId ?? row.workflow_version_id)
@@ -578,7 +571,7 @@ export function WorkflowsRowDialog({
                           workflowVersionId,
                           subjectModel,
                           subjectId,
-                          expectedRevision: num(row, "revision"),
+                          expectedRevision: rowNumber(row, "revision"),
                           signalKey,
                           idempotencyKey: workflowRuntimeKey(),
                           correlationId: workflowRuntimeKey(),

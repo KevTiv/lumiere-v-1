@@ -43,6 +43,7 @@ pub mod state;
 mod tenant_services;
 pub(crate) mod trusted_context;
 pub mod web_session;
+mod wire_format;
 pub mod workflow_reads;
 pub mod workflow_worker;
 

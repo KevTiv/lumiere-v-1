@@ -20,6 +20,7 @@
     "./generated/types": "./src/generated/types.ts",
     "./generated/query-registry": "./src/generated/query-registry.ts",
     "./generated/subscription-descriptors": "./src/generated/subscription-descriptors.ts",
+    "./field-permission": "./src/field-permission.ts",
     "./field-policy": "./src/field-policy.ts",
     "./live": "./src/live/index.ts",
     "./stored-dashboard-model-registry": "./src/stored-dashboard-model-registry.ts",

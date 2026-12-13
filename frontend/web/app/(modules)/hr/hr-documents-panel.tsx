@@ -1,5 +1,6 @@
 "use client"
 
+import { rowNumber } from "@/lib/row-number"
 import { useMemo, useState } from "react"
 
 import { useTranslation } from "@lumiere/i18n"
@@ -18,14 +19,6 @@ const DOC_PURPOSES = ["general", "tax_id", "identity", "payroll"] as const
 
 function rowId(row: Record<string, unknown>): number {
   return Number(row.id ?? row.Id ?? 0)
-}
-
-function rowNum(row: Record<string, unknown>, ...keys: string[]): number {
-  for (const key of keys) {
-    const v = row[key]
-    if (v != null && v !== "") return Number(v)
-  }
-  return 0
 }
 
 interface HrDocumentsPanelProps {
@@ -56,7 +49,7 @@ export function HrDocumentsPanel({ organizationId, companyId, employeeId }: HrDo
   const employeeDocs = useMemo(
     () =>
       (documents as QueryRows).filter(
-        (row) => rowNum(row as Record<string, unknown>, "employeeId", "employee_id") === employeeId,
+        (row) => rowNumber(row as Record<string, unknown>, "employeeId", "employee_id") === employeeId,
       ),
     [documents, employeeId],
   )

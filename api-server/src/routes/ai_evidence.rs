@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::sats::sats_option;
+use crate::wire_format::sha256_hex;
 use crate::{
     commands::{dispatch_ai_evidence_mutation, dispatch_user_evidence_contribution},
     error::ApiError,
@@ -168,13 +169,6 @@ struct ReviewEvidenceBody {
     /// authority, and the reducer rechecks it against the step's current hash.
     #[serde(default)]
     expected_content_hash: Option<String>,
-}
-
-fn is_content_hash(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn validate_positive_ids(name: &str, ids: &[u64], required: bool) -> Result<(), ApiError> {
@@ -497,7 +491,7 @@ fn review_evidence_payload(body: &ReviewEvidenceBody) -> Result<(&'static str, V
                 && !body
                     .expected_content_hash
                     .as_deref()
-                    .is_some_and(is_content_hash)
+                    .is_some_and(sha256_hex)
             {
                 return Err(ApiError::BadRequest(
                     "confirming a component needs the content hash reviewed".into(),

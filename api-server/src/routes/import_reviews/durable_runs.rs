@@ -11,9 +11,8 @@ use axum::{
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
-use super::{scope, task_company_scope, tasks, Scope, StorageScope};
+use super::{model, scope, task_company_scope, tasks, Scope, StorageScope};
 use crate::{
     cold_tier::pg_pool, error::ApiError, platform_control, session::ApiSession, state::AppState,
     trusted_context::TrustedOperationContext, web_session::OrgSession,
@@ -173,27 +172,14 @@ struct Approval {
     depends_on: Vec<String>,
 }
 
-fn hex_key(value: &str, size: usize) -> bool {
-    value.len() == size
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
-fn hash(value: &Value) -> Result<String, ApiError> {
-    Ok(hex::encode(Sha256::digest(
-        serde_json::to_vec(value).map_err(ApiError::internal)?,
-    )))
-}
-
 impl Approval {
     fn plan(
         &self,
         scope: StorageScope<'_>,
         task: String,
     ) -> Result<(RunGroup, Vec<RunChunk>), ApiError> {
-        if !hex_key(&task, 32)
-            || !hex_key(&self.request_id, 32)
+        if !model::valid_request_id(&task)
+            || !model::valid_request_id(&self.request_id)
             || self.rows.is_empty()
             || self.rows.len() > 2_000
             || self.rows.iter().any(|row| row.revision <= 0)
@@ -205,7 +191,7 @@ impl Approval {
                 .len()
                 != self.rows.len()
             || self.depends_on.len() > 16
-            || self.depends_on.iter().any(|id| !hex_key(id, 64))
+            || self.depends_on.iter().any(|id| !model::sha256(id))
             || self.depends_on.iter().collect::<BTreeSet<_>>().len() != self.depends_on.len()
             || !self.config.is_object()
             || serde_json::to_vec(&self.config)
@@ -219,7 +205,7 @@ impl Approval {
         {
             return Err(ApiError::BadRequest("invalid approved import group".into()));
         }
-        let id = hash(&json!([
+        let id = model::json_digest(&json!([
             "import-run/v1",
             scope.organization.to_string(),
             scope.company.to_string(),
@@ -247,7 +233,8 @@ impl Approval {
             .into_iter()
             .enumerate()
             .map(|(ordinal, rows)| {
-                let digest = hash(&json!(["import-run-chunk/v1", id, ordinal, rows]))?;
+                let digest =
+                    model::json_digest(&json!(["import-run-chunk/v1", id, ordinal, rows]))?;
                 Ok(RunChunk {
                     id: digest[..32].to_owned(),
                     ordinal: ordinal as i32,
@@ -416,4 +403,37 @@ pub(super) fn router() -> Router<Arc<AppState>> {
         .route("/import-tasks/:task/runs", get(list).post(approve))
         .route("/import-tasks/:task/runs/:run", get(detail))
         .layer(DefaultBodyLimit::max(2_250_000))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn approved_group_and_chunk_keep_their_persisted_identifiers() {
+        let approval = Approval {
+            company_id: 9,
+            request_id: "b".repeat(32),
+            adapter: "sales".into(),
+            config: json!({"name":"Café"}),
+            rows: vec![SourceRevision {
+                batch_id: 5,
+                item_id: 9_007_199_254_740_993,
+                revision: 2,
+            }],
+            depends_on: Vec::new(),
+        };
+        let scope = StorageScope {
+            organization: 7,
+            company: 9,
+            actor: "alice",
+        };
+        let (group, chunks) = approval.plan(scope, "a".repeat(32)).unwrap();
+        assert_eq!(
+            group.id,
+            "be17ca6c79acd8421623ed59fcd395c8e6ed0d8f5a66c2531dcf1591a3e76a21"
+        );
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(chunks[0].id, "3beff35d8dab7496a829380c37766dd7");
+    }
 }

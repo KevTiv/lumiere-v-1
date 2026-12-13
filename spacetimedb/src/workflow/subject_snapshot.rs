@@ -5,6 +5,7 @@
 //! closed adapter reads one supported ERP row, converts only version-pinned
 //! fields, and hashes the typed snapshot with the canonical evaluator helper.
 
+use super::encoding::exact_scaled_integer;
 use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
@@ -839,25 +840,6 @@ fn decimal(value: f64, scale: u32, label: &str) -> Result<FixedPointDecimal, Str
         coefficient: exact_scaled_integer(value, scale, label)?,
         scale,
     })
-}
-
-fn exact_scaled_integer(value: f64, scale: u32, label: &str) -> Result<i64, String> {
-    if !value.is_finite() {
-        return Err(format!("{label} must be finite"));
-    }
-    let multiplier = 10_u64
-        .checked_pow(scale)
-        .ok_or_else(|| format!("{label} scale is outside fixed-point range"))?;
-    let scaled = value * multiplier as f64;
-    if scaled < i64::MIN as f64 || scaled > i64::MAX as f64 {
-        return Err(format!("{label} is outside fixed-point range"));
-    }
-    let rounded = scaled.round();
-    let tolerance = f64::EPSILON * scaled.abs().max(1.0) * 4.0;
-    if (scaled - rounded).abs() > tolerance {
-        return Err(format!("{label} is not exact at scale {scale}"));
-    }
-    Ok(rounded as i64)
 }
 
 fn snapshot_scope_id(

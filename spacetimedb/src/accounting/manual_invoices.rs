@@ -342,40 +342,8 @@ fn prepare_lines(
 
 fn base_line(account_id: u64, name: String, sequence: u32) -> AddAccountMoveLineParams {
     AddAccountMoveLineParams {
-        account_id,
-        name,
-        debit: 0.0,
-        credit: 0.0,
         sequence,
-        quantity: 1.0,
-        price_unit: 0.0,
-        discount: 0.0,
-        tax_ids: vec![],
-        partner_id: None,
-        product_id: None,
-        product_uom_id: None,
-        product_category_id: None,
-        analytic_account_id: None,
-        analytic_tag_ids: vec![],
-        display_type: None,
-        is_downpayment: false,
-        exclude_from_invoice_tab: false,
-        blocked: false,
-        group_tax_id: None,
-        tax_line_id: None,
-        tax_group_id: None,
-        tax_repartition_line_id: None,
-        tax_audit: None,
-        reconcile_model_id: None,
-        payment_id: None,
-        statement_line_id: None,
-        matching_number: None,
-        matching_label: None,
-        expected_pay_date: None,
-        expected_pay_date_currency_id: None,
-        expected_pay_date_amount: 0.0,
-        expected_pay_date_residual: 0.0,
-        metadata: None,
+        ..crate::accounting::line_params::blank_journal_line(account_id, name)
     }
 }
 
@@ -713,4 +681,27 @@ pub fn create_manual_account_invoice(
         &params.idempotency_key,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::base_line;
+
+    #[test]
+    fn invoice_defaults_preserve_sequence_and_single_unit_quantity() {
+        let mut debit = base_line(17, "expense".into(), 1);
+        let mut credit = base_line(18, "payable".into(), 2);
+        assert_eq!(
+            (debit.account_id, debit.sequence, debit.quantity),
+            (17, 1, 1.0)
+        );
+        assert_eq!(
+            (credit.account_id, credit.sequence, credit.quantity),
+            (18, 2, 1.0)
+        );
+        assert!(credit.tax_ids.is_empty());
+        debit.debit = 120.0;
+        credit.credit = 120.0;
+        assert_eq!(debit.debit + credit.debit, debit.credit + credit.credit);
+    }
 }

@@ -6,6 +6,7 @@
  * `ai:output:` resource keys on field_permission rows.
  */
 
+import { fieldPermissionActionLabel } from '@lumiere/stdb/field-permission'
 import type { FieldAccessContext } from '@lumiere/stdb/server'
 
 export interface AiPrivacyPolicy {
@@ -28,17 +29,6 @@ export const DEFAULT_AI_PRIVACY_POLICY: AiPrivacyPolicy = {
 
 const AI_OUTPUT_RESOURCE_PREFIX = 'ai:output:'
 
-function fieldPermissionActionLabel(
-  action: FieldAccessContext['fieldPermissions'][number]['action'],
-): string {
-  if (typeof action === 'string') return action.toLowerCase()
-  if (action && typeof action === 'object') {
-    const key = Object.keys(action)[0]
-    if (key) return key.toLowerCase()
-  }
-  return ''
-}
-
 function allowedFieldsFromRule(
   rule: FieldAccessContext['fieldPermissions'][number],
 ): string[] {
@@ -47,6 +37,7 @@ function allowedFieldsFromRule(
   return raw.filter((item): item is string => typeof item === 'string')
 }
 
+/** AI suppression matches the primary role and user identity only, excluding secondary roles. */
 function subjectApplies(
   rule: FieldAccessContext['fieldPermissions'][number],
   fieldAccess: FieldAccessContext,
