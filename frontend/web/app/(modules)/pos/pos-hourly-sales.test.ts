@@ -19,6 +19,7 @@ test("paid tickets are counted once regardless of tender and grouped by UTC date
       { ...ticket, id: 9, dateOrder: "2026-03-01T12:01:00+02:00", amountTotal: 11 },
       { ...ticket, id: 10, dateOrder: "2026-03-02T10:01:00Z" },
       { ...ticket, id: 11, state: "Cancelled" },
+      { ...ticket, id: 13, state: { Cancel: [] } },
       { ...ticket, id: 12, isPartiallyPaid: true },
     ],
     scope,
@@ -40,6 +41,8 @@ test("rejects mixed scope, unknown dates or duplicate tickets and suppresses inc
     { organizationId: 8n },
     { dateOrder: null },
     { state: null },
+    { state: "Payé" },
+    { state: { tag: "Paid", Draft: [] } },
   ]) {
     assert.equal(posHourlySales([{ ...ticket, ...change }], scope), null)
   }
