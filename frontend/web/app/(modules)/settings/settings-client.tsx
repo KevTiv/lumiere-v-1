@@ -36,6 +36,7 @@ import {
   useUpdateUserEmail,
   useUpdateWhatsappCredentials,
 } from "@lumiere/query-hooks/hooks/auth"
+import { useVocabularySections } from "../../../lib/product-vocabulary-panel"
 import { dataImportSection } from "./data-import-section"
 import { CompanySetupWorkspace } from "@/lib/company-setup-workspace"
 import { useSettingsModuleSubscription } from "@/lib/module-subscription-hooks"
@@ -502,11 +503,14 @@ export function SettingsClient({
   financeSetup?: boolean
 }) {
   const { t } = useTranslation()
+  const vocabularySections = useVocabularySections(organizationId)
   if (!hasValidOrganizationId(organizationId)) return <MissingOrganization />
+  const dataSections = [dataImportSection(organizationId), ...vocabularySections]
   if (firstOrgProfile && financeSetup) {
     return (
       <FinanceAlphaSetup
         organizationId={organizationId}
+        dataSections={dataSections}
         title={t("settings.page.title")}
         description={t("settings.page.description")}
       />
@@ -516,19 +520,21 @@ export function SettingsClient({
     return (
       <div className="space-y-(--group-gap)">
         <DashboardHeader title={t("settings.page.title")} description={t("settings.page.description")} />
-        <SettingsModule firstOrgProfile extraSections={[dataImportSection(organizationId)]} />
+        <SettingsModule firstOrgProfile extraSections={dataSections} />
       </div>
     )
   }
-  return <SettingsLoaded organizationId={organizationId} title={t("settings.page.title")} description={t("settings.page.description")} />
+  return <SettingsLoaded dataSections={dataSections} organizationId={organizationId} title={t("settings.page.title")} description={t("settings.page.description")} />
 }
 
 function FinanceAlphaSetup({
   organizationId,
+  dataSections,
   title,
   description,
 }: {
   organizationId: number
+  dataSections: SettingsExtraSection[]
   title: string
   description: string
 }) {
@@ -536,17 +542,19 @@ function FinanceAlphaSetup({
     <div className="space-y-(--group-gap)">
       <DashboardHeader title={title} description={description} />
       <CompanySetupWorkspace organizationId={organizationId} />
-      <SettingsModule firstOrgProfile extraSections={[dataImportSection(organizationId)]} />
+      <SettingsModule firstOrgProfile extraSections={dataSections} />
     </div>
   )
 }
 
 function SettingsLoaded({
   organizationId,
+  dataSections,
   title,
   description,
 }: {
   organizationId: number
+  dataSections: SettingsExtraSection[]
   title: string
   description: string
 }) {
@@ -843,7 +851,7 @@ function SettingsLoaded({
       icon: Building2,
       content: <CompanySetupWorkspace organizationId={organizationId} />,
     },
-    dataImportSection(organizationId),
+    ...dataSections,
     {
       id: "integrations",
       groupId: "data",

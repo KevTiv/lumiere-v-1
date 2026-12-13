@@ -1,4 +1,23 @@
 {
+  "productVocabulary": {
+    "title": "Vocabulary",
+    "description": "Match exact product names in future Shop Sales imports. Existing reviews and sales stay unchanged.",
+    "evidence": "Product #{{product}} suggested by vocabulary revision {{revision}}.",
+    "remember": "Remember for this company",
+    "scope": "Company #{{company}} · Revision {{revision}} · {{used}}/100 terms",
+    "term": "Exact wording in the source",
+    "product": "Catalog product",
+    "choose": "Select an active product",
+    "reason": "Reason for this change",
+    "publish": "Save company term",
+    "revoke": "Revoke company term",
+    "search": "Search wording or product",
+    "saved": "Vocabulary updated.",
+    "conflict": "The term or product conflicts with current data. Check the latest entry before trying again.",
+    "unverified": "Could not verify the change. Check the current vocabulary before trying again.",
+    "unavailable": "Company vocabulary or products unavailable.",
+    "refresh": "Reload vocabulary"
+  },
   "operationalWorkspaces": {
     "availability": {
       "salesTitle": "Sales history",

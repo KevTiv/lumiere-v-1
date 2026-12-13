@@ -1,4 +1,23 @@
 {
+  "productVocabulary": {
+    "title": "Vocabulaire",
+    "description": "Associez les noms exacts des produits lors des prochains imports de ventes en boutique. Les vérifications et ventes existantes restent inchangées.",
+    "evidence": "Produit nº {{product}} suggéré par la version {{revision}} du vocabulaire.",
+    "remember": "Mémoriser pour cette société",
+    "scope": "Société nº {{company}} · Version {{revision}} · {{used}}/100 termes",
+    "term": "Libellé exact dans la source",
+    "product": "Produit du catalogue",
+    "choose": "Sélectionner un produit actif",
+    "reason": "Motif de la modification",
+    "publish": "Enregistrer pour la société",
+    "revoke": "Retirer le terme de la société",
+    "search": "Rechercher un terme ou un produit",
+    "saved": "Vocabulaire mis à jour.",
+    "conflict": "Le terme ou le produit est en conflit avec les données actuelles. Vérifiez la dernière version avant de réessayer.",
+    "unverified": "Modification non vérifiée. Consultez le vocabulaire actuel avant de réessayer.",
+    "unavailable": "Vocabulaire ou produits de la société indisponibles.",
+    "refresh": "Recharger le vocabulaire"
+  },
   "operationalWorkspaces": {
     "availability": {
       "salesTitle": "Historique des ventes",
