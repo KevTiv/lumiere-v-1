@@ -319,7 +319,7 @@
   "web/app/(modules)/subscriptions/subscriptions-client.tsx": 21,
   "web/app/(modules)/tasks/tasks-client.tsx": 5,
   "web/app/(modules)/workflows/workflows-client.tsx": 13,
-  "web/app/(modules)/workflows/workflows-row-dialog.tsx": 5,
+  "web/app/(modules)/workflows/workflows-row-dialog.tsx": 4,
   "web/components/read-only-rows.tsx": 1,
   "web/hooks/use-stored-dashboard-data-sources.ts": 1,
   "web/lib/accounting-post-draft.ts": 6,

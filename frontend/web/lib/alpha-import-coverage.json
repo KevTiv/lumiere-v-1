@@ -787,7 +787,7 @@
       },
       {
         "path": "frontend/web/lib/import-task-execution-panel.tsx",
-        "marker": "enqueueJournalProposal(apiFetch, scope, current)"
+        "marker": "enqueueJournalProposal(apiFetch, scope, latest)"
       },
       {
         "path": "api-server/src/routes/import_reviews/workflow/durable.rs",
