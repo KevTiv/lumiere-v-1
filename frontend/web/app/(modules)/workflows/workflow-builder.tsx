@@ -34,6 +34,7 @@ import {
   type Template,
 } from "./builder-graph"
 import BuilderCanvas from "./builder-canvas"
+import { BuilderDraftReview } from "./builder-draft-review"
 
 const selectClass =
   "h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-70"
@@ -300,6 +301,19 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
               {t(`workflows.builder.errors.${problem.reason}`)}
             </button>
           )}
+          <BuilderDraftReview
+            key={JSON.stringify([
+              org.toString(),
+              company,
+              identity,
+              draft.workflowKey,
+              draft.model,
+              base?.revision,
+            ])}
+            original={original}
+            draft={draft}
+            onSelect={setSelected}
+          />
           <div className="grid min-w-0 gap-3 @3xl:grid-cols-[minmax(0,1fr)_17rem]">
             <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-1.5">

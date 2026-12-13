@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { changeRows, previewDraft } from "./builder-preview"
 import { proposalHref, suggestProposal } from "./workflow-proposal"
 import { builderRevisions, type BuilderRevision } from "@lumiere/query-hooks/hooks/workflow-builder"
 import { connectionAllowed, decodeDraft, prepareDraft, removeNode, templateDraft, validateDraft } from "./builder-graph"
@@ -369,4 +370,37 @@ test("ambiguous times or statuses require a choice before review", () => {
   ]) {
     assert.equal(proposalHref(suggestProposal(prompt, (key) => key)), null)
   }
+})
+
+test("preview waits for a sample, takes the first matching branch and never mutates the draft", () => {
+  const draft = templateDraft("waitState", "demo", label, new URLSearchParams("delaySeconds=90&state=Sent"))
+  const before = structuredClone(draft)
+  const path = (state: string) => previewDraft(draft, new Map([["check", state]]))
+  assert.deepEqual(path("").map((step) => step.node.key), ["start", "delay", "check"])
+  assert.deepEqual(path("Sent").map((step) => step.elapsed), [0, 90, 90, 90, 90])
+  assert.equal(path("Sent")[3]?.node.kind, "Action")
+  assert.equal(path("Done")[2]?.fallback, true)
+  assert.equal(path("Done")[3]?.node.kind, "End")
+  assert.equal(path("bad")[2]?.edge, undefined)
+  assert.deepEqual(draft, before)
+})
+
+test("manual preview stops at every signal and refuses malformed connections", () => {
+  const draft = templateDraft("signal", "demo", label)
+  const inputs = new Map([["start", "begin"]])
+  assert.deepEqual(previewDraft(draft, inputs).at(-1)?.choices, ["finish"])
+  inputs.set("check", "finish")
+  assert.equal(previewDraft(draft, inputs).at(-1)?.node.kind, "End")
+  assert.deepEqual(previewDraft(removeNode(draft, "done"), inputs), [])
+})
+
+test("change review tracks step edits by stable key and returns to empty on undo", () => {
+  const draft = templateDraft("wait", "timer", label)
+  const edited = structuredClone(draft)
+  edited.nodes[1]!.delaySeconds = 120
+  const delta = changeRows(draft, edited)
+  assert.equal(delta.length, 1)
+  assert.match(delta[0]!.after!, /120 s/)
+  assert.deepEqual(changeRows(draft, structuredClone(draft)), [])
+  assert.ok(changeRows(draft, removeNode(edited, "check")).some(({ after }) => after === undefined))
 })
