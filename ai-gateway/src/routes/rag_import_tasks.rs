@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::{harness::ActorCredentials, state::AppState};
+use crate::{harness::ActorCredentials, state::AppState, wire_decode::lower_hex};
 
 use super::RagSource;
 
@@ -24,13 +24,6 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct ImportTaskReference {
     pub task_id: String,
     pub company_id: String,
-}
-
-fn lower_hex(value: &str, length: usize) -> bool {
-    value.len() == length
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 pub(super) fn validate_references(

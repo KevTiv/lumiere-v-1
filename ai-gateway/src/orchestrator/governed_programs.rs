@@ -27,6 +27,22 @@ pub(super) const RAG_GENERATION_PROGRAM_REF: &str = "skill:rag_generation@1";
 pub(super) const FORM_SUGGESTION_PROGRAM_REF: &str = "skill:form_suggestion@1";
 pub(super) const ACTION_DRAFT_GENERATION_PROGRAM_REF: &str = "skill:action_draft_generation@1";
 
+fn report_attention_condition(on: GateDecision) -> GateCondition {
+    GateCondition::ProbabilityThresholdPolicy {
+        policy: ThresholdGatePolicy {
+            name: "report-attention-routing".to_string(),
+            hard_stop_at_least: Some(0.65),
+            continue_below: Some(0.35),
+            require_calibrated: true,
+        },
+        calibration_profile: Some(CalibrationProfileRef {
+            name: "report-attention".to_string(),
+            version: 1,
+        }),
+        on,
+    }
+}
+
 pub(super) fn report_analysis_graph() -> DecisionGraph {
     DecisionGraph {
         entry: "analytics".to_string(),
@@ -67,35 +83,11 @@ pub(super) fn report_analysis_graph() -> DecisionGraph {
                     source: "attention_need".to_string(),
                     branches: vec![
                         GateBranch {
-                            condition: GateCondition::ProbabilityThresholdPolicy {
-                                policy: ThresholdGatePolicy {
-                                    name: "report-attention-routing".to_string(),
-                                    hard_stop_at_least: Some(0.65),
-                                    continue_below: Some(0.35),
-                                    require_calibrated: true,
-                                },
-                                calibration_profile: Some(CalibrationProfileRef {
-                                    name: "report-attention".to_string(),
-                                    version: 1,
-                                }),
-                                on: GateDecision::Escalate,
-                            },
+                            condition: report_attention_condition(GateDecision::Escalate),
                             target: "generate_attention".to_string(),
                         },
                         GateBranch {
-                            condition: GateCondition::ProbabilityThresholdPolicy {
-                                policy: ThresholdGatePolicy {
-                                    name: "report-attention-routing".to_string(),
-                                    hard_stop_at_least: Some(0.65),
-                                    continue_below: Some(0.35),
-                                    require_calibrated: true,
-                                },
-                                calibration_profile: Some(CalibrationProfileRef {
-                                    name: "report-attention".to_string(),
-                                    version: 1,
-                                }),
-                                on: GateDecision::Continue,
-                            },
+                            condition: report_attention_condition(GateDecision::Continue),
                             target: "generate_summary".to_string(),
                         },
                         GateBranch {
@@ -637,8 +629,28 @@ mod tests {
     use crate::orchestrator::decision_graph::validate_graph;
 
     #[test]
-    fn report_analysis_program_is_valid() {
-        validate_graph(&report_analysis_graph()).unwrap();
+    fn report_analysis_catalog_requires_calibrated_attention_routing() {
+        let entry = governed_program_for_skill("report_analysis").unwrap();
+        assert_eq!(entry.program_ref, REPORT_ANALYSIS_PROGRAM_REF);
+        validate_graph(&entry.graph).unwrap();
+        let route = entry
+            .graph
+            .nodes
+            .iter()
+            .find(|node| node.id == "route")
+            .unwrap();
+        let DecisionNode::Gate(gate) = &route.kind else {
+            panic!("report analysis requires a routing gate");
+        };
+        let calibrated = gate.branches.iter().filter(|branch| matches!(
+            &branch.condition,
+            GateCondition::ProbabilityThresholdPolicy {
+                policy,
+                calibration_profile: Some(profile),
+                ..
+            } if policy.require_calibrated && profile.name == "report-attention" && profile.version == 1
+        ));
+        assert_eq!(calibrated.count(), 2);
     }
 
     #[test]

@@ -30,7 +30,7 @@ use serde_json::Value;
 use stdb_client::StdbClient;
 
 use super::evidence_inspector::{
-    identity, ids, is_stable_key, number, passage_availability, source_in_scope, text,
+    identity, ids, is_stable_key, number, owned_by, passage_availability, source_in_scope, text,
     ActorIdentity, Availability, EvidenceRows, Viewer,
 };
 
@@ -270,11 +270,6 @@ fn workflow_step(row: &Value) -> (Option<u64>, Option<String>) {
     (version, node)
 }
 
-fn owned(row: &Value, viewer: Viewer) -> bool {
-    number(row, "organizationId") == Some(viewer.organization_id)
-        && number(row, "companyId") == Some(viewer.company_id)
-}
-
 /// A claim awaits a person when it was flagged, or when it is a current,
 /// passage-backed claim that only a machine has checked and not found wanting.
 fn claim_queue_reason(row: &Value) -> Option<&'static str> {
@@ -344,7 +339,7 @@ async fn build_queue_inner(
             .claims_with_status(org, company, status, method, limit + 1)
             .await?
         {
-            if owned(&row, viewer) && claim_queue_reason(&row).is_some() {
+            if owned_by(&row, viewer) && claim_queue_reason(&row).is_some() {
                 if let Some(id) = number(&row, "id") {
                     claim_rows.insert(id, row);
                 }
@@ -361,7 +356,7 @@ async fn build_queue_inner(
             .decisions_with_status(org, company, status, limit + 1)
             .await?
         {
-            if owned(&row, viewer) {
+            if owned_by(&row, viewer) {
                 if let Some(id) = number(&row, "id") {
                     decision_rows.insert(id, row);
                 }
@@ -375,7 +370,7 @@ async fn build_queue_inner(
         .workflow_step_components(org, company, MAX_COMPONENTS_SCANNED)
         .await?
         .into_iter()
-        .filter(|row| owned(row, viewer))
+        .filter(|row| owned_by(row, viewer))
         .collect();
 
     let mut contributions: BTreeMap<u64, Option<(ActorIdentity, String)>> = BTreeMap::new();
@@ -505,7 +500,7 @@ async fn proposer_of(
         let found = rows
             .row("ai_evidence_contribution", id)
             .await?
-            .filter(|row| owned(row, viewer))
+            .filter(|row| owned_by(row, viewer))
             .and_then(|row| {
                 Some((
                     identity(&row, "contributorUid")?,

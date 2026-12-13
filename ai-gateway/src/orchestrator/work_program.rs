@@ -18,6 +18,7 @@ use super::{
     },
     governed_programs::governed_program_for_skill,
 };
+use crate::wire_decode::is_sha256_hex as valid_hash;
 
 pub(crate) const MAX_MANIFEST_BYTES: usize = 65_536;
 pub(crate) const PRODUCTION_WORK_PROGRAMS_ADMITTED: bool = false;
@@ -63,13 +64,6 @@ pub(crate) struct WorkProgramManifest {
     pub output_schema_ref: String,
     pub code_artifacts: Vec<WorkProgramDependency>,
     pub runtime_profiles: Vec<WorkProgramDependency>,
-}
-
-fn valid_hash(hash: &str) -> bool {
-    hash.len() == 64
-        && hash
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn valid_key(value: &str) -> bool {

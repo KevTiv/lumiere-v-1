@@ -9,7 +9,7 @@ use super::{
     audit_logger::HarnessAuditTrail,
     data_scope_resolver::NamedResourceContract,
     manifest::{
-        Capability, ExecutionLimits, PrivacyPolicy, ReviewMetadata, ReviewStatus, RiskClass,
+        legacy_review_metadata, Capability, ExecutionLimits, PrivacyPolicy, RiskClass,
         SkillManifest, SkillVersionRef,
     },
     named_read_run::{execute_named_read, NamedReadRunArgs, NAMED_READ_TOOL},
@@ -56,18 +56,10 @@ pub struct ImportMappingResult {
     pub audit: HarnessAuditTrail,
 }
 
-fn reviewed() -> ReviewMetadata {
-    ReviewMetadata {
-        status: ReviewStatus::Promoted,
-        reviewed_by: "legacy-migration".to_string(),
-        reviewed_at: "2026-07-23T00:00:00Z".to_string(),
-    }
-}
-
 pub fn manifest() -> SkillManifest {
     SkillManifest {
         skill: SkillVersionRef::new(IMPORT_MAPPING_SKILL_KEY, IMPORT_MAPPING_SKILL_VERSION),
-        review: reviewed(),
+        review: legacy_review_metadata(),
         risk: RiskClass::Green,
         named_resources: vec![IMPORT_MAPPING_RESOURCE.to_string()],
         allowed_tools: vec![NAMED_READ_TOOL.to_string()],
@@ -92,7 +84,7 @@ pub fn manifest() -> SkillManifest {
 pub fn resource_contract() -> NamedResourceContract {
     NamedResourceContract {
         name: IMPORT_MAPPING_RESOURCE.to_string(),
-        review: reviewed(),
+        review: legacy_review_metadata(),
         output_type: IMPORT_MAPPING_OUTPUT_TYPE.to_string(),
         rows_field: "mappings".to_string(),
         validate_input,

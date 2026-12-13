@@ -3,7 +3,7 @@
 use serde_json::Value;
 use stdb_client::StdbClient;
 
-use crate::wire_decode::{row_u64, snake_to_camel};
+use crate::wire_decode::{row_string_with_alias as row_string, row_u64, snake_to_camel};
 
 use super::{
     daily_briefing, distributor_controls, governed_llm_skills, import_mapping, insights_scan,
@@ -425,13 +425,6 @@ fn required_string_array(row: &Value, field: &str, label: &str) -> Result<Vec<St
     string_array(row, field).ok_or_else(|| format!("{label} is missing"))
 }
 
-fn row_string(row: &Value, camel: &str, snake: &str) -> Option<String> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-}
-
 fn string_array(row: &Value, field: &str) -> Option<Vec<String>> {
     let camel = snake_to_camel(field);
     row.get(&camel)
@@ -460,11 +453,7 @@ fn parse_risk(value: &str) -> Result<RiskClass, String> {
 }
 
 fn valid_source_hash(value: &str) -> bool {
-    let digest = value.strip_prefix("sha256:").unwrap_or(value);
-    digest.len() == 64
-        && digest
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    crate::wire_decode::is_sha256_hex(value.strip_prefix("sha256:").unwrap_or(value))
 }
 
 #[cfg(test)]
@@ -506,6 +495,12 @@ mod tests {
         assert!(matches!(parse_risk("GREEN"), Ok(RiskClass::Green)));
         assert!(parse_risk("unknown").is_err());
         assert!(valid_source_hash(&"a".repeat(64)));
+        assert!(valid_source_hash(&format!("sha256:{}", "a".repeat(64))));
+        assert!(!valid_source_hash(&format!("sha256:{}", "A".repeat(64))));
+        assert!(!valid_source_hash(&format!(
+            "sha256:sha256:{}",
+            "a".repeat(64)
+        )));
         assert!(!valid_source_hash("not-a-digest"));
     }
 
