@@ -49,8 +49,6 @@ import {
   type ImportAnalyzeResponse,
   type ImportPreviewResponse,
 } from "@lumiere/query-hooks/hooks/ai-import-mapping"
-import { useContacts } from "@lumiere/query-hooks/hooks/crm"
-import { useProducts } from "@lumiere/query-hooks/hooks/inventory"
 import {
   importMappingTemplateMatchesHeaders,
   templatesForEntity,
@@ -90,12 +88,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { phCapture } from "@/lib/posthog-browser"
-import {
-  defaultDuplicateActions,
-  detectImportDuplicates,
-  type ImportDuplicateAction,
-  type ImportDuplicateRowState,
-} from "@/lib/import-duplicate-detection"
+import { useImportDuplicateReview } from "./use-import-duplicate-review"
+import type { ImportDuplicateReason, ImportDuplicateField } from "./import-duplicate-detection"
 import {
   IMPORT_ENTITY_GROUPS,
   WIZARD_IMPORT_ENTITIES,
@@ -138,6 +132,36 @@ function clearWorkbookProposalLocation() {
   location.searchParams.delete("proposalId")
   window.history.replaceState(window.history.state, "", location)
 }
+
+const duplicateReasonKeys = {
+  sku: "settings.import.duplicateReason.sku",
+  barcode: "settings.import.duplicateReason.barcode",
+  email: "settings.import.duplicateReason.email",
+  external_ref: "settings.import.duplicateReason.external_ref",
+  name_phone: "settings.import.duplicateReason.name_phone",
+  name: "settings.import.duplicateReason.name",
+  conflict: "settings.import.duplicateReason.conflict",
+  unverified: "settings.import.duplicateReason.unverified",
+  multiple: "settings.import.duplicateReason.multiple",
+  missing_id: "settings.import.duplicateReason.missing_id",
+} as const satisfies Record<ImportDuplicateReason, string>
+
+const duplicateFieldKeys = {
+  record: "settings.import.duplicateField.record",
+  organization: "settings.import.duplicateField.organization",
+  company: "settings.import.duplicateField.company",
+  name: "settings.import.duplicateField.name",
+  email: duplicateReasonKeys.email,
+  phone: "settings.import.duplicateField.phone",
+  ref: duplicateReasonKeys.external_ref,
+  sku: duplicateReasonKeys.sku,
+  barcode: duplicateReasonKeys.barcode,
+  variant: "settings.import.duplicateField.variant",
+  variantId: "settings.import.duplicateField.variantId",
+  pack: "settings.import.duplicateField.pack",
+  cut: "settings.import.duplicateField.cut",
+  unit: "settings.import.duplicateField.unit",
+} as const satisfies Record<ImportDuplicateField, string>
 
 export type GuidedImportWizardProps = {
   organizationId: number
@@ -192,8 +216,6 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
   const rollbackImport = useRollbackImportJob(orgId)
   const templatesQuery = useImportMappingTemplates(orgId)
   const importJobsQuery = useImportJobs(orgId, true, companyId)
-  const contactsQuery = useContacts(orgId)
-  const productsQuery = useProducts(orgId)
 
   const [wizardKey, setWizardKey] = useState(initialSource?.targetEntity ?? (initialWorkbookId ? "sale_order" : "contact"))
   const [step, setStep] = useState<WizardStep>("upload")
@@ -223,10 +245,19 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
   const sourceAdmissionId = sourceAdmissionForScope(sourceAdmission, sourceScopeKey)
   useEffect(() => { dispatchSourceAdmission({ type: "scope", scopeKey: sourceScopeKey }) }, [sourceScopeKey])
   const [analysis, setAnalysis] = useState<ImportAnalyzeResponse | null>(null)
-  const [preparedPreview, setPreparedPreview] = useState(false)
+  const [previewSource, setPreviewSource] = useState<"mapped" | "prepared" | "approved">("mapped")
+  const preparedPreview = previewSource !== "mapped"
   const [mapping, setMapping] = useState<Record<string, string>>({})
   const [previewResult, setPreviewResult] = useState<ImportPreviewResponse | null>(null)
-  const [duplicateStates, setDuplicateStates] = useState<ImportDuplicateRowState[]>([])
+  const entityOption = wizardEntityByKey(wizardKey) ?? wizardEntityByKey("contact")!
+  // Saved reviews already carry approved row IDs and revisions. Keep their exact export.
+  const duplicates = useImportDuplicateReview(orgId, entityOption, previewSource === "approved" ? null : previewResult, mapping)
+  const duplicateStates = duplicates.rows
+  const duplicateBlock = duplicates.unavailable
+    ? t("settings.import.duplicatesUnavailable")
+    : duplicates.pending ? t("settings.import.duplicatesPending", { total: duplicates.pending }) : null
+  const currentDuplicates = useRef(duplicateStates)
+  useLayoutEffect(() => { currentDuplicates.current = duplicateStates }, [duplicateStates])
   const [confirmImportWithErrors, setConfirmImportWithErrors] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -288,7 +319,6 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     }
   }, [recoveryScope, t])
 
-  const entityOption = wizardEntityByKey(wizardKey) ?? wizardEntityByKey("contact")!
   const targetEntity = entityOption.tableName
   const workbookEnabled = connectedWorkbooks === true && targetEntity === "sale_order" && !initialSource
   const isWorkbookMode = workbookEnabled && !importRequest && !!workbookChoice
@@ -459,10 +489,9 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     setSourceDelimiter(undefined)
     setStep("upload")
     setAnalysis(null)
-    setPreparedPreview(false)
+    setPreviewSource("mapped")
     setMapping({})
     setPreviewResult(null)
-    setDuplicateStates([])
     setConfirmImportWithErrors(false)
     setStatus(null)
     setError(null)
@@ -523,7 +552,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       if (reviewed) {
         setMapping(reviewed.mapping)
         setPreviewResult(reviewed.preview)
-        setPreparedPreview(true)
+        setPreviewSource("approved")
         setStep("preview")
       }
       setCsvText(source.csv); setHeaders(parsed.headers); setRows(parsed.rows)
@@ -624,7 +653,6 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       setMapping(compatible)
       setAppliedTemplateId(templateId)
       setPreviewResult(null)
-      setDuplicateStates([])
       setConfirmImportWithErrors(false)
       setStep("map")
       setStatus(
@@ -641,8 +669,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     setError(null)
     setStatus(null)
     setPreviewResult(null)
-    setPreparedPreview(false)
-    setDuplicateStates([])
+    setPreviewSource("mapped")
     setStep("analyze")
     try {
       const templateMatches = importMappingTemplateMatchesHeaders(selectedTemplate, headers)
@@ -683,8 +710,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     try {
       const result = previewPreparedProducts({ csv: csvText, organizationId, categories, uoms })
       setAnalysis(result.analysis); setMapping(result.mapping); setPreviewResult(result.preview)
-      setAppliedTemplateId(null); setPreparedPreview(true)
-      setDuplicateStates(defaultDuplicateActions(detectImportDuplicates({ entity: entityOption, previewRows: result.preview.rows, mapping: result.mapping, products: productsQuery.data ?? [] })))
+      setAppliedTemplateId(null); setPreviewSource("prepared")
       setStep("preview")
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
   }
@@ -694,7 +720,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     try {
       const result = previewPreparedLocations(csvText)
       setAnalysis(result.analysis); setMapping(result.mapping); setPreviewResult(result.preview)
-      setAppliedTemplateId(null); setPreparedPreview(true); setDuplicateStates([])
+      setAppliedTemplateId(null); setPreviewSource("prepared")
       setStep("preview")
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
   }
@@ -706,8 +732,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       const parsed = parseCsvText(result.csv)
       setCsvText(result.csv); setHeaders(parsed.headers); setRows(parsed.rows)
       setAnalysis(result.analysis); setMapping(result.mapping); setPreviewResult(result.preview)
-      setAppliedTemplateId(null); setPreparedPreview(true)
-      setDuplicateStates(defaultDuplicateActions(detectImportDuplicates({ entity: entityOption, previewRows: result.preview.rows, mapping: result.mapping, contacts: contactsQuery.data ?? [] })))
+      setAppliedTemplateId(null); setPreviewSource("prepared")
       setStep("preview")
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
   }
@@ -732,21 +757,13 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
         (batch) => preview.mutateAsync(batch),
       )
       setPreviewResult(result)
-      const duplicates = detectImportDuplicates({
-        entity: entityOption,
-        previewRows: result.rows,
-        mapping,
-        contacts: (contactsQuery.data ?? []) as Record<string, unknown>[],
-        products: (productsQuery.data ?? []) as Record<string, unknown>[],
-      })
-      setDuplicateStates(defaultDuplicateActions(duplicates))
       setStep("preview")
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       if (mounted.current) setBusy(false)
     }
-  }, [contactsQuery.data, csvText, customColumns, entityOption, headers, mapping, preview, productsQuery.data, rows, targetEntity, validateCustomMapping])
+  }, [csvText, customColumns, headers, mapping, preview, rows, targetEntity, validateCustomMapping])
 
   const reviewWorkbook = async () => {
     if (!isWorkbookMode || (workbookChoice !== "new" && !linkedWorkbook) ||
@@ -853,7 +870,6 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     } catch (failure) { if (mounted.current) setError(failure instanceof Error ? failure.message : String(failure)) }
     finally { submitting.current = false; if (mounted.current) setBusy(false) }
   }
-  const duplicateSkipCount = duplicateStates.filter((item) => item.action === "skip").length
   const mappedColumnCount = Object.values(mapping).filter((value) => value !== "__skip__").length
 
   const runImport = useCallback(async (lookupOnly = false) => {
@@ -868,6 +884,10 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
           "Every source row must pass preview before import. Run preview again.",
         ),
       )
+      return
+    }
+    if (!importRequestRef.current && duplicateBlock) {
+      setError(duplicateBlock)
       return
     }
     if (!importRequestRef.current && previewNeedsCorrection) {
@@ -889,7 +909,11 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     setBusy(true)
     submitting.current = true
     try {
-      if (!importRequestRef.current) await validateCustomMapping()
+      if (!importRequestRef.current) {
+        await validateCustomMapping()
+        if (!mounted.current || currentDuplicates.current !== duplicateStates)
+          throw new Error(t("settings.import.duplicatesChanged"))
+      }
       const skipRows = new Set(
         duplicateStates.filter((item) => item.action === "skip").map((item) => item.rowIndex),
       )
@@ -999,6 +1023,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     confirmImportWithErrors,
     correctionMessage,
     csvText,
+    duplicateBlock,
     duplicateStates,
     finalizeImport,
     headers,
@@ -1053,12 +1078,6 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     setDeleteConfirmOpen(false)
     setStatus(t("settings.import.templateDeleted", "Mapping template deleted."))
   }, [deleteTemplate, selectedTemplateId, t])
-
-  const setDuplicateAction = useCallback((rowIndex: number, action: ImportDuplicateAction) => {
-    setDuplicateStates((prev) =>
-      prev.map((item) => (item.rowIndex === rowIndex ? { ...item, action } : item)),
-    )
-  }, [])
 
   const handleRollback = useCallback(async () => {
     if (!activeJob?.id || !canReviewRollback || !canRollbackImportJob(activeJob)) return
@@ -1397,7 +1416,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
               <div><span className="text-muted-foreground">{t("settings.import.previewRows", "Previewed")}:</span> {previewResult.rows.length}</div>
               <div><span className="text-muted-foreground">{t("settings.import.previewErrors", "Errors")}:</span> {previewErrors.length}</div>
               <div><span className="text-muted-foreground">{t("settings.import.previewWarnings", "Warnings")}:</span> {previewWarnings}</div>
-              <div><span className="text-muted-foreground">{t("settings.import.rowsToImport", "Rows to import")}:</span> {Math.max(0, rows.length - duplicateSkipCount)}</div>
+              <div><span className="text-muted-foreground">{t("settings.import.rowsToImport", "Rows to import")}:</span> {duplicateBlock ? "—" : Math.max(0, rows.length - duplicates.skipped)}</div>
             </div>
           </div>
           <ImportPreviewGrid preview={{ ...previewResult, rows: previewResult.rows.slice(0, 25) }} />
@@ -1441,6 +1460,16 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
               )}
             </p>
           ) : null}
+          {duplicateBlock && (
+            <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
+              {duplicateBlock}
+              {duplicates.unavailable && (
+                <Button type="button" size="sm" variant="outline" disabled={operationBusy} onClick={() => void duplicates.retry()}>
+                  {t("settings.import.duplicatesRetry")}
+                </Button>
+              )}
+            </div>
+          )}
           {duplicateStates.length > 0 ? (
             <div className="space-y-2" data-testid="guided-import-duplicates">
               <p id={duplicateHeadingId} className="text-sm font-medium text-amber-700">
@@ -1462,19 +1491,25 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
                     {duplicateStates.map((item) => (
                       <tr key={item.rowIndex} className="border-b">
                         <td className="w-px p-2 text-right tabular-nums">{item.rowIndex + 1}</td>
-                        <td className="min-w-40 p-2">{item.match.matchReason}</td>
-                        <td className="w-px whitespace-nowrap p-2">{item.match.existingId}</td>
+                        <td className="min-w-40 p-2">
+                          {t(duplicateReasonKeys[item.match.matchReason])}
+                          {item.match.matchField && <span> · {t(duplicateFieldKeys[item.match.matchField])}</span>}
+                          {typeof item.match.previewValues.name === "string" && (
+                            <p className="max-w-72 break-words text-muted-foreground">{item.match.previewValues.name}</p>
+                          )}
+                        </td>
+                        <td className="max-w-60 break-words p-2">{item.match.candidateIds.join(", ") || "—"}</td>
                         <td className="w-px p-2">
                           <Select
                             value={item.action}
-                            onValueChange={(value) =>
-                              setDuplicateAction(item.rowIndex, value as ImportDuplicateAction)
-                            }
+                            disabled={operationBusy}
+                            onValueChange={(value) => duplicates.select(item.rowIndex, value)}
                           >
-                            <SelectTrigger className="w-40">
+                            <SelectTrigger className="w-40" aria-label={t("settings.import.duplicateRowAction", { row: item.rowIndex + 1 })}>
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
+                              <SelectItem value="review">{t("settings.import.duplicateReview")}</SelectItem>
                               <SelectItem value="skip">{t("settings.import.duplicateSkip", "Skip row")}</SelectItem>
                               <SelectItem value="import">
                                 {t("settings.import.duplicateImport", "Import anyway")}
@@ -1549,7 +1584,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
           </Button>
         ) : null}
         {step === "preview" && !isWorkbookMode ? (
-          <Button type="button" disabled={operationBusy || previewNeedsCorrection || (preparedPreview && previewErrors.length > 0)} onClick={() => void runImport()}>
+          <Button type="button" disabled={operationBusy || !!duplicateBlock || previewNeedsCorrection || (preparedPreview && previewErrors.length > 0)} onClick={() => void runImport()}>
             {t("settings.import.run", "Import")}
           </Button>
         ) : null}

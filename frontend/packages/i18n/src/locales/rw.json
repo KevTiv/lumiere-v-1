@@ -5018,6 +5018,36 @@
       "description": "Gena konti yawe n’imikorere ya sisitemu"
     },
     "import": {
+      "duplicatesUnavailable": "Turategereje amakuru yo kugenzura niba hari ayisubiramo.",
+      "duplicatesPending": "Hitamo igikorwa kuri buri murongo ushobora kuba wisubiramo. Hasigaye imirongo {{total}}.",
+      "duplicatesChanged": "Ibyahujwe byahindutse. Bigenzure mbere yo kwinjiza amakuru.",
+      "duplicatesRetry": "Ongera ugenzure",
+      "duplicateReview": "Genzura",
+      "duplicateRowAction": "Igikorwa ku murongo {{row}}",
+      "duplicateReason": {
+        "sku": "SKU",
+        "barcode": "Kode y’imirongo",
+        "email": "Aderesi ya elegitoroniki",
+        "external_ref": "Indangamibare yo hanze",
+        "name_phone": "Izina na telefoni",
+        "name": "Izina gusa ni ryo rihuye",
+        "conflict": "Amakuru atandukanye",
+        "unverified": "Amakuru atagenzuwe",
+        "multiple": "Hari byinshi bishobora guhura",
+        "missing_id": "Indangamibare ibuze cyangwa itari yo"
+      },
+      "duplicateField": {
+        "record": "Inyandiko",
+        "organization": "Ikigo",
+        "company": "Sosiyete",
+        "name": "Izina",
+        "phone": "Telefoni",
+        "variant": "Ubwoko bw’igicuruzwa",
+        "variantId": "Indangamibare y’ubwoko",
+        "pack": "Ingano y’ipaki",
+        "cut": "Igice",
+        "unit": "Igipimo"
+      },
       "formulaReview": {
         "title": "Genzura ibisubizo byabitswe muri Excel",
         "explanation": "Aya makuru yabazwe na Excel igihe dosiye yabikwaga. Yagereranye n’amaforimile mbere yo kuyinjiza.",

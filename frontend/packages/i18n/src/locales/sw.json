@@ -4862,6 +4862,36 @@
       "description": "Dhibiti akaunti yako na mipangilio ya mfumo"
     },
     "import": {
+      "duplicatesUnavailable": "Inasubiri rekodi ili kukagua nakala rudufu.",
+      "duplicatesPending": "Chagua hatua kwa kila nakala inayowezekana. Mistari iliyobaki {{total}}.",
+      "duplicatesChanged": "Rekodi zinazolingana zimebadilika. Zikague kabla ya kuingiza data.",
+      "duplicatesRetry": "Kagua tena",
+      "duplicateReview": "Kagua",
+      "duplicateRowAction": "Hatua ya mstari wa {{row}}",
+      "duplicateReason": {
+        "sku": "SKU",
+        "barcode": "Msimbopau",
+        "email": "Barua pepe",
+        "external_ref": "Kumbukumbu ya nje",
+        "name_phone": "Jina na simu",
+        "name": "Jina pekee ndilo linalolingana",
+        "conflict": "Taarifa zinazokinzana",
+        "unverified": "Taarifa ambazo hazijathibitishwa",
+        "multiple": "Rekodi kadhaa zinaweza kulingana",
+        "missing_id": "Kitambulisho hakipo au si sahihi"
+      },
+      "duplicateField": {
+        "record": "Rekodi",
+        "organization": "Shirika",
+        "company": "Kampuni",
+        "name": "Jina",
+        "phone": "Simu",
+        "variant": "Aina ya bidhaa",
+        "variantId": "Kitambulisho cha aina",
+        "pack": "Ukubwa wa pakiti",
+        "cut": "Kipande",
+        "unit": "Kipimo"
+      },
       "file": "Faili ya CSV au Excel",
       "analyzing": "Inachanganua…",
       "preview": "Hakiki uingizaji",
