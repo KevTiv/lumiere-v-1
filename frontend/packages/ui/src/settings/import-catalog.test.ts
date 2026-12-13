@@ -10,7 +10,8 @@ afterEach(cleanup)
 
 it("keeps denied or unreadable lists distinct from empty lists and scopes every read", async () => {
   const client = new QueryClient()
-  read.mockResolvedValueOnce({ status: "unavailable", rows: [], message: "invalid" })
+  read
+    .mockResolvedValueOnce({ status: "unavailable", rows: [], message: "invalid" })
     .mockResolvedValueOnce({ status: "empty", rows: [] })
     .mockResolvedValueOnce({ status: "denied", rows: [], message: "forbidden" })
     .mockResolvedValueOnce({ status: "ready", rows: [{ id: "1" }] })

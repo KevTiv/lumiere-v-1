@@ -27,25 +27,37 @@ export function useImportDuplicateReview(
   mapping: Record<string, string>,
 ) {
   const kind = entity.duplicateKind ?? entity.tableName
-  const resource = kind === "product" ? "products" : kind === "vendor" || kind === "contact" ? "contacts" : null
+  const resource =
+    kind === "product" ? "products" : kind === "vendor" || kind === "contact" ? "contacts" : null
   const admin = useVocabularyAdmin()
   const session = useErpSession()
   const eligible = kind === "product" && preview?.target_entity === "product"
   const { identity, organizationId, activeCompanyId, activeCompanyReady, companyIds } = session
   const sameSession =
-    Number.isSafeInteger(companyId) && companyId > 0 &&
+    Number.isSafeInteger(companyId) &&
+    companyId > 0 &&
     activeCompanyReady &&
     organizationId === Number(orgId) &&
     (!activeCompanyId || activeCompanyId === companyId) &&
     (!companyIds?.length || companyIds.includes(companyId))
-  const catalog = useImportCatalog(resource, preview && sameSession && identity
-    ? { organizationId: orgId, companyId, identity }
-    : null)
+  const catalog = useImportCatalog(
+    resource,
+    preview && sameSession && identity ? { organizationId: orgId, companyId, identity } : null,
+  )
   const records = catalog.data
-  const scopedRecords = useMemo(() => preview && records && catalogInOrganization(records, orgId)
-    ? records : null, [preview, records, orgId])
-  const unavailable = !!preview && !!resource &&
-    (!sameSession || !identity || catalog.isPending || catalog.isPlaceholderData || catalog.isError || !scopedRecords)
+  const scopedRecords = useMemo(
+    () => (preview && records && catalogInOrganization(records, orgId) ? records : null),
+    [preview, records, orgId],
+  )
+  const unavailable =
+    !!preview &&
+    !!resource &&
+    (!sameSession ||
+      !identity ||
+      catalog.isPending ||
+      catalog.isPlaceholderData ||
+      catalog.isError ||
+      !scopedRecords)
   const scope = eligible && admin && sameSession && identity ? { identity, organizationId, companyId } : null
   const dictionary = useProductVocabulary(scope)
   const vocabularyUnavailable = !!(eligible && admin && (!scope || dictionary.isError))
@@ -84,7 +96,7 @@ export function useImportDuplicateReview(
       const latest = await reloadDictionary()
       if (!latest.isSuccess || latest.data.revision !== vocabulary.revision) return false
     }
-    if (!vocabulary?.entries.length && !rows.some(row => row.action === "skip")) return true
+    if (!vocabulary?.entries.length && !rows.some((row) => row.action === "skip")) return true
     const latest = await reloadCatalog()
     return latest.isSuccess && latest.data === records
   }, [blocked, vocabulary, reloadDictionary, reloadCatalog, records, rows])

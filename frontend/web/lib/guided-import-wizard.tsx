@@ -244,19 +244,18 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
   const [sourceAdmission, dispatchSourceAdmission] = useReducer(reduceImportSourceAdmission, null)
   const sourceScopeKey = importRecoveryKey(recoveryScope)
   const reviewTask = useRef<string | undefined>(undefined)
-  const reviewBatch = useRef<string | undefined>(undefined)
+  const [reviewBatch, setReviewBatch] = useState<string>()
   const scheduledExport = useRef<string | null>(null)
   const sourceAdmissionId = sourceAdmissionForScope(sourceAdmission, sourceScopeKey)
   useEffect(() => { dispatchSourceAdmission({ type: "scope", scopeKey: sourceScopeKey }) }, [sourceScopeKey])
   const [analysis, setAnalysis] = useState<ImportAnalyzeResponse | null>(null)
-  const [previewSource, setPreviewSource] = useState<"mapped" | "prepared" | "approved">("mapped")
-  const preparedPreview = previewSource !== "mapped"
+  const [preparedPreview, setPreparedPreview] = useState(false)
   const [mapping, setMapping] = useState<Record<string, string>>({})
   const needsChoice = hasUnresolvedImportChoices(mapping, analysis?.mapping_choices)
   const [previewResult, setPreviewResult] = useState<ImportPreviewResponse | null>(null)
   const entityOption = wizardEntityByKey(wizardKey) ?? wizardEntityByKey("contact")!
-  // Saved reviews already carry approved row IDs and revisions. Keep their exact export.
-  const duplicates = useImportDuplicateReview(orgId, companyId, entityOption, previewSource === "approved" ? null : previewResult, mapping)
+  // The batch owns approved row IDs and revisions, including after re-analysis.
+  const duplicates = useImportDuplicateReview(orgId, companyId, entityOption, reviewBatch !== undefined ? null : previewResult, mapping)
   const { rows: duplicateStates, revalidate: revalidateDuplicates } = duplicates
   const duplicateBlock = duplicates.vocabularyLoading
     ? t("common.loading")
@@ -498,7 +497,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     setSourceDelimiter(undefined)
     setStep("upload")
     setAnalysis(null)
-    setPreviewSource("mapped")
+    setPreparedPreview(false)
     setMapping({})
     setPreviewResult(null)
     setConfirmImportWithErrors(false)
@@ -510,7 +509,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     setLatestReceipt(null)
     setImportRequest(null)
     reviewTask.current = undefined
-    reviewBatch.current = undefined
+    setReviewBatch(undefined)
     scheduledExport.current = null
     importRequestRef.current = null
     setRollbackConfirmId(null)
@@ -556,12 +555,12 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       // be replaced; an unresolved tracked request never loses its identity.
       if (!resetFlow()) return false
       reviewTask.current = savedTaskId
-      reviewBatch.current = source.reviewId
+      setReviewBatch(source.reviewId)
       setWizardKey(option.wizardKey)
       if (reviewed) {
         setMapping(reviewed.mapping)
         setPreviewResult(reviewed.preview)
-        setPreviewSource("approved")
+        setPreparedPreview(true)
         setStep("preview")
       }
       setCsvText(source.csv); setHeaders(parsed.headers); setRows(parsed.rows)
@@ -678,7 +677,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     setError(null)
     setStatus(null)
     setPreviewResult(null)
-    setPreviewSource("mapped")
+    setPreparedPreview(false)
     setStep("analyze")
     try {
       const templateMatches = importMappingTemplateMatchesHeaders(selectedTemplate, headers)
@@ -717,7 +716,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     try {
       const result = previewPreparedProducts({ csv: csvText, organizationId, categories, uoms })
       setAnalysis(result.analysis); setMapping(result.mapping); setPreviewResult(result.preview)
-      setAppliedTemplateId(null); setPreviewSource(reviewBatch.current ? "approved" : "prepared")
+      setAppliedTemplateId(null); setPreparedPreview(true)
       setStep("preview")
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
   }
@@ -727,7 +726,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     try {
       const result = previewPreparedLocations(csvText)
       setAnalysis(result.analysis); setMapping(result.mapping); setPreviewResult(result.preview)
-      setAppliedTemplateId(null); setPreviewSource(reviewBatch.current ? "approved" : "prepared")
+      setAppliedTemplateId(null); setPreparedPreview(true)
       setStep("preview")
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
   }
@@ -739,7 +738,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       const parsed = parseCsvText(result.csv)
       setCsvText(result.csv); setHeaders(parsed.headers); setRows(parsed.rows)
       setAnalysis(result.analysis); setMapping(result.mapping); setPreviewResult(result.preview)
-      setAppliedTemplateId(null); setPreviewSource(reviewBatch.current ? "approved" : "prepared")
+      setAppliedTemplateId(null); setPreparedPreview(true)
       setStep("preview")
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
   }
@@ -937,7 +936,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
 
       const request = importRequestRef.current ?? guidedImportRequest({ organizationId: orgId, companyId, entity: targetEntity, csv: importCsv, fileName: sourceFileName || "source.csv", sourceAdmissionId, reviewTaskId: reviewTask.current, companies: companiesQuery.data ?? [] })
       const taskId = reviewTask.current
-      const batchId = reviewBatch.current
+      const batchId = reviewBatch
       const entity = request.entity
       if (!lookupOnly && !importRequestRef.current && taskId && batchId
         && supportsSavedNativeImport(entity)) {
@@ -1055,6 +1054,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     previewErrors.length,
     previewNeedsCorrection,
     preparedPreview,
+    reviewBatch,
     rows,
     sourceFileName,
     sourceFormat,
@@ -1605,7 +1605,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
           </Button>
         ) : null}
         {step === "preview" && !isWorkbookMode ? (
-          <Button type="button" variant="outline" disabled={operationBusy || !companyId || !!reviewBatch.current || !REVIEW_TARGETS.has(trackedImportEntity(targetEntity)) || rows.length > 1000} onClick={() => void saveForReview()}>
+          <Button type="button" variant="outline" disabled={operationBusy || !companyId || !!reviewBatch || !REVIEW_TARGETS.has(trackedImportEntity(targetEntity)) || rows.length > 1000} onClick={() => void saveForReview()}>
             {t("settings.importReview.saveForReview", { defaultValue: "Save for review" })}
           </Button>
         ) : null}

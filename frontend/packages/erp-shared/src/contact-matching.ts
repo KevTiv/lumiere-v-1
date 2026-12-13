@@ -46,8 +46,10 @@ export type ContactScope = {
 /** Both readers must agree with the CRM reducer before indexing any identity. */
 export function activeContactInScope(row: RowValueMap, scope: ContactScope): boolean {
   return (
-    row.deletedAt == null && row.deleted_at == null &&
-    row.mergeTargetId == null && row.merge_target_id == null &&
+    row.deletedAt == null &&
+    row.deleted_at == null &&
+    row.mergeTargetId == null &&
+    row.merge_target_id == null &&
     matchesScope(row.companyId, row.company_id, scope.companyId) &&
     matchesScope(row.organizationId, row.organization_id, scope.organizationId)
   )
@@ -55,8 +57,10 @@ export function activeContactInScope(row: RowValueMap, scope: ContactScope): boo
 
 function matchesScope(camel: unknown, snake: unknown, expected: bigint): boolean {
   if (camel == null && snake == null) return false
-  return (camel == null || parseRecordId(camel) === expected) &&
+  return (
+    (camel == null || parseRecordId(camel) === expected) &&
     (snake == null || parseRecordId(snake) === expected)
+  )
 }
 
 function contactText(row: RowValueMap, aliases: string[], read: (row: RowValueMap) => string) {

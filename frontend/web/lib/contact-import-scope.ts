@@ -16,12 +16,12 @@ export function bindContactCompany(sheet: ContactSheet, companyId: number): Cont
   if (sheet.headers.includes("company_id")) return sheet
   return {
     headers: [...sheet.headers, "company_id"],
-    rows: sheet.rows.map(row => [...row, company]),
+    rows: sheet.rows.map((row) => [...row, company]),
   }
 }
 
 export function contactCsv({ headers, rows }: ContactSheet): string {
-  return [headers, ...rows].map(row => row.map(escapeCsvField).join(",")).join("\n")
+  return [headers, ...rows].map((row) => row.map(escapeCsvField).join(",")).join("\n")
 }
 
 export function scopedContactCsv(csv: string, companyId: number, reviewed: boolean): string {
@@ -31,7 +31,8 @@ export function scopedContactCsv(csv: string, companyId: number, reviewed: boole
   if (
     (reviewed && bound !== source) ||
     bound.headers.lastIndexOf("company_id") !== index ||
-    bound.rows.some(row => row.length !== bound.headers.length || row[index] !== String(companyId))
-  ) throw new Error("Each contact row must identify the selected operating company.")
+    bound.rows.some((row) => row.length !== bound.headers.length || row[index] !== String(companyId))
+  )
+    throw new Error("Each contact row must identify the selected operating company.")
   return bound === source ? csv : contactCsv(bound)
 }

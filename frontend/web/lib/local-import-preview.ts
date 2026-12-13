@@ -6,8 +6,12 @@ import type {
 } from "@lumiere/query-hooks/hooks/ai-import-mapping"
 
 export const sourceEvidenceColumns = [
-  "_source_file", "_source_row", "_source_sha256",
-  "_review_item_id", "_review_revision", "_review_reason",
+  "_source_file",
+  "_source_row",
+  "_source_sha256",
+  "_review_item_id",
+  "_review_revision",
+  "_review_reason",
 ] as const
 
 type Matrix = ReturnType<typeof parseCsvText>
@@ -16,7 +20,7 @@ type Validator = (row: Record<string, string>, error: RowError) => void
 
 export function validLocalHeaders(headers: string[], allowedFields: readonly string[]): boolean {
   const allowed = new Set([...allowedFields, ...sourceEvidenceColumns])
-  return new Set(headers).size === headers.length && headers.every(header => allowed.has(header))
+  return new Set(headers).size === headers.length && headers.every((header) => allowed.has(header))
 }
 
 export function readPreparedCsv(
@@ -28,12 +32,13 @@ export function readPreparedCsv(
   const parsed = parseCsvText(csv)
   if (!parsed.rows.length) throw new Error(`The ${name} file has no data rows.`)
   if (!validLocalHeaders(parsed.headers, [...required, ...optional])) {
-    const hint = name === "contact"
-      ? "Unknown headers and parent links require source review."
-      : "Unknown or duplicate headers cannot be imported."
+    const hint =
+      name === "contact"
+        ? "Unknown headers and parent links require source review."
+        : "Unknown or duplicate headers cannot be imported."
     throw new Error(`Use unique, exact ${name} CSV headers. ${hint}`)
   }
-  const missing = required.filter(header => !parsed.headers.includes(header))
+  const missing = required.filter((header) => !parsed.headers.includes(header))
   if (missing.length) throw new Error(`Required ${name} columns are missing: ${missing.join(", ")}`)
   return parsed
 }
@@ -46,11 +51,15 @@ export function localPreview(entity: string, { headers, rows }: Matrix, validate
     const value = Object.fromEntries(headers.map((field, i) => [field, row[i] ?? ""]))
     const error: RowError = (field, message, requiresCorrection) => {
       validation_errors.push({
-        row_index, field, message, severity: "error",
+        row_index,
+        field,
+        message,
+        severity: "error",
         ...(requiresCorrection && { requires_correction: true }),
       })
     }
-    if (row.length !== headers.length) error("row", "The number of values must equal the number of headers.", true)
+    if (row.length !== headers.length)
+      error("row", "The number of values must equal the number of headers.", true)
     validate(value, error)
     return value
   })
@@ -65,15 +74,10 @@ export function localPreview(entity: string, { headers, rows }: Matrix, validate
     },
     warnings: [],
   }
-  return { preview, mapping: Object.fromEntries(headers.map(field => [field, field])) }
+  return { preview, mapping: Object.fromEntries(headers.map((field) => [field, field])) }
 }
 
-export function preparedPreview(
-  entity: string,
-  matrix: Matrix,
-  required: string[],
-  validate: Validator,
-) {
+export function preparedPreview(entity: string, matrix: Matrix, required: string[], validate: Validator) {
   const { headers, rows } = matrix
   const result = localPreview(entity, matrix, (value, error) => {
     for (const field of required) {
@@ -83,15 +87,21 @@ export function preparedPreview(
   })
   const analysis: ImportAnalyzeResponse = {
     target_entity: entity,
-    mappings: headers.map(field => ({
-      source_column: field, target_field: field, confidence: 1, required: required.includes(field),
+    mappings: headers.map((field) => ({
+      source_column: field,
+      target_field: field,
+      confidence: 1,
+      required: required.includes(field),
     })),
     unmapped_source_columns: [],
     unmapped_target_fields: [],
     metadata_suggestions: [],
     structure: {
-      column_count: headers.length, sample_row_count: rows.length, duplicate_headers: [],
-      empty_columns: [], delimiter_hint: ",",
+      column_count: headers.length,
+      sample_row_count: rows.length,
+      duplicate_headers: [],
+      empty_columns: [],
+      delimiter_hint: ",",
     },
     safety: result.preview.safety,
     warnings: [],
