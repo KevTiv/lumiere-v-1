@@ -50,6 +50,7 @@ export type GuideVerificationChoice = { decisionId: string; title: string; summa
 
 export interface GuideRevisionSummary {
   revision: number
+  markdown?: string
   title: string
   updatedAt?: string
   reviewState: GuideReviewState
@@ -78,16 +79,22 @@ export function safeGuideHref(value: string | undefined): string | undefined {
   }
 }
 
-/** A single, closed HTML fence is an optional derivative of the admitted answer. */
-export function extractGuideHtmlDerivative(markdown: string): string | undefined {
+/** Accept exactly one closed, bounded source block. Preserve any surrounding caveats. */
+export function extractGuideFence(markdown: string, language: "markdown" | "html") {
   const markers = [...markdown.matchAll(/^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/gm)]
   if (markers.length !== 2) return undefined
   const [opening, closing] = markers
-  if (!opening || !closing || opening[2]?.trim().toLowerCase() !== "html"
+  if (!opening || !closing || opening[2]?.trim().toLowerCase() !== language
     || closing[2]?.trim() !== "" || opening[1]?.[0] !== closing[1]?.[0]
     || closing[1]!.length < opening[1]!.length) return undefined
-  const html = markdown.slice(opening.index! + opening[0].length, closing.index)
+  const body = markdown.slice(opening.index! + opening[0].length, closing.index)
     .replace(/^\r?\n/, "").replace(/\r?\n$/, "")
-  if (!html.trim() || html.length > 131_072 || new TextEncoder().encode(html).byteLength > 131_072) return undefined
-  return html
+  if (!body.trim() || body.length > 131_072 || new TextEncoder().encode(body).byteLength > 131_072) return undefined
+  const summary = [markdown.slice(0, opening.index), markdown.slice(closing.index! + closing[0].length)]
+    .map((text) => text.trim()).filter(Boolean).join("\n\n")
+  return { body, summary }
+}
+
+export function extractGuideHtmlDerivative(markdown: string): string | undefined {
+  return extractGuideFence(markdown, "html")?.body
 }

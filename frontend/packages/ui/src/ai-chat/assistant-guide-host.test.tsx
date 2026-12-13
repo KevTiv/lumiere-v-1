@@ -6,8 +6,11 @@ import type { GuideDocument } from "../lib/assistant-guide-types"
 
 const controls = vi.hoisted(() => ({
   identity: "alice", companyId: 7, params: new URLSearchParams("companyId=7"),
-  read: vi.fn(), history: vi.fn(), save: vi.fn(), ask: vi.fn(), push: vi.fn(), replace: vi.fn(),
+  upload: vi.fn(), read: vi.fn(), history: vi.fn(), save: vi.fn(), ask: vi.fn(), push: vi.fn(), replace: vi.fn(),
   t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key,
+}))
+vi.mock("../../../../web/lib/use-managed-document-upload", () => ({
+  useManagedDocumentUpload: () => ({ canCreate: true, assertCurrent: vi.fn(), submit: controls.upload }),
 }))
 vi.mock("@lumiere/i18n", () => ({ useTranslation: () => ({ t: controls.t }) }))
 vi.mock("@lumiere/erp-session", () => ({ useErpSession: () => ({ organizationId: 1, identity: controls.identity }) }))
@@ -36,7 +39,7 @@ beforeEach(() => {
   controls.t = (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key
   controls.read.mockReset().mockResolvedValue(saved)
   controls.history.mockReset().mockResolvedValue([saved])
-  controls.save.mockReset(); controls.ask.mockReset(); controls.push.mockReset(); controls.replace.mockReset()
+  controls.upload.mockReset(); controls.save.mockReset(); controls.ask.mockReset(); controls.push.mockReset(); controls.replace.mockReset()
 })
 afterEach(cleanup)
 
@@ -183,4 +186,27 @@ for (const owner of ["modal", "page"] as const) describe(`${owner} guide revalid
     await waitFor(() => expect(screen.queryByTestId("assistant-guide-viewer")).toBeNull())
     expect(screen.queryByText("Original instructions")).toBeNull()
   })
+})
+
+it("rechecks the exact guide before filing and preserves edited Markdown until registration is confirmed", async () => {
+  controls.upload.mockResolvedValueOnce({ fileSaved: true, registrationState: "unconfirmed" })
+    .mockResolvedValueOnce({ fileSaved: true, registrationState: "registered", documentId: "9007199254740993" })
+  render(<AssistantGuideHost request={request} companyId={7} organizationId={1} onClose={vi.fn()} onSaved={vi.fn()} onAsk={controls.ask} />)
+  await editGuide()
+  fireEvent.change(screen.getByLabelText("Guide content (Markdown)"), { target: { value: "Edited markdown" } })
+  const archive = screen.getByRole("button", { name: "aiChat.output.archive" })
+  controls.read.mockRejectedValueOnce(new GuideRequestError("Denied", 403))
+  fireEvent.click(archive)
+  expect((await screen.findByRole("alert")).textContent).toContain("Denied")
+  expect(controls.upload).not.toHaveBeenCalled()
+  fireEvent.click(archive)
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("registration is unconfirmed"))
+  expect(screen.getByLabelText("Guide content (Markdown)")).toHaveProperty("value", "Edited markdown")
+  fireEvent.click(archive)
+  const link = await screen.findByRole("link", { name: "aiChat.output.openFile" })
+  expect(link.getAttribute("href")).toBe("/documents/9007199254740993")
+  expect(controls.upload).toHaveBeenCalledTimes(2)
+  expect(controls.upload.mock.calls[0]?.[0]).toMatchObject({ type: "text/markdown", name: "Original guide.md", size: 15 })
+  expect(controls.upload.mock.calls[0]?.[1]).toEqual(controls.upload.mock.calls[1]?.[1])
+  expect(controls.save).not.toHaveBeenCalled()
 })

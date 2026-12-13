@@ -9,7 +9,10 @@ export function slashSkillToken(input: string, caret: number) {
   return { start, end: caret + tail.length, query: match[2]! }
 }
 
-export function matchingChatSkills(skills: readonly ChatSkill[], query: string) {
+export function matchingChatSkills<T extends Pick<ChatSkill, "id" | "label" | "description" | "keywords">>(
+  skills: readonly T[],
+  query: string,
+) {
   const normalized = query.toLocaleLowerCase().replace(/[_-]/g, " ")
   return skills.filter(skill => [skill.id, skill.label, skill.description, ...(skill.keywords ?? [])]
     .some(value => value?.toLocaleLowerCase().replace(/[_-]/g, " ").includes(normalized)))

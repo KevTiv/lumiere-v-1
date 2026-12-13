@@ -24,6 +24,10 @@
     },
     "import": {
       "noFiles": "Nta file yo kwinjiza yongewemo."
+    },
+    "output": {
+      "html": "Report ya HTML",
+      "openFile": "Fungura file yabitswe"
     }
   },
   "moduleInsights": {

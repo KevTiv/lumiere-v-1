@@ -4,6 +4,7 @@ import { Fragment, useState, useRef, useEffect, useCallback, useId, type SetStat
 import { cn } from "@/lib/utils"
 import { workspaceStyles } from "../lib/workspace-styles"
 import { Button } from "@/components/ui/button"
+import { Input } from "../components/input"
 import { Textarea } from "@/components/ui/textarea"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
@@ -42,7 +43,7 @@ import {
   Paperclip,
   Square,
 } from "lucide-react"
-import type { ChatMessage, AtCommand, AIChatConfig, ChatMessageSourceRef, ChatContext, ChatAction, ChatActionDraftPayload, ChatSkill } from "@/lib/ai-chat-types"
+import type { ChatMessage, AtCommand, AIChatConfig, ChatMessageSourceRef, ChatContext, ChatAction, ChatActionDraftPayload, ChatSkill, ChatSkillTurn } from "@/lib/ai-chat-types"
 import { defaultAtCommands } from "@/lib/ai-chat-types"
 import { AiActionDraftCard } from "./ai-action-draft-card"
 import { AiNativeActionCard, type NativeActionPresentation } from "./ai-native-action-card"
@@ -51,10 +52,11 @@ import { ErpModalBody, ErpModalContent } from "../components/erp-modal"
 import { FileIdentity } from "../components/file-identity"
 import { FileUploadField } from "../components/file-upload-field"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../components/popover"
-import { AssistantGuideCard } from "./assistant-guide-viewer"
+import { OutputCards, OutputSelector } from "./chat-output-controls"
+import { chatOutputs, type ChatOutputFormat, type ChatOutputRequest } from "../lib/chat-outputs"
 import { ImportTaskStatusCard } from "./import-task-status-card"
 import type { ChatImportTaskStatus } from "../lib/import-task-status"
-import { extractGuideHtmlDerivative, safeGuideHref } from "../lib/assistant-guide-types"
+import { safeGuideHref } from "../lib/assistant-guide-types"
 import type { GuideReference, OpenGuideRequest } from "../lib/assistant-guide-types"
 import { aiChatCategoryPillClass } from "@/lib/theme-colors"
 import { useTranslation } from "@lumiere/i18n"
@@ -62,7 +64,9 @@ import { followUpAnchorLabels } from "../lib/follow-up-anchors"
 import { chatImportInstructionMode, validateChatImportFiles, type ChatImportInitialMode } from "../lib/chat-import-files"
 import { assistantStarterIds, assistantStarters } from "./assistant-starters"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from "../components/select"
-import { ActionSkillList } from "./action-skill-list"
+import { ActionSkillList, SelectedSkills } from "./action-skill-list"
+import { ComposerAddMenu } from "./composer-add-menu"
+import { isLowStockChoice, selectionUnavailable, stockThreshold, useChatSkillDraft, usePersonalInstructions, type ComposerSkill } from "./use-chat-skills"
 import { matchingChatSkills, slashSkillToken } from "../lib/chat-skill-search"
 import { WorkspaceToolSurface } from "../pages/workspace-tool-surface"
 import { CHAT_FILE_ACCEPT, CHAT_FILE_LIMIT, isChatAttachmentFile } from "@lumiere/erp-shared/ai-chat-attachments"
@@ -71,6 +75,8 @@ import { ChatAnswerMarkdown } from "./chat-answer-markdown"
 interface ChatReply {
   content: string
   attachmentsConsumed?: boolean
+  outputRequest?: ChatOutputRequest
+  outputUnavailable?: boolean
   stopped?: boolean
   recoveryPath?: ChatMessage["recoveryPath"]
   contextRecovery?: ChatMessage["contextRecovery"]
@@ -112,7 +118,7 @@ function projectedMessages(turn: ChatTurnProjection, companyId?: number): LocalC
       importTasks: final?.importTasks,
       importTaskIds: final?.importTaskIds,
       stopped: reply?.stopped,
-      metadata: { companyId, turnId: id, runId: final?.runId },
+      metadata: { companyId, turnId: id, runId: final?.runId, outputRequest: final?.outputRequest, outputUnavailable: !final || final.outputUnavailable },
     },
   ]
 }
@@ -166,6 +172,8 @@ interface AIChatPanelProps {
   renderMessageActions?: (message: ChatMessage) => React.ReactNode
   renderCitation?: (source: ChatMessageSourceRef) => React.ReactNode
   composerContext?: React.ReactNode
+  onPrepareWorkflow?: (draft: string) => void
+  allowOutputRequests?: boolean
   /** A user-requested question is appended once without replacing unsent work or sending it. */
   composerRequest?: { id: string; text: string } | null
   onComposerRequestApplied?: (id: string) => void
@@ -174,7 +182,12 @@ interface AIChatPanelProps {
   /** History persistence is separate from obtaining an answer or executing an action. */
   historySaveFailed?: boolean
   /** When set, user messages are answered via this hook (e.g. BFF → ai-gateway RAG). */
-  onSendMessage?: (userText: string, turnId?: string, files?: readonly File[], retryOfTurnId?: string) => Promise<ChatReply>
+  onSendMessage?: (userText: string, turnId?: string, files?: readonly File[], retryOfTurnId?: string, outputRequest?: ChatOutputRequest) => Promise<ChatReply>
+  /** Only a host with a governed adapter may offer this executable skill. */
+  lowStock?: {
+    unavailableReason?: string
+    run: (turn: ChatSkillTurn, turnId: string) => Promise<ChatReply>
+  }
   /** Opt in only when the host sends text-file contents to the answer route. */
   enableChatAttachments?: boolean
   /** File intake can use an explicit draft instruction without sending or replacing it. */
@@ -196,6 +209,7 @@ interface AIChatPanelProps {
       onDelta: (delta: string) => void
       turnId: string
       retryOfTurnId?: string
+      outputRequest?: ChatOutputRequest
       onSources: (sources: ChatMessageSourceRef[]) => void
       onActions?: (actions: ChatAction[]) => void
     },
@@ -255,7 +269,14 @@ function selectionSummaryFromContext(context?: ChatContext): string | null {
 }
 
 export function AIChatPanel(props: AIChatPanelProps) {
-  return <AIChatConversation key={props.conversationKey} {...props} />
+  const scope = props.config?.actionDraftScopeKey || props.importScopeKey
+  return <ScopedChatPanel key={JSON.stringify([scope, props.context?.companyId, props.context?.currentUser])} {...props} />
+}
+
+function ScopedChatPanel(props: AIChatPanelProps) {
+  const skillDraft = useChatSkillDraft(props.conversationKey ?? "")
+  const personal = usePersonalInstructions(props.config?.actionDraftScopeKey)
+  return <AIChatConversation key={props.conversationKey} {...props} skillDraft={skillDraft} personal={personal} />
 }
 
 function AIChatConversation({
@@ -286,11 +307,14 @@ function AIChatConversation({
   renderMessageActions,
   renderCitation,
   composerContext,
+  onPrepareWorkflow,
+  allowOutputRequests = true,
   composerRequest,
   onComposerRequestApplied,
   modal = false,
   historySaveFailed,
   onSendMessage,
+  lowStock,
   enableChatAttachments = false,
   onImportFiles,
   onOpenSavedImports,
@@ -303,7 +327,12 @@ function AIChatConversation({
   showWorkbench,
   importScopeKey,
   onStreamMessage,
-}: AIChatPanelProps) {
+  skillDraft,
+  personal,
+}: AIChatPanelProps & {
+  skillDraft: ReturnType<typeof useChatSkillDraft>
+  personal: ReturnType<typeof usePersonalInstructions>
+}) {
   const { t } = useTranslation()
   const [dismissedAnchorMessages, setDismissedAnchorMessages] = useState<ReadonlySet<string>>(() => new Set())
   const docked = requestedDocked && !modal
@@ -341,7 +370,10 @@ function AIChatConversation({
   const importFilesRef = useRef<HTMLElement>(null)
   const [composerCaret, setComposerCaret] = useState(0)
   const [dismissedSlash, setDismissedSlash] = useState<string | null>(null)
-  const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([])
+  const [skillQuery, setSkillQuery] = useState("")
+  const [pickingReference, setPickingReference] = useState(false)
+  const attachmentRef = useRef<HTMLElement>(null)
+  const skillsRef = useRef<HTMLDivElement>(null)
   const [activeSkillId, setActiveSkillId] = useState("draft")
   const pendingCaret = useRef<number | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -350,6 +382,7 @@ function AIChatConversation({
   const [stopping, setStopping] = useState(false)
   const [showJumpToLatest, setShowJumpToLatest] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
+  const [outputFormat, setOutputFormat] = useState<ChatOutputFormat>("answer")
   const [guideError, setGuideError] = useState<string | null>(null)
   const fileImportEnabled = config?.enableFileUpload === true && onImportFiles != null && !readOnly
   const fileScope = JSON.stringify([importScopeKey, context?.currentUser, context?.companyId, fileImportEnabled, enableChatAttachments])
@@ -433,8 +466,31 @@ function AIChatConversation({
       prompt: t("aiChat.quickActions.explainPagePrompt"),
     },
   ]
-  const skills = Array.from(new Map([...builtInSkills, ...(config?.skills ?? [])].map(skill => [skill.id, skill])).values())
-  const selectedSkills = skills.filter(skill => selectedSkillIds.includes(skill.id))
+  const catalog = new Map<string, ComposerSkill>()
+  for (const skill of [...builtInSkills, ...(config?.skills ?? [])]) {
+    if (skill.id !== "low_stock" && !skill.id.startsWith("personal:")) catalog.set(skill.id, skill)
+  }
+  if (lowStock) {
+    catalog.set("low_stock", {
+      id: "low_stock",
+      icon: "package",
+      label: t("aiChat.deck.stock"),
+      description: t("aiChat.deck.stockDescription"),
+      keywords: ["inventory", "stock", "threshold"],
+      threshold: "",
+      unavailableReason: lowStock.unavailableReason,
+    })
+  }
+  for (const item of personal.items) catalog.set(item.id, { ...item, icon: "user" })
+  const skills = Array.from(catalog.values())
+  const selectedSkills = skillDraft.selected
+  const unavailable = selectionUnavailable(selectedSkills, catalog)
+  const stock = selectedSkills.find(isLowStockChoice)
+  const canRequestOutput = Boolean(!stock && allowOutputRequests && config?.onOpenGuide && context?.companyId && !selectedAgent?.startsWith("local:") && (onStreamMessage || onSendMessage))
+  useEffect(() => { setOutputFormat("answer") }, [conversationKey, context?.companyId, canRequestOutput])
+  const threshold = stock && stockThreshold(stock.threshold)
+  const incompatible = stock && (selectedSkills.length !== 1 || Boolean(input.trim()) || attachmentFiles.length > 0)
+  const blocked = unavailable || Boolean(incompatible) || (stock != null && threshold === undefined)
   const slashSignature = `${input}:${composerCaret}`
   const slash = dismissedSlash === slashSignature ? null : slashSkillToken(input, composerCaret)
   const showSkills = openTools === "skills" || slash !== null
@@ -453,12 +509,22 @@ function AIChatConversation({
   const pending = isLoading || Boolean(sendPending || turnProjection?.settled === false)
   const canStopReply = pending && Boolean(onStopReply)
   const showContext = !docked && !modal && !history?.open && contextVisible
-  const matchingSkills = slash ? matchingChatSkills(skills, slash.query) : skills
+  const filter = slash?.query ?? skillQuery.trim()
+  const matchingSkills = filter ? matchingChatSkills(skills, filter) : skills
   const focusedSkillId = matchingSkills.some(skill => skill.id === activeSkillId) ? activeSkillId : matchingSkills[0]?.id
 
+  const removeSkill = (id: string) => {
+    skillDraft.replace(selectedSkills.filter(value => value.id !== id))
+    inputRef.current?.focus()
+  }
+
   const toggleSkill = (id: string) => {
-    setSelectedSkillIds(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id])
+    const skill = catalog.get(id)
+    if (!skill || skill.unavailableReason || pending) return
+    if (selectedSkills.some(value => value.id === id)) removeSkill(id)
+    else skillDraft.replace([...selectedSkills, skill])
     setActiveSkillId(id)
+    setSkillQuery("")
     if (slash) {
       setOpenTools("skills")
       pendingCaret.current = slash.start
@@ -473,6 +539,18 @@ function AIChatConversation({
     inputRef.current?.setSelectionRange(pendingCaret.current, pendingCaret.current)
     pendingCaret.current = null
   }, [input])
+
+  const openTool = (tool: "skills" | "attach" | "import" | null) => {
+    if (slash) setDismissedSlash(slashSignature)
+    setSkillQuery("")
+    setShowCommands(false)
+    setOpenTools(tool === "skills" || !tool ? tool : "files")
+    requestAnimationFrame(() => {
+      if (tool === "skills") skillsRef.current?.querySelector("input")?.focus()
+      else if (tool) (tool === "attach" ? attachmentRef : importFilesRef).current?.querySelector("button")?.focus()
+      else inputRef.current?.focus()
+    })
+  }
 
   const handleImportFiles = async (files: File[]) => {
     if (files.length === 0 || fileImportAttempt.current?.scope === fileScope) return
@@ -594,6 +672,7 @@ function AIChatConversation({
 
   // Handle @ command detection
   useEffect(() => {
+    setPickingReference(false)
     const atIndex = input.lastIndexOf("@")
     if (atIndex !== -1 && atIndex === input.length - 1) {
       setShowCommands(true)
@@ -615,11 +694,12 @@ function AIChatConversation({
 
   const insertCommand = useCallback((cmd: AtCommand) => {
     const atIndex = input.lastIndexOf("@")
-    const newInput = input.slice(0, atIndex) + `@${cmd.name} `
+    const prefix = pickingReference ? input + (/\S$/.test(input) ? " " : "") : input.slice(0, atIndex)
+    const newInput = prefix + `@${cmd.name} `
     setInput(newInput)
     setShowCommands(false)
     inputRef.current?.focus()
-  }, [input, setInput])
+  }, [input, pickingReference, setInput])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return
@@ -669,18 +749,33 @@ function AIChatConversation({
   const handleSend = async (retry?: { turnId: string; question: string }) => {
     const submittedInput = retry?.question ?? input
     const hasContent = Boolean(submittedInput.trim()) || (!retry && selectedSkills.length > 0)
-    if (readOnly || history?.loading || !hasContent || isLoading || sendPending || sendAttempt.current || (!retry && slash)) return
+    if (readOnly || history?.loading || !hasContent || isLoading || sendPending || sendAttempt.current || (!retry && (slash || blocked))) return
     const turnId = crypto.randomUUID()
+    const skillTurn: ChatSkillTurn | undefined = !retry && stock && threshold !== undefined ? {
+      skillKey: "low_stock",
+      version: 1,
+      inputs: { threshold },
+      question: t("aiChat.deck.stockQuestion", { threshold }),
+    } : undefined
+    const dispatch = skillTurn && lowStock ? () => lowStock.run(skillTurn, turnId) : onSendMessage
+    const outputRequest: ChatOutputRequest | undefined = retry
+      ? messages.find(message => message.role === "assistant" && message.metadata?.turnId === retry.turnId)?.metadata?.outputRequest
+      : canRequestOutput && outputFormat !== "answer"
+        ? { format: outputFormat, module: context?.module ?? "general", workflow: context?.activeTab }
+        : undefined
     const submittedFiles = attachmentFiles
     const submittedScope = fileScope
     const attempt = {}
     sendAttempt.current = attempt
     const isCurrentSubmission = () => active.current && currentFileScope.current === submittedScope && sendAttempt.current === attempt
-    const finishAttachments = (reply: ChatReply) => {
-      if (!isCurrentSubmission()) return
-      if (reply.attachmentsConsumed === false || reply.stopped) {
-        if (!retry) setInput(current => current === "" ? submittedInput : current)
-      } else {
+    const finishDraft = (reply: ChatReply) => {
+      if (reply.attachmentsConsumed === false || reply.stopped || reply.contextRecovery || reply.outputUnavailable) {
+        if (!retry && (draft || isCurrentSubmission())) setInput(current => current === "" ? submittedInput : current)
+        return
+      }
+      if (!retry && selectedSkills.length) skillDraft.replace([])
+      if (isCurrentSubmission()) {
+        if (!retry && outputRequest) setOutputFormat("answer")
         setAttachmentDraft({ scope: submittedScope, files: [] })
       }
     }
@@ -689,7 +784,7 @@ function AIChatConversation({
       id: `${turnId}:user`,
       metadata: { turnId },
       role: "user",
-      content: retry?.question ?? [input.trim(), ...selectedSkills.map(skill => skill.prompt)].filter(Boolean).join("\n\n"),
+      content: skillTurn?.question ?? retry?.question ?? [input.trim(), ...selectedSkills.map(skill => skill.prompt)].filter(Boolean).join("\n\n"),
       attachmentNames: submittedFiles.length ? submittedFiles.map(file => file.name) : undefined,
       timestamp: new Date(),
     }
@@ -708,7 +803,7 @@ function AIChatConversation({
     try {
       let assistantMessage: ChatMessage
 
-      if (onStreamMessage) {
+      if (onStreamMessage && !skillTurn) {
         const assistantId = `${turnId}:assistant`
         setStreamingTurnId(turnId)
         let streamedContent = ""
@@ -728,6 +823,7 @@ function AIChatConversation({
         const handlers = {
           turnId,
           ...(retry && { retryOfTurnId: retry.turnId }),
+          ...(outputRequest && { outputRequest }),
           onDelta: (delta: string) => {
             if (!isCurrentSubmission()) return
             streamedContent += delta
@@ -753,10 +849,9 @@ function AIChatConversation({
         const reply = submittedFiles.length
           ? await onStreamMessage(userMessage.content, handlers, submittedFiles)
           : await onStreamMessage(userMessage.content, handlers)
+        finishDraft(reply)
         if (!isCurrentSubmission()) return
-        finishAttachments(reply)
         if (reply.stopped) {
-          if (!retry && (active.current || draft)) setInput((current) => current === "" ? submittedInput : current)
           if (active.current) {
             setMessages((prev) => prev.map((message) =>
               message.id === assistantId ? { ...message, content: streamedContent, stopped: true } : message,
@@ -792,6 +887,8 @@ function AIChatConversation({
             duration: Math.round(t1 - t0),
             turnId,
             runId: reply.runId,
+            outputRequest,
+            outputUnavailable: reply.outputUnavailable || reply.stopped || reply.attachmentsConsumed === false,
             companyId: context?.companyId,
           },
         }
@@ -799,14 +896,15 @@ function AIChatConversation({
           prev.map((message) => (message.id === assistantId ? assistantMessage : message)),
         )
         return
-      } else if (onSendMessage) {
-        const sendArgs: Parameters<typeof onSendMessage> = [userMessage.content]
-        if (conversationKey || submittedFiles.length || retry) sendArgs.push(turnId)
-        if (submittedFiles.length || retry) sendArgs.push(submittedFiles)
-        if (retry) sendArgs.push(retry.turnId)
-        const reply = await onSendMessage(...sendArgs)
+      } else if (dispatch) {
+        const sendArgs: Parameters<NonNullable<typeof onSendMessage>> = [userMessage.content]
+        if (conversationKey || submittedFiles.length || retry || outputRequest) sendArgs.push(turnId)
+        if (submittedFiles.length || retry || outputRequest) sendArgs.push(submittedFiles)
+        if (retry || outputRequest) sendArgs.push(retry?.turnId)
+        if (outputRequest) sendArgs.push(outputRequest)
+        const reply = await dispatch(...sendArgs)
+        finishDraft(reply)
         if (!isCurrentSubmission()) return
-        finishAttachments(reply)
         setEarlierContextUnavailable(Boolean(reply.earlierContextUnavailable))
         const t1 = typeof performance !== "undefined" ? performance.now() : Date.now()
         assistantMessage = {
@@ -825,6 +923,8 @@ function AIChatConversation({
             duration: Math.round(t1 - t0),
             turnId,
             runId: reply.runId,
+            outputRequest,
+            outputUnavailable: reply.outputUnavailable || reply.stopped || reply.attachmentsConsumed === false,
             companyId: context?.companyId,
           },
         }
@@ -849,7 +949,7 @@ function AIChatConversation({
         role: "assistant",
         content: msg,
         timestamp: new Date(),
-        metadata: { turnId },
+        metadata: { turnId, outputUnavailable: true },
       }])
     } finally {
       if (streamFrame !== undefined) cancelAnimationFrame(streamFrame)
@@ -1184,6 +1284,7 @@ function AIChatConversation({
                   const streaming = message.role === "assistant" && inFlightId !== null
                     && message.id === `${inFlightId}:assistant`
                   const provisional = streaming || message.stopped === true
+                  const output = config?.onOpenGuide ? chatOutputs(message, context, provisional) : undefined
                   const turnId = message.metadata?.turnId
                   const originalQuestion = message.contextRecovery && turnId
                     ? messages.find(entry => entry.role === "user" && entry.metadata?.turnId === turnId && !entry.metadata.historyTruncated)?.content
@@ -1212,7 +1313,7 @@ function AIChatConversation({
                       )}>
                         {message.content ? (
                           message.role === "assistant" && !provisional
-                            ? <ChatAnswerMarkdown content={message.content} />
+                            ? <ChatAnswerMarkdown content={output?.body ?? message.content} />
                             : <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
                         ) : null}
                         {message.attachmentNames?.length ? <ChatFileNames names={message.attachmentNames} /> : null}
@@ -1268,21 +1369,7 @@ function AIChatConversation({
                           ? message.importTaskIds.map(taskId => <Fragment key={taskId}>{renderImportTask(taskId)}</Fragment>)
                           : message.importTasks?.map(status => <ImportTaskStatusCard key={status.taskId} status={status} companyId={context?.companyId} />)
                       ) : null}
-                      {message.role === "assistant" && !provisional && config?.onOpenGuide ? <>
-                        {message.guides?.map((reference) => <AssistantGuideCard key={`${reference.guideId}:${reference.revision}`} title={reference.title ?? t("aiChat.guide.savedGuide", { defaultValue: "Saved ERP guide" })} module={reference.module} revision={reference.revision} onOpen={() => void handleOpenGuide({ messageId: message.id, reference })} />)}
-                        {!isLoading && message.content.trim().length >= 240 && context?.companyId ? <AssistantGuideCard title={message.content.split("\n").find((line) => line.trim())?.replace(/^#{1,6}\s*/, "").replace(/\*\*/g, "").slice(0, 100) ?? t("aiChat.guide.newGuide", { defaultValue: "ERP guidance" })} module={context.module ?? context.activeView} onOpen={() => void handleOpenGuide({ messageId: message.id, draft: {
-                          draftKey: `message:${message.id}`,
-                          title: message.content.split("\n").find((line) => line.trim())?.replace(/^#{1,6}\s*/, "").replace(/\*\*/g, "").slice(0, 100) ?? "ERP guidance",
-                          markdown: message.content,
-                          html: extractGuideHtmlDerivative(message.content),
-                          module: context.module ?? "general",
-                          companyId: String(context.companyId),
-                          workflow: context.activeTab,
-                          sources: message.sources ?? [],
-                          originMessageId: message.id,
-                          runId: message.metadata?.runId != null ? String(message.metadata.runId) : undefined,
-                        } })} /> : null}
-                      </> : null}
+                      {output && <OutputCards messageId={message.id} outputs={output.outputs} missing={output.missing} onOpen={handleOpenGuide} />}
                       {message.role === "assistant" && !provisional && (() => {
                         const { labels, more } = followUpAnchorLabels(message.sources)
                         if (labels.length === 0) return null
@@ -1572,11 +1659,19 @@ function AIChatConversation({
             </div>
           )}
         <div className="mx-auto w-full max-w-[768px] px-(--panel-padding) @min-[40rem]/chat-workspace:px-(--group-gap)">
-          <div id={skillsId} hidden={!showSkills} className="max-h-[30dvh] overflow-y-auto">
-            <ActionSkillList className="mb-3" items={skills.map(skill => ({ ...skill, icon: iconMap[skill.icon ?? ""] ?? <Sparkles className="size-4" /> }))}
-              selectedIds={selectedSkillIds} activeId={focusedSkillId} matchingIds={slash ? matchingSkills.map(skill => skill.id) : undefined}
-              disabled={isLoading} onToggle={toggleSkill} onRemove={id => { setSelectedSkillIds(current => current.filter(value => value !== id)); inputRef.current?.focus() }}
-              onActiveChange={setActiveSkillId} />
+          <div ref={skillsRef} id={skillsId} hidden={!showSkills} className="max-h-[32dvh] overflow-y-auto">
+            {showSkills && <ActionSkillList className="mb-3" items={skills.map(skill => ({ ...skill, icon: iconMap[skill.icon ?? ""] ?? <Sparkles className="size-4" /> }))}
+              selectedIds={selectedSkills.map(skill => skill.id)} activeId={focusedSkillId} matchingIds={filter ? matchingSkills.map(skill => skill.id) : undefined}
+              disabled={pending} onToggle={toggleSkill} onActiveChange={setActiveSkillId}
+              query={slash?.query ?? skillQuery} personal={personal} onClose={() => openTool(null)}
+              onSearch={value => {
+                if (slash) {
+                  setInput(input.slice(0, slash.start) + input.slice(slash.end))
+                  setComposerCaret(slash.start)
+                  setOpenTools("skills")
+                }
+                setSkillQuery(value)
+              }} />}
             {showWorkbench ? (
               <a href="/ai-harness" target="_blank" rel="noreferrer" className="mb-3 inline-block text-xs text-primary hover:underline">
                 {t("aiHarness.title")}
@@ -1586,7 +1681,7 @@ function AIChatConversation({
           {config?.enableFileUpload || enableChatAttachments ? (
             <div id={filesId} hidden={!showFiles} className="mb-3 max-h-[30dvh] space-y-3 overflow-y-auto rounded-lg border bg-card p-3">
               {enableChatAttachments ? (
-                <section aria-labelledby={attachmentHeadingId} className="space-y-2">
+                <section ref={attachmentRef} aria-labelledby={attachmentHeadingId} className="space-y-2">
                   <h3 id={attachmentHeadingId} className="text-sm font-semibold">{t("aiChat.attachments.title", { defaultValue: "Question attachments" })}</h3>
                   <p className="text-xs text-muted-foreground">{t("aiChat.attachments.help")}</p>
                   {attachmentFiles.length === 0 ? <p className="text-xs text-muted-foreground">{t("aiChat.attachments.empty", { defaultValue: "No files attached to this question." })}</p> : null}
@@ -1671,6 +1766,17 @@ function AIChatConversation({
                 ) : null}
               </div>
             ) : null}
+            <SelectedSkills selected={selectedSkills} disabled={pending} unavailable={unavailable} onRemove={removeSkill} />
+            {stock && !unavailable && <div className="space-y-1 px-2 py-1 text-xs">
+              <label className="flex items-center justify-between gap-2">
+                {t("aiChat.deck.stockThreshold")}
+                <Input type="number" min={0} step="any" value={stock.threshold} disabled={pending}
+                  className="max-w-28" placeholder="0" aria-invalid={Boolean(stock.threshold) && threshold === undefined}
+                  onChange={event => skillDraft.replace(selectedSkills.map(item => item === stock ? { ...stock, threshold: event.target.value } : item))}
+                />
+              </label>
+              {incompatible && <p role="alert" className="text-destructive">{t("aiChat.deck.stockStandalone")}</p>}
+            </div>}
             <Textarea
               variant="plain"
               ref={inputRef}
@@ -1685,9 +1791,24 @@ function AIChatConversation({
               className="block field-sizing-content min-h-[50px] max-h-[180px] w-full resize-none rounded-none border-0 bg-transparent px-2 pt-2 text-sm leading-6 text-foreground shadow-none pointer-coarse:text-base placeholder:text-muted-foreground focus:outline-none focus-visible:ring-0 dark:bg-transparent"
             />
             <div className="flex min-h-10 items-center justify-between gap-2 ps-2">
-              <span className="min-w-0 text-xs text-muted-foreground">
+              <ComposerAddMenu
+                onSkills={() => openTool("skills")}
+                onWorkflow={onPrepareWorkflow ? () => onPrepareWorkflow(input) : undefined}
+                onAttach={enableChatAttachments ? () => openTool("attach") : undefined}
+                onImport={fileImportEnabled ? () => openTool("import") : undefined}
+                onReference={commands.length ? () => {
+                  openTool(null)
+                  setPickingReference(true)
+                  setCommandFilter("")
+                  setSelectedCommandIndex(0)
+                  setShowCommands(true)
+                } : undefined}
+              />
+              {canRequestOutput ? <OutputSelector format={outputFormat} onChange={setOutputFormat} disabled={pending || Boolean(history?.loading)} /> : (
+              <span className="min-w-0 flex-1 text-xs text-muted-foreground">
                 <kbd className="rounded bg-muted px-1 py-0.5">/</kbd> {t("aiChat.deck.skills")} · <kbd className="rounded bg-muted px-1 py-0.5">@</kbd> {t("aiChat.hints.cmds")}
               </span>
+              )}
               {canStopReply || stopping ? (
                 <Button type="button" size="icon" variant="outline"
                   data-testid="erp-ai-chat-stop"
@@ -1704,7 +1825,7 @@ function AIChatConversation({
                   size="icon"
                   data-testid="erp-ai-chat-send"
                   onClick={() => void handleSend()}
-                  disabled={(!input.trim() && selectedSkills.length === 0) || pending || history?.loading || slash !== null}
+                  disabled={(!input.trim() && selectedSkills.length === 0) || pending || blocked || history?.loading || slash !== null}
                   className="size-9 shrink-0 rounded-(--panel-radius) pointer-coarse:size-11"
                   aria-label="Send message"
                 >
@@ -1768,10 +1889,7 @@ function AIChatConversation({
             {config?.enableFileUpload || enableChatAttachments ? (
               <Button variant="ghost" size="sm" className="h-(--control-height) gap-1.5 px-2 text-xs"
                 aria-controls={filesId} aria-expanded={showFiles}
-                onClick={() => {
-                  if (slash) setDismissedSlash(slashSignature)
-                  setOpenTools(showFiles ? null : "files")
-                }}>
+                onClick={() => openTool(showFiles ? null : enableChatAttachments ? "attach" : "import")}>
                 <Files className="size-4 text-muted-foreground" aria-hidden="true" />
                 {t("aiChat.workspace.files")}
                 {(importFileNames?.length ?? 0) + attachmentFiles.length > 0 ? <span>{(importFileNames?.length ?? 0) + attachmentFiles.length}</span> : null}
@@ -1779,10 +1897,7 @@ function AIChatConversation({
             ) : null}
             <Button variant="ghost" size="sm" className="h-(--control-height) gap-1.5 px-2 text-xs"
               aria-controls={skillsId} aria-expanded={showSkills}
-              onClick={() => {
-                if (slash) setDismissedSlash(slashSignature)
-                setOpenTools(showSkills ? null : "skills")
-              }}>
+              onClick={() => openTool(showSkills ? null : "skills")}>
               <Sparkles className="size-4 text-muted-foreground" aria-hidden="true" />
               {t("aiChat.deck.cards")}
               {selectedSkills.length ? <span>{selectedSkills.length}</span> : null}
