@@ -2833,6 +2833,11 @@
   "purchasing": {
     "checks": {
       "title": "Isuzuma ry’ibitumizwa hanze",
+      "allocations": "Imizigo yo kuri uyu murongo",
+      "remaining": "Ingano itaragabanywa",
+      "initialPort": "Itariki ya mbere ku cyambu",
+      "removeSplit": "Kura mu igerageza",
+      "overAllocated": "Iyi mizigo irenze ingano itaragerayo. Gabanya ingano cyangwa uhindure amakuru y’umuzigo wari wanditse.",
       "note": "Isuzuma rikozwe n’umuntu ku gihe cya UTC. Ibisubizo bigumaho iyi paji igifunguye. Nta suzuma ryikora cyangwa impinduka muri ERP.",
       "fx": "Ihinduka ry’ivunjisha",
       "shipment": "Ukuza k’umuzigo",

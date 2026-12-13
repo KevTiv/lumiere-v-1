@@ -8061,6 +8061,11 @@
   "purchasing": {
     "checks": {
       "title": "Import checks",
+      "allocations": "Shipments on this line",
+      "remaining": "Unallocated quantity",
+      "initialPort": "First port date",
+      "removeSplit": "Remove from scenario",
+      "overAllocated": "These shipments exceed the outstanding quantity. Reduce the split or update the existing booking.",
       "note": "Manual scenarios in UTC. Results last while this view stays open. No automatic checks or ERP updates.",
       "fx": "Currency exposure",
       "shipment": "Shipment arrival",

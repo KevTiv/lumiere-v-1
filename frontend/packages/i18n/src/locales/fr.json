@@ -3192,6 +3192,11 @@
   "purchasing": {
     "checks": {
       "title": "Suivi des importations",
+      "allocations": "Expéditions de cette ligne",
+      "remaining": "Quantité non affectée",
+      "initialPort": "Date initiale au port",
+      "removeSplit": "Retirer du scénario",
+      "overAllocated": "Le total des expéditions dépasse le solde de la ligne. Réduisez la quantité ou modifiez la réservation existante.",
       "note": "Scénarios manuels en UTC. Les résultats restent visibles tant que cette vue est ouverte. Aucun contrôle automatique ni modification de l’ERP.",
       "fx": "Risque de change",
       "shipment": "Arrivée du chargement",

@@ -2741,6 +2741,11 @@
   "purchasing": {
     "checks": {
       "title": "Ukaguzi wa bidhaa zinazoagizwa",
+      "allocations": "Mizigo katika mstari huu",
+      "remaining": "Kiasi ambacho hakijagawiwa",
+      "initialPort": "Tarehe ya kwanza bandarini",
+      "removeSplit": "Ondoa kwenye makadirio",
+      "overAllocated": "Jumla ya mizigo imezidi kiasi kilichobaki. Punguza kiasi au rekebisha nafasi iliyohifadhiwa.",
       "note": "Ukaguzi wa mkono kwa saa za UTC. Matokeo hubaki ukurasa ukiwa wazi. Hakuna ukaguzi wa kiotomatiki au mabadiliko ya ERP.",
       "fx": "Hatari ya sarafu",
       "shipment": "Kuwasili kwa mzigo",

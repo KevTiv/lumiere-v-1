@@ -11,7 +11,11 @@ import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { useCurrencyFormat } from "../lib/currency-context"
 import { kpiDate } from "../lib/kpi-tiles"
 import {
+  bookingKey,
   checkImport,
+  checkShipmentPlan,
+  remainingShipmentQuantity,
+  type ShipmentAllocation,
   importWatchKey,
   type ImportCursor,
   type ImportResult,
@@ -96,6 +100,9 @@ function ManualChecks({
   const [direction, setDirection] = useState<CurrencyRule["direction"]>("up")
   const [result, setResult] = useState<ImportResult>()
   const [recent, setRecent] = useState<Accepted[]>([])
+  const [allocations, setAllocations] = useState<readonly ShipmentAllocation[]>([])
+  const assigned = allocations.filter((entry) => entry.event.lineId === line?.id)
+  const unassigned = line ? remainingShipmentQuantity(line.quantity, assigned) : null
   const cursors = useRef(new Map<string, ImportCursor>())
   const quoteDigits = pair
     ? (new Intl.NumberFormat(locale, { style: "currency", currency: pair.quote }).resolvedOptions()
@@ -144,7 +151,8 @@ function ManualChecks({
         inlandHours: Number(value("inland")),
         coveredUntil: value("cover") ? time("cover") : undefined,
       }
-      check = checkImport(
+      const plan = checkShipmentPlan(
+        allocations,
         rule,
         {
           ...observation,
@@ -157,12 +165,13 @@ function ManualChecks({
           vessel: value("vessel") || undefined,
         },
         observedAt,
-        cursors.current.get(importWatchKey(rule)),
       )
+      check = plan.result
+      setAllocations(plan.allocations)
     } else return
     setResult(check)
     if (check.kind !== "ignored") {
-      cursors.current.set(check.cursor.key, check.cursor)
+      if (check.kind === "fx") cursors.current.set(check.cursor.key, check.cursor)
       setRecent((entries) => [check, ...entries].slice(0, 5))
     }
   }
@@ -204,8 +213,66 @@ function ManualChecks({
           </Button>
         )}
       </div>
+      {mode === "shipment" && line && assigned.length > 0 && (
+        <section
+          className="mb-3 rounded-md border p-3 text-xs"
+          aria-label={t("purchasing.checks.allocations")}
+        >
+          <div className="flex flex-wrap justify-between gap-2 font-medium">
+            <span>
+              {t("purchasing.checks.allocations")} · #{lineId}
+            </span>
+            <span>
+              {t("purchasing.checks.remaining")} ·{" "}
+              {unassigned?.toLocaleString(locale, { maximumFractionDigits: 6 })}
+            </span>
+          </div>
+          <ul className="mt-1 max-h-52 divide-y overflow-auto">
+            {assigned.map((entry) => (
+              <li
+                key={bookingKey(entry.event)}
+                className="flex flex-wrap items-center justify-between gap-2 py-2"
+              >
+                <div className="min-w-0 space-y-1 break-words">
+                  <p>
+                    {entry.event.shipment} × {entry.event.quantity} · {entry.event.source}
+                    {entry.event.vessel ? " · " + entry.event.vessel : ""}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {entry.cursor.originalPortTime &&
+                      entry.cursor.originalPortTime !== entry.event.portTime && (
+                        <>
+                          {t("purchasing.checks.initialPort")} {utc(entry.cursor.originalPortTime)} UTC ·{" "}
+                        </>
+                      )}
+                    {t(entry.cursor.actualArrival ? "purchasing.checks.actual" : "purchasing.checks.eta")}{" "}
+                    {utc(entry.event.portTime)} UTC
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label={t("purchasing.checks.removeSplit") + " · " + entry.event.shipment}
+                  onClick={() => {
+                    setAllocations((rows) => rows.filter((row) => row !== entry))
+                    setResult(undefined)
+                    setRecent((rows) =>
+                      rows.filter(
+                        (row) => row.kind !== "shipment" || bookingKey(row.event) !== bookingKey(entry.event),
+                      ),
+                    )
+                  }}
+                >
+                  {t("purchasing.checks.removeSplit")}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <form
-        key={mode}
+        key={mode + lineId}
         onSubmit={evaluate}
         onChange={() => setResult(undefined)}
         className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3 [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1 [&_label]:grid-cols-1"

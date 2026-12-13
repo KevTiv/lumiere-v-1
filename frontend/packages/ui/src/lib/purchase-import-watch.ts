@@ -68,7 +68,10 @@ export interface ImportCursor {
 }
 
 export type ImportResult =
-  | { kind: "ignored"; reason: "scope" | "invalid" | "stale" | "duplicate" | "older" | "pair" | "vesselOnly" }
+  | {
+      kind: "ignored"
+      reason: "scope" | "invalid" | "stale" | "duplicate" | "older" | "pair" | "vesselOnly" | "overAllocated"
+    }
   | {
       kind: "fx"
       event: CurrencyQuote
@@ -240,10 +243,7 @@ export function checkImport(
     !validTime(rule.promisedAt) ||
     (actual && event.portTime > event.publishedAt) ||
     (!actual && event.portTime < event.publishedAt) ||
-    !Number.isFinite(rule.openQuantity) ||
-    !Number.isFinite(event.quantity) ||
-    event.quantity <= 0 ||
-    event.quantity > rule.openQuantity ||
+    !validShipmentQuantity(event.quantity, rule.openQuantity) ||
     !duration(rule.customsHours) ||
     !duration(rule.inlandHours) ||
     !duration(rule.thresholdHours) ||
@@ -272,4 +272,63 @@ export function checkImport(
       originalPortTime: previous?.originalPortTime ?? event.portTime,
     },
   }
+}
+
+export type ShipmentAllocation = Extract<ImportResult, { kind: "shipment" }>
+
+function validShipmentQuantity(quantity: number, open: number): boolean {
+  const claimed = paymentMoneyMinor(quantity, 6)
+  const available = paymentMoneyMinor(open, 6)
+  return claimed !== null && available !== null && claimed > 0n && claimed <= available
+}
+
+function sameLine(a: ImportScope & { lineId: bigint }, b: ShipmentEvent) {
+  return (
+    a.organizationId === b.organizationId &&
+    a.companyId === b.companyId &&
+    a.orderId === b.orderId &&
+    a.lineId === b.lineId
+  )
+}
+
+/** A transfer to another vessel or forwarder does not create additional cargo. */
+export function bookingKey(event: Cargo) {
+  return JSON.stringify([String(event.lineId), event.shipment.trim().normalize("NFC").toUpperCase()])
+}
+
+export function remainingShipmentQuantity(open: number, allocations: readonly ShipmentAllocation[]) {
+  let remaining = paymentMoneyMinor(open, 6)
+  if (remaining === null) return null
+  for (const { event } of allocations) {
+    const quantity = paymentMoneyMinor(event.quantity, 6)
+    if (quantity === null || quantity <= 0n) return null
+    remaining -= quantity
+  }
+  return Number(remaining) / 1_000_000
+}
+
+export function checkShipmentPlan(
+  allocations: readonly ShipmentAllocation[],
+  rule: ArrivalRule,
+  event: ShipmentEvent,
+  now: number,
+): { result: ImportResult; allocations: readonly ShipmentAllocation[] } {
+  const line = allocations.filter((entry) => sameLine(rule, entry.event))
+  const prior = line.find((entry) => bookingKey(entry.event) === bookingKey(rule))
+  // Time and physical arrival belong to the booking, even after changing the
+  // source or alert thresholds. A new condition starts a separate alert.
+  const key = importWatchKey(rule)
+  const previous = prior?.cursor
+  const cursor =
+    previous && previous.key !== key ? { ...previous, key, active: false, shortage: false } : previous
+  const result = checkImport(rule, event, now, cursor)
+  if (result.kind !== "shipment") return { result, allocations }
+  const remaining = remainingShipmentQuantity(rule.openQuantity, [
+    ...line.filter((row) => row !== prior),
+    result,
+  ])
+  if (remaining === null || remaining < 0) {
+    return { result: { kind: "ignored", reason: "overAllocated" }, allocations }
+  }
+  return { result, allocations: [result, ...allocations.filter((row) => row !== prior)] }
 }

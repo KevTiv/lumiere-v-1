@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import {
   checkImport,
+  checkShipmentPlan,
+  remainingShipmentQuantity,
   type CurrencyRule,
   type CurrencyQuote,
   type ArrivalRule,
@@ -148,6 +150,75 @@ describe("shipment risk", () => {
     if (arrived.kind !== "shipment") throw new Error("Missing arrival")
     expect(checkImport(arrival, update(49, 2), now + 2 * hour, arrived.cursor)).toMatchObject({
       reason: "older",
+    })
+  })
+})
+
+describe("split shipment scenarios", () => {
+  it("only replaces the relevant booking and keeps unrelated open lines separate", () => {
+    const first = checkShipmentPlan([], arrival, update(49), now)
+    const second = { ...arrival, shipment: "Container 2" }
+    const split = { ...update(0), shipment: second.shipment, quantity: 7 }
+    const full = checkShipmentPlan(first.allocations, second, split, now)
+    expect(remainingShipmentQuantity(10, full.allocations)).toBe(0)
+    const excess = checkShipmentPlan(full.allocations, arrival, { ...update(50, 1), quantity: 4 }, now + hour)
+    expect(excess.result).toEqual({ kind: "ignored", reason: "overAllocated" })
+    expect(excess.allocations).toBe(full.allocations)
+    const changed = checkShipmentPlan(
+      full.allocations,
+      arrival,
+      { ...update(50, 1), quantity: 2, vessel: "Beta" },
+      now + hour,
+    )
+    expect(changed.allocations).toHaveLength(2)
+    expect(changed.allocations[0]).toMatchObject({
+      event: { vessel: "Beta" },
+      cursor: { originalPortTime: update(49).portTime },
+    })
+    expect(changed.allocations[1]).toBe(full.allocations[0])
+    expect(remainingShipmentQuantity(10, changed.allocations)).toBe(1)
+    for (const change of [{ lineId: 30n }, { companyId: 19n }, { organizationId: 5n }, { orderId: 17n }]) {
+      const other = checkShipmentPlan(
+        full.allocations,
+        { ...arrival, ...change },
+        { ...update(0), ...change },
+        now,
+      )
+      expect(other.allocations).toHaveLength(3)
+    }
+  })
+
+  it("keeps physical arrival through handoffs, casing and changes to alert settings", () => {
+    const first = checkShipmentPlan(
+      [],
+      arrival,
+      { ...update(0), milestone: "port_arrival", portTime: now },
+      now,
+    )
+    const changed = { source: "Carrier B", shipment: "container 1" }
+    const lateEstimate = checkShipmentPlan(
+      first.allocations,
+      { ...arrival, ...changed, thresholdHours: 6 },
+      { ...update(2, 1), ...changed },
+      now + hour,
+    )
+    expect(lateEstimate.result).toEqual({ kind: "ignored", reason: "older" })
+    expect(lateEstimate.allocations).toBe(first.allocations)
+  })
+
+  it("uses fixed precision for fractional quantities and rejects amounts below supported precision", () => {
+    const rule = { ...arrival, openQuantity: 0.3 }
+    const first = checkShipmentPlan([], rule, { ...update(0), quantity: 0.1 }, now)
+    const second = checkShipmentPlan(
+      first.allocations,
+      { ...rule, shipment: "B" },
+      { ...update(0), shipment: "B", quantity: 0.2 },
+      now,
+    )
+    expect(remainingShipmentQuantity(0.3, second.allocations)).toBe(0)
+    expect(checkShipmentPlan([], rule, { ...update(0), quantity: 0.0000001 }, now).result).toEqual({
+      kind: "ignored",
+      reason: "invalid",
     })
   })
 })
