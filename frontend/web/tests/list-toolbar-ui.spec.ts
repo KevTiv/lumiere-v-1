@@ -87,8 +87,7 @@ for (const width of [320, 390, 768, 1440]) {
         expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
       }
       await section.getByRole("textbox", { name: "Search", exact: true }).fill("no synthetic match")
-      await section.getByRole("button", { name: "View settings", exact: true }).click()
-      await section.getByRole("button", { name: "Compact", exact: true }).click()
+      await selectCompactRows(section.getByTestId("finance-money-list"))
       await expect(section.getByRole("textbox", { name: "Search", exact: true })).toHaveValue("no synthetic match")
       await section.getByRole("button", { name: "Clear filters", exact: true }).first().click()
       await expect(section.getByRole("textbox", { name: "Search", exact: true })).toHaveValue("")
@@ -103,6 +102,18 @@ async function geometry(controls: Locator[]) {
     await expect(control).toBeVisible()
     return (await control.boundingBox())!
   }))
+}
+
+async function selectCompactRows(list: Locator) {
+  await list.getByRole("button", { name: "View settings", exact: true }).click()
+  const panel = list.getByRole("region", { name: "View settings", exact: true })
+  // The density control can be clipped while the settings panel expands.
+  await expect(panel).toBeVisible()
+  await panel.evaluate(async (element) => {
+    await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
+  })
+  await panel.getByRole("button", { name: "Compact", exact: true }).click()
+  await expect(list).toHaveAttribute("data-density", "compact")
 }
 
 for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
@@ -187,10 +198,11 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
         }
         expect(clear.y).toBe(exportBox.y)
 
-        const shortRow = finance.getByTestId("entity-row-7001")
+        const list = finance.getByTestId("finance-money-list")
+        const shortRow = list.getByTestId("entity-row-7001")
+        await expect(list).toHaveAttribute("data-density", "comfortable")
         const comfortable = (await shortRow.boundingBox())!.height
-        await settings.click()
-        await finance.getByRole("button", { name: "Compact", exact: true }).click()
+        await selectCompactRows(list)
         const compact = (await shortRow.boundingBox())!.height
         expect(compact).toBeLessThan(comfortable)
         expect((await finance.getByTestId("entity-row-7000").boundingBox())!.height).toBeGreaterThan(compact)
