@@ -64,7 +64,8 @@ async fn prepare(
             None,
         );
         let mode = ProcessingMode::PrepareImport;
-        let prepared = run_preparation(&body, mode).await?;
+        let vocabulary = super::super::product_vocabulary::for_task(tx, scoped, request).await?;
+        let prepared = run_preparation(&body, mode, vocabulary).await?;
         validate_preparation(&prepared, &originals, mode)?;
         require_placement(placements, scoped.organization, generation)?;
         Ok::<_, ApiError>(prepared)

@@ -14,6 +14,7 @@ mod module_backfill;
 mod native_requests;
 #[cfg(test)]
 mod postgres_tests;
+mod product_vocabulary;
 mod recipes;
 pub(crate) mod rollout_guard;
 mod tasks;
@@ -183,6 +184,16 @@ async fn create(
 ) -> Result<Json<Value>, ApiError> {
     let context = scope(&state, &session, body.company_id).await?;
     let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
+    if body
+        .dataset
+        .items
+        .iter()
+        .any(|item| item.product_vocabulary.is_some())
+    {
+        return Err(ApiError::BadRequest(
+            "Vocabulary evidence must originate from a saved import task".into(),
+        ));
+    }
     create_draft(
         &pool,
         StorageScope {
@@ -565,6 +576,10 @@ pub fn router() -> Router<Arc<AppState>> {
             get(workbook_activity::versions),
         )
         .merge(durable_runs::router())
+        .route(
+            "/import-product-vocabulary",
+            get(product_vocabulary::read).post(product_vocabulary::publish),
+        )
         .merge(recipes::router())
         .merge(workflow::router())
         .layer(axum::middleware::map_response(

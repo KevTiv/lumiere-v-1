@@ -544,6 +544,13 @@ pub const MIGRATIONS: &[Migration] = &[
         phase: MigrationPhase::Expand,
         sql: include_str!("import_native_destinations_expand.sql"),
     },
+    Migration {
+        version: 62,
+        name: "import_product_vocabulary",
+        change_set: 51,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_product_vocabulary_expand.sql"),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.

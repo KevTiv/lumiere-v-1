@@ -691,9 +691,18 @@ class SaleLineEvidence:
     original_codes: dict
     alias_applied: bool
     complete: bool
+    vocabulary_target: rules.ProductTarget | None
+    item: dict
 
 
 def sale_line_evidence(file, section, item):
+    originals = {field["key"]: field["sourceValue"] or "" for field in item["fields"]}
+    original_label = originals["product_label"]
+    _, alias_applied = rules.text_rule_result(original_label, "product_label", section)
+    target = None
+    # A configured business key must retain its source-bound interpretation.
+    if "product_label" not in section.identity_fields:
+        target = apply_product_vocabulary(file, item, originals, alias_applied)
     values = {key: (value or "").strip() for key, value in item["proposed"].items()}
     issuer, reference = (values.get(key, "") for key in rules.SALE_LINE_IDENTITY)
     shop = values["shop"]
@@ -704,9 +713,6 @@ def sale_line_evidence(file, section, item):
     facts = {key: values.get(key, "") for key in (
         "sale_date", "source_unit", "currency_code", *rules.SHOP_SALE_AMOUNTS,
     )}
-    originals = {field["key"]: field["sourceValue"] or "" for field in item["fields"]}
-    original_label = originals["product_label"]
-    _, alias_applied = rules.text_rule_result(original_label, "product_label", section)
     original_codes = {key: originals.get(key, "").strip() for key in PRODUCT_CODES}
     complete = prepared_sale_amount(item) is not None and all(
         values.get(key, "") == originals.get(key, "").strip()
@@ -714,7 +720,7 @@ def sale_line_evidence(file, section, item):
     )
     file["sale_lines"].append(SaleLineEvidence(
         identity, facts, identity_source(file, section, item), original_label,
-        values["product_label"], original_codes, alias_applied, complete,
+        values["product_label"], original_codes, alias_applied, complete, target, item,
     ))
 
 
@@ -731,6 +737,53 @@ def comparable_source_code(value):
     return value if is_stable_sale_reference(value) and not re.match(r"^hist(?:$|[-_:])", value, re.I) else ""
 
 
+def product_codes_agree(target: rules.ProductTarget, source: dict) -> bool:
+    for key, expected in (("internal_reference", target.sku), ("barcode", target.barcode)):
+        code = (source.get(key) or "").strip()
+        if code and (not comparable_source_code(code) or code != expected):
+            return False
+    return True
+
+
+def bind_product(item, target: rules.ProductTarget, revision: int, terms: list[str]):
+    if "productVocabulary" not in item:
+        item["issue"] = clipped(f"Confirm the product suggested by company dictionary revision {revision}. "
+                                + item["issue"], MAX_VALUE)
+    item["productVocabulary"] = {"productId": target.product_id, "revision": revision, "terms": terms}
+    item["proposed"]["product_label"] = target.label
+
+
+def apply_product_vocabulary(file, item, originals, recipe_alias=False) -> rules.ProductTarget | None:
+    """Propose one approved product for a classified sale, never a transaction identity."""
+    snapshot = file.get("product_vocabulary")
+    if not snapshot:
+        return None
+    original = originals["product_label"]
+    key = rules.product_term(original)
+    if key not in snapshot.terms:
+        return None
+    match = snapshot.terms[key]
+    proposed = item["proposed"]
+
+    def hold(reason):
+        proposed["product_label"] = None
+        item["issue"] = clipped(f"Review the product. {reason} " + item["issue"], MAX_VALUE)
+
+    if match is None:
+        return hold("The company dictionary matches multiple products.")
+    term, target = match
+    if recipe_alias and rules.product_term(proposed["product_label"]) != rules.product_term(target.label):
+        return hold("The source rule and company dictionary disagree.")
+    if not product_codes_agree(target, originals) or not product_codes_agree(target, proposed):
+        return hold("The source SKU or barcode does not agree with the dictionary product.")
+    cuts = known_product_cuts(rules.normalized_header(original))
+    target_cuts = known_product_cuts(rules.normalized_header(target.label))
+    if (cuts and cuts != target_cuts) or pack_signature(original) != pack_signature(target.label):
+        return hold("The source cut or pack size does not agree with the dictionary product.")
+    bind_product(item, target, snapshot.revision, [term])
+    return target
+
+
 def compare_sale_products(matches):
     labels = list(dict.fromkeys(match.original_label for match in matches))
     samples = list(dict.fromkeys(clipped(label, 300) for label in labels[:10]))
@@ -741,6 +794,15 @@ def compare_sale_products(matches):
     codes = {key: {match.original_codes[key] for match in matches} for key in PRODUCT_CODES}
     if any(len({value for value in values if value}) > 1 for values in codes.values()):
         return False, {"productConflict": {"kind": "conflicting_identifiers", "labels": samples}}
+    targets = {match.vocabulary_target for match in matches if match.vocabulary_target}
+    if targets:
+        target = next(iter(targets))
+        if len(targets) > 1 or not all(product_codes_agree(target, match.original_codes) for match in matches):
+            return False, {"productConflict": {"kind": "conflicting_identifiers", "labels": samples}}
+        label = rules.product_term(target.label)
+        if any(rules.product_term(match.proposed_label) != label for match in matches):
+            return False, {"productConflict": {"kind": "unconfirmed_label", "labels": samples}}
+        return True, {"productEvidence": {"kind": "reviewed_alias", "value": target.label, "labels": samples}}
     proposed = {match.proposed_label for match in matches}
     if any(match.alias_applied for match in matches):
         if len(proposed) == 1:
@@ -772,9 +834,17 @@ def reconcile_sale_lines(files, uncertain_identities):
         result = {"status": "same_record" if same else "conflicting_version",
                   "identitySha256": identity, "sources": [match.source for match in matches], **details}
         if same:
-            result["retainedSource"] = max(
+            retained = max(
                 matches, key=lambda match: sum(bool(comparable_source_code(code)) for code in match.original_codes.values())
-            ).source
+            )
+            result["retainedSource"] = retained.source
+            # The retained source may be the canonical label without an alias.
+            # Bind every rule used in this decision so revocation can invalidate it.
+            matched = [match for match in matches if match.vocabulary_target]
+            if matched:
+                terms = sorted({term for match in matched for term in match.item["productVocabulary"]["terms"]})
+                bind_product(retained.item, matched[0].vocabulary_target,
+                             matched[0].item["productVocabulary"]["revision"], terms)
         yield result
 
 
@@ -798,6 +868,7 @@ def prepared_sale_amount(item):
 
 
 def retain_sale_source_evidence(item, issue):
+    item.pop("productVocabulary", None)
     fields = [field for field in item["fields"] if field["key"] in {
         "source_cells", "source_worksheet", *rules.SALE_LINE_IDENTITY,
     }]
@@ -1443,6 +1514,8 @@ def observation_items(file, blocks, *, inspection_only=False, duplicate=False):
             fields.append(field("source_worksheet", file["sheet"]))
             proposed["source_worksheet"] = file["sheet"]
         item.update({"label": clipped(label, 300), "issue": clipped(" ".join(issues), 2000), "fields": fields, "proposed": proposed})
+        if proposed.get("observation_kind") == "historical_shop_sale" and file.get("product_vocabulary"):
+            apply_product_vocabulary(file, item, {entry["key"]: entry["sourceValue"] or "" for entry in fields})
         add_control_evidence(file, item)
         items.append(item)
     return items
@@ -1546,8 +1619,13 @@ def prepare(payload):
     files = payload.get("files") if isinstance(payload, dict) else None
     if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
         fail("Choose between 1 and 20 source files.")
-    rules.object_keys(payload, {"mode", "files", "preparation", "autoSelectWorksheets"}, {"mode", "files"},
+    rules.object_keys(payload, {"mode", "files", "preparation", "autoSelectWorksheets", "productVocabulary"}, {"mode", "files"},
                       "Preparation request")
+    vocabulary = None
+    if "productVocabulary" in payload:
+        if mode != "prepare_import":
+            fail("Product vocabulary is unavailable during source inspection.")
+        vocabulary = rules.parse_product_vocabulary(payload["productVocabulary"])
     auto_select_worksheets = payload.get("autoSelectWorksheets", False)
     if type(auto_select_worksheets) is not bool or (auto_select_worksheets and mode != "prepare_import"):
         fail("Automatic worksheet selection requires import assessment.")
@@ -1622,6 +1700,7 @@ def prepare(payload):
     hashes = Counter(original["sourceSha256"] for original in originals)
     for file in decoded:
         try:
+            file["product_vocabulary"] = vocabulary
             batches, notes, blanks, headers = prepare_file(file, mode, hashes[file["sha256"]] > 1)
             options = file["options"]
             expected_layout = options.expected_layout_sha256 if options else None
@@ -1748,9 +1827,11 @@ def prepare(payload):
             if name in workbook_layouts:
                 entry["workbookLayoutSha256"] = workbook_layouts[name]
         coverage["files"].extend(entries)
+    receipt_options = ({"preparation": preparation, "productVocabulary": payload["productVocabulary"]}
+                       if vocabulary else preparation)
     receipt = {"version": 1, "engineVersion": "lumiere-import-preparation/2",
                "sourceFingerprint": rules.fingerprint([{key: source[key] for key in ("fileName", "sourceSha256")} for source in originals]),
-               "optionsSha256": rules.fingerprint(preparation),
+               "optionsSha256": rules.fingerprint(receipt_options),
                "outputSha256": rules.fingerprint({"datasets": datasets, "coverage": coverage}),
                "recipe": preparation.get("recipe") if preparation else None,
                "semantics": "deterministic_review_proposals"}

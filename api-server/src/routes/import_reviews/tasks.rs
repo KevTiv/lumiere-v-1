@@ -239,6 +239,7 @@ async fn accept(
     originals: &[Original],
     hash: &str,
     placement_generation: Option<PlacementGeneration>,
+    allow_product_vocabulary: bool,
 ) -> Result<(), ApiError> {
     let mut client = pool.get().await.map_err(ApiError::internal)?;
     let tx = client.transaction().await.map_err(ApiError::internal)?;
@@ -278,9 +279,12 @@ async fn accept(
         .query_opt(
             "INSERT INTO lumiere_platform.import_task
            (organization_id,company_id,actor_identity,request_id,conversation_key,request_sha256,
-            decision_request,preparation_json,assessment_generation,assessment_available_at)
+            decision_request,preparation_json,assessment_generation,assessment_available_at,
+            product_vocabulary_revision)
          VALUES ($1::text::numeric,$2::text::numeric,$3,$4,$5,$6,$7,$8,$9::text::numeric,
-                 CASE WHEN $9::text IS NOT NULL THEN now() END)
+                 CASE WHEN $9::text IS NOT NULL THEN now() END,
+                 (SELECT max(revision) FROM lumiere_platform.import_product_vocabulary
+                  WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND $10))
          ON CONFLICT DO NOTHING RETURNING request_id",
             &[
                 &org,
@@ -292,6 +296,7 @@ async fn accept(
                 &decision,
                 &body.preparation,
                 &assessment_generation,
+                &allow_product_vocabulary,
             ],
         )
         .await
@@ -534,7 +539,11 @@ async fn read_decision(
     Ok(decision_receipt(&row))
 }
 
-async fn run_preparation(body: &Submission, mode: ProcessingMode) -> Result<Preparation, ApiError> {
+async fn run_preparation(
+    body: &Submission,
+    mode: ProcessingMode,
+    vocabulary: Option<Value>,
+) -> Result<Preparation, ApiError> {
     let script = std::env::var("LUMIERE_IMPORT_PREPARE_SCRIPT").unwrap_or_else(|_| {
         if cfg!(debug_assertions) {
             concat!(
@@ -546,13 +555,14 @@ async fn run_preparation(body: &Submission, mode: ProcessingMode) -> Result<Prep
             "/app/scripts/import-task-prepare.py".into()
         }
     });
-    run_preparation_script(body, &script, mode).await
+    run_preparation_script(body, &script, mode, vocabulary).await
 }
 
 async fn run_preparation_script(
     body: &Submission,
     script: &str,
     mode: ProcessingMode,
+    vocabulary: Option<Value>,
 ) -> Result<Preparation, ApiError> {
     // Backpressure is explicit. Accepted bytes remain saved and a retry resumes
     // the same task if the bounded worker queue is currently occupied.
@@ -567,6 +577,9 @@ async fn run_preparation_script(
     }
     if let Some(options) = &body.preparation {
         input["preparation"] = options.clone();
+    }
+    if let (ProcessingMode::PrepareImport, Some(vocabulary)) = (mode, vocabulary) {
+        input["productVocabulary"] = vocabulary;
     }
     let input = serde_json::to_vec(&input).map_err(ApiError::internal)?;
     let mut child = tokio::process::Command::new("python3")
@@ -957,6 +970,7 @@ async fn create(
         &originals,
         &hash,
         Some(context.placement_generation()?),
+        true,
     )
     .await?;
     Ok(Json(read_task(&pool, scoped, &body.request_id).await?))
@@ -1040,7 +1054,16 @@ async fn create_from_document(
         preparation: None,
     };
     let (originals, hash) = decode_submission(&body)?;
-    accept(&pool, scoped, &body, &originals, &hash, None).await?;
+    accept(
+        &pool,
+        scoped,
+        &body,
+        &originals,
+        &hash,
+        None,
+        super::full_administrator(context.field_access()),
+    )
+    .await?;
     Ok(Json(read_task(&pool, scoped, &body.request_id).await?))
 }
 
@@ -1062,7 +1085,13 @@ async fn prepare_saved(
             .as_i64()
             .and_then(|value| i32::try_from(value).ok())
             .ok_or_else(|| ApiError::Internal("missing saved file decision revision".into()))?;
-        let preparation = run_preparation(&body, mode).await.and_then(|p| {
+        let vocabulary = if mode == ProcessingMode::PrepareImport {
+            let client = pool.get().await.map_err(ApiError::internal)?;
+            super::product_vocabulary::for_task(&**client, scoped, &body.request_id).await?
+        } else {
+            None
+        };
+        let preparation = run_preparation(body, mode, vocabulary).await.and_then(|p| {
             validate_preparation(&p, &originals, mode)?;
             Ok(p)
         });
@@ -1258,7 +1287,7 @@ pub(super) async fn create_prepared_task_from_saved_sources(
         preparation: Some(preparation),
     };
     let (originals, hash) = decode_submission(&body)?;
-    accept(pool, scoped, &body, &originals, &hash, None).await?;
+    accept(pool, scoped, &body, &originals, &hash, None, true).await?;
     let decision_id = hex::encode(Sha256::digest(format!(
         "import-recipe-prepare/v1\0{request}"
     )))[..32]
