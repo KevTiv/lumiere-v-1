@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { parseCsvText } from "@lumiere/erp-shared/csv-import-safety"
-import { mockCsvInspection } from "./import-inspection-fixture"
+import { mockCsvInspection, mockProductVocabulary } from "./import-inspection-fixture"
 
 test("reviewed locations reach the correct tracked import without AI", async ({ page }) => {
   let aiRequests = 0
@@ -29,6 +29,7 @@ test("reviewed locations reach the correct tracked import without AI", async ({ 
 
 test("prepared products import with AI disabled and wait for the tracked receipt", async ({ page }) => {
   test.setTimeout(90_000)
+  const vocabularyReads = await mockProductVocabulary(page, { unavailableOnce: true })
   let aiRequests = 0
   let requestId = ""
   let complete = false
@@ -67,9 +68,18 @@ test("prepared products import with AI disabled and wait for the tracked receipt
   }
   await preview.click()
   await expect(page.getByTestId("guided-import-preview")).toBeVisible()
-  await page.getByRole("button", { name: "Import", exact: true }).click()
+  const submit = page.getByRole("button", { name: "Import", exact: true })
+  await expect(page.getByText("The company vocabulary is unavailable. Check again before importing.")).toBeVisible()
+  await expect(submit).toBeDisabled()
+  expect(submissions).toBe(0)
+  await page.getByRole("button", { name: "Check again", exact: true }).click()
+  await expect(submit).toBeEnabled()
+  const beforeSubmit = vocabularyReads()
+  await submit.click()
   await expect(page.getByText("The import is running. Check its result before starting another submission.", { exact: true })).toBeVisible()
   await expect(page.getByText("Imported 1 rows. 0 rows need correction.", { exact: true })).not.toBeVisible()
+  // A fresh submission revalidates the dictionary even when the preview had no matches.
+  expect(vocabularyReads()).toBeGreaterThan(beforeSubmit)
   await page.reload()
   await expect(page.getByText("Your previous submission is retained. Check its saved result or retry the same submission.", { exact: true })).toBeVisible()
   await expect(page.getByLabel("CSV or Excel file", { exact: true })).toBeDisabled()
