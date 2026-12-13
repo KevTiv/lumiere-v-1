@@ -4,7 +4,7 @@ import { accountMoveHref } from "@lumiere/erp-shared/record-links";
 import { parseStrictU64 } from "@lumiere/erp-shared/u64";
 import type { TFunction } from "i18next";
 import type { EntityColumn, EntityViewConfig } from "./entity-view-types";
-import { inspectionLabels, vehicleStatusLabels } from "./fleet-state";
+import { inspectionLabels, inspectionSearch, vehicleStatusLabels, vehicleStatusSearch } from "./fleet-state";
 import { entityColumnLayouts as layout } from "./entity-column-layouts";
 
 export const fleetVehiclesTableConfig = (
@@ -61,7 +61,14 @@ export const fleetVehiclesTableConfig = (
         label: t("fleet.table.driverName"),
         layout: layout.location,
       },
-      { key: "status", label: t("fleet.table.status"), type: "badge", badgeLabels: vehicleStatusLabels(t), layout: layout.status },
+      {
+        key: "status",
+        label: t("fleet.table.status"),
+        type: "badge",
+        badgeLabels: vehicleStatusLabels(t),
+        searchValues: vehicleStatusSearch,
+        layout: layout.status,
+      },
       {
         key: "odometer_km",
         label: t("fleet.table.odometer"),
@@ -192,7 +199,14 @@ export const fleetInspectionsTableConfig = (
         type: "datetime",
         layout: layout.date,
       },
-      { key: "outcome", label: t("fleet.lifecycle.outcome"), type: "badge", badgeLabels: inspectionLabels(t), layout: layout.status },
+      {
+        key: "outcome",
+        label: t("fleet.lifecycle.outcome"),
+        type: "badge",
+        badgeLabels: inspectionLabels(t),
+        searchValues: inspectionSearch,
+        layout: layout.status,
+      },
       { key: "odometer_km", label: t("fleet.table.odometer"), type: "number", align: "right", layout: layout.quantity },
       { key: "notes", type: "markdown", label: t("fleet.lifecycle.notes"), layout: layout.description },
     ],

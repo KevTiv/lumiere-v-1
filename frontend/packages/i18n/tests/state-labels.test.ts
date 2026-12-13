@@ -4,6 +4,12 @@ import {
   expenseState,
   expenseSheetState,
   fiscalYearState,
+  fleetInspectionOutcome,
+  fleetVehicleStatus,
+  hrContractState,
+  hrLeaveState,
+  hrPayslipState,
+  projectTaskState,
   purchaseInvoiceStatus,
   purchaseOrderState,
   purchaseOrderLineState,
@@ -15,6 +21,12 @@ import {
   expenseLabels,
   expenseSheetLabels,
   fiscalYearLabels,
+  fleetInspectionLabels,
+  fleetVehicleLabels,
+  hrContractLabels,
+  hrLeaveLabels,
+  hrPayslipLabels,
+  projectTaskLabels,
   purchaseInvoiceLabels,
   purchaseOrderLabels,
   purchaseOrderLineLabels,
@@ -37,6 +49,12 @@ test("the approved vocabulary retains every candidate and only reviewed collisio
     ["purchaseRequisitionState", purchaseRequisitionLabels],
     ["expenseState", expenseLabels],
     ["expenseSheetState", expenseSheetLabels],
+    ["fleetVehicleStatus", fleetVehicleLabels],
+    ["fleetInspectionOutcome", fleetInspectionLabels],
+    ["hrLeaveState", hrLeaveLabels],
+    ["hrContractState", hrContractLabels],
+    ["hrPayslipState", hrPayslipLabels],
+    ["projectTaskState", projectTaskLabels],
   ] as const) {
     for (const [id, label] of Object.entries(index.domains[name].labels)) {
       for (const [locale, text] of Object.entries(label.translations)) {
@@ -67,6 +85,12 @@ test("every state renders and round-trips via its own field, including fallback 
     [purchaseRequisitionState, purchaseRequisitionLabels],
     [expenseState, expenseLabels],
     [expenseSheetState, expenseSheetLabels],
+    [fleetVehicleStatus, fleetVehicleLabels],
+    [fleetInspectionOutcome, fleetInspectionLabels],
+    [hrLeaveState, hrLeaveLabels],
+    [hrContractState, hrContractLabels],
+    [hrPayslipState, hrPayslipLabels],
+    [projectTaskState, projectTaskLabels],
   ] as const) {
     assert.equal(catalog.field, domain.field)
     for (const locale of locales) {
@@ -170,4 +194,22 @@ test("purchase invoice status uses its own keys and preserves fallback provenanc
     { id: "Partial", sources: [{ key: "purchasing.purchaseOrders.invoiceStatus.Partial", locale: "en" }] },
   ])
   assert.equal(purchaseOrderLabels.resolve("Partially billed", ["en"]).kind, "unknown")
+})
+
+test("Fleet casing and legacy HR and task keys resolve within their field", () => {
+  assert.deepEqual(fleetVehicleLabels.resolve("À l’arrêt", ["fr"]).candidates, [
+    { id: "Idle", sources: [{ key: "fleet.workspace.status.idle", locale: "fr" }] },
+  ])
+  assert.deepEqual(fleetInspectionLabels.resolve("Attention required", ["rw"]).candidates, [
+    { id: "AttentionRequired", sources: [{ key: "fleet.lifecycle.outcomes.attentionRequired", locale: "en" }] },
+  ])
+  assert.deepEqual(hrLeaveLabels.resolve("Cancelled", ["pt-BR"]).candidates, [
+    { id: "Cancelled", sources: [{ key: "hr.leaveCancellation.cancelled", locale: "en" }] },
+  ])
+  assert.deepEqual(projectTaskLabels.resolve("Changes Requested", ["en"]).candidates, [
+    { id: "ChangesRequested", sources: [{ key: "projects.tasks.states.ChangesRequested", locale: "en" }] },
+  ])
+  assert.equal(projectTaskState.id("Changes"), undefined)
+  assert.deepEqual(hrLeaveLabels.searchValues("Approved"), ["Validated"])
+  assert.deepEqual(projectTaskLabels.searchValues("Approved"), ["Approved"])
 })

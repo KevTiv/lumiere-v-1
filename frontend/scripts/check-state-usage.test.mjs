@@ -95,3 +95,11 @@ test("purchasing and expense fields retire duplicate filters and label-based dec
     assert.equal(audit(`const label = ${helper}.label(id, t)`).length, 0)
   }
 })
+
+test("Fleet, HR and task labels remain presentation only", () => {
+  for (const helper of ["fleetVehicle", "fleetInspection", "hrContract", "hrLeave", "hrPayslip", "projectTask"]) {
+    assert.equal(audit(`if (${helper}Labels.label(id, t) === selected) approve()`).length, 1)
+  }
+  assert.equal(audit('t("hr.leaveRequests.filters.state.options.Validated")').length, 1)
+  assert.equal(audit('t("fleet.lifecycle.filters.outcome.options.passed")').length, 1)
+})

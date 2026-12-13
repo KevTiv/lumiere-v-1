@@ -14,6 +14,7 @@ import { withDetailInlineEdits, withInlineEdits } from "@lumiere/ui/lib/with-inl
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
+import { hrLeaveLabels } from "@lumiere/i18n/state-labels"
 import { useErpSession } from "@lumiere/erp-session"
 import { useRouter } from "next/navigation"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
@@ -1703,7 +1704,7 @@ function HrClientLoaded({
       },
       {
         key: "validated",
-        label: t("hr.leaveRequests.filters.state.options.Validated"),
+        label: hrLeaveLabels.label("Validated", t),
         value: data.leaves.filter((row) => leaveRowState(row) === "Validated").length,
         tone: "success",
         matches: (row) => leaveRowState(row) === "Validated",

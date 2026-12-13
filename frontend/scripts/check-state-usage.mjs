@@ -8,7 +8,7 @@ const frontend = fileURLToPath(new URL("../", import.meta.url))
 const migratedOptions = Object.values(namespaces).map(
   ({ namespace, property = "state" }) => `${namespace}.filters.${property}.options`,
 )
-const labelHelpers = new Set(Object.keys(namespaces).map((name) => name.replace(/(State|Status)$/, "Labels")))
+const labelHelpers = new Set(Object.keys(namespaces).map((name) => name.replace(/(State|Status|Outcome)$/, "Labels")))
 const isMigratedOption = (key) =>
   migratedOptions.some((prefix) => key === prefix || key.startsWith(prefix + "."))
 

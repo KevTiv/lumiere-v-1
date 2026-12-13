@@ -1,3 +1,4 @@
+import { hrContractLabels, hrLeaveLabels, hrPayslipLabels } from "@lumiere/i18n/state-labels"
 import type { HrContractStateId, HrLeaveStateId, HrPayslipStateId } from "@lumiere/erp-shared/state-registry"
 import { entityColumnLayouts } from "./entity-column-layouts"
 import type { TFunction } from "i18next"
@@ -28,14 +29,7 @@ export const leaveRequestStatusBadges = (t: TFunction) => ({
     Cancelled: "secondary",
     Refused: "destructive",
   },
-  badgeLabels: {
-    Draft: t("hr.leaveRequests.states.Draft"),
-    Confirm: t("hr.leaveRequests.states.Confirm"),
-    ValidatedOne: t("hr.leaveRequests.states.ValidatedOne"),
-    Validated: t("hr.leaveRequests.states.Validated"),
-    Cancelled: t("hr.leaveCancellation.cancelled", { defaultValue: "Cancelled" }),
-    Refused: t("hr.leaveRequests.states.Refused"),
-  },
+  badgeLabels: hrLeaveLabels.badges(t),
 }) as const satisfies Record<"badgeVariants" | "badgeLabels", Record<HrLeaveStateId, string>>
 
 export const contractStatusBadges = (t: TFunction) => ({
@@ -45,12 +39,7 @@ export const contractStatusBadges = (t: TFunction) => ({
     Expired: "outline",
     Cancelled: "destructive",
   },
-  badgeLabels: {
-    New: t("hr.contracts.states.New"),
-    Open: t("hr.contracts.states.Open"),
-    Expired: t("hr.contracts.states.Expired"),
-    Cancelled: t("hr.contracts.states.Cancelled"),
-  },
+  badgeLabels: hrContractLabels.badges(t),
 }) as const satisfies Record<"badgeVariants" | "badgeLabels", Record<HrContractStateId, string>>
 
 const payslipStateBadges = (t: TFunction) => ({
@@ -60,12 +49,7 @@ const payslipStateBadges = (t: TFunction) => ({
     Done: "default",
     Cancelled: "destructive",
   },
-  badgeLabels: {
-    Draft: t("hr.payslips.states.Draft"),
-    Verify: t("hr.payslips.states.Verify"),
-    Done: t("hr.payslips.states.Done"),
-    Cancelled: t("hr.payslips.states.Cancelled"),
-  },
+  badgeLabels: hrPayslipLabels.badges(t),
 }) as const satisfies Record<"badgeVariants" | "badgeLabels", Record<HrPayslipStateId, string>>
 
 const jobPositionStateBadges = (t: TFunction) => ({
@@ -243,14 +227,7 @@ export const leaveRequestsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("hr.leaveRequests.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("hr.leaveRequests.filters.state.options.Draft") },
-          { value: "Confirm", label: t("hr.leaveRequests.filters.state.options.Confirm") },
-          { value: "ValidatedOne", label: t("hr.leaveRequests.filters.state.options.ValidatedOne") },
-          { value: "Validated", label: t("hr.leaveRequests.filters.state.options.Validated") },
-          { value: "Refused", label: t("hr.leaveRequests.filters.state.options.Refused") },
-          { value: "Cancelled", label: t("hr.leaveCancellation.cancelled", { defaultValue: "Cancelled" }) },
-        ],
+        options: hrLeaveLabels.options(t),
       },
     ],
     columns: [
@@ -262,6 +239,7 @@ export const leaveRequestsTableConfig = (t: TFunction): EntityViewConfig => ({
         type: "status",
         sortable: true,
         ...leaveStateBadges(t),
+        searchValues: hrLeaveLabels.searchValues,
       },
       {
         key: "dateFrom",
@@ -342,12 +320,7 @@ export const contractsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("hr.contracts.filters.state.label"),
         type: "select",
-        options: [
-          { value: "New", label: t("hr.contracts.filters.state.options.New") },
-          { value: "Open", label: t("hr.contracts.filters.state.options.Open") },
-          { value: "Expired", label: t("hr.contracts.filters.state.options.Expired") },
-          { value: "Cancelled", label: t("hr.contracts.filters.state.options.Cancelled") },
-        ],
+        options: hrContractLabels.options(t),
       },
     ],
     columns: [
@@ -359,6 +332,7 @@ export const contractsTableConfig = (t: TFunction): EntityViewConfig => ({
         type: "status",
         sortable: true,
         ...contractStateBadges(t),
+        searchValues: hrContractLabels.searchValues,
       },
       {
         key: "dateStart",
@@ -475,18 +449,19 @@ export const payslipsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("hr.payslips.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("hr.payslips.filters.state.options.Draft") },
-          { value: "Verify", label: t("hr.payslips.filters.state.options.Verify") },
-          { value: "Done", label: t("hr.payslips.filters.state.options.Done") },
-          { value: "Cancelled", label: t("hr.payslips.filters.state.options.Cancelled") },
-        ],
+        options: hrPayslipLabels.options(t),
       },
     ],
     columns: [
       { key: "name", label: t("hr.payslips.columns.name"), width: "min-w-36" },
       { key: "employeeId", label: t("hr.payslips.columns.employeeId"), width: "min-w-36" },
-      { key: "state", label: t("hr.payslips.columns.state"), type: "badge", ...payslipStateBadges(t) },
+      {
+        key: "state",
+        label: t("hr.payslips.columns.state"),
+        type: "badge",
+        ...payslipStateBadges(t),
+        searchValues: hrPayslipLabels.searchValues,
+      },
       { key: "dateFrom", label: t("hr.payslips.columns.dateFrom"), type: "date" },
       { key: "dateTo", label: t("hr.payslips.columns.dateTo"), type: "date" },
       { key: "basicWage", sensitive: true, label: t("hr.payslips.columns.basicWage"), type: "currency", align: "right" },

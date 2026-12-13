@@ -427,6 +427,210 @@
           }
         }
       }
+    },
+    "fleetVehicleStatus": {
+      "field": "fleet_vehicle.status",
+      "revision": "8ed825b7f9fcc59258fc4f15037f5b09ccd14bc6db3f7e8ea3cb81b51e6d5abe",
+      "labels": {
+        "Active": {
+          "key": "fleet.workspace.status.active",
+          "translations": {
+            "en": "Active",
+            "fr": "En activité",
+            "rw": "Kirakoreshwa",
+            "sw": "Linatumika"
+          }
+        },
+        "Idle": {
+          "key": "fleet.workspace.status.idle",
+          "translations": {
+            "en": "Idle",
+            "fr": "À l’arrêt",
+            "rw": "Gihagaze",
+            "sw": "Halitumiki kwa sasa"
+          }
+        },
+        "Maintenance": {
+          "key": "fleet.workspace.status.maintenance",
+          "translations": {
+            "en": "Maintenance",
+            "fr": "En entretien",
+            "rw": "Kiri gusanwa",
+            "sw": "Linafanyiwa matengenezo"
+          }
+        },
+        "Offline": {
+          "key": "fleet.workspace.status.offline",
+          "translations": {
+            "en": "Offline",
+            "fr": "Hors ligne",
+            "rw": "Nta murandasi",
+            "sw": "Nje ya mtandao"
+          }
+        }
+      }
+    },
+    "fleetInspectionOutcome": {
+      "field": "fleet_inspection.outcome",
+      "revision": "243718f4fcea5f5b568eee9575beca792d0f4938b526f0c51170865133c58af7",
+      "labels": {
+        "Passed": {
+          "key": "fleet.lifecycle.outcomes.passed",
+          "translations": {
+            "en": "Passed"
+          }
+        },
+        "Failed": {
+          "key": "fleet.lifecycle.outcomes.failed",
+          "translations": {
+            "en": "Failed"
+          }
+        },
+        "AttentionRequired": {
+          "key": "fleet.lifecycle.outcomes.attentionRequired",
+          "translations": {
+            "en": "Attention required"
+          }
+        }
+      }
+    },
+    "hrLeaveState": {
+      "field": "hr_leave.state",
+      "revision": "360ec0b1962df201854470f2ba03d561cc8420d73f348164f6041178608fdcb8",
+      "labels": {
+        "Draft": {
+          "key": "hr.leaveRequests.states.Draft",
+          "translations": {
+            "en": "Draft"
+          }
+        },
+        "Confirm": {
+          "key": "hr.leaveRequests.states.Confirm",
+          "translations": {
+            "en": "To Approve"
+          }
+        },
+        "ValidatedOne": {
+          "key": "hr.leaveRequests.states.ValidatedOne",
+          "translations": {
+            "en": "Second Approval"
+          }
+        },
+        "Validated": {
+          "key": "hr.leaveRequests.states.Validated",
+          "translations": {
+            "en": "Approved"
+          }
+        },
+        "Refused": {
+          "key": "hr.leaveRequests.states.Refused",
+          "translations": {
+            "en": "Refused"
+          }
+        },
+        "Cancelled": {
+          "key": "hr.leaveCancellation.cancelled",
+          "translations": {
+            "en": "Cancelled"
+          }
+        }
+      }
+    },
+    "hrContractState": {
+      "field": "hr_contract.state",
+      "revision": "eb3630761a1fe58b8ce7a5f4445de31566f5f9ce662666556d0a3a0604ba2029",
+      "labels": {
+        "New": {
+          "key": "hr.contracts.states.New",
+          "translations": {
+            "en": "New"
+          }
+        },
+        "Open": {
+          "key": "hr.contracts.states.Open",
+          "translations": {
+            "en": "Running"
+          }
+        },
+        "Expired": {
+          "key": "hr.contracts.states.Expired",
+          "translations": {
+            "en": "Expired"
+          }
+        },
+        "Cancelled": {
+          "key": "hr.contracts.states.Cancelled",
+          "translations": {
+            "en": "Cancelled"
+          }
+        }
+      }
+    },
+    "hrPayslipState": {
+      "field": "hr_payslip.state",
+      "revision": "e92a455f6f191335e8705dd9ccc7ebdd237c94169c96e8697a316cb682c9f680",
+      "labels": {
+        "Draft": {
+          "key": "hr.payslips.states.Draft",
+          "translations": {
+            "en": "Draft"
+          }
+        },
+        "Verify": {
+          "key": "hr.payslips.states.Verify",
+          "translations": {
+            "en": "Waiting"
+          }
+        },
+        "Done": {
+          "key": "hr.payslips.states.Done",
+          "translations": {
+            "en": "Done"
+          }
+        },
+        "Cancelled": {
+          "key": "hr.payslips.states.Cancelled",
+          "translations": {
+            "en": "Cancelled"
+          }
+        }
+      }
+    },
+    "projectTaskState": {
+      "field": "project_task.state",
+      "revision": "1fe2953bc62283e1800a2cfeeff762c033ec6a48f4f9227479705423cd3f522b",
+      "labels": {
+        "InProgress": {
+          "key": "projects.tasks.states.InProgress",
+          "translations": {
+            "en": "In Progress"
+          }
+        },
+        "Approved": {
+          "key": "projects.tasks.states.Approved",
+          "translations": {
+            "en": "Approved"
+          }
+        },
+        "Done": {
+          "key": "projects.tasks.states.Done",
+          "translations": {
+            "en": "Done"
+          }
+        },
+        "Cancelled": {
+          "key": "projects.tasks.states.Cancelled",
+          "translations": {
+            "en": "Cancelled"
+          }
+        },
+        "ChangesRequested": {
+          "key": "projects.tasks.states.ChangesRequested",
+          "translations": {
+            "en": "Changes requested"
+          }
+        }
+      }
     }
   }
 }

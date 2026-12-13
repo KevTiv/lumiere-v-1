@@ -5912,14 +5912,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Confirm": "To Approve",
-            "ValidatedOne": "Second Approval",
-            "Validated": "Approved",
-            "Refused": "Refused"
-          }
+          "label": "Status"
         }
       },
       "states": {
@@ -5954,13 +5947,7 @@
       "compensationTimeline": "Compensation history",
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "New": "New",
-            "Open": "Running",
-            "Expired": "Expired",
-            "Cancelled": "Cancelled"
-          }
+          "label": "Status"
         }
       },
       "states": {
@@ -5999,13 +5986,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Verify": "Waiting",
-            "Done": "Done",
-            "Cancelled": "Cancelled"
-          }
+          "label": "Status"
         }
       },
       "states": {

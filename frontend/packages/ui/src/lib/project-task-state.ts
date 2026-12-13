@@ -1,4 +1,5 @@
 import { projectTaskState, type ProjectTaskStateId } from "@lumiere/erp-shared/state-registry"
+import { projectTaskLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 
 // Preserve board and filter order independently of transport declaration order.
@@ -15,13 +16,8 @@ export const TASK_BOARD_STATES = Object.freeze(Object.keys(taskVariants).filter(
 export function taskStateBadges(t: TFunction) {
   return {
     badgeVariants: taskVariants,
-    badgeLabels: {
-      InProgress: t("projects.tasks.states.InProgress", { defaultValue: "In progress" }),
-      ChangesRequested: t("projects.tasks.states.ChangesRequested", { defaultValue: "Changes requested" }),
-      Approved: t("projects.tasks.states.Approved", { defaultValue: "Approved" }),
-      Done: t("projects.tasks.states.Done", { defaultValue: "Done" }),
-      Cancelled: t("projects.tasks.states.Cancelled", { defaultValue: "Cancelled" }),
-    } satisfies Record<ProjectTaskStateId, string>,
+    badgeLabels: projectTaskLabels.badges(t),
+    searchValues: projectTaskLabels.searchValues,
   }
 }
 

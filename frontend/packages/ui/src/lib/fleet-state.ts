@@ -4,6 +4,7 @@ import {
   type FleetInspectionOutcomeId,
   type FleetVehicleStatusId,
 } from "@lumiere/erp-shared/state-registry"
+import { fleetInspectionLabels, fleetVehicleLabels } from "@lumiere/i18n/state-labels"
 import type { FleetInspectionOutcome } from "@lumiere/query-hooks/hooks/fleet"
 import type { TFunction } from "i18next"
 
@@ -13,13 +14,17 @@ export function vehicleStatusValue(value: unknown) {
 }
 
 export function vehicleStatusLabels(t: TFunction) {
+  const labels = fleetVehicleLabels.badges(t)
   return {
-    active: t("fleet.workspace.status.active", { defaultValue: "Active" }),
-    idle: t("fleet.workspace.status.idle", { defaultValue: "Idle" }),
-    maintenance: t("fleet.workspace.status.maintenance", { defaultValue: "Maintenance" }),
-    offline: t("fleet.workspace.status.offline", { defaultValue: "Offline" }),
+    active: labels.Active,
+    idle: labels.Idle,
+    maintenance: labels.Maintenance,
+    offline: labels.Offline,
   } satisfies Record<Lowercase<FleetVehicleStatusId>, string>
 }
+
+export const vehicleStatusSearch = (query: string) =>
+  fleetVehicleLabels.searchValues(query).map((id) => id.toLowerCase())
 
 const inspectionValues = {
   Passed: "passed",
@@ -33,9 +38,13 @@ export function inspectionValue(value: unknown) {
 }
 
 export function inspectionLabels(t: TFunction) {
+  const labels = fleetInspectionLabels.badges(t)
   return {
-    passed: t("fleet.lifecycle.outcomes.passed"),
-    failed: t("fleet.lifecycle.outcomes.failed"),
-    attention_required: t("fleet.lifecycle.outcomes.attentionRequired"),
+    passed: labels.Passed,
+    failed: labels.Failed,
+    attention_required: labels.AttentionRequired,
   } satisfies Record<FleetInspectionOutcome, string>
 }
+
+export const inspectionSearch = (query: string) =>
+  fleetInspectionLabels.searchValues(query).map((id) => inspectionValues[id])

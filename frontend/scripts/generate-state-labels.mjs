@@ -18,6 +18,13 @@ export const namespaces = {
   purchaseRequisitionState: { namespace: "purchasing.purchaseAgreements" },
   expenseState: { namespace: "expenses.expenses" },
   expenseSheetState: { namespace: "expenses.expenseReports" },
+  fleetVehicleStatus: { namespace: "fleet.workspace", property: "status", camelCase: true },
+  fleetInspectionOutcome: { namespace: "fleet.lifecycle", property: "outcome", labelKey: "outcomes", camelCase: true },
+  hrLeaveState: { namespace: "hr.leaveRequests", additional: { Cancelled: "hr.leaveCancellation.cancelled" } },
+  hrContractState: { namespace: "hr.contracts" },
+  hrPayslipState: { namespace: "hr.payslips" },
+  // Changes was a legacy translation key. Only ChangesRequested is a task state.
+  projectTaskState: { namespace: "projects.tasks", ignoredKeys: ["Changes"] },
 }
 
 function term(key, packs) {
@@ -33,22 +40,28 @@ function term(key, packs) {
   return { key, translations }
 }
 
-export function collectLabels(namespace, { field, aliases, ids }, packs, property = "state") {
-  const labelKey = property === "state" ? "states" : property
+export function collectLabels(namespace, { field, aliases, ids }, packs, config = {}) {
+  const { property = "state", camelCase = false, additional = {}, ignoredKeys = [] } = config
+  const labelKey = config.labelKey ?? (property === "state" ? "states" : property)
   const choiceKey = `${property}Choices`
   const entity = namespace.split(".").reduce((object, part) => object?.[part], packs.en)
   const labels = {}
+  function add(id, key) {
+    if (!ids.includes(id) || Object.hasOwn(labels, id)) {
+      throw new Error(`Unrecognized or duplicate state label ${key}`)
+    }
+    labels[id] = term(key, packs)
+  }
   // Keep the presentation order in the English source, independent of enum order.
   for (const name of Object.keys(entity[labelKey])) {
-    const id = aliases[name] ?? name
-    if (!ids.includes(id) || Object.hasOwn(labels, id)) {
-      throw new Error(`Unrecognized or duplicate state label ${namespace}.${name}`)
-    }
-    labels[id] = term(`${namespace}.${labelKey}.${name}`, packs)
+    if (ignoredKeys.includes(name)) continue
+    const id = camelCase ? name[0].toUpperCase() + name.slice(1) : aliases[name] ?? name
+    add(id, `${namespace}.${labelKey}.${name}`)
     if (Object.hasOwn(entity[choiceKey] ?? {}, name)) {
       labels[id].choice = term(`${namespace}.${choiceKey}.${name}`, packs)
     }
   }
+  for (const [id, key] of Object.entries(additional)) add(id, key)
   for (const id of ids) {
     if (!Object.hasOwn(labels, id)) throw new Error(`Missing state label ${field}.${id}`)
   }
@@ -67,8 +80,8 @@ export function generateStateLabels({ check = false } = {}) {
   }
   const keys = new Set()
   const index = { version, domains: {} }
-  for (const [name, { namespace, property }] of Object.entries(namespaces)) {
-    index.domains[name] = collectLabels(namespace, domains[name], packs, property)
+  for (const [name, config] of Object.entries(namespaces)) {
+    index.domains[name] = collectLabels(config.namespace, domains[name], packs, config)
     for (const label of Object.values(index.domains[name].labels)) {
       keys.add(label.key)
       if (label.choice) keys.add(label.choice.key)
