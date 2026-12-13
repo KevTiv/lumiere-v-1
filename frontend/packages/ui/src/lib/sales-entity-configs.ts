@@ -1,4 +1,6 @@
 import { entityColumnLayouts } from "./entity-column-layouts"
+import { saleOrderState, type SaleOrderStateId } from "@lumiere/erp-shared/state-registry"
+import { saleOrderLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import { withReadOnlyStateBoard } from "./entity-state-board"
 import Link from "next/link"
@@ -25,16 +27,9 @@ const saleStateBadges = (t: TFunction) => ({
     ToApprove: "outline",
     Sale: "default",
     Done: "default",
-    Cancel: "destructive",
-  },
-  badgeLabels: {
-    Draft: t("sales.salesOrders.states.Draft"),
-    Sent: t("sales.salesOrders.states.Sent"),
-    ToApprove: t("sales.salesOrders.states.ToApprove"),
-    Sale: t("sales.salesOrders.states.Sale"),
-    Done: t("sales.salesOrders.states.Done"),
-    Cancel: t("sales.salesOrders.states.Cancel"),
-  },
+    Cancelled: "destructive",
+  } satisfies Record<SaleOrderStateId, string>,
+  badgeLabels: saleOrderLabels.badges(t),
 }) as const
 
 const invoiceStatusBadges = (t: TFunction) => ({
@@ -209,14 +204,11 @@ export const saleOrdersTableConfig = (
           key: "state",
           label: t("sales.salesOrders.filters.state.label"),
           type: "select",
-          options: [
-            { value: "Draft", label: t("sales.salesOrders.filters.state.options.Draft") },
-            { value: "Sent", label: t("sales.salesOrders.filters.state.options.Sent") },
-            { value: "ToApprove", label: t("sales.salesOrders.filters.state.options.ToApprove") },
-            { value: "Sale", label: t("sales.salesOrders.filters.state.options.Sale") },
-            { value: "Done", label: t("sales.salesOrders.filters.state.options.Done") },
-            { value: "Cancel", label: t("sales.salesOrders.filters.state.options.Cancel") },
-          ],
+          options: saleOrderLabels.options(t),
+          normalizeValue: (value) => {
+            const state = saleOrderState.decode(value)
+            return state.kind === "known" ? state.id : value
+          },
         },
       ],
       columns: [
@@ -238,6 +230,7 @@ export const saleOrdersTableConfig = (
           label: t("sales.salesOrders.columns.state"),
           type: "status",
           sortable: true,
+          searchValues: saleOrderLabels.searchValues,
           ...saleStateBadges(t),
         },
         {

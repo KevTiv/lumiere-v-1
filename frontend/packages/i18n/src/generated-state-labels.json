@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "domains": {
+    "saleOrderState": {
+      "field": "sale_order.state",
+      "revision": "8e7bfdcd916113104052bcf79495e1992b63bf7c3f445eb51030d1e513966ad5",
+      "labels": {
+        "Draft": {
+          "key": "sales.salesOrders.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Sent": {
+          "key": "sales.salesOrders.states.Sent",
+          "translations": {
+            "en": "Sent",
+            "fr": "Envoyé",
+            "rw": "Byoherejwe",
+            "sw": "Imetumwa"
+          }
+        },
+        "ToApprove": {
+          "key": "sales.salesOrders.states.ToApprove",
+          "translations": {
+            "en": "To Approve",
+            "fr": "À approuver",
+            "rw": "Bitegereje kwemezwa",
+            "sw": "Inasubiri kuidhinishwa"
+          }
+        },
+        "Sale": {
+          "key": "sales.salesOrders.states.Sale",
+          "translations": {
+            "en": "Confirmed",
+            "fr": "Confirmé",
+            "rw": "Byemejwe",
+            "sw": "Imethibitishwa"
+          }
+        },
+        "Done": {
+          "key": "sales.salesOrders.states.Done",
+          "translations": {
+            "en": "Done",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Cancelled": {
+          "key": "sales.salesOrders.states.Cancel",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "fiscalYearState": {
+      "field": "account_fiscal_year.state",
+      "revision": "2f1fc50c6c76c19fa47ba8b57df940000e3beb71cda9aecf85ccd62e217ba03f",
+      "labels": {
+        "Draft": {
+          "key": "accounting.entities.fiscalYears.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Running": {
+          "key": "accounting.entities.fiscalYears.states.Running",
+          "translations": {
+            "en": "Running",
+            "fr": "En cours",
+            "rw": "Birimo gukorwa",
+            "sw": "Inaendelea"
+          }
+        },
+        "Closed": {
+          "key": "accounting.entities.fiscalYears.states.Closed",
+          "translations": {
+            "en": "Closed",
+            "fr": "Clôturé",
+            "rw": "Byafunzwe",
+            "sw": "Imefungwa"
+          },
+          "choice": {
+            "key": "accounting.entities.fiscalYears.stateChoices.Closed",
+            "translations": {
+              "en": "Fiscal year closed",
+              "fr": "Exercice clôturé",
+              "rw": "Umwaka w’ibaruramari warafunzwe",
+              "sw": "Mwaka wa fedha umefungwa"
+            }
+          }
+        },
+        "Locked": {
+          "key": "accounting.entities.fiscalYears.states.Locked",
+          "translations": {
+            "en": "Locked",
+            "fr": "Verrouillé",
+            "rw": "Byafunzwe",
+            "sw": "Imefungwa"
+          },
+          "choice": {
+            "key": "accounting.entities.fiscalYears.stateChoices.Locked",
+            "translations": {
+              "en": "Changes locked",
+              "fr": "Modifications verrouillées",
+              "rw": "Nta mpinduka zemewe",
+              "sw": "Mabadiliko yamezuiwa"
+            }
+          }
+        }
+      }
+    }
+  }
+}

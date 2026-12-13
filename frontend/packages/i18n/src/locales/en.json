@@ -3226,13 +3226,7 @@
         },
         "filters": {
           "state": {
-            "label": "Status",
-            "options": {
-              "Draft": "Draft",
-              "Running": "Running",
-              "Closed": "Closed",
-              "Locked": "Locked"
-            }
+            "label": "Status"
           }
         },
         "states": {
@@ -3240,6 +3234,10 @@
           "Running": "Running",
           "Closed": "Closed",
           "Locked": "Locked"
+        },
+        "stateChoices": {
+          "Closed": "Fiscal year closed",
+          "Locked": "Changes locked"
         },
         "actions": {
           "openSelected": "Open (draft → running)",
@@ -9369,15 +9367,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Sent": "Sent",
-            "ToApprove": "To Approve",
-            "Sale": "Confirmed",
-            "Done": "Done",
-            "Cancel": "Cancelled"
-          }
+          "label": "Status"
         }
       },
       "states": {

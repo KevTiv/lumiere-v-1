@@ -6,7 +6,7 @@
  */
 
 import { firstNonNullKey, type RowValueMap } from "@lumiere/erp-shared/row-values"
-import { isInvoiceLikeMoveType } from "../accounting/invoice-to-payment"
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import { normalizedTag, rowId } from "../core/row"
 import { isPickingOpen } from "../inventory/fulfillment"
 import { isSaleOrderConfirmed } from "./order-to-cash"
@@ -57,23 +57,30 @@ function summarizeDelivery(
 }
 
 function summarizeReceivable(moves: readonly RowValueMap[]): Receivable {
-  const live = moves.filter(
-    (move) => isInvoiceLikeMoveType(firstNonNullKey(move, "moveType", "move_type")) && normalizedTag(move.state) !== "cancel",
-  )
-  const posted = (type: string) =>
-    live.filter((m) => normalizedTag(firstNonNullKey(m, "moveType", "move_type")) === type && normalizedTag(m.state) === "posted")
-  const invoices = live.filter((m) => normalizedTag(firstNonNullKey(m, "moveType", "move_type")) === "outinvoice")
-  if (invoices.length === 0) return NO_RECEIVABLE
-
-  const postedInvoices = posted("outinvoice")
-  if (postedInvoices.length === 0) return { invoice: "draft", payment: "none", outstanding: 0 }
+  let hasDraft = false
+  const postedInvoices: RowValueMap[] = []
+  const postedRefunds: RowValueMap[] = []
+  for (const move of moves) {
+    const type = normalizedTag(firstNonNullKey(move, "moveType", "move_type"))
+    if (type !== "outinvoice" && type !== "outrefund") continue
+    const state = accountMoveState.decode(move.state)
+    if (state.kind !== "known") continue
+    if (type === "outinvoice" && state.id === "Draft") hasDraft = true
+    if (state.id === "Posted") {
+      const posted = type === "outinvoice" ? postedInvoices : postedRefunds
+      posted.push(move)
+    }
+  }
+  if (postedInvoices.length === 0) {
+    return hasDraft ? { invoice: "draft", payment: "none", outstanding: 0 } : NO_RECEIVABLE
+  }
 
   const total = postedInvoices.reduce((sum, m) => sum + num(m, "amountTotal", "amount_total"), 0)
   const residual = Math.max(
     0,
     postedInvoices.reduce((sum, m) => sum + num(m, "amountResidual", "amount_residual"), 0),
   )
-  const credited = posted("outrefund").reduce((sum, m) => sum + num(m, "amountTotal", "amount_total"), 0)
+  const credited = postedRefunds.reduce((sum, m) => sum + num(m, "amountTotal", "amount_total"), 0)
   const payment: PaymentSummary =
     residual <= EPSILON ? "paid" : residual < total - EPSILON ? "partial" : "unpaid"
   return {

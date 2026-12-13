@@ -417,7 +417,7 @@ import { toast } from "sonner"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 import { useWorkflowSurface } from "@/hooks/use-workflow-surface"
 import { useInvoiceToPaymentWorkflow } from "@lumiere/query-hooks/hooks/accounting/invoice-workflow"
-import { isPaymentRegistrable, variantTag } from "@lumiere/erp-workflows"
+import { canPresentFiscalYearAction, isPaymentRegistrable, variantTag } from "@lumiere/erp-workflows"
 import { withNone } from "./tax-setup-wire"
 import {
   ASSET_TYPES,
@@ -2489,11 +2489,11 @@ function AccountingClientReady({
             label: t("accounting.entities.fiscalYears.actions.openSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => fiscalYearStateTag(row as Record<string, unknown>) === "Draft"),
+            isApplicable: (rows) => rows.some((row) => canPresentFiscalYearAction(row, "open")),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fiscalYears.actions.openSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (fiscalYearStateTag(r as Record<string, unknown>) === "Draft") {
+                if (canPresentFiscalYearAction(r, "open")) {
                   await openFiscalYear.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -2504,11 +2504,11 @@ function AccountingClientReady({
             label: t("accounting.entities.fiscalYears.actions.closeSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => fiscalYearStateTag(row as Record<string, unknown>) === "Running"),
+            isApplicable: (rows) => rows.some((row) => canPresentFiscalYearAction(row, "close")),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fiscalYears.actions.closeSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (fiscalYearStateTag(r as Record<string, unknown>) === "Running") {
+                if (canPresentFiscalYearAction(r, "close")) {
                   await closeFiscalYear.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -2520,11 +2520,11 @@ function AccountingClientReady({
             requiresSelection: true,
             selection: "multiple",
             variant: "destructive",
-            isApplicable: (rows) => rows.some((row) => fiscalYearStateTag(row as Record<string, unknown>) === "Draft"),
+            isApplicable: (rows) => rows.some((row) => canPresentFiscalYearAction(row, "delete")),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fiscalYears.actions.deleteSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (fiscalYearStateTag(r as Record<string, unknown>) === "Draft") {
+                if (canPresentFiscalYearAction(r, "delete")) {
                   await deleteFiscalYear.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -5678,8 +5678,7 @@ function AccountingClientReady({
     else if (tabId === "analytic-distribution") setAnalyticDistEdit(row)
     else if (tabId === "reconciliation-widgets") setReconciliationWidgetEdit(row)
     else if (tabId === "fiscal-years") {
-      const st = fiscalYearStateTag(row)
-      if (st === "Draft" || st === "Running") setFiscalYearEdit(row)
+      if (canPresentFiscalYearAction(row, "edit")) setFiscalYearEdit(row)
     } else if (tabId === "account-periods") {
       const st = accountPeriodStateTag(row)
       if (st === "Draft" || st === "Open") setAccountPeriodEdit(row)

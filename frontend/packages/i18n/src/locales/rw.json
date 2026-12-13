@@ -1808,13 +1808,7 @@
         },
         "filters": {
           "state": {
-            "label": "Uko bihagaze",
-            "options": {
-              "Draft": "Umushinga",
-              "Running": "Birimo gukorwa",
-              "Closed": "Byafunzwe",
-              "Locked": "Byafunzwe"
-            }
+            "label": "Uko bihagaze"
           }
         },
         "states": {
@@ -1822,6 +1816,10 @@
           "Running": "Birimo gukorwa",
           "Closed": "Byafunzwe",
           "Locked": "Byafunzwe"
+        },
+        "stateChoices": {
+          "Closed": "Umwaka w’ibaruramari warafunzwe",
+          "Locked": "Nta mpinduka zemewe"
         }
       },
       "accountPeriods": {
@@ -3410,15 +3408,7 @@
       },
       "filters": {
         "state": {
-          "label": "Uko bihagaze",
-          "options": {
-            "Draft": "Umushinga",
-            "Sent": "Byoherejwe",
-            "ToApprove": "Bitegereje kwemezwa",
-            "Sale": "Byemejwe",
-            "Done": "Byarangiye",
-            "Cancel": "Byahagaritswe"
-          }
+          "label": "Uko bihagaze"
         }
       },
       "states": {
