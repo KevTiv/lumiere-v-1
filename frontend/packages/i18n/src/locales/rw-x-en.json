@@ -318,6 +318,10 @@
     }
   },
   "purchasing": {
+    "checks": {
+      "line": "Umurongo wa order",
+      "scope": "Suzuma order, sosiyete n’inkomoko."
+    },
     "handoffs": {
       "title": "Ibyakiriwe na invoice z’abatanga ibicuruzwa",
       "bill": "Invoice y’utanga ibicuruzwa"

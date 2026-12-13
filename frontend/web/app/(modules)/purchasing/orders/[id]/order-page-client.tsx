@@ -1,5 +1,6 @@
 'use client';
 
+import { PurchaseImportChecks } from '@lumiere/ui/components/purchase-import-checks';
 import { OrderFlowActions, useOrderTabs } from '../../../../../components/order-flow-actions';
 import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
 import { useCallback, useMemo, useState } from 'react';
@@ -619,7 +620,12 @@ function PurchaseOrderPageLoaded({
           {
             id: 'overview',
             label: t('common.overview', { defaultValue: 'Overview' }),
-            content: <EntityDetail config={detailConfig} data={order} />,
+            content: (
+              <div className="space-y-(--group-gap)">
+                <EntityDetail config={detailConfig} data={order} />
+                <PurchaseImportChecks scope={scope} order={order} lines={lines} />
+              </div>
+            ),
           },
           {
             id: 'lines',
