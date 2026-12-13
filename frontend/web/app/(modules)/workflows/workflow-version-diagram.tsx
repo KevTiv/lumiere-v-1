@@ -21,6 +21,7 @@ interface WorkflowVersionDiagramProps {
   outdated: boolean
   simulation: WorkflowSimulationReference | null
   traceScope: string | null
+  visitedNodes?: ReadonlySet<string>
   t: TFunction
 }
 
@@ -38,6 +39,7 @@ export function WorkflowVersionDiagram({
   onExpandedChange,
   outdated,
   traceScope,
+  visitedNodes,
   t,
 }: WorkflowVersionDiagramProps) {
   const diagramId = useId()
@@ -51,6 +53,7 @@ export function WorkflowVersionDiagram({
     gcTime: 0,
   })
   const trace = isSuccess ? data : undefined
+  const visited = trace?.nodes ?? visitedNodes
   const graph = useMemo(
     () => workflowVersionGraph(versionId, workflowNodes, workflowEdges),
     [versionId, workflowNodes, workflowEdges],
@@ -59,13 +62,13 @@ export function WorkflowVersionDiagram({
     () => graph.nodes.map((node) => ({
       id: node.key,
       title: node.name,
-      subtitle: trace?.nodes.has(node.key)
+      subtitle: visited?.has(node.key)
         ? [kindLabel(node.kind), t("workflows.diagram.visited", { defaultValue: "Visited" })].filter(Boolean).join(" · ")
         : kindLabel(node.kind),
       column: node.column,
-      tone: trace ? (trace.nodes.has(node.key) ? "positive" : "muted") : undefined,
+      tone: visited ? (visited.has(node.key) ? "positive" : "muted") : undefined,
     })),
-    [graph.nodes, t, trace],
+    [graph.nodes, t, visited],
   )
   const edges = useMemo<RecordGraphEdge[]>(
     () => graph.edges.map(({ key, source, target, signal, hasCondition }) => ({

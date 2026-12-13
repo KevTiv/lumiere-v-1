@@ -122,7 +122,7 @@ export const workflowInstancesTableConfig = (t: TFunction): EntityViewConfig => 
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("workflows.instances.searchPlaceholder"),
-    searchKeys: ["subjectModel", "subject_model", "stateTag"],
+    searchKeys: ["id", "workflowId", "workflowVersionId", "subjectId", "subjectModel", "subject_model", "stateTag"],
     filters: [
       {
         key: "stateTag",

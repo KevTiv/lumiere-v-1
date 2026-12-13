@@ -27,7 +27,6 @@ import type {
   WorkflowSimulationInput,
 } from "@lumiere/query-hooks/hooks/workflows"
 import type {
-  CancelWorkflowOutboxParams,
   CancelWorkflowParams,
   CancelWorkflowTimerParams,
   FireWorkflowTimerParams,
@@ -42,6 +41,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { CancelRun, DeliveryProblem, PendingTimer, WorkflowRunPanel, type RunData } from "./workflow-run-panel"
+import { activeRunTarget, inRunScope, runDecisions, subjectHref } from "./workflow-run-inspection"
 import { WorkflowVersionDiagram } from "./workflow-version-diagram"
 import { workflowVersionSignals } from "./workflow-version-graph"
 import type { WorkflowSimulationReference } from "./workflow-simulation-trace"
@@ -131,7 +132,6 @@ export interface WorkflowMutationsBundle {
   migrateInstance: UseMutationResult<unknown, Error, MigrateWorkflowInstanceParams, unknown>
   fireTimer: UseMutationResult<unknown, Error, FireWorkflowTimerParams, unknown>
   cancelTimer: UseMutationResult<unknown, Error, CancelWorkflowTimerParams, unknown>
-  cancelOutbox: UseMutationResult<unknown, Error, CancelWorkflowOutboxParams, unknown>
 }
 
 export interface WorkflowsRowDialogProps {
@@ -141,7 +141,7 @@ export interface WorkflowsRowDialogProps {
   row: Record<string, unknown> | null
   t: TFunction
   mutations: WorkflowMutationsBundle
-  decisionEvents?: Record<string, unknown>[]
+  runtime: RunData
   activePlans?: Record<string, unknown>[]
   workflowNodes?: readonly WorkflowNodeReadRow[]
   workflowEdges?: readonly WorkflowEdgeReadRow[]
@@ -157,7 +157,7 @@ export function WorkflowsRowDialog({
   row,
   t,
   mutations,
-  decisionEvents = [],
+  runtime,
   activePlans = [],
   workflowNodes = [],
   workflowEdges = [],
@@ -206,11 +206,17 @@ export function WorkflowsRowDialog({
   const isPublished =
     versionStatusTag(row.status) === "Published" || row.statusTag === "Published"
   const isRetired = versionStatusTag(row.status) === "Retired" || row.statusTag === "Retired"
-  const isActive = instanceStateTag(row.state) === "Active" || row.stateTag === "Active"
+  const target = tabId === "instances" && runtime.instancesReady ? activeRunTarget(row, operatingCompanyId) : null
+  const compatiblePlans = target ? activePlans.filter(plan =>
+    inRunScope(plan, row.organizationId ?? row.organization_id, operatingCompanyId)
+    && parseStrictU64(plan.workflowId ?? plan.workflow_id) === workflowId
+    && parseStrictU64(plan.sourceWorkflowVersionId ?? plan.source_workflow_version_id) === workflowVersionId,
+  ) : []
+  const selectedPlanId = parseStrictU64(compatiblePlans.find(plan => String(plan.id) === migratePlanId)?.id)
   const signalKeys = workflowVersionSignals(workflowVersionId, workflowEdges)
-  const instanceEvents = decisionEvents
-    .filter((e) => String(e.instanceId ?? e.instance_id) === id)
-    .slice(0, 12)
+  const activity = runDecisions(row, tabId === "instances" && runtime.events.state.status === "ready" ? runtime.events.rows : [])
+  const subjectLink = tabId === "instances" && subjectId && can(subjectModel, "read") ? subjectHref(subjectModel, subjectId) : null
+  const recovery = { row, mutations, company: operatingCompanyId, onComplete: () => onOpenChange(false) }
 
   const run = async (fn: () => Promise<unknown>, close = true) => {
     setError(null)
@@ -258,7 +264,7 @@ export function WorkflowsRowDialog({
             {tabId === "versions"
               ? t("workflows.rowDialog.versionTitle", { id, defaultValue: "Version #{{id}}" })
               : tabId === "instances"
-                ? t("workflows.rowDialog.instanceTitle", { defaultValue: `Instance #${id}` })
+                ? `${t("workflows.rowDialog.instanceTitle")} #${id}`
                 : tabId === "operations"
                   ? `Timer #${id}`
                   : tabId === "deadLetters"
@@ -275,11 +281,11 @@ export function WorkflowsRowDialog({
             {tabId === "versions"
               ? "Publish, clone, simulate, or retire this version."
               : tabId === "instances"
-                ? "Cancel, inspect history, or migrate with an active plan."
+                ? t("workflowRun.inspect")
                 : tabId === "operations"
                   ? "Fire or cancel a pending timer."
                   : tabId === "deadLetters"
-                    ? "Cancel a dead-lettered or reconciliation outbox row."
+                    ? t("workflowRun.inspectDelivery")
                     : tabId === "migrations"
                       ? "Activate the plan or leave it inactive."
                       : "Workflow definition and runtime detail."}
@@ -520,8 +526,11 @@ export function WorkflowsRowDialog({
               <dl className="grid grid-cols-2 gap-2">
                 <dt className="text-muted-foreground">Subject</dt>
                 <dd>
-                  {String(row.subjectModel ?? row.subject_model ?? "—")} #
-                  {String(row.subjectId ?? row.subject_id ?? "—")}
+                  {subjectLink ? (
+                    <Link href={subjectLink} className="underline underline-offset-4" onClick={recovery.onComplete}>
+                      {subjectModel} #{String(subjectId)}
+                    </Link>
+                  ) : `${subjectModel || "—"} #${String(subjectId ?? "—")}`}
                 </dd>
                 <dt className="text-muted-foreground">State</dt>
                 <dd>{instanceStateTag(row.state) || String(row.stateTag ?? "—")}</dd>
@@ -541,7 +550,16 @@ export function WorkflowsRowDialog({
                 <dd>{String(row.revision ?? "—")}</dd>
               </dl>
 
-              {isActive && canEditInstance && workflowVersionId && subjectId && signalKeys.length > 0 ? (
+              {workflowVersionId && canReadWorkflows ? (
+                <WorkflowVersionDiagram versionId={String(workflowVersionId)} workflowNodes={workflowNodes}
+                  workflowEdges={workflowEdges} state={diagramState} expanded={diagramOpen}
+                  onExpandedChange={setDiagramOpen} outdated={false} simulation={null} traceScope={null}
+                  visitedNodes={activity.visited.size ? activity.visited : undefined} t={t} />
+              ) : null}
+              <WorkflowRunPanel {...recovery} runtime={runtime} activity={activity}
+                canManageTimers={can("workflow_timer", "write")} />
+
+              {target && canEditInstance && workflowVersionId && subjectId && signalKeys.length > 0 ? (
                 <div className="space-y-3 rounded border p-3">
                   <p className="font-medium">Signal instance</p>
                   <div className="space-y-2">
@@ -571,7 +589,7 @@ export function WorkflowsRowDialog({
                           workflowVersionId,
                           subjectModel,
                           subjectId,
-                          expectedRevision: rowNumber(row, "revision"),
+                          expectedRevision: target.expectedRevision,
                           signalKey,
                           idempotencyKey: workflowRuntimeKey(),
                           correlationId: workflowRuntimeKey(),
@@ -584,7 +602,7 @@ export function WorkflowsRowDialog({
                 </div>
               ) : null}
 
-              {isActive && canEditWorkflows ? (
+              {target && canEditWorkflows && compatiblePlans.length > 0 ? (
                 <div className="space-y-3 rounded border p-3">
                   <p className="font-medium">Migrate instance</p>
                   <div className="space-y-2">
@@ -594,7 +612,7 @@ export function WorkflowsRowDialog({
                         <SelectValue placeholder="Select plan…" />
                       </SelectTrigger>
                       <SelectContent>
-                        {activePlans.map((p) => (
+                        {compatiblePlans.map((p) => (
                           <SelectItem key={String(p.id)} value={String(p.id)}>
                             #{String(p.id)} · wf {String(p.workflowId ?? p.workflow_id)} ·{" "}
                             {String(p.sourceWorkflowVersionId ?? p.source_workflow_version_id)} →{" "}
@@ -618,13 +636,13 @@ export function WorkflowsRowDialog({
                       size="sm"
                       variant="outline"
                       data-testid="workflow-instance-preflight"
-                      disabled={!migratePlanId || mutations.preflightMigration.isPending}
+                      disabled={!selectedPlanId || mutations.preflightMigration.isPending}
                       onClick={() =>
                         void run(() =>
                           mutations.preflightMigration.mutateAsync({
-                            companyId: BigInt(companyId),
-                            planId: BigInt(Number(migratePlanId)),
-                            instanceId: BigInt(Number(id)),
+                            companyId: target.companyId,
+                            planId: selectedPlanId!,
+                            instanceId: target.instanceId,
                           }),
                         )
                       }
@@ -635,15 +653,15 @@ export function WorkflowsRowDialog({
                       size="sm"
                       data-testid="workflow-instance-migrate"
                       disabled={
-                        !migratePlanId || !migrateReason.trim() || mutations.migrateInstance.isPending
+                        !selectedPlanId || !migrateReason.trim() || mutations.migrateInstance.isPending
                       }
                       onClick={() =>
                         void run(() =>
                           mutations.migrateInstance.mutateAsync({
-                            companyId: BigInt(companyId),
-                            planId: BigInt(Number(migratePlanId)),
-                            instanceId: BigInt(Number(id)),
-                            expectedInstanceRevision: BigInt(Number(row.revision ?? 0)),
+                            companyId: target.companyId,
+                            planId: selectedPlanId!,
+                            instanceId: target.instanceId,
+                            expectedInstanceRevision: target.expectedRevision,
                             reason: migrateReason.trim(),
                             idempotencyKey: newKey("migrate"),
                             correlationId: newKey("corr"),
@@ -658,136 +676,16 @@ export function WorkflowsRowDialog({
                 </div>
               ) : null}
 
-              {isActive && canEditInstance ? (
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  data-testid="workflow-instance-cancel"
-                  onClick={() =>
-                    void run(() =>
-                      mutations.cancelWorkflow.mutateAsync({
-                        companyId: BigInt(companyId),
-                        instanceId: BigInt(id),
-                        expectedRevision: BigInt(Number(row.revision ?? 0)),
-                        reason: "Cancelled from workflows UI",
-                        idempotencyKey: newKey("cancel"),
-                        correlationId: newKey("corr"),
-                        causationId: undefined,
-                      }),
-                    )
-                  }
-                  disabled={mutations.cancelWorkflow.isPending}
-                >
-                  Cancel instance
-                </Button>
-              ) : null}
-
-              <div className="space-y-2" data-testid="workflow-instance-decision-history">
-                <p className="font-medium">Decision history</p>
-                {instanceEvents.length === 0 ? (
-                  <p className="text-muted-foreground">No decision events for this instance.</p>
-                ) : (
-                  <ul className="space-y-1 text-xs">
-                    {instanceEvents.map((ev) => (
-                      <li key={String(ev.id)} className="rounded border px-2 py-1">
-                        <span className="font-medium">
-                          {String(
-                            ev.commandKindTag ??
-                              (typeof ev.commandKind === "object" &&
-                              ev.commandKind &&
-                              "tag" in (ev.commandKind as object)
-                                ? (ev.commandKind as { tag: string }).tag
-                                : ev.command_kind ?? "event"),
-                          )}
-                        </span>
-                        {" · rev "}
-                        {String(ev.priorRevision ?? ev.prior_revision ?? "?")}→
-                        {String(ev.nextRevision ?? ev.next_revision ?? "?")}
-                        {ev.reason ? ` · ${String(ev.reason)}` : ""}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              {target && canEditInstance ? <CancelRun {...recovery} /> : null}
             </>
           ) : null}
 
-          {tabId === "operations" && can("workflow_timer", "write") ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                data-testid="workflow-timer-fire"
-                onClick={() =>
-                  void run(() =>
-                    mutations.fireTimer.mutateAsync({
-                      companyId: BigInt(companyId),
-                      timerId: BigInt(Number(id)),
-                      expectedTimerRevision: BigInt(Number(row.revision ?? 0)),
-                      expectedInstanceRevision: BigInt(
-                        Number(row.instanceRevision ?? row.instance_revision ?? 0),
-                      ),
-                      idempotencyKey: newKey("timer-fire"),
-                      correlationId: newKey("corr"),
-                      causationId: undefined,
-                    }),
-                  )
-                }
-                disabled={mutations.fireTimer.isPending}
-              >
-                Fire timer
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                data-testid="workflow-timer-cancel"
-                onClick={() =>
-                  void run(() =>
-                    mutations.cancelTimer.mutateAsync({
-                      companyId: BigInt(companyId),
-                      timerId: BigInt(Number(id)),
-                      expectedTimerRevision: BigInt(Number(row.revision ?? 0)),
-                      reason: "Cancelled from operations UI",
-                      idempotencyKey: newKey("timer-cancel"),
-                    }),
-                  )
-                }
-                disabled={mutations.cancelTimer.isPending}
-              >
-                Cancel timer
-              </Button>
-            </div>
+          {tabId === "operations" ? (
+            <PendingTimer {...recovery}
+              writable={runtime.timers.state.status === "ready" && can("workflow_timer", "write")} />
           ) : null}
 
-          {tabId === "deadLetters" ? (
-            <div className="space-y-3">
-              <dl className="grid grid-cols-2 gap-2">
-                <dt className="text-muted-foreground">Action</dt>
-                <dd>{String(row.actionKey ?? row.action_key ?? "—")}</dd>
-                <dt className="text-muted-foreground">Error</dt>
-                <dd>{String(row.errorSummary ?? row.error_summary ?? "—")}</dd>
-              </dl>
-              {can("workflow_outbox", "write") ? <Button
-                size="sm"
-                variant="destructive"
-                data-testid="workflow-outbox-cancel"
-                onClick={() =>
-                  void run(() =>
-                    mutations.cancelOutbox.mutateAsync({
-                      companyId: BigInt(companyId),
-                      outboxId: BigInt(Number(id)),
-                      expectedOutboxRevision: BigInt(Number(row.revision ?? 0)),
-                      expectedQueueRevision: BigInt(0),
-                      reason: "Cancelled from dead-letter UI",
-                      idempotencyKey: newKey("outbox-cancel"),
-                    }),
-                  )
-                }
-                disabled={mutations.cancelOutbox.isPending}
-              >
-                Cancel outbox
-              </Button> : null}
-            </div>
-          ) : null}
+          {tabId === "deadLetters" ? <DeliveryProblem row={row} /> : null}
 
           {tabId === "migrations" && canEditWorkflows ? (
             <div className="flex flex-wrap gap-2">

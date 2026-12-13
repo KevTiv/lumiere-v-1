@@ -14055,6 +14055,38 @@
       "title": "Versions"
     }
   },
+  "workflowRun": {
+    "inspect": "Review decisions, receipts and pending work.",
+    "inspectDelivery": "Review delivery evidence before taking action.",
+    "started": "Started",
+    "ended": "Ended",
+    "seconds": "{{seconds}} s",
+    "history": "Decision history",
+    "empty": "No decisions are available for this run.",
+    "revision": "Version {{version}} · rev. {{revision}}",
+    "receipt": "Receipt recorded on event #{{id}}",
+    "denied": "Authorization denied",
+    "more": "Show older decisions",
+    "unavailable": "Some run details are unavailable.",
+    "loading": "Loading run details…",
+    "reason": "Reason for cancellation",
+    "uncertain": "The change could not be confirmed. Refresh and check its status before trying again.",
+    "back": "Go back",
+    "confirm": "Confirm",
+    "timer": "Timer #{{id}} · Run #{{run}}",
+    "due": "Due",
+    "fire": "Fire timer",
+    "firePreview": "Trigger timer #{{id}} once. The next workflow step may run immediately.",
+    "cancelTimer": "Cancel timer",
+    "cancelTimerPreview": "Stop only timer #{{id}}. The run may remain waiting.",
+    "cancelRun": "Cancel run",
+    "cancelRunPreview": "Stop active steps of run #{{id}}. Completed ERP changes and external deliveries remain in effect.",
+    "deliveryRef": "Run #{{run}} · Delivery #{{id}} · Job #{{job}}",
+    "reconcile": "Delivery needs reconciliation",
+    "exhausted": "Delivery retries exhausted",
+    "verify": "The provider may have processed this action. Check its receipt against the delivery ID before any resend.",
+    "checkProvider": "Check the provider and queue job with an administrator. This delivery has stopped retrying."
+  },
   "proposals": {
     "proposals": {
       "title": "Proposals",
