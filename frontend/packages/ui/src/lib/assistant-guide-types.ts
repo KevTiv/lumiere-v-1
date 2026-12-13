@@ -1,5 +1,9 @@
 import type { ChatMessageSourceRef } from "./ai-chat-types"
 
+export function guideExportName(title: string): string {
+  return title.replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 100) || "erp-guide"
+}
+
 /** A canonical guide identity. u64 identities are strings to retain precision. */
 export interface GuideReference {
   guideId: string

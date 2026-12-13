@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { cn } from "../lib/utils"
 import type { ModuleDataState } from "../lib/module-data-state"
 import { ModuleDataNotice } from "../pages/module-data-notice"
-import { extractGuideFence, extractGuideHtmlDerivative, isSavedGuide, safeGuideHref } from "../lib/assistant-guide-types"
+import { extractGuideFence, extractGuideHtmlDerivative, guideExportName, isSavedGuide, safeGuideHref } from "../lib/assistant-guide-types"
 import type { GuideDocument, GuideDraft, GuideReference, GuideRevisionSummary } from "../lib/assistant-guide-types"
 import type { GuideReviewInput, GuideVerificationInput, GuideVerificationChoice } from "../lib/assistant-guide-types"
 import { GuideChangeReview } from "./guide-change-review"
@@ -24,6 +24,7 @@ import { GuideVerificationActions } from "./guide-verification-actions"
 export interface AssistantGuideViewerProps {
   document: GuideDraft | GuideDocument
   onAuthorizeExport?: () => Promise<void>
+  filedDocumentId?: string
   onArchive?: (draft: GuideDraft, file: File) => Promise<string>
   onSave?: (draft: GuideDraft, expectedRevision?: number) => Promise<GuideDocument | void>
   onAsk?: (question: string, draftOverride?: GuideDraft) => Promise<string | void>
@@ -74,7 +75,7 @@ export function buildGuideHtmlPreview(html: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; font-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox"><meta name="referrer" content="no-referrer"><style>body{margin:0;padding:24px;font:15px/1.7 system-ui,sans-serif;color:#202529;background:#fff;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ddd;padding:8px}pre{white-space:pre-wrap}h1,h2,h3{line-height:1.3}</style></head><body>${safe}</body></html>`
 }
 
-export function AssistantGuideViewer({ document: guide, onAuthorizeExport, onArchive, onSave, onAsk, onLoadVerificationChoices, onRequestVerification, onRecordReview, onOpenFullPage, history, historyState, onRevisionChange, onDirtyChange, moduleOptions, busy = false, verificationUnavailable = false, onRetryVerification, error, className }: AssistantGuideViewerProps) {
+export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filedDocumentId, onArchive, onSave, onAsk, onLoadVerificationChoices, onRequestVerification, onRecordReview, onOpenFullPage, history, historyState, onRevisionChange, onDirtyChange, moduleOptions, busy = false, verificationUnavailable = false, onRetryVerification, error, className }: AssistantGuideViewerProps) {
   const { t } = useTranslation()
   const id = useId()
   const [edit, setEdit] = useState(false)
@@ -85,7 +86,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, onArc
   const [reviewInput, setReviewInput] = useState(false)
   const [followUp, setFollowUp] = useState<string | null>(null)
   const [pending, setPending] = useState<"save" | "ask" | "archive" | "download" | null>(null)
-  const [archived, setArchived] = useState<{ documentId: string; markdown: string; title: string }>()
+  const [archived, setArchived] = useState<{ documentId: string; markdown: string; title: string; module: string; identity: string }>()
   const [proposal, setProposal] = useState<string>()
   const [undo, setUndo] = useState<string>()
   const [comparePrevious, setComparePrevious] = useState(false)
@@ -96,7 +97,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, onArc
   const htmlPreview = html && preview?.source === html ? preview.body : undefined
   const saved = isSavedGuide(guide)
   const invalidIdentity = "guideId" in guide && !saved
-  const identity = saved ? `${guide.guideId}:${guide.revision}` : guide.draftKey
+  const identity = JSON.stringify([guide.companyId, saved ? guide.guideId : guide.draftKey, saved ? guide.revision : null])
   const currentIdentity = useRef<string | null>(identity)
   useEffect(() => {
     currentIdentity.current = identity
@@ -108,6 +109,8 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, onArc
   const comparing = Boolean(proposal || (comparePrevious && previous))
   const disabled = busy || pending !== null || comparing
   const dirty = title !== guide.title || module !== guide.module || markdown !== guide.markdown
+  const filedId = archived && archived.identity === identity && archived.markdown === markdown &&
+    archived.title === title && archived.module === module ? archived.documentId : !dirty ? filedDocumentId : undefined
   const hasPendingInput = dirty || question.trim().length > 0 || reviewInput || Boolean(proposal)
   const moduleLabel = moduleOptions?.find((option) => option.value === guide.module)?.label ?? guideDisplayLabel(guide.module)
   const filingLabel = moduleOptions?.find((option) => option.value === module)?.label ?? guideDisplayLabel(module)
@@ -204,12 +207,12 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, onArc
     try {
       if (saved) await onAuthorizeExport?.()
       if (currentIdentity.current !== identity) return
-      const fileName = title.replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 100) || "erp-guide"
+      const fileName = guideExportName(title)
       if (action === "archive") {
         if (!onArchive) return
         const file = new File([markdown], `${fileName}.md`, { type: "text/markdown" })
         const documentId = await onArchive(currentDraft(), file)
-        if (currentIdentity.current === identity) setArchived({ documentId, markdown, title })
+        if (currentIdentity.current === identity) setArchived({ documentId, markdown, title, module, identity })
         return
       }
       const staticReport = !edit && format === "html" ? htmlPreview : undefined
@@ -312,8 +315,8 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, onArc
         </div>
       </form> : null}
       {onArchive && <div className="flex flex-wrap items-center gap-2 text-sm">
-        {archived && archived.markdown === markdown && archived.title === title
-          ? <a href={`/documents/${archived.documentId}`} target="_blank" rel="noopener noreferrer" className="text-primary underline">{t("aiChat.output.openFile")}</a>
+        {filedId && !verificationUnavailable && /^[1-9]\d{0,19}$/.test(filedId) && BigInt(filedId) <= 18446744073709551615n
+          ? <a href={`/documents/${filedId}`} target="_blank" rel="noopener noreferrer" className="text-primary underline">{t("aiChat.output.openFile")}</a>
           : <Button size="sm" variant="outline" disabled={disabled || verificationUnavailable || !title.trim() || !markdown.trim()} onClick={() => void exportFile("archive")}>{t("aiChat.output.archive")}</Button>}
       </div>}
       {canSave ? <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-muted-foreground">{t("aiChat.guide.saveScope", { defaultValue: "Save to {{module}} · current company", module: filingLabel })}</span><Button disabled={disabled || verificationUnavailable || !title.trim() || !module.trim() || !markdown.trim() || (saved && !dirty)} onClick={() => void save()}>{pending === "save" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Save className="size-4" aria-hidden="true" />}{saved ? t("aiChat.guide.saveRevision", { defaultValue: "Save new revision" }) : t("aiChat.guide.save", { defaultValue: "Save guide" })}</Button></div> : null}

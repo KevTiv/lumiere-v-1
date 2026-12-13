@@ -6,8 +6,12 @@ import type { GuideDocument } from "../lib/assistant-guide-types"
 
 const controls = vi.hoisted(() => ({
   identity: "alice", companyId: 7, params: new URLSearchParams("companyId=7"),
-  upload: vi.fn(), read: vi.fn(), history: vi.fn(), save: vi.fn(), ask: vi.fn(), push: vi.fn(), replace: vi.fn(),
+  restore: vi.fn(), upload: vi.fn(), read: vi.fn(), history: vi.fn(), save: vi.fn(), ask: vi.fn(), push: vi.fn(), replace: vi.fn(),
   t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key,
+}))
+vi.mock("../../../../web/lib/assistant-guide-archive", async (actual) => ({
+  ...(await actual<typeof import("../../../../web/lib/assistant-guide-archive")>()),
+  readFiledGuide: controls.restore,
 }))
 vi.mock("../../../../web/lib/use-managed-document-upload", () => ({
   useManagedDocumentUpload: () => ({ canCreate: true, assertCurrent: vi.fn(), submit: controls.upload }),
@@ -39,6 +43,7 @@ beforeEach(() => {
   controls.t = (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key
   controls.read.mockReset().mockResolvedValue(saved)
   controls.history.mockReset().mockResolvedValue([saved])
+  controls.restore.mockReset().mockResolvedValue(undefined)
   controls.upload.mockReset(); controls.save.mockReset(); controls.ask.mockReset(); controls.push.mockReset(); controls.replace.mockReset()
 })
 afterEach(cleanup)
@@ -209,4 +214,23 @@ it("rechecks the exact guide before filing and preserves edited Markdown until r
   expect(controls.upload.mock.calls[0]?.[0]).toMatchObject({ type: "text/markdown", name: "Original guide.md", size: 15 })
   expect(controls.upload.mock.calls[0]?.[1]).toEqual(controls.upload.mock.calls[1]?.[1])
   expect(controls.save).not.toHaveBeenCalled()
+})
+
+it("restores an authorized filed copy after reopening and hides it on edits or an actor switch", async () => {
+  controls.restore.mockResolvedValueOnce("9007199254740993")
+  const host = <AssistantGuideHost request={request} companyId={7} organizationId={1} onClose={vi.fn()} onSaved={vi.fn()} onAsk={controls.ask} />
+  const mounted = render(host)
+  const link = await screen.findByRole("link", { name: "aiChat.output.openFile" })
+  expect(link.getAttribute("href")).toBe("/documents/9007199254740993")
+  expect(controls.upload).not.toHaveBeenCalled()
+  await editGuide()
+  const content = screen.getByDisplayValue(saved.markdown)
+  fireEvent.change(content, { target: { value: "Edited" } })
+  expect(screen.queryByRole("link", { name: "aiChat.output.openFile" })).toBeNull()
+  fireEvent.change(content, { target: { value: saved.markdown } })
+  expect(screen.getByRole("link", { name: "aiChat.output.openFile" })).toBeTruthy()
+  controls.identity = "bob"
+  mounted.rerender(<AssistantGuideHost request={request} companyId={7} organizationId={1} onClose={vi.fn()} onSaved={vi.fn()} onAsk={controls.ask} />)
+  await screen.findByRole("button", { name: "aiChat.output.archive" })
+  expect(screen.queryByRole("link", { name: "aiChat.output.openFile" })).toBeNull()
 })
