@@ -84,6 +84,17 @@ const PURCHASE_ORDER_LINES: RelationSnapshotSpec = RelationSnapshotSpec {
     derived_prompt_fields: &[],
 };
 
+// Both sales creation reducers start at Draft. State is visible on the snapshot,
+// but neither CSV mappings nor action drafts may select a workflow transition.
+const SALE_ORDER_STATE: &str = "state";
+pub(crate) const SALE_ORDER_STATE_READ_ONLY: &str =
+    "New sales orders start in Draft. Leave state unset and use the order workflow to change it.";
+
+pub(crate) fn is_sale_order_state(field: &str) -> bool {
+    let field = field.trim();
+    field.eq_ignore_ascii_case(SALE_ORDER_STATE) || field.eq_ignore_ascii_case("status")
+}
+
 const SALE_ORDER: EntitySnapshotSpec = EntitySnapshotSpec {
     entity_type: "sale_order",
     api_resource: "sale-orders",
@@ -95,7 +106,7 @@ const SALE_ORDER: EntitySnapshotSpec = EntitySnapshotSpec {
     prompt_fields: &[
         "id",
         "reference",
-        "state",
+        SALE_ORDER_STATE,
         "amount_total",
         "amount_untaxed",
         "amount_tax",

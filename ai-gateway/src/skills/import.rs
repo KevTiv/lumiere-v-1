@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::harness::entity_registry::{is_sale_order_state, SALE_ORDER_STATE_READ_ONLY};
+
 const MAX_ANALYZE_HEADERS: usize = 200;
 const MAX_SAMPLE_ROWS: usize = 50;
 const MAX_PREVIEW_ROWS: usize = 100;
@@ -346,13 +348,6 @@ fn manifest(target_entity: &str) -> Option<&'static [FieldSpec]> {
                 aliases: &["total", "amount", "ordertotal"],
                 allowed_values: &[],
             },
-            FieldSpec {
-                name: "state",
-                required: false,
-                field_type: FieldType::String,
-                aliases: &["state", "status"],
-                allowed_values: &["draft", "sent", "sale", "done", "cancel"],
-            },
         ]),
         "saleorderline" | "sale_order_line" => Some(&[
             FieldSpec {
@@ -440,30 +435,40 @@ fn normalize_name(value: &str) -> String {
         .collect()
 }
 
-fn mapping_from_prior<'a>(
-    header: &str,
-    specs: &'a [FieldSpec],
-    prior_mappings: &Map<String, Value>,
-) -> Option<(&'a FieldSpec, f32)> {
-    let prior = prior_mappings.get(header)?.as_str()?;
-    let spec = specs.iter().find(|spec| spec.name == prior)?;
-    Some((spec, 0.95))
-}
-
 fn infer_mapping_for_header<'a>(
     header: &str,
     specs: &'a [FieldSpec],
-) -> Option<(&'a FieldSpec, f32)> {
-    let normalized = normalize_name(header);
-    for spec in specs {
-        if normalize_name(spec.name) == normalized {
-            return Some((spec, 0.92));
-        }
-        if spec.aliases.iter().any(|alias| *alias == normalized) {
-            return Some((spec, 0.82));
-        }
+    prior: Option<&str>,
+) -> Result<Option<(&'a FieldSpec, f32)>, String> {
+    if let Some(target) = prior {
+        return match specs.iter().find(|spec| spec.name == target) {
+            Some(spec) => Ok(Some((spec, 0.95))),
+            None => Err("Choose a supported field to replace the saved mapping.".into()),
+        };
     }
-    None
+    let normalized = normalize_name(header);
+    if let Some(spec) = specs
+        .iter()
+        .find(|spec| normalize_name(spec.name) == normalized)
+    {
+        return Ok(Some((spec, 0.92)));
+    }
+    let candidates: Vec<_> = specs
+        .iter()
+        .filter(|spec| spec.aliases.contains(&normalized.as_str()))
+        .collect();
+    match candidates.as_slice() {
+        [] => Ok(None),
+        [spec] => Ok(Some((spec, 0.82))),
+        _ => Err(format!(
+            "Choose one matching field from {}.",
+            candidates
+                .iter()
+                .map(|spec| spec.name)
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
 }
 
 fn summarize_structure(headers: &[String], sample_rows: &[Vec<String>]) -> CsvStructureSummary {
@@ -584,10 +589,30 @@ fn analyze_mapping(req: &ImportAnalyzeRequest) -> Result<ImportAnalyzeResponse, 
     let mut mappings = Vec::new();
     let mut mapped_targets = HashSet::new();
     let mut unmapped_source_columns = Vec::new();
+    let mut warnings = Vec::new();
+    let mut excluded = HashSet::new();
+    let sales = normalize_name(&req.target_entity) == "saleorder";
 
-    for header in req.headers.iter().take(MAX_ANALYZE_HEADERS) {
-        let inferred = mapping_from_prior(header, specs, &req.prior_mappings)
-            .or_else(|| infer_mapping_for_header(header, specs));
+    for (index, header) in req.headers.iter().take(MAX_ANALYZE_HEADERS).enumerate() {
+        let prior = req.prior_mappings.get(header).and_then(Value::as_str);
+        if prior == Some("__skip__") {
+            excluded.insert(header.as_str());
+            unmapped_source_columns.push(header.clone());
+            continue;
+        }
+        let suggestion = if sales && is_sale_order_state(prior.unwrap_or(header)) {
+            Err(SALE_ORDER_STATE_READ_ONLY.into())
+        } else {
+            infer_mapping_for_header(header, specs, prior)
+        };
+        let inferred = match suggestion {
+            Ok(value) => value,
+            Err(reason) => {
+                warnings.push(format!("Column {}. {reason}", index + 1));
+                excluded.insert(header.as_str());
+                None
+            }
+        };
 
         if let Some((spec, confidence)) = inferred {
             if mapped_targets.insert(spec.name) {
@@ -618,7 +643,6 @@ fn analyze_mapping(req: &ImportAnalyzeRequest) -> Result<ImportAnalyzeResponse, 
         .map(|spec| spec.name.to_string())
         .collect::<Vec<_>>();
 
-    let mut warnings = Vec::new();
     if req.headers.len() > MAX_ANALYZE_HEADERS {
         warnings.push(format!(
             "only the first {MAX_ANALYZE_HEADERS} headers were analyzed"
@@ -653,7 +677,9 @@ fn analyze_mapping(req: &ImportAnalyzeRequest) -> Result<ImportAnalyzeResponse, 
         ));
     }
 
-    let metadata_suggestions = metadata_suggestions(&unmapped_source_columns);
+    // The form applies metadata suggestions automatically. Keep unresolved fields unselected.
+    let mut metadata_suggestions = metadata_suggestions(&unmapped_source_columns);
+    metadata_suggestions.retain(|suggestion| !excluded.contains(suggestion.source_column.as_str()));
 
     let bundle = detect_import_bundle(
         &req.target_entity,
@@ -661,6 +687,7 @@ fn analyze_mapping(req: &ImportAnalyzeRequest) -> Result<ImportAnalyzeResponse, 
         &req.headers,
         &mappings,
         &unmapped_source_columns,
+        &excluded,
     );
 
     Ok(ImportAnalyzeResponse {
@@ -682,6 +709,7 @@ fn detect_import_bundle(
     headers: &[String],
     parent_mappings: &[ColumnMapping],
     unmapped_source_columns: &[String],
+    excluded: &HashSet<&str>,
 ) -> Option<ImportBundleHint> {
     let normalized = normalize_name(target_entity);
     if normalized != "saleorder" && bundle_key != Some("sale_order_bundle") {
@@ -699,7 +727,10 @@ fn detect_import_bundle(
     };
 
     for header in candidate_headers {
-        if let Some((spec, confidence)) = infer_mapping_for_header(header, line_specs) {
+        if excluded.contains(header.as_str()) {
+            continue;
+        }
+        if let Ok(Some((spec, confidence))) = infer_mapping_for_header(header, line_specs, None) {
             if mapped_line_targets.insert(spec.name) {
                 line_mappings.push(ColumnMapping {
                     source_column: (*header).clone(),
@@ -739,6 +770,9 @@ fn detect_import_bundle(
             headers
                 .iter()
                 .find(|header| {
+                    if excluded.contains(header.as_str()) {
+                        return false;
+                    }
                     let normalized_header = normalize_name(header);
                     [
                         "clientorderref",
@@ -835,6 +869,7 @@ fn preview_rows(req: &ImportPreviewRequest) -> Result<ImportPreviewResponse, Str
         .map(|spec| (spec.name, spec))
         .collect::<HashMap<_, _>>();
     let mapping = parse_mapping(&req.mapping);
+    let sales = normalize_name(&req.target_entity) == "saleorder";
     let mut header_index = HashMap::new();
     let mut duplicate_headers = HashSet::new();
     for (index, header) in req.headers.iter().enumerate() {
@@ -868,12 +903,17 @@ fn preview_rows(req: &ImportPreviewRequest) -> Result<ImportPreviewResponse, Str
                 continue;
             }
             let Some(spec) = spec_by_name.get(target.as_str()) else {
+                let read_only_state = sales && is_sale_order_state(target);
                 validation_errors.push(ImportPreviewError {
                     row_index,
                     field: target.clone(),
-                    message: "target field is not supported for this entity".to_string(),
+                    message: if read_only_state {
+                        SALE_ORDER_STATE_READ_ONLY.into()
+                    } else {
+                        "target field is not supported for this entity".into()
+                    },
                     severity: "error".to_string(),
-                    requires_correction: false,
+                    requires_correction: read_only_state,
                 });
                 continue;
             };
@@ -899,13 +939,7 @@ fn preview_rows(req: &ImportPreviewRequest) -> Result<ImportPreviewResponse, Str
                     field: target.clone(),
                     message,
                     severity: "error".to_string(),
-                    requires_correction: matches!(
-                        spec.field_type,
-                        FieldType::Number
-                            | FieldType::Integer
-                            | FieldType::Identifier
-                            | FieldType::Bool
-                    ),
+                    requires_correction: true,
                 }),
             }
         }
@@ -955,6 +989,50 @@ pub fn preview_import_mapping(req: ImportPreviewRequest) -> Result<ImportPreview
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn ambiguous_header_requires_an_explicit_field_choice() {
+        let mut request = ImportAnalyzeRequest {
+            target_entity: "contact".into(),
+            headers: vec!["Customer".into()],
+            sample_rows: vec![vec!["Acme".into()]],
+            prior_mappings: Map::new(),
+            bundle_key: None,
+        };
+        let initial = analyze_mapping(&request).unwrap();
+        assert!(initial.mappings.is_empty());
+        assert!(initial.metadata_suggestions.is_empty());
+        assert!(initial.warnings[0].contains("name, is_customer"));
+        for target in ["name", "is_customer"] {
+            request
+                .prior_mappings
+                .insert("Customer".into(), json!(target));
+            let selected = analyze_mapping(&request).unwrap();
+            assert_eq!(selected.mappings[0].target_field, target);
+        }
+    }
+
+    #[test]
+    fn invalid_controlled_words_require_correction() {
+        let preview = preview_rows(&ImportPreviewRequest {
+            target_entity: "contact".into(),
+            headers: vec!["Name".into(), "Type".into()],
+            rows: vec![
+                vec!["Acme".into(), "Société".into()],
+                vec!["Acme".into(), "company".into()],
+            ],
+            mapping: Map::from_iter([
+                ("Name".into(), json!("name")),
+                ("Type".into(), json!("type_")),
+            ]),
+            max_rows: None,
+        })
+        .unwrap();
+        assert!(!preview.rows[0].contains_key("type_"));
+        assert_eq!(preview.validation_errors.len(), 1);
+        assert!(preview.validation_errors[0].requires_correction);
+        assert_eq!(preview.rows[1]["type_"], "company");
+    }
 
     #[test]
     fn analyze_maps_common_product_headers() {

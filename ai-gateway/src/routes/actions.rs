@@ -10,6 +10,7 @@ use crate::{
     },
     ai_spend::{self, input_request_key, RequestKind, SpendReader},
     error::{AppError, AppResult},
+    harness::red_action_drafts::{validate_draft_selection, CREATE_SALE_ORDER},
     harness::snapshot::{
         fetch_authorized_live_snapshots, filter_entity_refs_by_allowed_types, ActorCredentials,
         EntityRef, LiveSnapshot,
@@ -144,7 +145,7 @@ const ACTION_CATALOG: &[ActionCatalogEntry] = &[
         keywords: &["task", "todo", "follow up", "follow-up", "remind"],
     },
     ActionCatalogEntry {
-        reducer_name: "create_sale_order",
+        reducer_name: CREATE_SALE_ORDER,
         elevated: true,
         param_fields: &[
             "company_id",
@@ -284,11 +285,9 @@ pub(crate) fn parse_llm_drafts(
             continue;
         };
 
-        let params = sanitize_draft_params(
-            entry,
-            req.company_id,
-            raw_draft.get("params_json").unwrap_or(&Value::Null),
-        );
+        let raw_params = raw_draft.get("params_json").unwrap_or(&Value::Null);
+        validate_draft_selection(entry.reducer_name, raw_params)?;
+        let params = sanitize_draft_params(entry, req.company_id, raw_params);
         let mut warnings = raw_draft
             .get("warnings")
             .and_then(Value::as_array)
@@ -1162,6 +1161,28 @@ mod tests {
             Some("Follow up")
         );
         assert!(params.get("unexpected").is_none());
+    }
+
+    #[test]
+    fn generated_sale_order_cannot_silently_discard_a_requested_state() {
+        let req = ActionDraftRequest {
+            org_id: Some(1),
+            company_id: 42,
+            query: "create an order".into(),
+            ui_context: None,
+            allowed_reducers: vec![CREATE_SALE_ORDER.into()],
+            allowed_entity_types: Vec::new(),
+            agent_id: None,
+            team_member_id: None,
+            stdb_token: "token".into(),
+            identity_hex: "actor".into(),
+        };
+        let entries = allowed_catalog_entries(&req.allowed_reducers).unwrap();
+        let raw = json!({"drafts": [{
+            "reducer_name": CREATE_SALE_ORDER,
+            "params_json": {"partner_id": 7, "state": "Confirmé"}
+        }]});
+        assert!(parse_llm_drafts(&req, &entries, &raw).is_err());
     }
 
     #[test]

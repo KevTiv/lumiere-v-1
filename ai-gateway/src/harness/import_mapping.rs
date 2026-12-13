@@ -272,6 +272,44 @@ mod tests {
     }
 
     #[test]
+    fn sales_state_is_read_only_even_with_a_saved_mapping() {
+        let mut input: ImportMappingInput = serde_json::from_value(serde_json::json!({
+            "targetEntity": "sale_order",
+            "headers": ["Customer", "Status", "Legacy"],
+            "sampleRows": [["17", "Confirmé", "sale"]],
+            "priorMappings": {"Legacy": "state"}
+        }))
+        .unwrap();
+        let analysis = run_import_mapping(1, "tester", input.clone(), 1, PolicyEngine::default())
+            .expect("analyze");
+        assert_eq!(
+            analysis.payload["mappings"][0]["target_field"],
+            "partner_id"
+        );
+        assert_eq!(analysis.payload["mappings"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            analysis.payload["metadata_suggestions"],
+            serde_json::json!([])
+        );
+        assert_eq!(analysis.payload["warnings"].as_array().unwrap().len(), 2);
+
+        input.mapping = Some(Map::from_iter([
+            ("Customer".into(), Value::from("partner_id")),
+            ("Legacy".into(), Value::from("state")),
+        ]));
+        let preview = compute_import_mapping(&input).expect("stale mapping");
+        assert_eq!(preview["rows"][0], serde_json::json!({"partner_id": "17"}));
+        assert_eq!(preview["validation_errors"][0]["requires_correction"], true);
+        input
+            .mapping
+            .as_mut()
+            .unwrap()
+            .insert("Legacy".into(), Value::from("__skip__"));
+        let corrected = compute_import_mapping(&input).expect("reviewed mapping");
+        assert_eq!(corrected["validation_errors"], serde_json::json!([]));
+    }
+
+    #[test]
     fn a_safe_preview_sample_cannot_replace_a_supplied_csv_for_inspection() {
         let input = ImportMappingInput {
             target_entity: "contact".into(),
