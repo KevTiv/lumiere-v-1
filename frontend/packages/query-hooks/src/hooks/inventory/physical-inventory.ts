@@ -250,6 +250,23 @@ export function useCreateCycleCountPlan(
   });
 }
 
+export function usePauseCountRotation(organizationId: bigint, companyId: bigint) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ cycleCountId, paused }: { cycleCountId: bigint; paused: boolean }) => {
+      if (companyId <= 0n || cycleCountId <= 0n) throw new Error('Invalid cycle count scope');
+      const { urlPath, init } = stdbBffCommandPost('set_cycle_count_rotation_paused', {
+        companyId, cycleCountId, paused,
+      });
+      const response = await apiFetch(urlPath, init);
+      if (!response.ok) throw workflowErrorFromResponse(response.status, await response.text().catch(() => ''), 'Could not change rotation');
+    },
+    onSettled: () => qc.invalidateQueries({
+      queryKey: ['stock-cycle-counts', rqBigIntKey(organizationId)],
+    }),
+  });
+}
+
 export function useStartCycleCountSession(
   organizationId: bigint,
   companyId?: bigint,

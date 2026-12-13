@@ -5959,6 +5959,16 @@
   },
   "inventory": {
     "countPlan": {
+      "automate": "Teganya inyibutsa n’ibarura risubirwamo",
+      "policy": "Ushinzwe ibarura ahabwa inyibutsa muri porogaramu ku isaha yatoranyijwe. Niba ibarura rigifunguye nyuma y’amasaha 24, nawe uributswa. Iyo ibarura ryemejwe burundu, hategurwa irikurikira. Impinduka ku bubiko zigomba kubanza gusuzumwa.",
+      "at": "Isaha yo kwibutsa",
+      "zone": "Akarere k’isaha (IANA)",
+      "occurrences": "Umubare w’amabarura kuri buri tsinda, harimo irya mbere (1–12)",
+      "requirements": "Hitamo umuntu, ibarura rya buri munsi, buri cyumweru cyangwa buri kwezi, isaha n’akarere k’isaha bikwiye, n’amabarura 1 kugeza kuri 12.",
+      "rotations": "Amabarura ateganyijwe",
+      "pause": "Hagarika by’agateganyo",
+      "resume": "Komeza",
+      "localDate": "Itariki y’ibarura rya mbere (isaha y’aho uri)",
       "location": "Ibicuruzwa byose aho bibikwa hamwe",
       "product": "Ibicuruzwa byatoranyijwe",
       "category": "Ibyiciro by’ibicuruzwa",

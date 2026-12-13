@@ -1545,6 +1545,8 @@
     "review_pos_session_close": "erp.review_pos_session_close",
     "queue_project_delivery": "erp.queue_project_delivery",
     "claim_project_delivery": "erp.claim_project_delivery",
-    "record_project_delivery": "erp.record_project_delivery"
+    "record_project_delivery": "erp.record_project_delivery",
+    "dispatch_cycle_count_rotation": "erp.dispatch_cycle_count_rotation",
+    "set_cycle_count_rotation_paused": "erp.set_cycle_count_rotation_paused"
   }
 }

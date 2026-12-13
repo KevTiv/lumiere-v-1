@@ -5,11 +5,16 @@ import { useTranslation } from "@lumiere/i18n"
 import { Button, Input, Label } from "@lumiere/ui"
 import { getRowField } from "@lumiere/erp-shared/row-values"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
-import { useCreateCycleCountPlan } from "@lumiere/query-hooks/hooks/inventory"
+import { useCreateCycleCountPlan, usePauseCountRotation } from "@lumiere/query-hooks/hooks/inventory"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { apiFetch } from "@/lib/query-fetch"
 import { fetchStoredDashboardResource } from "@/hooks/stored-dashboard-resource"
-import { availabilitySourceState, useAvailabilitySource, type AvailabilityScope } from "./use-availability-source"
+import { scheduleFor, validSettings } from "./cycle-count-schedule"
+import {
+  availabilitySourceState,
+  useAvailabilitySource,
+  type AvailabilityScope,
+} from "./use-availability-source"
 import {
   countFrequencies,
   countModes,
@@ -91,7 +96,9 @@ function Choices({
               type="checkbox"
               checked={value.includes(row.value)}
               onChange={(event) =>
-                onChange(event.target.checked ? [...value, row.value] : value.filter((id) => id !== row.value))
+                onChange(
+                  event.target.checked ? [...value, row.value] : value.filter((id) => id !== row.value),
+                )
               }
             />
             <span className="truncate">{row.label}</span>
@@ -137,6 +144,10 @@ export function CycleCountPlanner({
   const [start, setStart] = useState("")
   const [days, setDays] = useState("7")
   const [limit, setLimit] = useState("2")
+  const [repeat, setRepeat] = useState(false)
+  const [time, setTime] = useState("08:00")
+  const [zone, setZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")
+  const [occurrences, setOccurrences] = useState("2")
   const [weekdays, setWeekdays] = useState(true)
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState("")
@@ -148,13 +159,24 @@ export function CycleCountPlanner({
   const ready = availabilitySourceState([history]).status === "ready"
   const create = useCreateCycleCountPlan(scope.organizationId, scope.companyId)
 
+  const pause = usePauseCountRotation(scope.organizationId, scope.companyId)
+  const schedule = rotation && repeat ? { time, zone, remaining: Number(occurrences), weekdays } : undefined
+  const existing =
+    ready && rotation && allowed
+      ? (history.data?.rows ?? []).flatMap((row) => {
+          const active = scheduleFor(row, scope)
+          return active ? [active] : []
+        })
+      : []
   const preview = useMemo(() => {
     if (!rotation || !ready || !history.data) return null
     return previewRotation({
       locations: places,
       products: products.filter((option) => items.includes(option.value)),
       counts: history.data.rows.filter(
-        (row) => parseStrictU64(getRowField(row, "organizationId")) === scope.organizationId,
+        (row) =>
+          parseStrictU64(getRowField(row, "organizationId")) === scope.organizationId &&
+          parseStrictU64(getRowField(row, "companyId")) === scope.companyId,
       ),
       start,
       days: Number(days),
@@ -167,6 +189,7 @@ export function CycleCountPlanner({
     ready,
     history.data,
     scope.organizationId,
+    scope.companyId,
     places,
     products,
     items,
@@ -183,6 +206,10 @@ export function CycleCountPlanner({
       : []
   const valid =
     allowed &&
+    (!schedule ||
+      (validSettings(schedule) &&
+        owner.startsWith("user/") &&
+        ["daily", "weekly", "monthly"].includes(frequency))) &&
     batches.length > 0 &&
     batches.length <= 50 &&
     (!start || start >= today) &&
@@ -226,6 +253,7 @@ export function CycleCountPlanner({
             owner,
             percentage,
             tolerance,
+            schedule,
           },
           [request.current, batch.locationId, batch.due].join("/"),
           t("inventory.countPlan.invalid"),
@@ -258,7 +286,10 @@ export function CycleCountPlanner({
   }
 
   return (
-    <fieldset disabled={progress !== null} className="min-w-0 space-y-3 rounded-lg border p-(--panel-padding)">
+    <fieldset
+      disabled={progress !== null || pause.isPending}
+      className="min-w-0 space-y-3 rounded-lg border p-(--panel-padding)"
+    >
       <h3 className="font-medium">{t("inventory.cycleCountWizard.stepPlan")}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <Choice
@@ -267,6 +298,7 @@ export function CycleCountPlanner({
           value={mode}
           options={countModes.map((value) => ({ value, label: t(`inventory.countPlan.${value}`) }))}
           onChange={(value) => {
+            setRepeat(false)
             setMode(value as CountMode)
             setItems([])
             setGroups([])
@@ -301,7 +333,9 @@ export function CycleCountPlanner({
           onChange={(value) => setOwner(value === "unassigned" ? "" : value)}
         />
         <div className="space-y-1">
-          <Label htmlFor="cc-due">{t("inventory.countPlan.due")}</Label>
+          <Label htmlFor="cc-due">
+            {t(schedule ? "inventory.countPlan.localDate" : "inventory.countPlan.due")}
+          </Label>
           <Input
             id="cc-due"
             type="date"
@@ -345,6 +379,43 @@ export function CycleCountPlanner({
         </div>
         {rotation && (
           <>
+            <label className="flex items-center gap-2 sm:col-span-2">
+              <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
+              {t("inventory.countPlan.automate")}
+            </label>
+            {repeat && (
+              <>
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  {t("inventory.countPlan.policy")}
+                </p>
+                <label className="space-y-1">
+                  {t("inventory.countPlan.at")}
+                  <Input type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
+                </label>
+                <label className="space-y-1">
+                  {t("inventory.countPlan.zone")}
+                  <Input required value={zone} onChange={(e) => setZone(e.target.value)} />
+                </label>
+                <label className="space-y-1">
+                  {t("inventory.countPlan.occurrences")}
+                  <Input
+                    type="number"
+                    min={1}
+                    max={12}
+                    required
+                    value={occurrences}
+                    onChange={(e) => setOccurrences(e.target.value)}
+                  />
+                </label>
+                {(!owner.startsWith("user/") ||
+                  !["daily", "weekly", "monthly"].includes(frequency) ||
+                  (schedule && !validSettings(schedule))) && (
+                  <p role="status" className="text-amber-700">
+                    {t("inventory.countPlan.requirements")}
+                  </p>
+                )}
+              </>
+            )}
             <div className="space-y-1">
               <Label htmlFor="cc-limit">{t("inventory.countPlan.capacity")}</Label>
               <Input
@@ -368,7 +439,11 @@ export function CycleCountPlanner({
               />
             </div>
             <label className="flex items-center gap-2 sm:col-span-2">
-              <input type="checkbox" checked={weekdays} onChange={(event) => setWeekdays(event.target.checked)} />
+              <input
+                type="checkbox"
+                checked={weekdays}
+                onChange={(event) => setWeekdays(event.target.checked)}
+              />
               {t("inventory.countPlan.weekdays")}
             </label>
             <Choices
@@ -390,7 +465,9 @@ export function CycleCountPlanner({
                 onChange={(value) => {
                   const category = value === "all" ? "" : value
                   setProductClass(category)
-                  setItems(category ? products.filter((p) => p.category === category).map((p) => p.value) : [])
+                  setItems(
+                    category ? products.filter((p) => p.category === category).map((p) => p.value) : [],
+                  )
                 }}
               />
             )}
@@ -413,7 +490,54 @@ export function CycleCountPlanner({
       </div>
       {rotation && (
         <div className="space-y-2 rounded-md bg-muted/40 p-3 text-xs">
-          <p>{t("inventory.countPlan.preview")}</p>
+          {!!existing.length && (
+            <details>
+              <summary className="cursor-pointer font-medium">
+                {t("inventory.countPlan.rotations")} ({existing.length})
+              </summary>
+              <ul className="max-h-48 divide-y overflow-y-auto">
+                {existing.map(({ id, paused, time, zone, remaining }) => (
+                  <li key={String(id)} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span>
+                      #{String(id)} · {time} · {zone} · ×{remaining}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={pause.isPending}
+                      onClick={async () => {
+                        try {
+                          setError("")
+                          assertCurrent()
+                          await pause.mutateAsync({ cycleCountId: id, paused: !paused })
+                          assertCurrent()
+                          const state = await history.refetch()
+                          assertCurrent()
+                          if (
+                            !state.isSuccess ||
+                            !state.data.complete ||
+                            !state.data.rows.some((row) => {
+                              const refreshed = scheduleFor(row, scope)
+                              return refreshed?.id === id && refreshed.paused === !paused
+                            })
+                          )
+                            throw new Error(t("inventory.countPlan.unverified"))
+                        } catch (reason) {
+                          setError(
+                            reason instanceof Error ? reason.message : t("inventory.countPlan.unverified"),
+                          )
+                        }
+                      }}
+                    >
+                      {t(paused ? "inventory.countPlan.resume" : "inventory.countPlan.pause")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {!repeat && <p>{t("inventory.countPlan.preview")}</p>}
           {!ready && progress === null && <p role="status">{t("inventory.countPlan.history")}</p>}
           {preview && (
             <>

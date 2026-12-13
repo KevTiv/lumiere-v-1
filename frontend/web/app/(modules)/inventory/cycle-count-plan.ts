@@ -7,6 +7,13 @@ import { optionalIdentityFromForm } from "@lumiere/erp-shared/create-params-help
 import { identityHex } from "@lumiere/query-hooks/hooks/identity-hex"
 import { unwrapEntityValue } from "@lumiere/ui/lib/entity-row-values"
 import { cycleCountId, cycleCountQuantity } from "./cycle-count-input"
+import {
+  scheduleFor,
+  scheduledRequest,
+  scheduleRequest,
+  validSettings,
+  type RotationSettings,
+} from "./cycle-count-schedule"
 import { planningProducts } from "./stock-availability-selection"
 import type { AvailabilityScope } from "./use-availability-source"
 
@@ -31,11 +38,16 @@ export function inCountCompany(row: QueryRow, scope: AvailabilityScope) {
   )
 }
 
-export function countProducts(products: QueryRows, units: QueryRows, scope: AvailabilityScope): CountProduct[] {
+export function countProducts(
+  products: QueryRows,
+  units: QueryRows,
+  scope: AvailabilityScope,
+): CountProduct[] {
   const rows = new Map(products.map((row) => [String(row.id), row]))
   return planningProducts(products, units, scope).flatMap((option) => {
     const row = rows.get(option.value)
-    if (!row || !["product", "storable", "consumable", "consu"].includes(String(row.type ?? row.type_))) return []
+    if (!row || !["product", "storable", "consumable", "consu"].includes(String(row.type ?? row.type_)))
+      return []
     const category = parseStrictU64(getRowField(row, "categId"))
     if (!category) return []
     const priority = Number(row.priority)
@@ -251,6 +263,7 @@ export function prepareCountPlan(
     owner: string
     percentage: string
     tolerance: string
+    schedule?: RotationSettings
   },
   request: string,
   message: string,
@@ -259,6 +272,11 @@ export function prepareCountPlan(
   const teamId = form.owner.startsWith("team/") ? cycleCountId(form.owner.slice(5), message) : undefined
   const tolerancePercentage = cycleCountQuantity(form.percentage, message)
   if (
+    (form.schedule &&
+      (!validSettings(form.schedule) ||
+        form.mode !== "rotation" ||
+        !userId ||
+        !["daily", "weekly", "monthly"].includes(form.frequency))) ||
     (form.owner && !userId && !teamId) ||
     tolerancePercentage > 100 ||
     (batch.due && !validDay(batch.due)) ||
@@ -278,7 +296,7 @@ export function prepareCountPlan(
     productCategoryIds: batch.categories.map((id) => cycleCountId(id, message)),
     reason: undefined,
     notes: undefined,
-    metadata: "count-request:" + request,
+    metadata: scheduleRequest(request, form.schedule),
   }
   return { locationId: cycleCountId(batch.locationId, message), params }
 }
@@ -293,7 +311,7 @@ export function verifiedPlanId(
     (row) =>
       parseStrictU64(getRowField(row, "organizationId")) === scope.organizationId &&
       parseStrictU64(getRowField(row, "companyId")) === scope.companyId &&
-      unwrapEntityValue(row.metadata) === params.metadata,
+      String(unwrapEntityValue(row.metadata)).split("\n", 1)[0] === params.metadata,
   )
   if (matches.length !== 1) return
   const row = matches[0]!
@@ -301,6 +319,7 @@ export function verifiedPlanId(
   if (
     !filter ||
     row.state !== "draft" ||
+    (scheduledRequest(params.metadata) && !scheduleFor(row, scope)) ||
     (params.name && row.name !== params.name) ||
     parseStrictU64(getRowField(row, "locationId")) !== locationId ||
     getRowField(row, "countBy") !== params.countBy ||

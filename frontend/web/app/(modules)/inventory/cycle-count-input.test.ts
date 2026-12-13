@@ -18,6 +18,7 @@ import {
   verifiedPlanId,
   type CountProduct,
 } from "./cycle-count-plan";
+import { scheduleFor } from "./cycle-count-schedule";
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json";
 
 const message = "Invalid count";
@@ -241,10 +242,19 @@ test("six plans cover two locations and twelve pairs once across three days", ()
     nextCountDate: batch.due,
   }));
   for (const start of ["2027-01-04", "2027-02-04"]) {
-    const replay = previewRotation({ ...rotation, locations: [...rotation.locations], start, counts: drafts });
+    const replay = previewRotation({
+      ...rotation,
+      locations: [...rotation.locations],
+      start,
+      counts: drafts,
+    });
     assert.deepEqual(replay, { batches: [], blocked: 12, overflow: 0, upcoming: 0 });
   }
-  const retry = previewRotation({ ...rotation, locations: [...rotation.locations], counts: drafts.slice(0, 2) });
+  const retry = previewRotation({
+    ...rotation,
+    locations: [...rotation.locations],
+    counts: drafts.slice(0, 2),
+  });
   assert.deepEqual(retry?.batches, plan.batches.slice(2));
 });
 
@@ -280,4 +290,78 @@ test("rotation respects working days, priority, capacity, open scopes and verifi
     previewRotation({ ...rotation, locations: ["9"], counts: [{ locationId: "9", state: "draft" }] }),
     null,
   );
+});
+
+const settings = { zone: "Africa/Kigali", time: "08:00", remaining: 3, weekdays: true };
+const assigned = {
+  name: "Weekly",
+  mode: "rotation",
+  frequency: "weekly",
+  owner: "user/" + "ab".repeat(32),
+  percentage: "5",
+  tolerance: "0",
+  schedule: settings,
+} as const;
+const batch = { locationId: "8", products: ["5"], categories: [], due: "2027-01-04" };
+
+test("scheduling requires explicit opt-in, a person, a valid local clock and a bounded cadence", () => {
+  const manual = prepareCountPlan(batch, { ...assigned, schedule: undefined }, "proof", message);
+  assert.equal(manual.params.metadata, "count-request:proof");
+  for (const change of [
+    { owner: "" },
+    { owner: "team/8" },
+    { frequency: "yearly" },
+    { mode: "product" },
+  ] as const) {
+    assert.throws(() => prepareCountPlan(batch, { ...assigned, ...change }, "proof", message));
+  }
+  for (const change of [
+    { time: "24:00" },
+    { time: "08:60" },
+    { zone: "Bogus" },
+    { remaining: 0 },
+    { remaining: 13 },
+    { remaining: 1.2 },
+  ]) {
+    const schedule = { ...settings, ...change };
+    assert.throws(() => prepareCountPlan(batch, { ...assigned, schedule }, "proof", message));
+  }
+});
+
+test("only complete server receipts verify scheduled drafts and expose current rotation controls", () => {
+  const plan = prepareCountPlan(batch, assigned, "proof/8/2027-01-04", message);
+  const receipt = {
+    due: Date.parse("2027-01-04T06:00:00Z") * 1000,
+    paused: false,
+    notified: null,
+    escalated: null,
+    successor: null,
+  };
+  const metadata = (fields = {}) => plan.params.metadata + "\n" + JSON.stringify({ ...receipt, ...fields });
+  const row = {
+    ...plan.params,
+    id: "90071992547409932",
+    organizationId: 1,
+    companyId: 2,
+    locationId: 8,
+    state: "draft",
+    userId: "ab".repeat(32),
+    metadata: metadata(),
+    nextCountDate: "2027-01-04T00:00:00Z",
+  };
+  assert.equal(verifiedPlanId([row], scope, plan), row.id);
+  assert.equal(verifiedPlanId([{ ...row, metadata: plan.params.metadata }], scope, plan), undefined);
+  assert.equal(scheduleFor(row, scope)?.id, BigInt(row.id));
+  assert.equal(scheduleFor({ ...row, metadata: metadata({ paused: true }) }, scope)?.paused, true);
+  assert.equal(scheduleFor({ ...row, state: "posted" }, scope)?.remaining, 3);
+  for (const change of [
+    { metadata: metadata({ successor: 4 }) },
+    { metadata: metadata({ due: null }) },
+    { metadata: row.metadata + "\nextra" },
+    { metadata: "count-request:proof" },
+    { companyId: 3 },
+    { organizationId: 2 },
+    { state: "cancelled" },
+  ])
+    assert.equal(scheduleFor({ ...row, ...change }, scope), undefined);
 });

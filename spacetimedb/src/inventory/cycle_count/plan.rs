@@ -250,7 +250,9 @@ pub(super) fn validate(
             .filter(location)
             .filter(|row| row.organization_id == org && row.company_id == company)
         {
-            if request.is_some() && other.metadata.as_deref() == request {
+            if request.is_some()
+                && other.metadata.as_deref().and_then(|raw| raw.lines().next()) == request
+            {
                 return Err("count request already saved; reopen the existing plan".into());
             }
             if !rotation || other.state == "cancelled" {

@@ -6559,6 +6559,16 @@
   },
   "inventory": {
     "countPlan": {
+      "automate": "Schedule reminders and repeat counts",
+      "policy": "Each draft gets one in-app reminder at the chosen local time. If the count is still open 24 hours later, you get a reminder. Posting a count creates the next draft. Stock changes always require review.",
+      "at": "Reminder time",
+      "zone": "Time zone (IANA)",
+      "occurrences": "Counts per batch, including the first (1–12)",
+      "requirements": "Select a person, a daily, weekly or monthly interval, a valid local time and time zone, and 1–12 counts.",
+      "rotations": "Scheduled counts",
+      "pause": "Pause",
+      "resume": "Resume",
+      "localDate": "First count date (local)",
       "location": "All products at one location",
       "product": "Selected products",
       "category": "Product categories",

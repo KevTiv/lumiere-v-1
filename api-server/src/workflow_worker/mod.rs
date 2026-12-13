@@ -9,6 +9,7 @@
 //! gate real HTTP delivery (fail-closed action allowlist when webhook is set).
 
 mod adapter;
+mod cycle_counts;
 mod outbox;
 #[cfg(test)]
 mod tests;
@@ -64,9 +65,24 @@ pub async fn serve() -> anyhow::Result<()> {
     let worker_ready = ready.clone();
     let worker_shutdown = shutting_down.clone();
     tokio::spawn(async move {
+        let mut rotation_cursor = 0;
+        let mut next_rotation_poll = 0;
         loop {
             if worker_shutdown.load(Ordering::Relaxed) {
                 break;
+            }
+            if now_micros() >= next_rotation_poll {
+                next_rotation_poll = now_micros().saturating_add(60_000_000);
+                if let Err(error) = cycle_counts::dispatch(
+                    &worker_state,
+                    &worker_source_stdb,
+                    &worker_shutdown,
+                    &mut rotation_cursor,
+                )
+                .await
+                {
+                    tracing::warn!(%error, "cycle count discovery failed");
+                }
             }
             match process_cycle(&worker_state, &worker_source_stdb, &worker_shutdown).await {
                 Ok(_) => worker_ready.store(true, Ordering::Relaxed),

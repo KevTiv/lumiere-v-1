@@ -5293,6 +5293,16 @@
       "name": "record_project_delivery",
       "exposure": "denied",
       "reason": "spacetimedb/src/projects/psa_advanced.rs: active project worker records an immutable receipt or requests review against a matching claim."
+    },
+    {
+      "name": "dispatch_cycle_count_rotation",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/inventory/cycle_count/rotation.rs: the registered workflow worker rechecks scope and due receipts before each effect"
+    },
+    {
+      "name": "set_cycle_count_rotation_paused",
+      "exposure": "session",
+      "reason": "spacetimedb/src/inventory/cycle_count/rotation.rs: the authorized count planner sets explicit pause state on a single company-scoped batch"
     }
   ]
 }

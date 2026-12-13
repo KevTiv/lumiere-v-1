@@ -3479,6 +3479,26 @@
       "evidence": "spacetimedb/src/projects/psa_advanced.rs: active project worker records an immutable receipt or requests review against a matching claim.",
       "idempotency": "request_guarded",
       "semantic_kind": "operator"
+    },
+    "dispatch_cycle_count_rotation": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/inventory/cycle_count/rotation.rs: the registered workflow worker rechecks scope and due receipts before each effect",
+      "idempotency": "state_guarded",
+      "semantic_kind": "operator"
+    },
+    "set_cycle_count_rotation_paused": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/inventory/cycle_count/rotation.rs: the authorized count planner sets explicit pause state on a single company-scoped batch",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
     }
   },
   "version": 1

@@ -5665,6 +5665,16 @@
   },
   "inventory": {
     "countPlan": {
+      "automate": "Panga vikumbusho na hesabu za kurudiwa",
+      "policy": "Mhusika atapata kikumbusho kimoja kwenye programu kwa saa ya eneo iliyochaguliwa. Hesabu ikibaki wazi baada ya saa 24, utapata kikumbusho. Kuthibitisha hesabu kwenye daftari huunda rasimu inayofuata. Mabadiliko ya stoo yanahitaji ukaguzi kila wakati.",
+      "at": "Saa ya kikumbusho",
+      "zone": "Ukanda wa saa (IANA)",
+      "occurrences": "Hesabu kwa kundi, pamoja na ya kwanza (1–12)",
+      "requirements": "Chagua mtu, kipindi cha kila siku, wiki au mwezi, saa na ukanda wa saa unaofaa, na hesabu 1 hadi 12.",
+      "rotations": "Hesabu zilizopangwa",
+      "pause": "Sitisha",
+      "resume": "Endelea",
+      "localDate": "Tarehe ya hesabu ya kwanza (saa ya eneo)",
       "location": "Bidhaa zote katika eneo moja",
       "product": "Bidhaa zilizochaguliwa",
       "category": "Makundi ya bidhaa",

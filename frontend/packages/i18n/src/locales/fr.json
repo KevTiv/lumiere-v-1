@@ -6431,6 +6431,16 @@
   },
   "inventory": {
     "countPlan": {
+      "automate": "Planifier les rappels et les comptages récurrents",
+      "policy": "La personne désignée reçoit un rappel dans l’application à l’heure locale choisie. Si le comptage reste ouvert après 24 h, vous recevez un rappel. La comptabilisation du comptage crée le prochain brouillon. Toute modification du stock nécessite une vérification.",
+      "at": "Heure du rappel",
+      "zone": "Fuseau horaire (IANA)",
+      "occurrences": "Comptages par lot, premier inclus (1 à 12)",
+      "requirements": "Choisissez une personne, une fréquence quotidienne, hebdomadaire ou mensuelle, une heure locale et un fuseau valides et 1 à 12 comptages.",
+      "rotations": "Comptages planifiés",
+      "pause": "Suspendre",
+      "resume": "Reprendre",
+      "localDate": "Date du premier comptage (heure locale)",
       "location": "Tous les produits d’un emplacement",
       "product": "Produits sélectionnés",
       "category": "Catégories de produits",

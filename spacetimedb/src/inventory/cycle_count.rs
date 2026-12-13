@@ -18,6 +18,7 @@ use crate::inventory::stock_correction::{
 use serde_json;
 
 mod plan;
+mod rotation;
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
@@ -180,7 +181,27 @@ pub fn create_cycle_count_plan(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "stock_cycle_count", "create")?;
 
+    insert_plan(
+        ctx,
+        organization_id,
+        company_id,
+        location_id,
+        params,
+        ctx.sender(),
+    )
+    .map(|_| ())
+}
+
+fn insert_plan(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    location_id: u64,
+    mut params: CreateCycleCountPlanParams,
+    actor: Identity,
+) -> Result<u64, String> {
     plan::validate(ctx, organization_id, company_id, location_id, &params)?;
+    rotation::prepare(ctx, organization_id, company_id, actor, &mut params)?;
     let plan_name = params
         .name
         .unwrap_or_else(|| format!("Cycle Count @ {}", location_id));
@@ -213,7 +234,7 @@ pub fn create_cycle_count_plan(
         line_ids: vec![],
         reason: params.reason,
         notes: params.notes,
-        created_by: ctx.sender(),
+        created_by: actor,
         created_at: ctx.timestamp,
         updated_at: ctx.timestamp,
         metadata: params.metadata,
@@ -243,7 +264,7 @@ pub fn create_cycle_count_plan(
         },
     )?;
 
-    Ok(())
+    Ok(cycle.id)
 }
 
 /// Phase-3 alias: start cycle count session
