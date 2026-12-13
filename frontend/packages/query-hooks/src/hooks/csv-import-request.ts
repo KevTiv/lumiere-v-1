@@ -1,3 +1,5 @@
+import { IMPORT_JOB_STATUSES, type ImportJobStatus } from "@lumiere/erp-shared/import-workflow-states"
+
 /** Authenticated tracked imports use the dedicated API; no unpublished SDK is assumed. */
 export type TrackedCsvImportScope = {
   /** Server-owned original-source admission; never a client clean flag. */
@@ -49,7 +51,7 @@ export type CsvImportReceipt = {
   entity: string
   requestId: string
   jobId: string
-  status: "pending" | "success" | "partial" | "failed" | "rolled_back"
+  status: ImportJobStatus
   totalRows: number
   rowsImported: number
   errorRows: number
@@ -118,7 +120,7 @@ export function csvImportRequestBody(request: CsvImportRequest): string {
 export function parseCsvImportReceipt(value: unknown, request: CsvReceiptLookup): CsvImportReceipt {
   const row = value as Partial<CsvImportReceipt> | null
   if (!row || row.ok !== true || row.entity !== request.entity || row.requestId !== request.requestId ||
-    typeof row.jobId !== "string" || !["pending", "success", "partial", "failed", "rolled_back"].includes(row.status ?? "") ||
+    typeof row.jobId !== "string" || !IMPORT_JOB_STATUSES.some(status => status === row.status) ||
     typeof row.errorsRedacted !== "boolean" || !Array.isArray(row.errors)) throw new Error("Import receipt does not match this submission")
   decimalId(row.jobId)
   for (const count of [row.totalRows, row.rowsImported, row.errorRows]) {

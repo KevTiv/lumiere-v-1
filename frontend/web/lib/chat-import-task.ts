@@ -1,3 +1,4 @@
+import { IMPORT_PREPARATION_STATUSES } from "@lumiere/erp-shared/import-workflow-states"
 import { z } from "zod"
 import { CHAT_IMPORT_DECISION_MODES, CHAT_IMPORT_INITIAL_MODES, type ChatImportInitialMode } from "@lumiere/ui/lib/chat-import-files"
 import { importCoverageSchema, importPreparationIdentity, importPreparationReceiptSchema, importPreparationSchema, type ImportPreparation } from "./import-preparation"
@@ -36,7 +37,7 @@ const taskSchema = z.object({
     canManage: z.boolean(),
     canReview: z.boolean(),
   }).optional(),
-  status: z.enum(["awaiting_decision", "saved", "needs_review", "inspection_ready", "failed"]),
+  status: z.enum(IMPORT_PREPARATION_STATUSES),
   initialMode: z.literal("assess_import").optional(),
   backgroundPreparation: z.boolean().optional(),
   decision: z.object({

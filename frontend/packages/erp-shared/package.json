@@ -68,6 +68,7 @@
     "./calendar-timezone": "./src/calendar-timezone.ts",
     "./stb-timestamp": "./src/stb-timestamp.ts",
     "./row-values": "./src/row-values.ts",
+    "./import-workflow-states": "./src/import-workflow-states.ts",
     "./state-registry": "./src/state-registry.ts",
     "./history-period": "./src/history-period.ts",
     "./document-file-profile": "./src/document-file-profile.ts"

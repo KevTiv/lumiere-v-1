@@ -181,9 +181,10 @@ function WorkflowsClientLoaded({
   )
 
   const instanceRevisionById = useMemo(() => {
-    const map = new Map<string, number>()
+    const map = new Map<string, bigint>()
     for (const row of instances) {
-      map.set(String(row.id), Number(row.revision ?? 0))
+      const revision = parseStrictU64(row.revision)
+      if (row.stateTag === "Active" && revision) map.set(String(row.id), revision)
     }
     return map
   }, [instances])
@@ -198,7 +199,7 @@ function WorkflowsClientLoaded({
           dueAt: row.dueAt ?? row.due_at,
           semanticKey: row.semanticKey ?? row.semantic_key,
           companyId: row.companyId ?? row.company_id,
-          instanceRevision: instanceRevisionById.get(instanceId) ?? 0,
+          instanceRevision: instanceRevisionById.get(instanceId),
         }
       }) as Record<string, unknown>[],
     [timersRaw, instanceRevisionById],
@@ -530,7 +531,7 @@ function WorkflowsClientLoaded({
         row={activeDialog?.row ?? null}
         t={t}
         decisionEvents={eventsRaw as Record<string, unknown>[]}
-        activePlans={activePlans}
+        activePlans={canUseModuleData(plansRead.state) ? activePlans : []}
         workflowNodes={nodesRaw}
         workflowEdges={edgesRaw}
         diagramState={mergeModuleStates([nodesRead.state, edgesRead.state])}

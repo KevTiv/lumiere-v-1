@@ -1,3 +1,4 @@
+import { IMPORT_RUN_STATUSES } from "@lumiere/erp-shared/import-workflow-states"
 import { supportsSubmittedRows } from "@lumiere/query-hooks/hooks/csv-import-request"
 import type { TFunction } from "i18next"
 import { z } from "zod"
@@ -5,7 +6,7 @@ import type { ChatImportTask } from "./chat-import-task"
 import type { ImportTaskView } from "./import-task-navigation"
 import type { ImportWorkflow } from "./import-workflow"
 
-const status = z.enum(["queued", "running", "verified", "partial", "failed", "blocked"])
+const status = z.enum(IMPORT_RUN_STATUSES)
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 const projection = z.object({
   runs: z.array(z.object({

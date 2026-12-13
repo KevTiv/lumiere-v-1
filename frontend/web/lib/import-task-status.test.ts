@@ -524,3 +524,13 @@ test("completed chat streams preserve deterministic cards alongside withheld pro
   )
   assert.deepEqual(result.importTasks?.[0]?.nativeResults, [nativeResult])
 })
+
+test("chat and saved imports agree on phase membership before execution", () => {
+  const prepared = { ...status.proposals[0], status: "prepared", phase: "not_started", verifiedResult: null }
+  const parse = (proposal: unknown) => parseImportTaskStatuses([{ ...status, proposals: [proposal] }])
+  assert.equal(parse(prepared)?.[0]?.proposals[0]?.status, "prepared")
+  for (const phase of ["headers", "lines", "verification", "complete", "approuvé", "approved"]) {
+    assert.throws(() => parse({ ...prepared, phase }))
+  }
+  assert.throws(() => parse({ ...prepared, status: "headers" }))
+})

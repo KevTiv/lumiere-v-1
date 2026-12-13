@@ -70,6 +70,27 @@ function orderedRows<Row extends WorkflowDefinitionRow>(rows: readonly Row[], ve
   })
 }
 
+export interface WorkflowStepSelection {
+  value: string
+  versionId: bigint
+  revision: bigint
+}
+
+/** A form selection cannot follow the instance into a new revision or graph. */
+export function currentWorkflowChoice(
+  selection: WorkflowStepSelection | null,
+  versionId: bigint | undefined,
+  revision: bigint | undefined,
+  available: readonly string[],
+): string {
+  return selection &&
+    selection.versionId === versionId &&
+    selection.revision === revision &&
+    available.includes(selection.value)
+    ? selection.value
+    : ""
+}
+
 export function workflowVersionSignals(
   versionId: unknown,
   edges: readonly WorkflowEdgeReadRow[],

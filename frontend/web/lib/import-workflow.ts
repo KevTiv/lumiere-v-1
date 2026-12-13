@@ -1,3 +1,12 @@
+import {
+  IMPORT_EXECUTION_PHASES,
+  IMPORT_JOB_STATUSES,
+  IMPORT_PROPOSAL_STATUSES,
+  IMPORT_RECEIPT_STATES,
+  IMPORT_RUN_STATUSES,
+  isImportPhaseConsistent,
+  isImportReceiptConsistent,
+} from "@lumiere/erp-shared/import-workflow-states"
 import { SAVED_NATIVE_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { z } from "zod"
 import type { ChatImportReviewedRecords } from "@lumiere/ui/lib/import-task-status"
@@ -105,9 +114,9 @@ const proposalSchema = z.object({
   revision: z.number().int().positive(),
   digest,
   kind: z.literal("historical_expense_journals"),
-  status: z.enum(["prepared", "approved", "executing", "verified", "blocked"]),
+  status: z.enum(IMPORT_PROPOSAL_STATUSES),
   createdAt: z.string(),
-  approvedAt: z.string().nullable(),
+  approvedAt: z.string().trim().min(1).nullable(),
   summary: z.object({
     recordCount: count,
     lineCount: count,
@@ -163,13 +172,7 @@ const proposalSchema = z.object({
     distinctExpenses: z.array(distinctExpenseSchema).max(200).optional(),
   }),
   execution: z.object({
-    phase: z.enum([
-      "not_started",
-      "headers",
-      "lines",
-      "verification",
-      "complete",
-    ]),
+    phase: z.enum(IMPORT_EXECUTION_PHASES),
     parentRequestId: requestId.nullable(),
     lineRequestId: requestId.nullable(),
     parentJobId: positiveId.nullable(),
@@ -203,18 +206,12 @@ const nativeResultSchema = z
     reviewItemCount: count,
     reviewIds: z.array(positiveId),
     submittedAt: z.string(),
-    state: z.enum(["awaiting_receipt", "receipt_available"]),
+    state: z.enum(IMPORT_RECEIPT_STATES),
     verification: z.literal("native_receipt_only"),
     receipt: z
       .object({
         jobId: positiveId,
-        status: z.enum([
-          "pending",
-          "success",
-          "partial",
-          "failed",
-          "rolled_back",
-        ]),
+        status: z.enum(IMPORT_JOB_STATUSES),
         totalRows: count,
         rowsImported: count,
         errorRows: count,
@@ -222,13 +219,7 @@ const nativeResultSchema = z
       .nullable(),
   })
   .superRefine((result, context) => {
-    const receipt = result.receipt
-    if (
-      (result.state === "receipt_available") !== (receipt !== null) ||
-      (receipt &&
-        (receipt.rowsImported > receipt.totalRows ||
-          receipt.errorRows > receipt.totalRows))
-    ) {
+    if (!isImportReceiptConsistent(result)) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         message: "The saved native receipt has inconsistent status or counts.",
@@ -332,6 +323,43 @@ export function importAmountUnits(value: string): bigint {
   return negative ? -scaled : scaled
 }
 
+export type ImportProposalAction = "approve" | "execute" | "verify"
+
+function isConsistentProposal(proposal: ImportProposal): boolean {
+  const { status, execution, approvedAt, result } = proposal
+  if (!isImportPhaseConsistent(status, execution.phase, result !== null)) return false
+  if (status === "prepared") return approvedAt === null
+  // Empty previews can be blocked before approval. Later failures keep the approval.
+  if (status === "blocked" && approvedAt === null) return execution.phase === "not_started"
+  return !!approvedAt?.trim()
+}
+
+/** Review controls and dispatch share the same gate. The server still checks the exact revision. */
+export function importProposalStep(proposal: ImportProposal): "approve" | "execute" | "resume" | null {
+  if (!isConsistentProposal(proposal) || proposal.entries.length === 0) return null
+  switch (proposal.status) {
+    case "prepared":
+      return "approve"
+    case "approved":
+      return "execute"
+    case "executing":
+    case "blocked":
+      return proposal.approvedAt ? "resume" : null
+    default:
+      return null
+  }
+}
+
+function requireProposalAction(proposal: ImportProposal, action: ImportProposalAction) {
+  const step = importProposalStep(proposal)
+  const permitted = step === "resume"
+    ? action === "verify" || action === "execute"
+    : step !== null && step === action
+  if (!permitted) {
+    throw new Error("This action is unavailable for the current import step. Reload the preview.")
+  }
+}
+
 /** Reject mismatched or incomplete receipts before any client reports completion. */
 export function parseImportProposal(
   value: unknown,
@@ -365,11 +393,7 @@ export function parseImportProposal(
       "The preview does not match its source rows. Reload the saved import before continuing.",
     )
   }
-  if (
-    (proposal.status === "verified") !== (result !== null) ||
-    (proposal.status === "verified") !==
-      (proposal.execution.phase === "complete")
-  ) {
+  if (!isConsistentProposal(proposal)) {
     throw new Error(
       "The import result is incomplete. Check the saved execution before continuing.",
     )
@@ -632,7 +656,7 @@ const journalRunSchema = z.object({
   id: digest,
   taskId: requestId,
   adapter: z.literal("historical_journal"),
-  status: z.enum(["queued", "running", "verified", "partial", "failed", "blocked"]),
+  status: z.enum(IMPORT_RUN_STATUSES),
   rowCount: count,
   verifiedRowCount: count,
 })
@@ -640,9 +664,9 @@ const journalRunSchema = z.object({
 export async function enqueueJournalProposal(
   fetcher: WorkflowFetch,
   scope: WorkflowScope,
-  proposal: Pick<ImportProposal, "id" | "requestKey" | "revision" | "digest" | "entries" | "approvedAt">,
+  proposal: ImportProposal,
 ) {
-  if (!proposal.approvedAt) throw new Error("Approve this exact journal preview before running it.")
+  requireProposalAction(proposal, "execute")
   const rows = z.array(sourceRevision).min(1).max(200).parse(
     proposal.entries.map(({ batchId, itemId, sourceRevision: revision }) => ({ batchId, itemId, revision })),
   )
@@ -673,9 +697,10 @@ export async function enqueueJournalProposal(
 export async function transitionImportProposal(
   fetcher: WorkflowFetch,
   scope: WorkflowScope,
-  proposal: Pick<ImportProposal, "id" | "revision" | "digest">,
-  action: "approve" | "execute" | "verify",
+  proposal: ImportProposal,
+  action: ImportProposalAction,
 ): Promise<ImportProposal> {
+  requireProposalAction(proposal, action)
   const path =
     workflowPath(scope) +
     `/proposals/${positiveId.parse(proposal.id)}/${action}`
@@ -685,7 +710,7 @@ export async function transitionImportProposal(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         companyId: scope.companyId,
-        expectedRevision: proposal.revision,
+        expectedRevision: z.number().int().positive().parse(proposal.revision),
         expectedDigest: digest.parse(proposal.digest),
       }),
     }),
@@ -693,8 +718,11 @@ export async function transitionImportProposal(
   const result = parseImportProposal(body, scope.companyId)
   if (
     result.id !== proposal.id ||
+    result.requestKey !== proposal.requestKey ||
     result.revision !== proposal.revision ||
-    result.digest !== proposal.digest
+    result.digest !== proposal.digest ||
+    !result.approvedAt ||
+    (action !== "approve" && result.status === "approved")
   )
     throw new Error("The response does not match the approved preview.")
   return result

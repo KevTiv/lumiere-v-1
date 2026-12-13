@@ -1,3 +1,12 @@
+import {
+  IMPORT_EXECUTION_PHASES,
+  IMPORT_JOB_STATUSES,
+  IMPORT_PROPOSAL_STATUSES,
+  IMPORT_RECEIPT_STATES,
+  IMPORT_PREPARATION_STATUSES,
+  isImportPhaseConsistent,
+  isImportReceiptConsistent,
+} from "@lumiere/erp-shared/import-workflow-states"
 import { SAVED_NATIVE_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { z } from "zod"
 import type {
@@ -19,18 +28,12 @@ const nativeResultSchema = z
   .object({
     requestId: z.string().regex(/^[a-f0-9]{32}$/),
     entity: z.enum(SAVED_NATIVE_ENTITIES),
-    state: z.enum(["awaiting_receipt", "receipt_available"]),
+    state: z.enum(IMPORT_RECEIPT_STATES),
     verification: z.literal("native_receipt_only"),
     receipt: z
       .object({
         jobId: id,
-        status: z.enum([
-          "pending",
-          "success",
-          "partial",
-          "failed",
-          "rolled_back",
-        ]),
+        status: z.enum(IMPORT_JOB_STATUSES),
         totalRows: count,
         rowsImported: count,
         errorRows: count,
@@ -38,13 +41,7 @@ const nativeResultSchema = z
       .nullable(),
   })
   .superRefine((result, ctx) => {
-    const receipt = result.receipt
-    if (
-      (result.state === "receipt_available") !== (receipt !== null) ||
-      (receipt &&
-        (receipt.rowsImported > receipt.totalRows ||
-          receipt.errorRows > receipt.totalRows))
-    ) {
+    if (!isImportReceiptConsistent(result)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "The saved native job receipt is inconsistent.",
@@ -57,13 +54,7 @@ const statusSchema = z
     companyId: id,
     organizationId: id,
     readAt: timestamp,
-    preparationStatus: z.enum([
-      "awaiting_decision",
-      "saved",
-      "needs_review",
-      "inspection_ready",
-      "failed",
-    ]),
+    preparationStatus: z.enum(IMPORT_PREPARATION_STATUSES),
     fileNames: z.array(z.string().min(1).max(255)).min(1).max(20).optional(),
     sourceRows: z.object({
       total: count,
@@ -76,20 +67,8 @@ const statusSchema = z
       .array(
         z.object({
           id,
-          status: z.enum([
-            "prepared",
-            "approved",
-            "executing",
-            "verified",
-            "blocked",
-          ]),
-          phase: z.enum([
-            "not_started",
-            "headers",
-            "lines",
-            "verification",
-            "complete",
-          ]),
+          status: z.enum(IMPORT_PROPOSAL_STATUSES),
+          phase: z.enum(IMPORT_EXECUTION_PHASES),
           expectedRecords: count.max(200),
           heldRecords: count.max(200).optional(),
           verifiedResult: z
@@ -137,11 +116,7 @@ const statusSchema = z
       issue()
     for (const proposal of status.proposals) {
       const result = proposal.verifiedResult
-      if (
-        (proposal.status === "verified") !== (result !== null) ||
-        (proposal.status === "verified") !== (proposal.phase === "complete")
-      )
-        issue()
+      if (!isImportPhaseConsistent(proposal.status, proposal.phase, result !== null)) issue()
       if (
         result &&
         (result.recordCount !== proposal.expectedRecords ||
