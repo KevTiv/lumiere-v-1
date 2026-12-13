@@ -64,6 +64,7 @@
     "./csv-import-retry": "./src/csv-import-retry.ts",
     "./u64": "./src/u64.ts",
     "./contact-matching": "./src/contact-matching.ts",
+    "./product-matching": "./src/product-matching.ts",
     "./timestamp-values": "./src/timestamp-values.ts",
     "./calendar-timezone": "./src/calendar-timezone.ts",
     "./stb-timestamp": "./src/stb-timestamp.ts",

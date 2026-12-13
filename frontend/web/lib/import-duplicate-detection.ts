@@ -1,7 +1,13 @@
 import type { ImportEntityOption } from "./import-entities"
 import { productTermKey, type ProductVocabulary, type VocabularyEntry } from "./product-vocabulary"
-import { rowEmail, rowPhone, rowName } from "@lumiere/erp-shared/contact-matching"
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import {
+  activeContactInScope,
+  contactIdentityKeys,
+  contactMatchFields,
+  type ContactScope,
+} from "@lumiere/erp-shared/contact-matching"
+import { productSkus } from "@lumiere/erp-shared/product-matching"
+import { parseRecordId } from "@lumiere/erp-shared/u64"
 
 export type ImportDuplicateReason =
   | "sku"
@@ -15,6 +21,7 @@ export type ImportDuplicateReason =
   | "multiple"
   | "missing_id"
   | "vocabulary"
+  | "repeated_sku"
 
 export type ImportDuplicateField = keyof Evidence
 
@@ -46,15 +53,10 @@ function isVendorContact(row: QueryRow): boolean {
 }
 
 function databaseId(value: unknown): string | null {
-  // The form parser allows separators. A stored record ID must be canonical.
-  if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") return null
-  if (typeof value === "string" && !/^[1-9]\d{0,19}$/.test(value)) return null
-  const parsed = parseStrictU64(value)
-  return parsed != null && parsed > 0n ? String(parsed) : null
+  return parseRecordId(value)?.toString() ?? null
 }
 
-// Keep codes literal, including case and leading zeroes. Null marks malformed
-// or contradictory evidence. Blank optional fields carry no evidence.
+// Keep non-SKU identifiers literal. Null marks malformed or contradictory evidence.
 function identifier(row: QueryRow, keys: string[], id = false): string | null {
   let result = ""
   for (const key of keys) {
@@ -67,24 +69,27 @@ function identifier(row: QueryRow, keys: string[], id = false): string | null {
   return result
 }
 
-function textField(row: QueryRow, aliases: string[], read: (row: QueryRow) => string) {
-  if (aliases.some((key) => row[key] != null && typeof row[key] !== "string")) return null
-  const value = read(row)
-  return value === "unknown" ? null : value
+function organization(row: QueryRow): string | null {
+  return identifier(row, ["organizationId", "organization_id"], true)
 }
 
-function evidence(row: QueryRow, product: boolean) {
+/** A masked or stale snapshot cannot prove that the selected organization has no matches. */
+export function catalogInOrganization(records: QueryRow[], organizationId: bigint): boolean {
+  const expected = String(organizationId)
+  return records.every(row => row != null && organization(row) === expected)
+}
+
+function evidence(row: QueryRow, product: boolean, sku: string | null) {
+  const { name, email, phone } = contactMatchFields(row)
   return {
     record: identifier(row, product ? ["id", "productId", "product_id"] : ["id", "contactId", "contact_id"], true),
-    organization: identifier(row, ["organizationId", "organization_id"], true),
+    organization: organization(row),
     company: identifier(row, ["companyId", "company_id"], true),
-    name: textField(row, ["name", "displayName", "display_name"], rowName),
-    email: product ? "" : textField(row, ["email", "emailFrom", "email_from"], rowEmail),
-    phone: product ? "" : textField(row, ["phone", "phoneNumber", "phone_number", "mobile"], rowPhone),
+    name,
+    email: product ? "" : email,
+    phone: product ? "" : phone,
     ref: product ? "" : identifier(row, ["ref", "externalRef", "external_ref"]),
-    sku: product
-      ? identifier(row, ["internalReference", "internal_reference", "defaultCode", "default_code", "code", "sku"])
-      : "",
+    sku,
     barcode: product ? identifier(row, ["barcode"]) : "",
     variantId: product
       ? identifier(row, ["variantId", "variant_id", "productVariantId", "product_variant_id"], true)
@@ -97,12 +102,13 @@ function evidence(row: QueryRow, product: boolean) {
 }
 
 type Evidence = ReturnType<typeof evidence>
-type Candidate = { id: string; fields: Evidence }
+type Candidate = { id: string; fields: Evidence; skus: Set<string>; inactive: boolean }
 
 // A name is enough for review. Company, variant and phone alone are not identities.
-function lookupKeys(fields: Evidence): string[] {
-  const keys: string[] = []
-  for (const field of ["sku", "barcode", "email", "ref", "name"] as const) {
+function lookupKeys(fields: Evidence, skus: Set<string>): string[] {
+  const keys = contactIdentityKeys(fields).map(({ key }) => key)
+  for (const key of skus) keys.push("sku:" + key)
+  for (const field of ["barcode", "ref", "name"] as const) {
     if (fields[field]) keys.push(`${field}:${fields[field]}`)
   }
   return keys
@@ -140,6 +146,7 @@ export function detectImportDuplicates(args: {
   entity: ImportEntityOption
   previewRows: Record<string, unknown>[]
   mapping: Record<string, string>
+  scope: ContactScope
   contacts?: QueryRow[]
   products?: QueryRow[]
   vocabulary?: ProductVocabulary
@@ -148,15 +155,26 @@ export function detectImportDuplicates(args: {
   if (kind !== "contact" && kind !== "vendor" && kind !== "product") return []
 
   const product = kind === "product"
-  const vocabulary = product ? args.vocabulary : undefined
+  const vocabulary = product &&
+    args.vocabulary?.organizationId === String(args.scope.organizationId) &&
+    args.vocabulary.companyId === String(args.scope.companyId)
+    ? args.vocabulary
+    : undefined
   // Track only approved IDs. Undefined means unseen, null means hidden or ambiguous.
   const targetsById = new Map<string, Candidate | null | undefined>(
     vocabulary?.entries.map(({ productId }) => [productId, undefined]),
   )
   const index = new Map<string, Candidate[]>()
+  // import_product_variant_csv inserts variants without updating template counters.
+  // Template reads can prove a match, never that a variant SKU is free.
+  const variantsUnverified = product && !!args.products?.length
   for (const row of (product ? args.products : args.contacts) ?? []) {
+    if (!product && !activeContactInScope(row, args.scope)) continue
     if (kind === "vendor" && !isVendorContact(row)) continue
-    const candidate = { id: databaseId(row.id) ?? "", fields: evidence(row, product) }
+    const skus = product ? productSkus(row) : { keys: new Set<string>(), invalid: false }
+    const fields = evidence(row, product, skus.invalid ? null : [...skus.keys][0] ?? "")
+    if (product && fields.organization !== String(args.scope.organizationId)) continue
+    const candidate = { id: databaseId(row.id) ?? "", fields, skus: skus.keys, inactive: row.active === false }
     if (vocabulary && targetsById.has(candidate.id)) {
       const { id, fields } = candidate
       const visible =
@@ -166,7 +184,7 @@ export function detectImportDuplicates(args: {
         (fields.company === "" || fields.company === vocabulary.companyId)
       targetsById.set(id, visible && targetsById.get(id) === undefined ? candidate : null)
     }
-    for (const key of lookupKeys(candidate.fields)) {
+    for (const key of lookupKeys(candidate.fields, candidate.skus)) {
       const bucket = index.get(key)
       if (bucket) bucket.push(candidate)
       else index.set(key, [candidate])
@@ -187,15 +205,23 @@ export function detectImportDuplicates(args: {
   const matches: ImportDuplicateMatch[] = []
   const mapping = Object.entries(args.mapping)
   const targets = new Set(Object.values(args.mapping))
-  args.previewRows.forEach((row, rowIndex) => {
+  const skuCounts = new Map<string, number>()
+  const rows = args.previewRows.map((row) => {
     const mapped = { ...row }
     for (const [source, target] of mapping) {
       // A raw header redirected to another field is no longer evidence for its original meaning.
-      if (!targets.has(source)) delete mapped[source]
-      if (target) mapped[target] ??= row[source]
+      if (targets.has(source)) continue
+      delete mapped[source]
+      // An explicit null is a blank normalized value. Never treat another target as raw input.
+      if (target && !Object.hasOwn(mapped, target) && Object.hasOwn(row, source)) mapped[target] = row[source]
     }
-    const fields = evidence(mapped, product)
-    const candidates = new Set(lookupKeys(fields).flatMap((key) => index.get(key) ?? []))
+    const skus = product ? productSkus(mapped) : { keys: new Set<string>(), invalid: false }
+    const sku = skus.invalid || skus.keys.size > 1 ? null : [...skus.keys][0] ?? ""
+    for (const key of skus.keys) skuCounts.set(key, (skuCounts.get(key) ?? 0) + 1)
+    return { fields: evidence(mapped, product, sku), keys: skus.keys }
+  })
+  rows.forEach(({ fields, keys }, rowIndex) => {
+    const candidates = new Set(lookupKeys(fields, keys).flatMap((key) => index.get(key) ?? []))
     const alias =
       aliases.size &&
       fields.name &&
@@ -204,10 +230,28 @@ export function detectImportDuplicates(args: {
         ? aliases.get(productTermKey(fields.name))
         : undefined
     if (alias) candidates.add(alias.candidate)
-    if (!candidates.size) return
 
-    const candidateIds = [...new Set(Array.from(candidates, (candidate) => candidate.id).filter(Boolean))].sort()
-    const base = { rowIndex, previewValues: row, candidateIds, ...(alias && { vocabulary: alias.evidence }) }
+    // Rank the SKU owner first. Retain all competing evidence for review.
+    const skuIds = new Set(Array.from(candidates)
+      .filter(candidate => fields.sku && candidate.skus.has(fields.sku))
+      .map(candidate => candidate.id))
+    const candidateIds = [...new Set(Array.from(candidates, (candidate) => candidate.id).filter(Boolean))]
+      .sort((a, b) => Number(skuIds.has(b)) - Number(skuIds.has(a)) || a.localeCompare(b, "en"))
+    const base = { rowIndex, previewValues: args.previewRows[rowIndex], candidateIds, ...(alias && { vocabulary: alias.evidence }) }
+    if (fields.sku === null) {
+      matches.push({ ...base, confidence: "conflict", existingId: "", matchReason: "conflict", matchField: "sku" })
+      return
+    }
+    if (fields.sku && (skuCounts.get(fields.sku) ?? 0) > 1) {
+      matches.push({ ...base, confidence: "conflict", existingId: "", matchReason: "repeated_sku" })
+      return
+    }
+    if (!candidates.size) {
+      if (fields.sku && variantsUnverified) {
+        matches.push({ ...base, confidence: "weak", existingId: "", matchReason: "unverified", matchField: "variantId" })
+      }
+      return
+    }
     if (candidates.size !== 1 || candidateIds.length !== 1) {
       matches.push({
         ...base,
@@ -219,41 +263,20 @@ export function detectImportDuplicates(args: {
     }
 
     const [candidate] = candidates
-    const match = assessMatch(fields, candidate.fields, product, !!alias)
+    const existing = fields.sku && candidate.skus.has(fields.sku) && candidate.fields.sku !== null
+      ? { ...candidate.fields, sku: fields.sku }
+      : candidate.fields
+    const match = assessMatch(fields, existing, product, !!alias)
+    if (match.matchReason === "sku" && candidate.inactive) {
+      matches.push({ ...base, confidence: "weak", existingId: "", matchReason: "unverified", matchField: "record" })
+      return
+    }
     matches.push({ ...base, ...match, existingId: match.confidence === "exact" ? candidate.id : "" })
   })
   return matches
 }
 
 export function defaultDuplicateActions(matches: ImportDuplicateMatch[]): ImportDuplicateRowState[] {
-  return matches.map((match) => ({
-    rowIndex: match.rowIndex,
-    match,
-    action:
-      !match.vocabulary &&
-      match.confidence === "exact" &&
-      databaseId(match.existingId) &&
-      match.candidateIds.length === 1 &&
-      match.candidateIds[0] === match.existingId
-        ? "skip"
-        : "review",
-  }))
-}
-
-export function filterCsvForImport(args: {
-  csvText: string
-  headers: string[]
-  rows: string[][]
-  skipRowIndexes: Set<number>
-}): string {
-  const kept = args.rows.filter((_, idx) => !args.skipRowIndexes.has(idx))
-  const escape = (cell: string) => {
-    if (/[",\n\r]/.test(cell)) return `"${cell.replace(/"/g, '""')}"`
-    return cell
-  }
-  const lines = [
-    args.headers.map(escape).join(","),
-    ...kept.map((row) => row.map((cell) => escape(cell ?? "")).join(",")),
-  ]
-  return lines.join("\n")
+  // There is no authorized variant SKU projection. Never discard an input row implicitly.
+  return matches.map(match => ({ rowIndex: match.rowIndex, match, action: "review" }))
 }

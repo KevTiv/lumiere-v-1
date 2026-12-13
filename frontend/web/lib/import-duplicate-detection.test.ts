@@ -5,6 +5,7 @@ import {
   detectImportDuplicates,
   type ImportDuplicateMatch,
 } from "./import-duplicate-detection"
+import { detectContactDuplicatePairs } from "./contact-duplicate-detection"
 import { wizardEntityByKey } from "./import-entities"
 
 type Row = Record<string, unknown>
@@ -12,7 +13,11 @@ type Row = Record<string, unknown>
 function detect(kind: string, previewRows: Row[], existing: Row[], mapping: Record<string, string> = {}) {
   const entity = wizardEntityByKey(kind)
   assert.ok(entity)
-  return detectImportDuplicates({ entity, previewRows, mapping, contacts: existing, products: existing })
+  const companyId = BigInt(String(existing[0]?.companyId ?? "3"))
+  const organizationId = BigInt(String(existing[0]?.organizationId ?? "7"))
+  const contacts = existing.map(row => ({ organizationId, companyId, ...row }))
+  const products = existing.map(row => ({ organizationId, ...row }))
+  return detectImportDuplicates({ entity, previewRows, mapping, contacts, products, scope: { organizationId, companyId } })
 }
 
 function checkReview(match: ImportDuplicateMatch) {
@@ -34,7 +39,7 @@ test("name alone or name with company suggests a candidate without choosing an I
   }
 })
 
-test("only exact identifiers can default a unique visible product to skip", () => {
+test("literal barcode and normalized SKU matches still require a decision without variant coverage", () => {
   const rows = [{ article: "0008" }, { article: "8" }, { barcode: "000123" }, { internal_reference: "Ab-12" }]
   const matches = detect(
     "product",
@@ -50,15 +55,15 @@ test("only exact identifiers can default a unique visible product to skip", () =
     matches.map((match) => [match.rowIndex, match.matchReason, match.existingId]),
     [
       [0, "sku", "1"],
+      [1, "unverified", ""],
       [2, "barcode", "18446744073709551615"],
       [3, "sku", "3"],
     ],
   )
-  assert.ok(defaultDuplicateActions(matches).every((item) => item.action === "skip"))
-  assert.deepEqual(
-    detect("product", [{ sku: "ab-12" }, { barcode: 123 }, { sku: 8 }], [{ id: 1, sku: "Ab-12", barcode: "123" }]),
-    [],
-  )
+  assert.ok(defaultDuplicateActions(matches).every((item) => item.action === "review"))
+  const [same, malformed] = detect("product", [{ sku: "ab-12" }, { barcode: 123 }, { sku: 8 }], [{ id: 1, sku: "Ab-12", barcode: "123" }])
+  assert.equal(same.existingId, "1")
+  checkReview(malformed)
 })
 
 test("a header redirected to another field cannot supply duplicate evidence", () => {
@@ -115,7 +120,7 @@ test("all possible IDs are returned independently of order, even when one matche
   const [match] = detect("product", preview, rows)
   checkReview(match)
   assert.equal(match.matchReason, "multiple")
-  assert.deepEqual(match.candidateIds, ["32", "77", "91"])
+  assert.deepEqual(match.candidateIds, ["77", "32", "91"])
   assert.deepEqual(detect("product", preview, rows.reverse()), [match])
 
   const [split] = detect(
@@ -180,7 +185,7 @@ test("contact and vendor checks preserve exact email, external ref, and name wit
     matches.map((match) => match.matchReason),
     ["email", "external_ref", "name_phone"],
   )
-  assert.ok(defaultDuplicateActions(matches).every((item) => item.action === "skip" && item.match.existingId === "88"))
+  assert.ok(defaultDuplicateActions(matches).every((item) => item.action === "review" && item.match.existingId === "88"))
   for (const extra of [{ company_id: "4" }, { ref: "a-001" }, { phone: "+124" }, { phone: 123 }, { ref: {} }]) {
     const [match] = detect("contact", [{ email: "a@b.test", ...extra }], [existing])
     checkReview(match)
@@ -214,7 +219,7 @@ function withVocabulary(
 ) {
   const entity = wizardEntityByKey(kind)
   assert.ok(entity)
-  return detectImportDuplicates({ entity, previewRows, mapping, contacts: products, products, vocabulary })
+  return detectImportDuplicates({ entity, previewRows, mapping, contacts: products, products, vocabulary, scope: { organizationId: 7n, companyId: 4097n } })
 }
 
 test("company wording is scoped to the mapped product name and cannot silently skip even with an exact code", () => {
@@ -279,10 +284,50 @@ test("company wording retains conflicting identifiers, variants and competing ma
   }
   const [ambiguous] = withVocabulary(
     [{ name: "Poulet entier", sku: "OTHER" }],
-    [catalogProduct, { id: 21, sku: "OTHER" }],
+    [catalogProduct, { id: 21, organizationId: 7n, sku: "OTHER" }],
   )
   checkReview(ambiguous)
   assert.equal(ambiguous.matchReason, "multiple")
   assert.equal(ambiguous.vocabulary?.productId, "9007199254740993")
   assert.deepEqual(ambiguous.candidateIds, ["21", "9007199254740993"])
+})
+
+test("every SKU alias is indexed, name conflicts and unverified variant coverage require review", () => {
+  const product = { id: 44, name: "Old", code: " 0a ", defaultCode: "02", productVariantIds: [], productVariantCount: 0 }
+  const rows = [{ internal_reference: "0A" }, { default_code: "02" }, { sku: "2" }]
+  const [first, second, unknown] = detect("product", rows, [product])
+  assert.deepEqual([first.existingId, second.existingId], ["44", "44"])
+  assert.equal(unknown.matchField, "variantId")
+  checkReview(unknown)
+  const [renamed] = detect("product", [{ sku: "02", name: "New" }], [product])
+  checkReview(renamed)
+  assert.equal(renamed.matchField, "name")
+  const [blank] = detect("product", [{ name: "Old", default_code: null }], [product], {
+    name: "default_code", product_name: "name",
+  })
+  assert.equal(blank.matchReason, "name")
+})
+
+test("repeated, reserved, conflicting and malformed incoming SKUs require review even for an empty catalog", () => {
+  const matches = detect("product", [
+    { code: " a " }, { default_code: "A" }, { sku: "hist-42" },
+    { sku: "X\tY" }, { internal_reference: "A1", sku: "A2" }, { sku: "new" },
+  ], [])
+  assert.deepEqual(matches.map(match => match.matchReason), ["repeated_sku", "repeated_sku", "conflict", "conflict", "conflict"])
+  matches.forEach(checkReview)
+})
+
+test("CRM and imports agree on eligible identities and ignore stale or cross-company contacts", () => {
+  const scope = { organizationId: 7n, companyId: 3n }
+  const row = { ...scope, id: "9007199254740993", name: "Ana", email: "a@b.test", phone: "", mobile: "+123" }
+  const contacts = [
+    row, { ...row, id: "2", phone: "+123" }, { ...row, id: 3, deleted_at: 1 },
+    { ...row, id: 4, mergeTargetId: 2 }, { ...row, id: 5, companyId: 4 }, { ...row, id: 6, organizationId: 2 },
+  ]
+  const many = Array.from({ length: 10_000 }, (_, i) => ({ ...scope, id: i + 10, email: i + "@unique.test" }))
+  const pairs = detectContactDuplicatePairs([...contacts, ...many], scope)
+  assert.deepEqual(pairs.map(p => [p.contactIdA, p.contactIdB, p.matchReason]), [["2", row.id, "email"]])
+  const [match] = detect("contact", [{ email: row.email }], contacts)
+  assert.deepEqual(match.candidateIds, ["2", row.id])
+  assert.equal(detectContactDuplicatePairs([row, { ...row, id: 2, email: "" }], scope)[0].matchReason, "name + phone")
 })

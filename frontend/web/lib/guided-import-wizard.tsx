@@ -136,6 +136,7 @@ function clearWorkbookProposalLocation() {
 
 const duplicateReasonKeys = {
   sku: "settings.import.duplicateReason.sku",
+  repeated_sku: "settings.import.duplicateReason.repeated_sku",
   barcode: "settings.import.duplicateReason.barcode",
   email: "settings.import.duplicateReason.email",
   external_ref: "settings.import.duplicateReason.external_ref",

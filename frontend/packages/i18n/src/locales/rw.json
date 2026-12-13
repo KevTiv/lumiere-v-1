@@ -5045,6 +5045,7 @@
       "duplicateReview": "Genzura",
       "duplicateRowAction": "Igikorwa ku murongo {{row}}",
       "duplicateReason": {
+        "repeated_sku": "Kode y’igicuruzwa isubirwamo muri iyi dosiye",
         "vocabulary": "Inkoranyamagambo ya sosiyete",
         "sku": "SKU",
         "barcode": "Kode y’imirongo",

@@ -2,11 +2,11 @@
 
 import { useCallback, useMemo, useState } from "react"
 import { useErpSession } from "@lumiere/erp-session"
-import { useContacts } from "@lumiere/query-hooks/hooks/crm"
-import { useProducts } from "@lumiere/query-hooks/hooks/inventory"
+import { useImportCatalog } from "./use-import-catalog"
 import type { ImportPreviewResponse } from "@lumiere/query-hooks/hooks/ai-import-mapping"
 import type { ImportEntityOption } from "./import-entities"
 import {
+  catalogInOrganization,
   defaultDuplicateActions,
   detectImportDuplicates,
   type ImportDuplicateRowState,
@@ -26,41 +26,44 @@ export function useImportDuplicateReview(
   preview: ImportPreviewResponse | null,
   mapping: Record<string, string>,
 ) {
-  const contacts = useContacts(orgId)
-  const products = useProducts(orgId)
   const kind = entity.duplicateKind ?? entity.tableName
-  const catalog =
-    kind === "product" ? products : kind === "vendor" || kind === "contact" ? contacts : null
-  const records = catalog?.data
-  const unavailable = !!preview && !!catalog && (catalog.isError || records == null)
+  const resource = kind === "product" ? "products" : kind === "vendor" || kind === "contact" ? "contacts" : null
   const admin = useVocabularyAdmin()
   const session = useErpSession()
   const eligible = kind === "product" && preview?.target_entity === "product"
   const { identity, organizationId, activeCompanyId, activeCompanyReady, companyIds } = session
-  const scoped =
-    eligible &&
-    admin &&
+  const sameSession =
+    Number.isSafeInteger(companyId) && companyId > 0 &&
     activeCompanyReady &&
     organizationId === Number(orgId) &&
     (!activeCompanyId || activeCompanyId === companyId) &&
     (!companyIds?.length || companyIds.includes(companyId))
-  const scope = scoped && identity ? { identity, organizationId, companyId } : null
+  const catalog = useImportCatalog(resource, preview && sameSession && identity
+    ? { organizationId: orgId, companyId, identity }
+    : null)
+  const records = catalog.data
+  const scopedRecords = useMemo(() => preview && records && catalogInOrganization(records, orgId)
+    ? records : null, [preview, records, orgId])
+  const unavailable = !!preview && !!resource &&
+    (!sameSession || !identity || catalog.isPending || catalog.isPlaceholderData || catalog.isError || !scopedRecords)
+  const scope = eligible && admin && sameSession && identity ? { identity, organizationId, companyId } : null
   const dictionary = useProductVocabulary(scope)
   const vocabularyUnavailable = !!(eligible && admin && (!scope || dictionary.isError))
   const vocabularyLoading = !!(eligible && (admin === undefined || (scope && dictionary.isPending)))
   const blocked = unavailable || vocabularyUnavailable || vocabularyLoading
   const vocabulary = scope && !blocked ? dictionary.data : undefined
   const source = useMemo(() => {
-    if (!preview || !records || blocked) return []
+    if (!preview || !scopedRecords || blocked) return []
     return defaultDuplicateActions(
       detectImportDuplicates({
         entity,
         previewRows: preview.rows,
         mapping,
-        ...(kind === "product" ? { products: records, vocabulary } : { contacts: records }),
+        scope: { organizationId: orgId, companyId: BigInt(companyId) },
+        ...(kind === "product" ? { products: scopedRecords, vocabulary } : { contacts: scopedRecords }),
       }),
     )
-  }, [entity, kind, preview, mapping, records, blocked, vocabulary])
+  }, [entity, kind, preview, mapping, scopedRecords, blocked, vocabulary, orgId, companyId, identity])
   const [choices, setChoices] = useState<Review>()
   const rows = choices?.source === source ? choices.rows : source
   function select(rowIndex: number, action: string) {
@@ -73,17 +76,18 @@ export function useImportDuplicateReview(
     }))
   }
   const reloadDictionary = dictionary.refetch
-  const reloadProducts = products.refetch
+  const reloadCatalog = catalog.refetch
   const revalidate = useCallback(async () => {
     if (blocked) return false
-    if (!vocabulary) return true
-    // Recheck even an empty snapshot so a newly published term cannot be missed.
-    const latest = await reloadDictionary()
-    if (!latest.isSuccess || latest.data.revision !== vocabulary.revision) return false
-    if (!vocabulary.entries.length) return true
-    const catalog = await reloadProducts()
-    return catalog.isSuccess && catalog.data === records
-  }, [blocked, vocabulary, reloadDictionary, reloadProducts, records])
+    if (vocabulary) {
+      // Recheck even an empty snapshot so a newly published term cannot be missed.
+      const latest = await reloadDictionary()
+      if (!latest.isSuccess || latest.data.revision !== vocabulary.revision) return false
+    }
+    if (!vocabulary?.entries.length && !rows.some(row => row.action === "skip")) return true
+    const latest = await reloadCatalog()
+    return latest.isSuccess && latest.data === records
+  }, [blocked, vocabulary, reloadDictionary, reloadCatalog, records, rows])
   return {
     rows,
     select,
@@ -91,7 +95,7 @@ export function useImportDuplicateReview(
     vocabularyLoading,
     vocabularyUnavailable,
     revalidate,
-    retry: () => (vocabularyUnavailable && scope ? reloadDictionary() : catalog?.refetch()),
+    retry: () => (vocabularyUnavailable && scope ? reloadDictionary() : reloadCatalog()),
     pending: rows.filter((row) => row.action === "review").length,
     skipped: rows.filter((row) => row.action === "skip").length,
   }

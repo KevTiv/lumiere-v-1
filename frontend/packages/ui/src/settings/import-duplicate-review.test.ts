@@ -2,14 +2,22 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { createElement, type ReactNode } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, expect, it, vi } from "vitest"
+import type { ImportPreviewResponse } from "@lumiere/query-hooks/hooks/ai-import-mapping"
 import { useImportDuplicateReview } from "../../../../web/lib/use-import-duplicate-review"
 import { wizardEntityByKey } from "../../../../web/lib/import-entities"
 
-const { access, apiFetch, catalog } = vi.hoisted(() => ({
+const { access, apiFetch, catalog, contacts } = vi.hoisted(() => ({
   access: { admin: false, ready: true, companyId: 4097, identity: "owner" },
   apiFetch: vi.fn(),
+  contacts: {
+    data: [
+      { id: 21n, name: "Poulet", companyId: 4097, organizationId: 7n },
+      { id: 22n, name: "Poulet", companyId: 4098, organizationId: 7n },
+    ],
+    refetch: vi.fn(),
+  },
   catalog: {
-    data: [{ id: 21n, name: "Poulet" }] as {
+    data: [{ id: 21n, name: "Poulet", organizationId: 7n }] as {
       id: bigint
       name: string
       organizationId?: bigint
@@ -32,8 +40,9 @@ vi.mock("@lumiere/ui/lib/rbac-context", () => ({
   useRBAC: () => ({ permissionsReady: access.ready, isAdmin: () => access.admin }),
 }))
 vi.mock("../../../../web/lib/api-fetch", () => ({ apiFetch }))
-vi.mock("@lumiere/query-hooks/hooks/crm", () => ({ useContacts: () => ({ data: [] }) }))
-vi.mock("@lumiere/query-hooks/hooks/inventory", () => ({ useProducts: () => catalog }))
+vi.mock("../../../../web/lib/use-import-catalog", () => ({
+  useImportCatalog: (resource: string) => resource === "contacts" ? contacts : catalog,
+}))
 const preview = {
   target_entity: "product",
   rows: [{ name: "Poulet" }],
@@ -44,7 +53,7 @@ const preview = {
 const product = wizardEntityByKey("product")!
 const mapping = { name: "name" }
 
-function mount(input: typeof preview | null = preview, entity = product) {
+function mount(input: ImportPreviewResponse | null = preview, entity = product) {
   const client = new QueryClient()
   return renderHook(() => useImportDuplicateReview(7n, access.companyId, entity, input, mapping), {
     wrapper: ({ children }: { children: ReactNode }) =>
@@ -54,9 +63,10 @@ function mount(input: typeof preview | null = preview, entity = product) {
 
 afterEach(() => {
   cleanup()
-  catalog.data = [{ id: 21n, name: "Poulet" }]
+  catalog.data = [{ id: 21n, name: "Poulet", organizationId: 7n }]
   catalog.isError = false
   catalog.refetch.mockReset()
+  contacts.refetch.mockReset()
   apiFetch.mockReset()
   Object.assign(access, { admin: false, ready: true, companyId: 4097, identity: "owner" })
 })
@@ -69,7 +79,7 @@ it("requires a choice for a name and discards it when another candidate appears"
   expect(result.current.pending).toBe(1)
   act(() => result.current.select(0, "skip"))
   expect(result.current.skipped).toBe(1)
-  catalog.data = [...catalog.data, { id: 43n, name: "Poulet" }]
+  catalog.data = [...catalog.data, { id: 43n, name: "Poulet", organizationId: 7n }]
   rerender()
   expect(result.current.rows[0]?.match.candidateIds).toEqual(["21", "43"])
   expect(result.current.skipped).toBe(0)
@@ -214,4 +224,39 @@ it("clears the previous company, identity and permission evidence before another
   rerender()
   expect(result.current.rows).toEqual([])
   expect(apiFetch).toHaveBeenCalledTimes(3)
+})
+
+it("revalidates manual skips without a dictionary and clears decisions across actors and companies", async () => {
+  const { result, rerender } = mount()
+  act(() => result.current.select(0, "skip"))
+  catalog.refetch.mockResolvedValueOnce({ isSuccess: true, data: [] })
+  expect(await result.current.revalidate()).toBe(false)
+  access.identity = "other"
+  rerender()
+  expect(result.current.pending).toBe(1)
+  act(() => result.current.select(0, "skip"))
+  access.companyId = 4098
+  rerender()
+  expect(result.current.pending).toBe(1)
+})
+
+it("selects only the active company's contacts and revalidates before omitting them", async () => {
+  const { result, rerender } = mount({ ...preview, target_entity: "contact" }, wizardEntityByKey("contact")!)
+  expect(result.current.rows[0].match.candidateIds).toEqual(["21"])
+  act(() => result.current.select(0, "skip"))
+  contacts.refetch.mockResolvedValueOnce({ isSuccess: true, data: [] })
+  expect(await result.current.revalidate()).toBe(false)
+  access.companyId = 4098
+  rerender()
+  expect(result.current.rows[0].match.candidateIds).toEqual(["22"])
+  expect(result.current.pending).toBe(1)
+})
+
+it("blocks unscoped catalog evidence but accepts a confirmed empty list", () => {
+  catalog.data = [{ id: 21n, name: "Poulet" }]
+  const { result, rerender } = mount()
+  expect(result.current.unavailable).toBe(true)
+  catalog.data = []
+  rerender()
+  expect(result.current.unavailable).toBe(false)
 })

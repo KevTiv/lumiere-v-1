@@ -732,6 +732,9 @@
       "description": "Gena account yawe n’imikorere ya sisitemu"
     },
     "import": {
+      "duplicateReason": {
+        "repeated_sku": "Kode y’igicuruzwa isubirwamo muri iyi file"
+      },
       "formulaReview": {
         "explanation": "Aya makuru yabazwe na Excel igihe file yabikwaga. Yagereranye n’amaforimile mbere yo kuyinjiza.",
         "vba": "Iyi file irimo VBA. Ushobora kugenzura amakuru yayo. Bika kopi itarimo amakoro kugira ngo uyinjize.",

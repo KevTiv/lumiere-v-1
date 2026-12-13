@@ -16547,6 +16547,7 @@
       "duplicateReview": "Review match",
       "duplicateRowAction": "Action for row {{row}}",
       "duplicateReason": {
+        "repeated_sku": "Repeated SKU in this file",
         "vocabulary": "Company vocabulary",
         "sku": "SKU",
         "barcode": "Barcode",

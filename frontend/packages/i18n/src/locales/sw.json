@@ -4889,6 +4889,7 @@
       "duplicateReview": "Kagua",
       "duplicateRowAction": "Hatua ya mstari wa {{row}}",
       "duplicateReason": {
+        "repeated_sku": "Msimbo wa bidhaa unajirudia kwenye faili hii",
         "vocabulary": "Msamiati wa kampuni",
         "sku": "SKU",
         "barcode": "Msimbopau",

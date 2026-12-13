@@ -5431,6 +5431,7 @@
       "duplicateReview": "Vérifier",
       "duplicateRowAction": "Action pour la ligne {{row}}",
       "duplicateReason": {
+        "repeated_sku": "Référence produit répétée dans ce fichier",
         "vocabulary": "Vocabulaire de la société",
         "sku": "SKU",
         "barcode": "Code-barres",
