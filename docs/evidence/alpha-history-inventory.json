@@ -622,7 +622,7 @@
     },
     {
       "path": "api-server/src/routes/import_reviews/tasks.rs",
-      "sha256": "3c4628905785c7c0d683db265f583286bdeeb9058acc144aa57b8090948991c2"
+      "sha256": "96e4ce343ca9ad40cd3f417b2c5dddb90424e5e15710f06d8400af4d06185c2a"
     },
     {
       "path": "frontend/packages/ui/src/lib/product-surface-catalog.ts",
@@ -2270,7 +2270,7 @@
       "surface": "settings",
       "source": "api-server/src/routes/import_reviews/tasks.rs",
       "function": "finish",
-      "line": 711,
+      "line": 723,
       "owner": "source-review/import API",
       "authority": "existing-service-owner-not-a-new-native-operation",
       "history_policy": "review-store-or-exact-native-receipt-owner-review-required",

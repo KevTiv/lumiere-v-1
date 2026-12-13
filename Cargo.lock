@@ -162,6 +162,7 @@ dependencies = [
  "cookie",
  "deadpool-postgres",
  "dotenvy",
+ "flate2",
  "futures-util",
  "hex",
  "jsonwebtoken",

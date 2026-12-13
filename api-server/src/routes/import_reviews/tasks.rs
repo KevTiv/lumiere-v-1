@@ -32,6 +32,7 @@ mod managed_source;
 mod manifest;
 #[cfg(test)]
 mod tests;
+mod transport;
 use manifest::validate_preparation_manifest;
 
 const MAX_FILE_BYTES: usize = 5_000_000;
@@ -586,6 +587,7 @@ async fn run_preparation_script(
         .arg("-B")
         .arg("-I")
         .arg(script)
+        .arg("--accept-gzip")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -656,8 +658,12 @@ async fn run_preparation_script(
             ),
         });
     }
-    serde_json::from_slice(&result.1)
-        .map_err(|_| ApiError::Internal("invalid import preparation output".into()))
+    // Keep CPU-bound decoding off the executor. A failed worker always returns
+    // the legacy bounded error object and never reaches the gzip reader.
+    let output = result.1;
+    tokio::task::spawn_blocking(move || transport::decode(&output))
+        .await
+        .map_err(ApiError::internal)?
 }
 
 fn validate_preparation(
@@ -674,6 +680,12 @@ fn validate_preparation(
     });
     if (prepared.datasets.is_empty() && !held_only)
         || prepared.datasets.len() > 100
+        || prepared
+            .datasets
+            .iter()
+            .map(|dataset| dataset.items.len())
+            .sum::<usize>()
+            > 25_000
         || prepared.warnings.len() > 100
         || prepared.warnings.iter().any(|s| s.len() > 1000)
     {

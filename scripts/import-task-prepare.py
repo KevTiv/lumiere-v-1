@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal, DecimalException
 from fractions import Fraction
+import gzip
 import hashlib
 import importlib.util
 import io
@@ -26,7 +27,12 @@ MAX_FILES = 20
 MAX_FILE_BYTES = 5_000_000
 MAX_TOTAL_BYTES = 20_000_000
 MAX_INPUT_BYTES = 28_000_000
+# The API negotiates gzip for large reviews. Keep both the pipe and the
+# metadata served by task reads bounded independently of expanded datasets.
 MAX_OUTPUT_BYTES = 7_500_000
+MAX_DECODED_BYTES = 48_000_000
+MAX_DATASET_BYTES = 4_000_000
+MAX_DATASETS = 100
 MAX_ROWS = 25_000
 MAX_CELLS = 100_000
 MAX_COLUMNS = 200
@@ -1612,6 +1618,53 @@ def coverage_held(original, message, worksheet=None):
             "records": [], "sections": [], "layoutSha256": None, "error": message}
 
 
+def compact_json(value, *, canonical=False):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=canonical,
+                      allow_nan=False).encode("utf-8")
+
+
+def review_fingerprint(datasets, coverage):
+    """Hash the existing sorted JSON representation one bounded dataset at a time."""
+    if len(datasets) > MAX_DATASETS:
+        fail("The preparation exceeds the 100-review limit. Split the selection and retry.")
+    digest = hashlib.sha256()
+    size = 0
+
+    def append(chunk):
+        nonlocal size
+        size += len(chunk)
+        if size > MAX_DECODED_BYTES:
+            fail("Prepared review exceeds the expanded size limit. Split the selection and retry.")
+        digest.update(chunk)
+
+    append(b'{"coverage":')
+    append(compact_json(coverage, canonical=True))
+    append(b',"datasets":[')
+    for index, dataset in enumerate(datasets):
+        if index:
+            append(b',')
+        chunk = compact_json(dataset, canonical=True)
+        if len(chunk) > MAX_DATASET_BYTES:
+            fail("A prepared review exceeds the supported size. Split the selection and retry.")
+        append(chunk)
+    append(b']}')
+    return digest.hexdigest()
+
+
+def encode_reply(result, *, accept_gzip):
+    """Only negotiated successful replies can use a single gzip member."""
+    data = compact_json(result)
+    if len(data) > MAX_DECODED_BYTES:
+        fail("Prepared review exceeds the expanded size limit. Split the selection and retry.")
+    if len(data) > MAX_OUTPUT_BYTES and accept_gzip:
+        data = gzip.compress(data, compresslevel=1, mtime=0)
+        if len(data) <= MAX_OUTPUT_BYTES:
+            return data
+    if len(data) > MAX_OUTPUT_BYTES:
+        fail("Prepared review exceeds the response limit. Import a smaller selection of files.")
+    return data + b"\n"
+
+
 def prepare(payload):
     mode = payload.get("mode") if isinstance(payload, dict) else None
     if not isinstance(mode, str) or mode not in {"prepare_import", "inspect_only"}:
@@ -1832,13 +1885,13 @@ def prepare(payload):
     receipt = {"version": 1, "engineVersion": "lumiere-import-preparation/2",
                "sourceFingerprint": rules.fingerprint([{key: source[key] for key in ("fileName", "sourceSha256")} for source in originals]),
                "optionsSha256": rules.fingerprint(receipt_options),
-               "outputSha256": rules.fingerprint({"datasets": datasets, "coverage": coverage}),
+               "outputSha256": review_fingerprint(datasets, coverage),
                "recipe": preparation.get("recipe") if preparation else None,
                "semantics": "deterministic_review_proposals"}
-    result = {"datasets": datasets, "warnings": sorted(warnings), "coverage": coverage, "preparationReceipt": receipt}
-    if len(json.dumps(result, ensure_ascii=False).encode("utf-8")) > MAX_OUTPUT_BYTES:
-        fail("Prepared review exceeds the response limit. Import a smaller selection of files.")
-    return result
+    summary = {"warnings": sorted(warnings), "coverage": coverage, "preparationReceipt": receipt}
+    if len(compact_json(summary)) > MAX_OUTPUT_BYTES:
+        fail("Prepared review coverage exceeds the response limit. Split the selection and retry.")
+    return {"datasets": datasets, **summary}
 
 
 def main():
@@ -1846,7 +1899,7 @@ def main():
         raw = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
         if len(raw) > MAX_INPUT_BYTES:
             fail("The preparation request exceeds the source-selection limit.")
-        result = prepare(json.loads(raw))
+        output = encode_reply(prepare(json.loads(raw)), accept_gzip="--accept-gzip" in sys.argv[1:])
     except (ValueError, DecimalException) as error:
         message = (str(error) if isinstance(error, PreparationError) else
                    "A source number exceeds supported decimal limits." if isinstance(error, DecimalException) else
@@ -1854,7 +1907,7 @@ def main():
                    "The source contains an invalid or unsupported encoded value.")
         print(json.dumps({"error": message}))
         return 1
-    print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+    sys.stdout.buffer.write(output)
     return 0
 
 
