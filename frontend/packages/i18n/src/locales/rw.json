@@ -248,6 +248,7 @@
     }
   },
   "moduleRecords": {
+    "companyCatalogProductWording": "Imvugo ya sosiyete · {{product}} · Ivugurura rya {{revision}}",
     "shopSales": "Ibyagurishijwe mu maduka",
     "saleDate": "Itariki y’igurisha",
     "savedShopSale": "Igurisha ryo mu iduka ryabitswe",

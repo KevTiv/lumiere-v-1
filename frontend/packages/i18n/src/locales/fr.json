@@ -545,6 +545,7 @@
     }
   },
   "moduleRecords": {
+    "companyCatalogProductWording": "Terme de la société · {{product}} · Révision {{revision}}",
     "shopSales": "Ventes en boutique",
     "saleDate": "Date de vente",
     "savedShopSale": "Vente en boutique enregistrée",

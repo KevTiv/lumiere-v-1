@@ -429,6 +429,7 @@
     "recheck": "Check again"
   },
   "moduleRecords": {
+    "companyCatalogProductWording": "Company wording · {{product}} · Revision {{revision}}",
     "shopSales": "Shop sales",
     "saleDate": "Sale date",
     "savedShopSale": "Saved shop sale",

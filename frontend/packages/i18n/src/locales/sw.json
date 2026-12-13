@@ -175,6 +175,7 @@
     "coverageWorkflows": "Kagua uchapishaji na uondoaji wa matoleo ya mtiririko wa kazi na mabadiliko yaliyorekodiwa wakati wa utekelezaji."
   },
   "moduleRecords": {
+    "companyCatalogProductWording": "Istilahi ya kampuni · {{product}} · Toleo la {{revision}}",
     "shopSales": "Mauzo ya dukani",
     "saleDate": "Tarehe ya mauzo",
     "savedShopSale": "Mauzo ya duka yaliyohifadhiwa",
