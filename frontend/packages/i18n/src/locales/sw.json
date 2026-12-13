@@ -1,5 +1,14 @@
 {
   "productVocabulary": {
+    "history": "Historia ya msamiati",
+    "published": "Toleo la {{revision}} · Neno limechapishwa",
+    "revoked": "Toleo la {{revision}} · Neno limeondolewa",
+    "impact": "Mistari iliyokaguliwa kwa neno na bidhaa hii · {{reviews}}. Mistari ambayo haijahifadhiwa itakayoathiriwa na kuondoa neno · {{drafts}}.",
+    "older": "Onyesha mabadiliko ya awali",
+    "prepareRestore": "Rejesha kwenye kihariri",
+    "restoreDraft": "Unarejesha neno lililoondolewa katika toleo la {{revision}}. Kagua bidhaa na uandike sababu mpya kabla ya kuhifadhi. Ukaguzi wa zamani hautabadilika.",
+    "retryHistory": "Pakia historia tena",
+    "historyUnavailable": "Historia au takwimu za matumizi hazikuweza kuthibitishwa. Pakia tena msamiati ili uone mabadiliko.",
     "title": "Msamiati",
     "description": "Linganisha majina kamili ya bidhaa utakapoingiza mauzo ya dukani tena. Ukaguzi na mauzo ya awali hayatabadilika.",
     "evidence": "Toleo la {{revision}} la msamiati limependekeza bidhaa #{{product}}.",

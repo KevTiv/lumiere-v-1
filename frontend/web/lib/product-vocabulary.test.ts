@@ -5,6 +5,7 @@ import {
   prepareVocabularyChange,
   publishProductTerm,
   readProductVocabulary,
+  readProductVocabularyHistory,
 } from "./product-vocabulary"
 
 const scope = { organizationId: 7, companyId: 4097, identity: "reviewer" }
@@ -96,4 +97,67 @@ test("stale, mismatched and denied publications never confirm a save", async () 
     Response.json({ ...saved, entries: [{ ...entry, productId: "32" }] }),
   ])
     await assert.rejects(publishProductTerm(async () => response, scope, edit))
+})
+
+test("history is scoped, ordered, revision-pinned and reports only active pairs", async () => {
+  const published = {
+    ...entry,
+    reason: "Verified",
+    actor: "owner",
+    createdAt: "2026-01-08T12:00:00Z",
+    action: "publish",
+    revision: 1,
+  }
+  const first = {
+    organizationId: "7",
+    companyId: "4097",
+    revision: 3,
+    nextBeforeRevision: 2,
+    changes: [
+      { ...published, revision: 3 },
+      { ...published, revision: 2, action: "revoke" },
+    ],
+    usage: [{ term: entry.term, productId: entry.productId, reviewRows: 7, draftRows: 2 }],
+  }
+  const dictionary = { ...saved, revision: 3 }
+  const page = await readProductVocabularyHistory(
+    async (url, init) => {
+      assert.equal(url, "/api/import-product-vocabulary/history?companyId=4097")
+      assert.equal(init?.cache, "no-store")
+      return Response.json(first)
+    },
+    scope,
+    dictionary,
+    null,
+  )
+  assert.equal(page.usage[0]?.draftRows, 2)
+  const next = await readProductVocabularyHistory(
+    async (url) => {
+      assert.equal(url, "/api/import-product-vocabulary/history?companyId=4097&beforeRevision=2")
+      return Response.json({ ...first, changes: [published], usage: [], nextBeforeRevision: null })
+    },
+    scope,
+    dictionary,
+    page.nextBeforeRevision,
+  )
+  assert.equal(next.changes[0]?.revision, 1)
+  for (const delta of [
+    { companyId: "4098" },
+    { organizationId: "8" },
+    { revision: 4 },
+    { nextBeforeRevision: 3 },
+    { changes: [published] },
+    { usage: [] },
+    { usage: [{ ...first.usage[0], draftRows: 9 }] },
+    { usage: [{ ...first.usage[0], productId: "99" }] },
+    { usage: [...first.usage, ...first.usage] },
+  ])
+    await assert.rejects(
+      readProductVocabularyHistory(
+        async () => Response.json({ ...first, ...delta }),
+        scope,
+        dictionary,
+        null,
+      ),
+    )
 })

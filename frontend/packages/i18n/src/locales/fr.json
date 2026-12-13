@@ -1,5 +1,14 @@
 {
   "productVocabulary": {
+    "history": "Historique du vocabulaire",
+    "published": "Version {{revision}} · Terme publié",
+    "revoked": "Version {{revision}} · Terme retiré",
+    "impact": "Lignes examinées avec ce terme et ce produit · {{reviews}}. Lignes non enregistrées concernées par le retrait · {{drafts}}.",
+    "older": "Voir les modifications précédentes",
+    "prepareRestore": "Restaurer dans l’éditeur",
+    "restoreDraft": "Restauration du terme retiré dans la version {{revision}}. Vérifiez le produit et indiquez un nouveau motif avant d’enregistrer. Les vérifications précédentes restent inchangées.",
+    "retryHistory": "Réessayer de charger l’historique",
+    "historyUnavailable": "Impossible de vérifier l’historique ou les chiffres d’utilisation. Rechargez le vocabulaire pour consulter les changements.",
     "title": "Vocabulaire",
     "description": "Associez les noms exacts des produits lors des prochains imports de ventes en boutique. Les vérifications et ventes existantes restent inchangées.",
     "evidence": "Produit nº {{product}} suggéré par la version {{revision}} du vocabulaire.",

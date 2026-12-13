@@ -1,5 +1,14 @@
 {
   "productVocabulary": {
+    "history": "Vocabulary history",
+    "published": "Revision {{revision}} · Published",
+    "revoked": "Revision {{revision}} · Revoked",
+    "impact": "Review rows using this term and product · {{reviews}}. Unsaved rows affected by revocation · {{drafts}}.",
+    "older": "Show earlier changes",
+    "prepareRestore": "Restore in editor",
+    "restoreDraft": "Restoring the term removed in revision {{revision}}. Check the product and enter a new reason before saving. Previous reviews stay unchanged.",
+    "retryHistory": "Retry history",
+    "historyUnavailable": "History or usage counts could not be verified. Reload the vocabulary to check for changes.",
     "title": "Vocabulary",
     "description": "Match exact product names in future Shop Sales imports. Existing reviews and sales stay unchanged.",
     "evidence": "Product #{{product}} suggested by vocabulary revision {{revision}}.",

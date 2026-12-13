@@ -122,3 +122,80 @@ export async function publishProductTerm(
     throw new VocabularyRequestError(409)
   return saved
 }
+
+const revision = z.number().int().positive().max(2147483647)
+const auditPage = z.object({
+  organizationId: id,
+  companyId: id,
+  revision: revision.or(z.literal(0)),
+  changes: z
+    .array(
+      entry.extend({
+        revision,
+        action: z.enum(["publish", "revoke"]),
+        reason: z.string().min(1),
+        actor: z.string().min(1),
+        createdAt: z.string().datetime({ offset: true }),
+      }),
+    )
+    .max(20),
+  nextBeforeRevision: revision.nullable(),
+  usage: z
+    .array(
+      z
+        .object({
+          term: phrase,
+          productId: id,
+          reviewRows: z.number().int().nonnegative().safe(),
+          draftRows: z.number().int().nonnegative().safe(),
+        })
+        .refine((row) => row.draftRows <= row.reviewRows),
+    )
+    .max(100),
+})
+export type ProductVocabularyHistory = z.infer<typeof auditPage>
+
+export async function readProductVocabularyHistory(
+  fetcher: Request,
+  scope: DictionaryScope,
+  dictionary: ProductVocabulary,
+  beforeRevision: number | null,
+  signal?: AbortSignal,
+): Promise<ProductVocabularyHistory> {
+  verifyScope(scope)
+  if (
+    dictionary.companyId !== String(scope.companyId) ||
+    dictionary.organizationId !== String(scope.organizationId) ||
+    (beforeRevision != null &&
+      (!revision.safeParse(beforeRevision).success || beforeRevision > dictionary.revision))
+  )
+    throw new VocabularyRequestError(409)
+  const params = new URLSearchParams({ companyId: String(scope.companyId) })
+  if (beforeRevision != null) params.set("beforeRevision", String(beforeRevision))
+  const response = await fetcher(endpoint + "/history?" + params, { cache: "no-store", signal })
+  if (!response.ok) throw new VocabularyRequestError(response.status)
+  const data = auditPage.parse(await response.json())
+  const first = (beforeRevision ?? dictionary.revision + 1) - 1
+  const last = data.changes.at(-1)?.revision
+  if (
+    data.companyId !== dictionary.companyId ||
+    data.organizationId !== dictionary.organizationId ||
+    data.revision !== dictionary.revision ||
+    data.changes.some((change, i) => change.revision !== first - i) ||
+    (first > 0 && !last) ||
+    data.nextBeforeRevision !== (last && last > 1 ? last : null)
+  )
+    throw new VocabularyRequestError(409)
+  if (beforeRevision == null) {
+    const active = new Map(
+      dictionary.entries.map((item) => [productTermKey(item.term), item.productId]),
+    )
+    for (const usage of data.usage) {
+      const key = productTermKey(usage.term)
+      if (active.get(key) !== usage.productId) throw new VocabularyRequestError(409)
+      active.delete(key)
+    }
+    if (active.size) throw new VocabularyRequestError(409)
+  }
+  return data
+}

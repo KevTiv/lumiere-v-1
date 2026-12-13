@@ -1,5 +1,14 @@
 {
   "productVocabulary": {
+    "history": "Amateka y’inkoranyamagambo",
+    "published": "Verisiyo {{revision}} · Ijambo ryemejwe",
+    "revoked": "Verisiyo {{revision}} · Ijambo ryakuweho",
+    "impact": "Imirongo yasuzumwe ikoresheje iri jambo n’iki gicuruzwa · {{reviews}}. Imirongo itarabikwa izagirwaho ingaruka no gukuraho iri jambo · {{drafts}}.",
+    "older": "Erekana impinduka zabanje",
+    "prepareRestore": "Garura mu mwandiko",
+    "restoreDraft": "Ugiye kugarura ijambo ryakuweho muri verisiyo {{revision}}. Genzura igicuruzwa wandike impamvu nshya mbere yo kubika. Ibyagenzuwe mbere ntibihinduka.",
+    "retryHistory": "Ongera urebe amateka",
+    "historyUnavailable": "Ntibyashobotse kugenzura amateka cyangwa imibare y’imikoreshereze. Ongera ufungure inkoranyamagambo urebe ibyahindutse.",
     "title": "Inkoranyamagambo",
     "description": "Huza amazina nyayo y’ibicuruzwa mu makuru y’ibyagurishijwe mu iduka uzinjiza ubutaha. Ibyagenzuwe n’ibyagurishijwe mbere ntibihinduka.",
     "evidence": "Inkoranyamagambo ya {{revision}} yatanze igitekerezo cy’igicuruzwa #{{product}}.",

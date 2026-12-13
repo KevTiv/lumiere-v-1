@@ -17,6 +17,7 @@ use std::sync::Arc;
 use tokio_postgres::{GenericClient, Row, Transaction};
 use unicode_normalization::UnicodeNormalization;
 
+pub(super) mod history;
 #[cfg(test)]
 pub(super) mod tests;
 
@@ -303,14 +304,38 @@ impl Review {
                AND r.batch_id=$3 AND NOT r.from_inspection",
             &[&scope.organization.to_string(),&scope.company.to_string(),&batch],
         ).await.map_err(ApiError::internal)?;
-        Ok(Self {
-            pinned: row
-                .as_ref()
-                .map(Snapshot::from_row)
-                .transpose()?
-                .unwrap_or_default(),
-            current: latest(tx, scope).await?,
-        })
+        let mut pinned = row
+            .as_ref()
+            .map(Snapshot::from_row)
+            .transpose()?
+            .unwrap_or_default();
+        let current = latest(tx, scope).await?;
+        // A republished alias starts a new approval even when its spelling,
+        // product and catalog details match the original snapshot exactly.
+        // Unrelated changes leave previously reviewed terms intact.
+        if current.revision > pinned.revision && !pinned.entries.is_empty() {
+            let terms: Vec<_> = pinned.entries.iter().map(|e| e.term.as_str()).collect();
+            let changed = tx
+                .query(
+                    "SELECT DISTINCT term FROM lumiere_platform.import_product_vocabulary
+                     WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric
+                       AND revision > $3 AND product_id IS NOT NULL AND term=ANY($4::text[])",
+                    &[
+                        &scope.organization.to_string(),
+                        &scope.company.to_string(),
+                        &pinned.revision,
+                        &terms,
+                    ],
+                )
+                .await
+                .map_err(ApiError::internal)?;
+            pinned.entries.retain(|entry| {
+                !changed
+                    .iter()
+                    .any(|row| row.get::<_, &str>("term") == entry.term)
+            });
+        }
+        Ok(Self { pinned, current })
     }
 
     pub(super) fn matches(&self, evidence: &Evidence, catalog: &Catalog, facts: &Value) -> bool {

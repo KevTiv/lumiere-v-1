@@ -1,14 +1,12 @@
 "use client"
 
-import { useId, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useId, useRef, useState } from "react"
 import { BookOpen } from "lucide-react"
 import { useErpSession } from "@lumiere/erp-session"
 import { useTranslation } from "@lumiere/i18n"
 import { useProducts } from "@lumiere/query-hooks/hooks/inventory"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import type { SettingsExtraSection } from "@lumiere/ui"
-import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -29,14 +27,14 @@ import {
   prepareVocabularyDraft,
   productTermKey,
   publishProductTerm,
-  readProductVocabulary,
 } from "./product-vocabulary"
 import { useCompanyHandoff } from "./use-company-handoff"
-
-function useVocabularyAdmin() {
-  const { permissionsReady, isAdmin } = useRBAC()
-  return permissionsReady && isAdmin()
-}
+import { useProductVocabulary, useVocabularyAdmin } from "./use-product-vocabulary"
+import {
+  useVocabularyHistory,
+  VocabularyHistory,
+  VocabularyImpact,
+} from "./product-vocabulary-history"
 
 export function useVocabularySections(organizationId?: number): SettingsExtraSection[] {
   const { t } = useTranslation()
@@ -132,14 +130,7 @@ function ScopedVocabulary({
 
 function VocabularyPanel({ scope, initialTerm }: { scope: DictionaryScope; initialTerm?: string }) {
   const { t } = useTranslation()
-  const query = useQuery({
-    queryKey: ["import-product-vocabulary", scope],
-    queryFn: ({ signal }) => readProductVocabulary(apiFetch, scope, signal),
-    gcTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  })
+  const query = useProductVocabulary(scope)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
   async function save(change: VocabularyChange) {
@@ -168,6 +159,7 @@ function VocabularyPanel({ scope, initialTerm }: { scope: DictionaryScope; initi
       ) : query.data ? (
         <VocabularyForm
           key={query.data.revision}
+          scope={scope}
           data={query.data}
           initialTerm={initialTerm}
           busy={busy || query.isFetching}
@@ -193,11 +185,13 @@ function VocabularyPanel({ scope, initialTerm }: { scope: DictionaryScope; initi
 }
 
 function VocabularyForm({
+  scope,
   data,
   initialTerm,
   busy,
   save,
 }: {
+  scope: DictionaryScope
   data: ProductVocabulary
   initialTerm?: string
   busy: boolean
@@ -211,6 +205,15 @@ function VocabularyForm({
   const [reason, setReason] = useState("")
   const [search, setSearch] = useState("")
   const current = findProductTerm(data.entries, term)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const history = useVocabularyHistory(
+    scope,
+    data,
+    initialTerm == null && (!!current || historyOpen),
+  )
+  const reasonInput = useRef<HTMLInputElement>(null)
+  const [restoreRevision, setRestoreRevision] = useState<number>()
+
   const options = (products.data ?? []).filter(
     (product) => product.active && String(product.organizationId) === data.organizationId,
   )
@@ -224,6 +227,7 @@ function VocabularyForm({
     reason: reason.trim(),
   })
   function chooseTerm(value: string) {
+    setRestoreRevision(undefined)
     setTerm(value)
     setProductId("")
     setReason("")
@@ -262,6 +266,7 @@ function VocabularyForm({
             disabled={busy || products.isError || !options.length}
             value={selected ? productId : ""}
             onValueChange={(value) => {
+              setRestoreRevision(undefined)
               setProductId(value)
               setReason("")
             }}
@@ -280,11 +285,16 @@ function VocabularyForm({
           {products.isError && <p role="alert">{t("productVocabulary.unavailable")}</p>}
         </div>
       )}
+      {canRevoke && current && <VocabularyImpact query={history} entry={current} />}
+      {restoreRevision != null && (
+        <p role="status">{t("productVocabulary.restoreDraft", { revision: restoreRevision })}</p>
+      )}
       {(!current || canRevoke) && (
         <>
           <div className="space-y-1">
             <label htmlFor={uid + "-reason"}>{t("productVocabulary.reason")}</label>
             <Input
+              ref={reasonInput}
               id={uid + "-reason"}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
@@ -331,6 +341,41 @@ function VocabularyForm({
             ))}
           </ul>
         </>
+      )}
+      {initialTerm == null && data.revision > 0 && (
+        <div className="space-y-2 border-t pt-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-expanded={historyOpen}
+            onClick={() => setHistoryOpen(!historyOpen)}
+          >
+            {t("productVocabulary.history")}
+          </Button>
+          {historyOpen && (
+            <VocabularyHistory
+              query={history}
+              data={data}
+              busy={busy}
+              available={(entry) =>
+                !products.isError &&
+                data.entries.length < 100 &&
+                options.some(
+                  (product) =>
+                    String(product.id) === entry.productId && product.name === entry.label,
+                )
+              }
+              onRestore={(entry) => {
+                chooseTerm(entry.term)
+                setRestoreRevision(entry.revision)
+                setProductId(entry.productId)
+                setHistoryOpen(false)
+                requestAnimationFrame(() => reasonInput.current?.focus())
+              }}
+            />
+          )}
+        </div>
       )}
     </div>
   )

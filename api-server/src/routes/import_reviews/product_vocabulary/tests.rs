@@ -225,5 +225,129 @@ pub(in crate::routes::import_reviews) async fn publish_fixture(
     let first = save(&tx, scope, &edit(), None).await?;
     ensure!(first.revision == 1 && first.entries[0].label == "Whole chicken");
     tx.commit().await?;
+    if revoke {
+        // Reuse the isolated task database, then roll back the extra records so
+        // the worker still exercises the original revoked snapshot.
+        let tx = client.transaction().await?;
+        exercise_history(&tx, scope, &catalog).await?;
+        tx.rollback().await?;
+    }
+    Ok(())
+}
+
+async fn exercise_history(
+    tx: &Transaction<'_>,
+    scope: StorageScope<'_>,
+    catalog: &Catalog,
+) -> Result<()> {
+    tx.batch_execute(include_str!(
+        "../../../cold_tier/module_backfill_expand.sql"
+    ))
+    .await?;
+    tx.batch_execute(include_str!(
+        "../../../cold_tier/module_backfill_matches_expand.sql"
+    ))
+    .await?;
+    let revoked = history::load(tx, scope, None).await?;
+    let change = &revoked["changes"][0];
+    ensure!(revoked["revision"] == 2 && revoked["usage"] == json!([]));
+    ensure!(change["action"] == "revoke" && change["label"] == "Whole chicken");
+    ensure!(change["productId"] == "41" && change["actor"] == scope.actor);
+    ensure!(change["reason"] == edit().reason);
+    chrono::DateTime::parse_from_rfc3339(change["createdAt"].as_str().unwrap())?;
+    ensure!(matches!(
+        history::load(tx, scope, Some(0)).await,
+        Err(ApiError::BadRequest(_))
+    ));
+    for foreign in [
+        StorageScope {
+            company: 9002,
+            ..scope
+        },
+        StorageScope {
+            organization: 8002,
+            ..scope
+        },
+    ] {
+        let empty = history::load(tx, foreign, None).await?;
+        ensure!(
+            empty["revision"] == 0 && empty["changes"] == json!([]) && empty["usage"] == json!([])
+        );
+    }
+    save(
+        tx,
+        scope,
+        &Edit {
+            expected_revision: 2,
+            request_id: "a1".repeat(16),
+            ..edit()
+        },
+        Some(catalog),
+    )
+    .await?;
+    tx.batch_execute(include_str!("history_fixture.sql"))
+        .await?;
+    let facts = json!({"productId":"41"});
+    for (batch, revision) in [(-1, 1), (-3, 3)] {
+        let evidence = Evidence {
+            revision,
+            product_id: "41".into(),
+            terms: vec!["Poulet entier".into()],
+        };
+        let review = Review::load(tx, scope, batch).await?;
+        ensure!(review.matches(&evidence, catalog, &facts) == (revision == 3));
+    }
+
+    // One stale row and four fresh rows. Excluded, saved, matched and
+    // previously revoked rows do not count as drafts on the current rule.
+    let restored = history::load(tx, scope, None).await?;
+    ensure!(
+        restored["usage"]
+            == json!([{
+                "term":"Poulet entier", "productId":"41", "reviewRows":5, "draftRows":1
+            }]),
+        "{restored}"
+    );
+    for private in [
+        "private-owner",
+        "secret.csv",
+        "CHICKEN",
+        "barcode",
+        "requestId",
+    ] {
+        ensure!(!restored.to_string().contains(private));
+    }
+
+    for revision in 3..21 {
+        save(
+            tx,
+            scope,
+            &Edit {
+                expected_revision: revision,
+                request_id: format!("{revision:032x}"),
+                term: format!("Company phrase {revision}"),
+                ..edit()
+            },
+            Some(catalog),
+        )
+        .await?;
+    }
+    ensure!(Review::load(tx, scope, -3).await?.matches(
+        &Evidence {
+            revision: 3,
+            product_id: "41".into(),
+            terms: vec!["Poulet entier".into()],
+        },
+        catalog,
+        &facts
+    ));
+    let first = history::load(tx, scope, None).await?;
+    ensure!(first["changes"].as_array().unwrap().len() == 20);
+    ensure!(first["changes"][0]["revision"] == 21 && first["nextBeforeRevision"] == 2);
+    ensure!(first["usage"][0]["reviewRows"] == 0 && first["usage"][0]["draftRows"] == 0);
+    let last = history::load(tx, scope, Some(2)).await?;
+    ensure!(last["changes"].as_array().unwrap().len() == 1);
+    ensure!(last["changes"][0]["revision"] == 1 && last["changes"][0]["action"] == "publish");
+    ensure!(last["usage"] == json!([]) && last["nextBeforeRevision"].is_null());
     Ok(())
 }

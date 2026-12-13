@@ -31,6 +31,29 @@ vi.mock("@lumiere/i18n", () => ({ useTranslation: () => ({ t: (key: string) => k
 
 const entry = { productId: "21", label: "Whole chicken", term: "Poulet entier" }
 const snapshot = { organizationId: "7", companyId: "4097", revision: 3, entries: [entry] }
+const change = {
+  ...entry,
+  reason: "Source confirmed",
+  actor: "owner",
+  createdAt: "2026-03-10T12:15:00Z",
+  action: "publish",
+  revision: 1,
+}
+const usage = { ...entry, reviewRows: 8, draftRows: 2 }
+function history(
+  revision: number,
+  changes: (typeof change)[],
+  nextBeforeRevision: number | null = null,
+) {
+  return Response.json({
+    organizationId: "7",
+    companyId: "4097",
+    revision,
+    changes,
+    nextBeforeRevision,
+    usage: revision === 3 ? [usage] : [],
+  })
+}
 function Settings() {
   const sections = useVocabularySections(7)
   return <>{sections[0]?.content}</>
@@ -94,18 +117,26 @@ it("requires a reason to revoke and removes the old term after server readback",
   const revoked = { ...snapshot, revision: 4, entries: [] }
   apiFetch
     .mockResolvedValueOnce(Response.json(snapshot))
+    .mockResolvedValueOnce(
+      history(3, [
+        { ...change, revision: 3 },
+        { ...change, action: "revoke", revision: 2 },
+        change,
+      ]),
+    )
     .mockResolvedValueOnce(Response.json(revoked))
     .mockResolvedValueOnce(Response.json(revoked))
   mount(<Settings />)
   fireEvent.click(await screen.findByText(/Whole chicken/))
+  await screen.findByText("productVocabulary.impact")
   const button = screen.getByText("productVocabulary.revoke") as HTMLButtonElement
   expect(button.disabled).toBe(true)
   fireEvent.change(screen.getByLabelText("productVocabulary.reason"), {
     target: { value: "Correcting mapping" },
   })
   fireEvent.click(button)
-  await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(3))
-  expect(JSON.parse(apiFetch.mock.calls[1][1].body)).toMatchObject({
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(4))
+  expect(JSON.parse(apiFetch.mock.calls[2][1].body)).toMatchObject({
     companyId: 4097,
     expectedRevision: 3,
     productId: null,
@@ -114,4 +145,39 @@ it("requires a reason to revoke and removes the old term after server readback",
   })
   await waitFor(() => expect(screen.queryByText(/Whole chicken/)).toBeNull())
   expect(screen.getByText("productVocabulary.saved")).toBeTruthy()
+})
+
+it("pages through authorized edits and prepares restoration without mutating an existing review", async () => {
+  const retired = { ...snapshot, revision: 2, entries: [] }
+  apiFetch
+    .mockResolvedValueOnce(Response.json(retired))
+    .mockResolvedValueOnce(
+      history(2, [{ ...change, revision: 2, action: "revoke", reason: "Incorrect label" }], 2),
+    )
+    .mockResolvedValueOnce(history(2, [change]))
+  mount(<Settings />)
+  fireEvent.click(await screen.findByText("productVocabulary.history"))
+  await screen.findByText("Incorrect label")
+  fireEvent.click(screen.getByText("productVocabulary.older"))
+  await screen.findByText("Source confirmed")
+  expect(apiFetch.mock.calls[2][0]).toContain("beforeRevision=2")
+  fireEvent.click(screen.getByText("productVocabulary.prepareRestore"))
+  await screen.findByText("productVocabulary.restoreDraft")
+  expect((screen.getByLabelText("productVocabulary.term") as HTMLInputElement).value).toBe(
+    entry.term,
+  )
+  expect((screen.getByText("productVocabulary.publish") as HTMLButtonElement).disabled).toBe(true)
+  expect(apiFetch).toHaveBeenCalledTimes(3)
+  expect(apiFetch.mock.calls.every(([, options]) => !options.method)).toBe(true)
+})
+
+it("hides stale history when the dictionary changed between requests", async () => {
+  apiFetch
+    .mockResolvedValueOnce(Response.json(snapshot))
+    .mockResolvedValueOnce(history(1, [change]))
+  mount(<Settings />)
+  fireEvent.click(await screen.findByText("productVocabulary.history"))
+  await screen.findByText("productVocabulary.historyUnavailable")
+  expect(screen.queryByText("Source confirmed")).toBeNull()
+  expect(screen.queryByText("productVocabulary.prepareRestore")).toBeNull()
 })
