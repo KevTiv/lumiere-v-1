@@ -42,12 +42,22 @@ export function defineStateDomain<const Field extends string, const Ids extends 
   for (const id of ids) register(id, id)
   for (const [alias, id] of Object.entries(aliases)) register(alias, id)
 
+  function canonicalId(value: unknown): Id | undefined {
+    const tag = wireTag(value)
+    return tag === undefined ? undefined : byTag.get(tag)
+  }
+
   return Object.freeze({
     field,
     ids: Object.freeze(ids),
+    /** Accept only an exact registered ID from a controlled choice. */
+    isId(value: unknown): value is Id {
+      return typeof value === "string" && byTag.get(value) === value
+    },
+    /** Decode supported read models, returning undefined for unavailable or invalid data. */
+    id: canonicalId,
     decode(value: unknown): StateResult<Id> {
-      const tag = wireTag(value)
-      const id = tag === undefined ? undefined : byTag.get(tag)
+      const id = canonicalId(value)
       return id === undefined ? { kind: "unknown" } : { kind: "known", id }
     },
   })
