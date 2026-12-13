@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { createHash } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { parseCsvText } from "@lumiere/erp-shared/csv-import-safety"
-import { mockCsvInspection, SOURCE_ADMISSION_ID } from "./import-inspection-fixture"
+import { mockCsvInspection, mockProductVocabulary, SOURCE_ADMISSION_ID } from "./import-inspection-fixture"
 import type {
   ReviewDetail,
   ReviewHistory,
@@ -1164,6 +1164,7 @@ async function importHandoffFixture(
   page: Page,
   options: { deferAnalysis?: boolean; startOnly?: boolean } = {},
 ) {
+  await mockProductVocabulary(page)
   await mockCsvInspection(page, "draft-products.csv", "name,price,cost\nDraft product,12.50,8.25")
   const item: ReviewRow = {
     ...source(),
