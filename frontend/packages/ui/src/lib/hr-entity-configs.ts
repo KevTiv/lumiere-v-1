@@ -1,3 +1,4 @@
+import type { HrContractStateId, HrLeaveStateId, HrPayslipStateId } from "@lumiere/erp-shared/state-registry"
 import { entityColumnLayouts } from "./entity-column-layouts"
 import type { TFunction } from "i18next"
 import type { EntityDetailConfig, EntityViewConfig } from "./entity-view-types"
@@ -35,7 +36,7 @@ export const leaveRequestStatusBadges = (t: TFunction) => ({
     Cancelled: t("hr.leaveCancellation.cancelled", { defaultValue: "Cancelled" }),
     Refused: t("hr.leaveRequests.states.Refused"),
   },
-}) as const
+}) as const satisfies Record<"badgeVariants" | "badgeLabels", Record<HrLeaveStateId, string>>
 
 export const contractStatusBadges = (t: TFunction) => ({
   badgeVariants: {
@@ -50,7 +51,7 @@ export const contractStatusBadges = (t: TFunction) => ({
     Expired: t("hr.contracts.states.Expired"),
     Cancelled: t("hr.contracts.states.Cancelled"),
   },
-}) as const
+}) as const satisfies Record<"badgeVariants" | "badgeLabels", Record<HrContractStateId, string>>
 
 const payslipStateBadges = (t: TFunction) => ({
   badgeVariants: {
@@ -65,7 +66,7 @@ const payslipStateBadges = (t: TFunction) => ({
     Done: t("hr.payslips.states.Done"),
     Cancelled: t("hr.payslips.states.Cancelled"),
   },
-}) as const
+}) as const satisfies Record<"badgeVariants" | "badgeLabels", Record<HrPayslipStateId, string>>
 
 const jobPositionStateBadges = (t: TFunction) => ({
   badgeVariants: {
