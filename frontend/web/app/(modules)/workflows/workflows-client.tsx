@@ -3,6 +3,7 @@ import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dash
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import dynamic from "next/dynamic"
 import { useSearchParams } from "next/navigation"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import { useTranslation } from "@lumiere/i18n"
@@ -52,6 +53,8 @@ import {
   WorkflowsRowDialog,
   type WorkflowRowTab,
 } from "./workflows-row-dialog"
+
+const WorkflowBuilder = dynamic(() => import("./workflow-builder"), { ssr: false })
 
 const workflowCreatePermission = { resource: "workflow", action: "create" } as const
 const workflowWritePermission = { resource: "workflow", action: "write" } as const
@@ -336,10 +339,29 @@ function WorkflowsClientLoaded({
       }).filter((section) => canCreate || section.id !== "wf-quick-actions-section")
   }, [workflows, versions, instances, baseConfig, canCreate, operatingCompanyId, t])
 
+  const builderState = mergeModuleStates([workflowsRead.state, versionsRead.state, nodesRead.state, edgesRead.state])
   const config = useMemo<ModuleConfig>(
     () => ({
       ...baseConfig,
-      tabs: withDashboardSections(baseConfig, liveSections).tabs.map((tab) => {
+      tabs: withDashboardSections(baseConfig, liveSections).tabs.flatMap<ModuleConfig["tabs"][number]>((tab) => {
+        if (tab.id === "versions" && identity && operatingCompanyId && canEdit && checkPermission("workflow", "read").allowed) {
+          return [{
+            id: "builder",
+            label: t("workflows.builder.title"),
+            type: "custom" as const,
+            customContent: builderState.status === "ready" ? (
+              <WorkflowBuilder
+                key={JSON.stringify([identity, organizationId, operatingCompanyId])}
+                org={orgId}
+                company={operatingCompanyId}
+                identity={identity}
+                workflows={workflows as unknown as Record<string, unknown>[]}
+                versions={versions}
+                canCreate={canCreate}
+              />
+            ) : null,
+          }, tab]
+        }
         if (tab.id === "workflows") return { ...tab, createPermission: workflowCreatePermission }
         if (tab.id === "migrations") return { ...tab, createPermission: workflowWritePermission }
         if (tab.id === "dashboard" && canOpenApprovals) {
@@ -355,7 +377,7 @@ function WorkflowsClientLoaded({
         return tab
       }),
     }),
-    [liveSections, baseConfig, canOpenApprovals, t],
+    [liveSections, baseConfig, canOpenApprovals, t, identity, operatingCompanyId, canEdit, checkPermission, builderState.status, organizationId, orgId, workflows, versions, canCreate],
   )
 
   const data = useMemo(
@@ -380,6 +402,7 @@ function WorkflowsClientLoaded({
   )
 
   const dataState = {
+    builder: builderState,
     dashboard: mergeModuleStates([
       workflowsRead.state,
       versionsRead.state,

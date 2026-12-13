@@ -5,6 +5,9 @@
 //! publishing validates the complete graph and seals it with a canonical
 //! SHA-256 content hash.
 
+mod builder;
+pub use builder::*;
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use sha2::{Digest, Sha256};
@@ -1243,7 +1246,11 @@ pub fn canonical_definition_hash(
         encode_edge(&mut bytes, edge)?;
     }
 
-    put_optional_string(&mut bytes, version.metadata.as_deref());
+    let metadata = version
+        .metadata
+        .as_deref()
+        .map(builder::executable_metadata);
+    put_optional_string(&mut bytes, metadata.as_deref());
     let digest = Sha256::digest(bytes);
     Ok(format!("sha256:{digest:x}"))
 }

@@ -1198,6 +1198,7 @@
     "save_personal_page_layout": "erp.save_personal_page_layout",
     "save_presentation_module": "erp.save_presentation_module",
     "save_proposal_version": "erp.save_proposal_version",
+    "save_workflow_builder_draft": "erp.save_workflow_builder_draft",
     "schedule_document_retention_purge": "erp.schedule_document_retention_purge",
     "schedule_replenishment_run": "erp.schedule_replenishment_run",
     "schedule_sales_sla_escalation": "erp.schedule_sales_sla_escalation",

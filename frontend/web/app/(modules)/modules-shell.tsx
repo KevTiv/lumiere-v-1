@@ -5,6 +5,7 @@ import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
 import { getProductSurface, isFirstOrgNavigationAdmitted, isFirstOrgRouteAdmitted } from "@lumiere/ui/lib/product-surface-catalog"
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
+import dynamic from "next/dynamic"
 import { useQuery } from "@tanstack/react-query"
 import { Button } from "@lumiere/ui/components/button"
 import { toast } from "sonner"
@@ -217,6 +218,8 @@ function withStoredTurnMetadata(turnId: string, earlierContextUnavailable: boole
   })
 }
 
+const WorkflowProposalReview = dynamic(() => import("./workflows/workflow-proposal-review"), { ssr: false })
+
 function ErpAiChatPanel({
   firstOrgProfile,
   farmOperationsEnabled,
@@ -359,6 +362,25 @@ function ErpAiChatPanel({
   const allowedActionModules = useMemo(() => contextOptions
     .filter(option => option.group === "Modules")
     .map(option => option.value.slice("module:".length)), [contextOptions])
+  const [proposal, setProposal] = useState<{ scope: string; text: string } | null>(null)
+  const canPropose = Boolean(actionScope && props.open && !history.archived && !history.unavailable)
+    && permissionsReady === true && allowedActionModules.includes("workflows")
+    && !(module === "workflows" && activeTab === "builder")
+    && checkPermission("workflow", "read").allowed && checkPermission("workflow", "create").allowed
+    && checkPermission("workflow", "write").allowed
+  const canProposeRef = useRef(canPropose)
+  canProposeRef.current = canPropose
+  const prepareWorkflow = (text: string) => setProposal({ scope: historyScope, text })
+  const reviewWorkflow = (href: string) => {
+    const open = () => {
+      if (!canProposeRef.current || currentHistoryScope.current !== historyScope) return
+      setProposal(null)
+      revealWorkspace.current()
+      router.push(href)
+    }
+    if (navigationGuard) navigationGuard.proceed(open, () => undefined)
+    else open()
+  }
   const canCheckDistributor = Boolean(actionScope) && allowedActionModules.includes("distributor")
     && checkPermission("sale_order", "read").allowed
   const packs = useCompanyVerticalPacks(BigInt(operatingCompanyId ?? 0), canCheckDistributor)
@@ -1212,6 +1234,7 @@ function ErpAiChatPanel({
     <AIChatPanel
       key={JSON.stringify([identity, organizationId, operatingCompanyId])}
       {...props}
+      {...(canPropose ? { onPrepareWorkflow: prepareWorkflow } : {})}
       config={chatConfig}
       context={chatContext}
       initialMessages={initialMessages}
@@ -1227,6 +1250,14 @@ function ErpAiChatPanel({
       renderCitation={renderCitation}
       composerContext={<>
         {composerContext}
+        {canPropose && proposal?.scope === historyScope ? (
+          <WorkflowProposalReview key={JSON.stringify([historyScope, proposal.text])}
+            text={proposal.text} onReview={reviewWorkflow} onCancel={() => setProposal(null)} />
+        ) : canPropose && /^\s*\/workflow(?:\s|$)/i.test(history.draft.value) ? (
+          <Button type="button" size="sm" variant="outline" onClick={() => prepareWorkflow(history.draft.value)}>
+            /workflow
+          </Button>
+        ) : null}
         {props.open && actionScope && organizationAdmin && permissionsReady && identity && operatingCompanyId &&
           allowedActionModules.includes("sales") && !selectedRunner && !history.archived ? (
           <AssistantWorkbookPicker

@@ -3849,6 +3849,11 @@
       "reason": "personal draft persistence awaits pinned contract and owner-scoped API admission"
     },
     {
+      "name": "save_workflow_builder_draft",
+      "exposure": "session",
+      "reason": "authenticated visual workflow builder with company and revision checks"
+    },
+    {
       "name": "save_proposal_version",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"

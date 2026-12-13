@@ -22,11 +22,11 @@
   "inputs": [
     {
       "path": "lumiere-codegen/contract-operation-ids.json",
-      "sha256": "f68f9cb549702be3056d45e699a8d1418575f512ae7038c956e4cb006015096d"
+      "sha256": "c6e6edd6f6d0fbf7fe8ce5ea1a9a21d2bae4d4b82fd1cdbb4a26205059a74a6e"
     },
     {
       "path": "lumiere-codegen/reducer-exposure.json",
-      "sha256": "24cd74bc8b322418f4b5e628cef32e134b16ed88b8dd37fb414c9085d728ea17"
+      "sha256": "f65959ec96f03adfd902543352f77e4171a6002cbaffb3e2bd5f568464702461"
     },
     {
       "path": "lumiere-codegen/business-history-owner-policy.json",
@@ -50,7 +50,7 @@
     },
     {
       "path": "lumiere-codegen/operation-contracts/people-platform.json",
-      "sha256": "2abcb930de1ab6a12a12077a511a368ee990fd80008dc9b65744fa862e3b7b63"
+      "sha256": "ab8743b83326f51dcbf2c0cf883517deecb93bc5978b456a1a84b6af60a1082a"
     },
     {
       "path": "lumiere-codegen/operation-contracts/presentation.json",

@@ -43,6 +43,12 @@
   "workspaceShell": {
     "accountAndPreferences": "Account n’ibyifuzo"
   },
+  "workflows": {
+    "builder": {
+      "sale_order": "Order yo kugurisha",
+      "purchase_order": "Order yo kugura"
+    }
+  },
   "common": {
     "importSource": {
       "description": "Amakuru ya file n’ay’igenzura abitswe hamwe n’iyi nyandiko.",
