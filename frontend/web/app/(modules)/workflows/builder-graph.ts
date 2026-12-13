@@ -16,7 +16,12 @@ export const modelStates: Record<BuilderDraft["model"], readonly string[]> = {
   stock_picking: ["draft", "confirmed", "assigned", "done", "cancel"],
 }
 
-export type Template = "signal" | "state" | "wait"
+export const templates = ["signal", "wait", "state", "waitState"] as const
+export type Template = (typeof templates)[number]
+
+export function templateLabel(template: Template, label: (key: string) => string) {
+  return template === "waitState" ? [label("Timer"), label("state")].join(" → ") : label(template)
+}
 export type NodeKind = BuilderNode["kind"]
 export type TranslateStep = (kind: NodeKind) => string
 const stableKey = /^[a-zA-Z0-9._:/-]{1,128}$/
@@ -178,15 +183,15 @@ export function templateDraft(
   const model = isBuilderModel(rawModel) ? rawModel : "purchase_order"
   const state = query?.get("state")
   const automatic = template !== "signal"
+  const boundedDelay = Number.isInteger(delay) && delay > 0 && delay <= 31_536_000
   const middle = newStep(template === "wait" ? "Timer" : "Decision", "check", label)
-  if (template === "wait" && Number.isInteger(delay) && delay > 0 && delay <= 31_536_000)
-    middle.delaySeconds = delay
+  if (template === "wait" && boundedDelay) middle.delaySeconds = delay
   const nodes = [newStep("Start", "start", label), middle, newStep("End", "done", label)]
   const edges: BuilderEdge[] = [
     { key: "begin", source: "start", target: "check", signal: automatic ? "" : "begin", state: "" },
     { key: "finish", source: "check", target: "done", signal: automatic ? "" : "finish", state: "" },
   ]
-  if (template === "state") {
+  if (template === "state" || template === "waitState") {
     nodes.splice(2, 0, newStep("Action", "match", label))
     edges.push({ key: "notified", source: "match", target: "done", signal: "", state: "" })
     edges.splice(1, 0, {
@@ -196,6 +201,13 @@ export function templateDraft(
       signal: "",
       state: state && modelStates[model].includes(state) ? state : modelStates[model][0]!,
     })
+  }
+  if (template === "waitState") {
+    const timer = newStep("Timer", "delay", label)
+    if (boundedDelay) timer.delaySeconds = delay
+    nodes.splice(1, 0, timer)
+    edges[0]!.target = timer.key
+    edges.splice(1, 0, { key: "elapsed", source: timer.key, target: middle.key, signal: "", state: "" })
   }
   return { workflowKey: key, name: "", model, automatic, nodes, edges }
 }

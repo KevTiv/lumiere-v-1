@@ -5,7 +5,7 @@ import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
 import { builderModels, isBuilderModel, type BuilderModel } from "@lumiere/query-hooks/hooks/workflow-builder"
-import { modelStates } from "./builder-graph"
+import { modelStates, templateLabel, templates } from "./builder-graph"
 import { proposalHref, suggestProposal } from "./workflow-proposal"
 
 interface Props {
@@ -53,20 +53,19 @@ export default function WorkflowProposalReview({ text, onReview, onCancel }: Pro
             className={select}
             value={draft.template}
             onChange={(event) => {
-              const template = event.target.value
-              if (template === "state" || template === "wait" || template === "signal")
-                setDraft({ ...draft, template })
+              const template = templates.find((key) => key === event.target.value)
+              if (template) setDraft({ ...draft, template })
             }}
           >
-            {(["signal", "state", "wait"] as const).map((key) => (
+            {templates.map((key) => (
               <option key={key} value={key}>
-                {t(`workflows.builder.${key}`)}
+                {templateLabel(key, (part) => t(`workflows.builder.${part}`))}
               </option>
             ))}
           </select>
         </label>
       </div>
-      {draft.template === "wait" && (
+      {(draft.template === "wait" || draft.template === "waitState") && (
         <label className="grid gap-1">
           {t("workflows.builder.delay")}
           <Input
@@ -79,7 +78,7 @@ export default function WorkflowProposalReview({ text, onReview, onCancel }: Pro
           />
         </label>
       )}
-      {draft.template === "state" && (
+      {(draft.template === "state" || draft.template === "waitState") && (
         <label className="grid gap-1">
           {t("workflows.builder.guard")}
           <select
@@ -93,7 +92,11 @@ export default function WorkflowProposalReview({ text, onReview, onCancel }: Pro
           </select>
         </label>
       )}
-      <p className="text-muted-foreground">{t(`workflows.builder.preview.${draft.template}`)}</p>
+      <p className="text-muted-foreground">
+        {draft.template === "waitState"
+          ? `${t("workflows.builder.Timer")} → ${t("workflows.builder.preview.state")}`
+          : t(`workflows.builder.preview.${draft.template}`)}
+      </p>
       <div className="flex flex-wrap justify-end gap-2">
         <Button size="sm" type="button" variant="ghost" onClick={onCancel}>
           {t("common.cancel")}

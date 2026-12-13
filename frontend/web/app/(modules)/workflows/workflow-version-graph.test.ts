@@ -340,3 +340,33 @@ test("assistant asks for ambiguous records and only passes bounded whole delays"
   for (const seconds of ["0", "-1", "1.5", "31536001", "Infinity"])
     assert.equal(proposalHref({ ...wait, seconds }), null)
 })
+
+test("assistant keeps a delay together with a status guard and only notifies on match", () => {
+  const proposal = suggestProposal("Check purchase order after 2 days if Sent", (name) => name)
+  assert.equal(proposal.template, "waitState")
+  const query = new URL(proposalHref(proposal)!, "https://erp.example").searchParams
+  const draft = templateDraft("waitState", "combined", (kind) => kind, query)
+  assert.equal(validateDraft({ ...draft, name: "Reminder" }), null)
+  assert.deepEqual(draft.nodes.map((node) => node.kind), ["Start", "Timer", "Decision", "Action", "End"])
+  assert.equal(draft.nodes[1]!.delaySeconds, 172800)
+  assert.deepEqual(draft.edges.map((edge) => [edge.source, edge.state, edge.target]), [
+    ["start", "", "delay"],
+    ["delay", "", "check"],
+    ["check", "Sent", "match"],
+    ["check", "", "done"],
+    ["match", "", "done"],
+  ])
+  assert.equal(proposalHref({ ...proposal, state: "" }), null)
+  assert.equal(proposalHref({ ...proposal, seconds: "0" }), null)
+})
+
+test("ambiguous times or statuses require a choice before review", () => {
+  for (const prompt of [
+    "purchase_order Sent after 1 hour or 2 hours",
+    "purchase_order Draft or Sent after 5 minutes",
+    "purchase_order Draft or Sent",
+    "purchase_order after 2 hours or 3 days",
+  ]) {
+    assert.equal(proposalHref(suggestProposal(prompt, (key) => key)), null)
+  }
+})

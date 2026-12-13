@@ -1,5 +1,5 @@
 import { builderModels, isBuilderModel, type BuilderModel } from "@lumiere/query-hooks/hooks/workflow-builder"
-import { modelStates, type Template } from "./builder-graph"
+import { modelStates, templates, type Template } from "./builder-graph"
 
 export interface Proposal {
   model: BuilderModel | ""
@@ -37,7 +37,14 @@ export function suggestProposal(text: string, label: (model: BuilderModel) => st
   const state = states.length === 1 ? states[0]! : ""
   return {
     model,
-    template: state && !time ? "state" : time && !state ? "wait" : "signal",
+    template:
+      times.length && states.length
+        ? "waitState"
+        : times.length
+          ? "wait"
+          : states.length
+            ? "state"
+            : "signal",
     state,
     seconds: seconds ? String(seconds) : "",
   }
@@ -45,14 +52,15 @@ export function suggestProposal(text: string, label: (model: BuilderModel) => st
 
 /** Never send the text, tenant or record identifiers in a builder URL. */
 export function proposalHref({ model, template, seconds, state }: Proposal) {
-  if (!isBuilderModel(model)) return null
+  if (!isBuilderModel(model) || !templates.includes(template)) return null
   const query = new URLSearchParams({ tab: "builder", model, template })
-  if (template === "wait") {
+  if (template === "wait" || template === "waitState") {
     if (!/^[1-9]\d{0,7}$/.test(seconds) || Number(seconds) > 31_536_000) return null
     query.set("delaySeconds", seconds)
-  } else if (template === "state") {
+  }
+  if (template === "state" || template === "waitState") {
     if (!modelStates[model].includes(state)) return null
     query.set("state", state)
-  } else if (template !== "signal") return null
+  }
   return "/workflows?" + query.toString()
 }

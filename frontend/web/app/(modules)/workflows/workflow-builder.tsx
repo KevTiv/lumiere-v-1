@@ -27,6 +27,8 @@ import {
   prepareDraft,
   removeNode,
   templateDraft,
+  templateLabel,
+  templates,
   validateDraft,
   type NodeKind,
   type Template,
@@ -36,7 +38,6 @@ import BuilderCanvas from "./builder-canvas"
 const selectClass =
   "h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-70"
 const uid = () => crypto.randomUUID()
-const templates = ["signal", "wait", "state"] as const
 const small = { type: "button", size: "sm", variant: "outline" } as const
 const icon = { ...small, size: "icon-sm", variant: "ghost" } as const
 
@@ -175,7 +176,7 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
           templates.map((key) => (
             <Button {...small} key={key} disabled={busy} onClick={() => choose(key)}>
               <Plus />
-              {t(`workflows.builder.${key}`)}
+              {templateLabel(key, (part) => t(`workflows.builder.${part}`))}
             </Button>
           ))}
         <select
