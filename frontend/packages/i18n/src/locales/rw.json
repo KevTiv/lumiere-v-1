@@ -5018,6 +5018,7 @@
       "description": "Gena konti yawe n’imikorere ya sisitemu"
     },
     "import": {
+      "vocabularyUnavailable": "Inkoranyamagambo ya sosiyete ntiboneka. Ongera ugenzure mbere yo kwinjiza amakuru.",
       "duplicatesUnavailable": "Turategereje amakuru yo kugenzura niba hari ayisubiramo.",
       "duplicatesPending": "Hitamo igikorwa kuri buri murongo ushobora kuba wisubiramo. Hasigaye imirongo {{total}}.",
       "duplicatesChanged": "Ibyahujwe byahindutse. Bigenzure mbere yo kwinjiza amakuru.",
@@ -5025,6 +5026,7 @@
       "duplicateReview": "Genzura",
       "duplicateRowAction": "Igikorwa ku murongo {{row}}",
       "duplicateReason": {
+        "vocabulary": "Inkoranyamagambo ya sosiyete",
         "sku": "SKU",
         "barcode": "Kode y’imirongo",
         "email": "Aderesi ya elegitoroniki",

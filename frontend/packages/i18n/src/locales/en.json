@@ -16520,6 +16520,7 @@
       "description": "Manage your account and system configuration"
     },
     "import": {
+      "vocabularyUnavailable": "The company vocabulary is unavailable. Check again before importing.",
       "duplicatesUnavailable": "Waiting for records to check for duplicates.",
       "duplicatesPending": "Choose an action for each possible duplicate. Remaining rows {{total}}.",
       "duplicatesChanged": "The matches changed. Review them before importing.",
@@ -16527,6 +16528,7 @@
       "duplicateReview": "Review match",
       "duplicateRowAction": "Action for row {{row}}",
       "duplicateReason": {
+        "vocabulary": "Company vocabulary",
         "sku": "SKU",
         "barcode": "Barcode",
         "email": "Email",

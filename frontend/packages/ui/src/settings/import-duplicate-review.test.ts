@@ -1,15 +1,37 @@
-import { act, cleanup, renderHook } from "@testing-library/react"
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
+import { createElement, type ReactNode } from "react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, expect, it, vi } from "vitest"
 import { useImportDuplicateReview } from "../../../../web/lib/use-import-duplicate-review"
 import { wizardEntityByKey } from "../../../../web/lib/import-entities"
 
-const { catalog } = vi.hoisted(() => ({
+const { access, apiFetch, catalog } = vi.hoisted(() => ({
+  access: { admin: false, ready: true, companyId: 4097, identity: "owner" },
+  apiFetch: vi.fn(),
   catalog: {
-    data: [{ id: 21n, name: "Poulet" }],
+    data: [{ id: 21n, name: "Poulet" }] as {
+      id: bigint
+      name: string
+      organizationId?: bigint
+      active?: boolean
+    }[],
     isError: false,
     refetch: vi.fn(),
   },
 }))
+vi.mock("@lumiere/erp-session", () => ({
+  useErpSession: () => ({
+    organizationId: 7,
+    companyIds: [4097, 4098],
+    activeCompanyId: access.companyId,
+    identity: access.identity,
+    activeCompanyReady: true,
+  }),
+}))
+vi.mock("@lumiere/ui/lib/rbac-context", () => ({
+  useRBAC: () => ({ permissionsReady: access.ready, isAdmin: () => access.admin }),
+}))
+vi.mock("../../../../web/lib/api-fetch", () => ({ apiFetch }))
 vi.mock("@lumiere/query-hooks/hooks/crm", () => ({ useContacts: () => ({ data: [] }) }))
 vi.mock("@lumiere/query-hooks/hooks/inventory", () => ({ useProducts: () => catalog }))
 const preview = {
@@ -22,17 +44,25 @@ const preview = {
 const product = wizardEntityByKey("product")!
 const mapping = { name: "name" }
 
+function mount(input: typeof preview | null = preview, entity = product) {
+  const client = new QueryClient()
+  return renderHook(() => useImportDuplicateReview(7n, access.companyId, entity, input, mapping), {
+    wrapper: ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children),
+  })
+}
+
 afterEach(() => {
   cleanup()
   catalog.data = [{ id: 21n, name: "Poulet" }]
   catalog.isError = false
-  catalog.refetch.mockClear()
+  catalog.refetch.mockReset()
+  apiFetch.mockReset()
+  Object.assign(access, { admin: false, ready: true, companyId: 4097, identity: "owner" })
 })
 
 it("requires a choice for a name and discards it when another candidate appears", () => {
-  const { result, rerender } = renderHook(() =>
-    useImportDuplicateReview(7n, product, preview, mapping),
-  )
+  const { result, rerender } = mount()
   expect(result.current.pending).toBe(1)
   expect(result.current.skipped).toBe(0)
   act(() => result.current.select(0, "update"))
@@ -49,9 +79,7 @@ it("requires a choice for a name and discards it when another candidate appears"
 })
 
 it("treats a failed catalog as unavailable and never reuses a previous decision after retry", () => {
-  const { result, rerender } = renderHook(() =>
-    useImportDuplicateReview(7n, product, preview, mapping),
-  )
+  const { result, rerender } = mount()
   act(() => result.current.select(0, "import"))
   catalog.isError = true
   rerender()
@@ -66,7 +94,124 @@ it("treats a failed catalog as unavailable and never reuses a previous decision 
 
 it("keeps approved source exports independent of an unavailable live catalog", () => {
   catalog.isError = true
-  const { result } = renderHook(() => useImportDuplicateReview(7n, product, null, mapping))
+  const { result } = mount(null)
   expect(result.current.unavailable).toBe(false)
   expect(result.current.rows).toEqual([])
+})
+
+const alias = { term: "Poulet", productId: "21", label: "Chicken" }
+const snapshot = { organizationId: "7", companyId: "4097", revision: 3, entries: [alias] }
+const active = { id: 21n, organizationId: 7n, active: true, name: "Chicken" }
+
+it("only reads the vocabulary for authorized product previews", async () => {
+  access.admin = true
+  access.ready = false
+  const { result, rerender } = mount()
+  expect(result.current.vocabularyLoading).toBe(true)
+  expect(apiFetch).not.toHaveBeenCalled()
+  access.admin = false
+  access.ready = true
+  rerender()
+  expect(result.current.vocabularyLoading).toBe(false)
+  expect(result.current.pending).toBe(1)
+  expect(await result.current.revalidate()).toBe(true)
+  access.admin = true
+  mount(null)
+  mount({ ...preview, target_entity: "contact" }, wizardEntityByKey("contact")!)
+  expect(apiFetch).not.toHaveBeenCalled()
+})
+
+it("checks one scoped snapshot per preview and drops choices when the revision changes", async () => {
+  access.admin = true
+  catalog.data = [active]
+  catalog.refetch.mockResolvedValue({ isSuccess: true, data: catalog.data })
+  apiFetch.mockImplementation(async () => Response.json(snapshot))
+  const { result } = mount({ ...preview, rows: [{ name: "Poulet" }, { name: "  POULET " }] })
+  await waitFor(() => expect(result.current.pending).toBe(2))
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+  expect(apiFetch.mock.calls[0][0]).toBe("/api/import-product-vocabulary?companyId=4097")
+  expect(result.current.rows[0].match.vocabulary).toEqual({ ...alias, revision: 3 })
+  act(() => {
+    result.current.select(0, "skip")
+    result.current.select(1, "import")
+  })
+  expect(result.current.pending).toBe(0)
+  await act(async () => {
+    expect(await result.current.revalidate()).toBe(true)
+  })
+  expect(result.current.skipped).toBe(1)
+  apiFetch.mockResolvedValueOnce(Response.json({ ...snapshot, revision: 4 }))
+  await act(async () => {
+    expect(await result.current.revalidate()).toBe(false)
+  })
+  await waitFor(() => expect(result.current.pending).toBe(2))
+  expect(result.current.skipped).toBe(0)
+  apiFetch.mockResolvedValueOnce(Response.json({ ...snapshot, revision: 5, entries: [] }))
+  await act(async () => {
+    expect(await result.current.revalidate()).toBe(false)
+  })
+  await waitFor(() => expect(result.current.rows).toEqual([]))
+})
+
+it("blocks stale catalog targets even when the term revision stays the same", async () => {
+  access.admin = true
+  catalog.data = [active]
+  catalog.refetch.mockResolvedValue({ isSuccess: true, data: [{ ...active, active: false }] })
+  apiFetch.mockImplementation(async () => Response.json(snapshot))
+  const { result } = mount()
+  await waitFor(() => expect(result.current.pending).toBe(1))
+  act(() => result.current.select(0, "skip"))
+  await act(async () => {
+    expect(await result.current.revalidate()).toBe(false)
+  })
+})
+
+it("distinguishes an unavailable or mismatched dictionary from an empty one", async () => {
+  access.admin = true
+  catalog.data = [active]
+  const empty = { ...snapshot, revision: 0, entries: [] }
+  apiFetch
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ ...snapshot, organizationId: "8" }))
+    .mockImplementation(async () => Response.json(empty))
+  const { result } = mount()
+  await waitFor(() => expect(result.current.vocabularyUnavailable).toBe(true))
+  expect(await result.current.revalidate()).toBe(false)
+  await act(async () => {
+    await result.current.retry()
+  })
+  expect(result.current.rows).toEqual([])
+  expect(result.current.vocabularyUnavailable).toBe(true)
+  await act(async () => {
+    await result.current.retry()
+  })
+  await waitFor(() => expect(result.current.vocabularyUnavailable).toBe(false))
+  expect(result.current.rows).toEqual([])
+  await act(async () => {
+    expect(await result.current.revalidate()).toBe(true)
+  })
+  expect(catalog.refetch).not.toHaveBeenCalled()
+})
+
+it("clears the previous company, identity and permission evidence before another render", async () => {
+  access.admin = true
+  catalog.data = [active]
+  apiFetch.mockImplementation(async () =>
+    Response.json({ ...snapshot, companyId: String(access.companyId) }),
+  )
+  const { result, rerender } = mount()
+  await waitFor(() => expect(result.current.pending).toBe(1))
+  access.companyId = 4098
+  rerender()
+  expect(result.current.rows).toEqual([])
+  await waitFor(() => expect(result.current.pending).toBe(1))
+  expect(apiFetch.mock.calls[1][0]).toBe("/api/import-product-vocabulary?companyId=4098")
+  access.identity = "admin-two"
+  rerender()
+  expect(result.current.rows).toEqual([])
+  await waitFor(() => expect(result.current.pending).toBe(1))
+  access.admin = false
+  rerender()
+  expect(result.current.rows).toEqual([])
+  expect(apiFetch).toHaveBeenCalledTimes(3)
 })

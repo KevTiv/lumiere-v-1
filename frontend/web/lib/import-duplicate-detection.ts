@@ -1,4 +1,5 @@
 import type { ImportEntityOption } from "./import-entities"
+import { productTermKey, type ProductVocabulary, type VocabularyEntry } from "./product-vocabulary"
 import { rowEmail, rowPhone, rowName } from "@lumiere/erp-shared/contact-matching"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 
@@ -13,6 +14,7 @@ export type ImportDuplicateReason =
   | "unverified"
   | "multiple"
   | "missing_id"
+  | "vocabulary"
 
 export type ImportDuplicateField = keyof Evidence
 
@@ -24,6 +26,7 @@ export type ImportDuplicateMatch = {
   confidence: "exact" | "weak" | "conflict" | "ambiguous"
   matchReason: ImportDuplicateReason
   matchField?: ImportDuplicateField
+  vocabulary?: VocabularyEntry & { revision: number }
   previewValues: Record<string, unknown>
 }
 
@@ -109,19 +112,22 @@ function assessMatch(
   source: Evidence,
   existing: Evidence,
   product: boolean,
+  alias: boolean,
 ): Pick<ImportDuplicateMatch, "confidence" | "matchReason" | "matchField"> {
   let incomplete: ImportDuplicateField | undefined
   for (const field of Object.keys(source) as ImportDuplicateField[]) {
     const incoming = source[field]
     const stored = existing[field]
     // A changed product label may describe a different cut, pack or other qualifier.
-    if (field === "name" && !product && incoming !== null && stored !== null) continue
+    if (field === "name" && (!product || alias) && incoming !== null && stored !== null) continue
     if (incoming === null || stored === null || (incoming && stored && incoming !== stored)) {
       return { confidence: "conflict", matchReason: "conflict", matchField: field }
     }
     if (incoming && !stored) incomplete ??= field
   }
   if (incomplete) return { confidence: "weak", matchReason: "unverified", matchField: incomplete }
+  // An alias can explain a different label. It can never confirm product identity.
+  if (alias) return { confidence: "weak", matchReason: "vocabulary" }
   if (source.sku) return { confidence: "exact", matchReason: "sku" }
   if (source.barcode) return { confidence: "exact", matchReason: "barcode" }
   if (source.email) return { confidence: "exact", matchReason: "email" }
@@ -136,19 +142,45 @@ export function detectImportDuplicates(args: {
   mapping: Record<string, string>
   contacts?: QueryRow[]
   products?: QueryRow[]
+  vocabulary?: ProductVocabulary
 }): ImportDuplicateMatch[] {
   const kind = args.entity.duplicateKind ?? args.entity.tableName
   if (kind !== "contact" && kind !== "vendor" && kind !== "product") return []
 
   const product = kind === "product"
+  const vocabulary = product ? args.vocabulary : undefined
+  // Track only approved IDs. Undefined means unseen, null means hidden or ambiguous.
+  const targetsById = new Map<string, Candidate | null | undefined>(
+    vocabulary?.entries.map(({ productId }) => [productId, undefined]),
+  )
   const index = new Map<string, Candidate[]>()
   for (const row of (product ? args.products : args.contacts) ?? []) {
     if (kind === "vendor" && !isVendorContact(row)) continue
     const candidate = { id: databaseId(row.id) ?? "", fields: evidence(row, product) }
+    if (vocabulary && targetsById.has(candidate.id)) {
+      const { id, fields } = candidate
+      const visible =
+        row.active === true &&
+        fields.record === id &&
+        fields.organization === vocabulary.organizationId &&
+        (fields.company === "" || fields.company === vocabulary.companyId)
+      targetsById.set(id, visible && targetsById.get(id) === undefined ? candidate : null)
+    }
     for (const key of lookupKeys(candidate.fields)) {
       const bucket = index.get(key)
       if (bucket) bucket.push(candidate)
       else index.set(key, [candidate])
+    }
+  }
+
+  // A published entry may refer to a renamed or archived product. Never surface
+  // a dictionary target or label without a unique current catalog row.
+  const aliases = new Map<string, { candidate: Candidate; evidence: NonNullable<ImportDuplicateMatch["vocabulary"]> }>()
+  if (vocabulary && vocabulary.revision > 0) {
+    for (const entry of vocabulary.entries) {
+      const candidate = targetsById.get(entry.productId)
+      if (!candidate?.fields.name || productTermKey(candidate.fields.name) !== productTermKey(entry.label)) continue
+      aliases.set(productTermKey(entry.term), { candidate, evidence: { ...entry, revision: vocabulary.revision } })
     }
   }
 
@@ -164,10 +196,18 @@ export function detectImportDuplicates(args: {
     }
     const fields = evidence(mapped, product)
     const candidates = new Set(lookupKeys(fields).flatMap((key) => index.get(key) ?? []))
+    const alias =
+      aliases.size &&
+      fields.name &&
+      (fields.organization === "" || fields.organization === vocabulary?.organizationId) &&
+      (fields.company === "" || fields.company === vocabulary?.companyId)
+        ? aliases.get(productTermKey(fields.name))
+        : undefined
+    if (alias) candidates.add(alias.candidate)
     if (!candidates.size) return
 
     const candidateIds = [...new Set(Array.from(candidates, (candidate) => candidate.id).filter(Boolean))].sort()
-    const base = { rowIndex, previewValues: row, candidateIds }
+    const base = { rowIndex, previewValues: row, candidateIds, ...(alias && { vocabulary: alias.evidence }) }
     if (candidates.size !== 1 || candidateIds.length !== 1) {
       matches.push({
         ...base,
@@ -179,7 +219,7 @@ export function detectImportDuplicates(args: {
     }
 
     const [candidate] = candidates
-    const match = assessMatch(fields, candidate.fields, product)
+    const match = assessMatch(fields, candidate.fields, product, !!alias)
     matches.push({ ...base, ...match, existingId: match.confidence === "exact" ? candidate.id : "" })
   })
   return matches
@@ -190,6 +230,7 @@ export function defaultDuplicateActions(matches: ImportDuplicateMatch[]): Import
     rowIndex: match.rowIndex,
     match,
     action:
+      !match.vocabulary &&
       match.confidence === "exact" &&
       databaseId(match.existingId) &&
       match.candidateIds.length === 1 &&

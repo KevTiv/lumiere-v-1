@@ -5404,6 +5404,7 @@
       "description": "Gérez votre compte et la configuration du système"
     },
     "import": {
+      "vocabularyUnavailable": "Le vocabulaire de la société est indisponible. Réessayez avant l’import.",
       "duplicatesUnavailable": "En attente des données pour vérifier les doublons.",
       "duplicatesPending": "Choisissez une action pour chaque doublon potentiel. Lignes restantes {{total}}.",
       "duplicatesChanged": "Les correspondances ont changé. Vérifiez-les avant l’import.",
@@ -5411,6 +5412,7 @@
       "duplicateReview": "Vérifier",
       "duplicateRowAction": "Action pour la ligne {{row}}",
       "duplicateReason": {
+        "vocabulary": "Vocabulaire de la société",
         "sku": "SKU",
         "barcode": "Code-barres",
         "email": "Courriel",

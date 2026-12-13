@@ -144,6 +144,7 @@ const duplicateReasonKeys = {
   unverified: "settings.import.duplicateReason.unverified",
   multiple: "settings.import.duplicateReason.multiple",
   missing_id: "settings.import.duplicateReason.missing_id",
+  vocabulary: "settings.import.duplicateReason.vocabulary",
 } as const satisfies Record<ImportDuplicateReason, string>
 
 const duplicateFieldKeys = {
@@ -251,11 +252,15 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
   const [previewResult, setPreviewResult] = useState<ImportPreviewResponse | null>(null)
   const entityOption = wizardEntityByKey(wizardKey) ?? wizardEntityByKey("contact")!
   // Saved reviews already carry approved row IDs and revisions. Keep their exact export.
-  const duplicates = useImportDuplicateReview(orgId, entityOption, previewSource === "approved" ? null : previewResult, mapping)
-  const duplicateStates = duplicates.rows
-  const duplicateBlock = duplicates.unavailable
-    ? t("settings.import.duplicatesUnavailable")
-    : duplicates.pending ? t("settings.import.duplicatesPending", { total: duplicates.pending }) : null
+  const duplicates = useImportDuplicateReview(orgId, companyId, entityOption, previewSource === "approved" ? null : previewResult, mapping)
+  const { rows: duplicateStates, revalidate: revalidateDuplicates } = duplicates
+  const duplicateBlock = duplicates.vocabularyLoading
+    ? t("common.loading")
+    : duplicates.vocabularyUnavailable
+      ? t("settings.import.vocabularyUnavailable")
+      : duplicates.unavailable
+        ? t("settings.import.duplicatesUnavailable")
+        : duplicates.pending ? t("settings.import.duplicatesPending", { total: duplicates.pending }) : null
   const currentDuplicates = useRef(duplicateStates)
   useLayoutEffect(() => { currentDuplicates.current = duplicateStates }, [duplicateStates])
   const [confirmImportWithErrors, setConfirmImportWithErrors] = useState(false)
@@ -911,8 +916,10 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     try {
       if (!importRequestRef.current) {
         await validateCustomMapping()
-        if (!mounted.current || currentDuplicates.current !== duplicateStates)
+        const current = () => mounted.current && currentDuplicates.current === duplicateStates
+        if (!current() || !(await revalidateDuplicates()) || !current()) {
           throw new Error(t("settings.import.duplicatesChanged"))
+        }
       }
       const skipRows = new Set(
         duplicateStates.filter((item) => item.action === "skip").map((item) => item.rowIndex),
@@ -1025,6 +1032,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     csvText,
     duplicateBlock,
     duplicateStates,
+    revalidateDuplicates,
     finalizeImport,
     headers,
     importErrorsQuery,
@@ -1463,7 +1471,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
           {duplicateBlock && (
             <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
               {duplicateBlock}
-              {duplicates.unavailable && (
+              {(duplicates.unavailable || duplicates.vocabularyUnavailable) && (
                 <Button type="button" size="sm" variant="outline" disabled={operationBusy} onClick={() => void duplicates.retry()}>
                   {t("settings.import.duplicatesRetry")}
                 </Button>
@@ -1494,6 +1502,14 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
                         <td className="min-w-40 p-2">
                           {t(duplicateReasonKeys[item.match.matchReason])}
                           {item.match.matchField && <span> · {t(duplicateFieldKeys[item.match.matchField])}</span>}
+                          {item.match.vocabulary && (
+                            <p className="max-w-72 break-words">
+                              {item.match.vocabulary.term} → {item.match.vocabulary.label} · {t("productVocabulary.evidence", {
+                                product: item.match.vocabulary.productId,
+                                revision: item.match.vocabulary.revision,
+                              })}
+                            </p>
+                          )}
                           {typeof item.match.previewValues.name === "string" && (
                             <p className="max-w-72 break-words text-muted-foreground">{item.match.previewValues.name}</p>
                           )}

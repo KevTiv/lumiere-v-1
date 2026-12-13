@@ -188,3 +188,101 @@ test("contact and vendor checks preserve exact email, external ref, and name wit
   }
   assert.deepEqual(detect("sale_order", [{ name: "Ana" }], [existing]), [])
 })
+
+const vocabulary = {
+  organizationId: "7",
+  companyId: "4097",
+  revision: 3,
+  entries: [{ term: "Poulet entier", label: "Whole chicken", productId: "9007199254740993" }],
+}
+const catalogProduct = {
+  id: 9007199254740993n,
+  name: "Whole chicken",
+  organizationId: 7n,
+  active: true,
+  sku: "SKU-01",
+  barcode: "0010",
+  packSize: "2 kg",
+  cut: "whole",
+}
+
+function withVocabulary(
+  previewRows: Row[],
+  products: Row[] = [catalogProduct],
+  mapping: Record<string, string> = {},
+  kind = "product",
+) {
+  const entity = wizardEntityByKey(kind)
+  assert.ok(entity)
+  return detectImportDuplicates({ entity, previewRows, mapping, contacts: products, products, vocabulary })
+}
+
+test("company wording is scoped to the mapped product name and cannot silently skip even with an exact code", () => {
+  const raw = { Article: "  POULET    ENTIER " }
+  const matches = withVocabulary([raw, { name: "Poulet entier", sku: "SKU-01" }], [catalogProduct], {
+    Article: "name",
+  })
+  assert.equal(matches.length, 2)
+  assert.equal(matches[0].previewValues, raw)
+  assert.equal(raw.Article, "  POULET    ENTIER ")
+  for (const match of matches) {
+    checkReview(match)
+    assert.equal(match.matchReason, "vocabulary")
+    assert.equal(match.confidence, "weak")
+    assert.deepEqual(match.candidateIds, ["9007199254740993"])
+    assert.deepEqual(match.vocabulary, { ...vocabulary.entries[0], revision: 3 })
+  }
+  assert.deepEqual(
+    withVocabulary([
+      { description: "Poulet entier" },
+      { name: "Poulet entier 1kg" },
+      { name: "Poulet-entier" },
+      { name: "Poulet entier", company_id: "4098" },
+      { name: "Poulet entier", organization_id: "8" },
+    ]),
+    [],
+  )
+  assert.deepEqual(withVocabulary([{ name: "Poulet entier" }], [catalogProduct], { name: "description" }), [])
+  assert.deepEqual(withVocabulary([{ name: "Poulet entier" }], [catalogProduct], {}, "contact"), [])
+})
+
+test("a company term cannot reveal missing, inactive, renamed or out-of-scope catalog targets", () => {
+  for (const products of [
+    [],
+    [catalogProduct, catalogProduct],
+    [{ ...catalogProduct, active: false }],
+    [{ ...catalogProduct, active: undefined }],
+    [{ ...catalogProduct, organizationId: 8n }],
+    [{ ...catalogProduct, organizationId: undefined }],
+    [{ ...catalogProduct, companyId: 4098 }],
+    [{ ...catalogProduct, name: "Half chicken" }],
+    [{ ...catalogProduct, product_id: 93 }],
+  ]) {
+    assert.deepEqual(withVocabulary([{ name: "Poulet entier" }], products), [])
+  }
+})
+
+test("company wording retains conflicting identifiers, variants and competing matches", () => {
+  for (const [extra, expected] of [
+    [{ sku: "SKU-02" }, "sku"],
+    [{ barcode: "10" }, "barcode"],
+    [{ product_id: 2 }, "record"],
+    [{ pack_size: "1 kg" }, "pack"],
+    [{ cut: "half" }, "cut"],
+    [{ variant_id: "8" }, "variantId"],
+  ] as const) {
+    const [match] = withVocabulary([{ name: "Poulet entier", ...extra }])
+    checkReview(match)
+    assert.equal(match.matchField, expected)
+    assert.equal(match.matchReason, expected === "variantId" ? "unverified" : "conflict")
+    assert.equal(match.vocabulary?.revision, 3)
+  }
+  const [ambiguous] = withVocabulary(
+    [{ name: "Poulet entier", sku: "OTHER" }],
+    [catalogProduct, { id: 21, sku: "OTHER" }],
+  )
+  checkReview(ambiguous)
+  assert.equal(ambiguous.matchReason, "multiple")
+  assert.equal(ambiguous.vocabulary?.productId, "9007199254740993")
+  assert.deepEqual(ambiguous.candidateIds, ["21", "9007199254740993"])
+})

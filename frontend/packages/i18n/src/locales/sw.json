@@ -4862,6 +4862,7 @@
       "description": "Dhibiti akaunti yako na mipangilio ya mfumo"
     },
     "import": {
+      "vocabularyUnavailable": "Msamiati wa kampuni haupatikani. Kagua tena kabla ya kuingiza data.",
       "duplicatesUnavailable": "Inasubiri rekodi ili kukagua nakala rudufu.",
       "duplicatesPending": "Chagua hatua kwa kila nakala inayowezekana. Mistari iliyobaki {{total}}.",
       "duplicatesChanged": "Rekodi zinazolingana zimebadilika. Zikague kabla ya kuingiza data.",
@@ -4869,6 +4870,7 @@
       "duplicateReview": "Kagua",
       "duplicateRowAction": "Hatua ya mstari wa {{row}}",
       "duplicateReason": {
+        "vocabulary": "Msamiati wa kampuni",
         "sku": "SKU",
         "barcode": "Msimbopau",
         "email": "Barua pepe",
