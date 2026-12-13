@@ -4,10 +4,20 @@ import { defineStateDomain } from "./state-decoder"
 import {
   accountMoveState,
   expenseSheetState,
+  expenseState,
   fiscalYearState,
+  fleetInspectionOutcome,
+  fleetVehicleStatus,
+  hrContractState,
+  hrLeaveState,
+  hrPayslipState,
   manufacturingOrderState,
   posOrderState,
+  projectTaskState,
+  purchaseInvoiceStatus,
+  purchaseOrderLineState,
   purchaseOrderState,
+  purchaseRequisitionState,
   reportState,
   saleOrderState,
   workflowInstanceState,
@@ -17,10 +27,20 @@ import {
 const domains = [
   accountMoveState,
   expenseSheetState,
+  expenseState,
   fiscalYearState,
+  fleetInspectionOutcome,
+  fleetVehicleStatus,
+  hrContractState,
+  hrLeaveState,
+  hrPayslipState,
   manufacturingOrderState,
   posOrderState,
+  projectTaskState,
+  purchaseInvoiceStatus,
+  purchaseOrderLineState,
   purchaseOrderState,
+  purchaseRequisitionState,
   reportState,
   saleOrderState,
   workflowInstanceState,
@@ -34,6 +54,8 @@ test("all registered IDs round-trip through SDK tags and HTTP SATS unit variants
       const camel = id[0].toLowerCase() + id.slice(1)
       for (const input of [id, { tag: id }, { [id]: [] }, { [camel]: [] }, { [camel]: {} }]) {
         assert.deepEqual(domain.decode(input), { kind: "known", id })
+        assert.equal(domain.id(input), id)
+        assert.equal(domain.isId(input), input === id)
       }
     }
   }
@@ -42,6 +64,8 @@ test("all registered IDs round-trip through SDK tags and HTTP SATS unit variants
 test("wire aliases stay local to the owning domain", () => {
   for (const value of ["Cancel", "cancel", { tag: "Cancel" }, { cancel: [] }]) {
     assert.deepEqual(saleOrderState.decode(value), { kind: "known", id: "Cancelled" })
+    assert.equal(saleOrderState.id(value), "Cancelled")
+    assert.equal(saleOrderState.isId(value), false)
     assert.deepEqual(workflowInstanceState.decode(value), { kind: "unknown" })
   }
   for (const value of ["ToApprove", "toApprove", "to_approve", "toapprove"]) {
@@ -95,6 +119,8 @@ test("localized, unknown, inherited and malformed values cannot select a state",
     },
   ]) {
     assert.deepEqual(saleOrderState.decode(value), { kind: "unknown" })
+    assert.equal(saleOrderState.id(value), undefined)
+    assert.equal(saleOrderState.isId(value), false)
   }
 })
 
