@@ -23,6 +23,7 @@ import { stbTimestampFromDate } from "@lumiere/erp-shared/stb-timestamp"
 import { decodeOperationDispatch } from '@lumiere/api-client'
 import { executeOperationWithCanonicalReadback, requireResolvedOperationEffect, type CanonicalRecordRef, type ResolvedOperationEffectOutcome } from './operation-effect'
 import { resolveTimesheetBillingEffect, resolveTimesheetStatusEffect } from './partial-slice-effects'
+import type { ProjectTaskStateId } from "@lumiere/erp-shared/state-registry"
 import { buildTaskStateCommand } from './task-state-command'
 import { buildTaskAssignmentCommand, resolveTaskAssignmentEffect, taskAssigneeOptions } from './task-assignment'
 import type {
@@ -455,7 +456,7 @@ export function useUpdateTaskState(organizationId: bigint) {
       state,
     }: {
       taskId: string | number | bigint
-      state: unknown
+      state: ProjectTaskStateId | { tag: ProjectTaskStateId }
     }) => {
       const { urlPath, init } = buildTaskStateCommand(taskId, state)
 

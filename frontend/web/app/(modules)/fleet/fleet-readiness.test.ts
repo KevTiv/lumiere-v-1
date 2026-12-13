@@ -78,3 +78,15 @@ test("uses scoped wire records with optional costs and preserves currency identi
     perKm: 2,
   })
 })
+
+test("inspection priority uses the same canonical outcome for raw and normalized records", () => {
+  const read = (outcome: unknown) =>
+    fleetReadiness([{ id: 1 }], [], [{ id: 6, vehicle_id: 1, inspected_at: "2026-02-01", outcome }])[0]
+  for (const value of ["attention_required", "AttentionRequired", { attentionRequired: [] }]) {
+    assert.equal(read(value)?.attention, true)
+    assert.equal(read(value)?.outcome, "attention_required")
+  }
+  for (const value of ["Failed!", "Échec", { tag: "Failed", Passed: [] }, { Failed: [1] }]) {
+    assert.equal(read(value)?.outcome, undefined)
+  }
+})

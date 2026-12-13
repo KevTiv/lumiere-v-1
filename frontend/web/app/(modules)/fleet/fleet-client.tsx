@@ -14,6 +14,7 @@ import {
   type ModuleConfig,
 } from "@lumiere/ui";
 import { createPageContentSection } from "@lumiere/ui/lib/page-composition";
+import { vehicleStatusLabels } from "@lumiere/ui/lib/fleet-state";
 import { FleetReadinessPanel } from "./fleet-readiness-panel";
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice";
 import { mergeModuleStates } from "@lumiere/ui/lib/module-data-state";
@@ -165,7 +166,7 @@ function FleetClientLoaded({
                             key: "driver_name",
                             label: t("fleet.table.driverName"),
                           },
-                          { key: "status", label: t("fleet.table.status"), type: "badge" as const },
+                          { key: "status", label: t("fleet.table.status"), type: "badge" as const, badgeLabels: vehicleStatusLabels(t) },
                           {
                             key: "odometer_km",
                             label: t("fleet.table.odometer"),

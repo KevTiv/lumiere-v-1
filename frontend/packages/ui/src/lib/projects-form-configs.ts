@@ -1,7 +1,30 @@
+import { taskStateOptions } from "./project-task-state"
 import type { TFunction } from "i18next"
 import type { FormConfig } from "./form-types"
 
 const emptySelect: Array<{ value: string; label: string; disabled?: boolean }> = []
+
+export const taskStateForm = (t: TFunction): FormConfig => ({
+  id: "projects-update-task-state",
+  title: "Update Task State",
+  submitLabel: "Update state",
+  sections: [
+    {
+      id: "state",
+      fields: [
+        {
+          id: "state",
+          type: "select",
+          name: "state",
+          label: t("projects.tasks.columns.kanbanState"),
+          required: true,
+          width: "full",
+          options: taskStateOptions(t),
+        },
+      ],
+    },
+  ],
+})
 
 export const newProjectForm = (t: TFunction): FormConfig => ({
   id: "new-project",

@@ -1,3 +1,4 @@
+import { inspectionValue } from "@lumiere/ui/lib/fleet-state"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import type { EntityRow } from "@lumiere/ui/lib/entity-view-types"
 import { fleetMaintenanceEntries } from "./fleet-workspace"
@@ -63,10 +64,8 @@ export function fleetReadiness(
       if (!id) return []
       const history = recent(services?.get(id) ?? [])
       const inspection = recent(checks?.get(id) ?? [], true).last
-      const outcome = String(inspection?.row.outcome ?? "")
-        .replaceAll("_", "")
-        .toLowerCase()
-      const attention = outcome === "failed" || outcome === "attentionrequired"
+      const outcome = inspectionValue(inspection?.row.outcome)
+      const attention = outcome === "failed" || outcome === "attention_required"
       return [{ id, vehicle, ...history, rate: intervalRate(history), inspection, outcome, attention }]
     })
     .sort((a, b) => Number(b.attention) - Number(a.attention))

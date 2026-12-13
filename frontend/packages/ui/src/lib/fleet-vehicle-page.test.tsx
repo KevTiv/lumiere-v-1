@@ -21,6 +21,7 @@ import { SmartButtons } from "../entity-views/smart-buttons";
 import { ModuleDataNotice } from "../pages/module-data-notice";
 import * as moduleData from "./module-data-state";
 import * as fleetConfigs from "./fleet-entity-configs";
+import * as fleetState from "./fleet-state";
 import * as fleetForms from "./fleet-form-configs";
 import { mergeFieldDefaultValues } from "./form-config-merge";
 import type { FormConfig, SelectField } from "./form-types";
@@ -252,6 +253,7 @@ const page = productionExports(
         recovery: null,
       }),
     },
+    "@lumiere/ui/lib/fleet-state": fleetState,
     "../../fleet-record": fleetRecord,
     "../../fleet-workspace": fleetWorkspace,
     "../../fleet-service-setup": fleetServiceSetup,

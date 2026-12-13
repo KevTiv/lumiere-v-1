@@ -8,6 +8,7 @@ import { ErpDataGrid } from "@lumiere/ui/entity-views/erp-data-grid"
 import { mergeModuleStates } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
+import { inspectionLabels, vehicleStatusLabels, vehicleStatusValue } from "@lumiere/ui/lib/fleet-state"
 import { fleetReadiness } from "./fleet-readiness"
 import { fleetVehicleChoiceLabel } from "./fleet-workspace"
 import type { useFleetWorkspace } from "./use-fleet-workspace"
@@ -21,12 +22,8 @@ export function FleetReadinessPanel({ workspace }: { workspace: ReturnType<typeo
   if (state.status === "loading") return <Skeleton className="h-20 w-full" aria-label={title} />
   if (state.status !== "ready") return <ModuleDataNotice state={state} />
   const rows = fleetReadiness(vehicles, serviceRecords, inspections)
-  const statuses = new Map([
-    ["active", t("fleet.workspace.status.active")],
-    ["idle", t("fleet.workspace.status.idle")],
-    ["maintenance", t("fleet.workspace.status.maintenance")],
-    ["offline", t("fleet.workspace.status.offline")],
-  ])
+  const statuses = vehicleStatusLabels(t)
+  const outcomes = inspectionLabels(t)
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" })
   const link = "text-primary underline-offset-4 hover:underline"
   return (
@@ -59,7 +56,10 @@ export function FleetReadinessPanel({ workspace }: { workspace: ReturnType<typeo
             id: "status",
             header: t("fleet.table.status"),
             kind: "status",
-            render: ({ vehicle }) => statuses.get(String(vehicle.status)) ?? "—",
+            render: ({ vehicle }) => {
+              const status = vehicleStatusValue(vehicle.status)
+              return status ? statuses[status] : "—"
+            },
           },
           {
             id: "inspection",
@@ -72,13 +72,7 @@ export function FleetReadinessPanel({ workspace }: { workspace: ReturnType<typeo
                   className={`${link} ${attention ? "font-medium text-destructive" : ""}`}
                 >
                   {date.format(inspection.date)} ·{" "}
-                  {outcome === "failed"
-                    ? t("operationalWorkspaces.p2.fleet.failed", { defaultValue: "Failed" })
-                    : attention
-                      ? t("operationalWorkspaces.p2.fleet.attention", { defaultValue: "Needs attention" })
-                      : outcome === "passed"
-                        ? t("operationalWorkspaces.p2.fleet.passed", { defaultValue: "Passed" })
-                        : "—"}
+                  {outcome ? outcomes[outcome] : "—"}
                 </Link>
               ) : (
                 "—"

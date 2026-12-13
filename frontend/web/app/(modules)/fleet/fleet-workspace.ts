@@ -2,7 +2,7 @@ import { parseStrictU64 } from "@lumiere/erp-shared/u64";
 import { stdbTimestampToDate } from "@lumiere/erp-shared/timestamp-values";
 import { kpiDate } from "@lumiere/ui/lib/kpi-tiles";
 import type { EntityRow } from "@lumiere/ui/lib/entity-view-types";
-import { fleetEnumTag } from "./fleet-record";
+import { inspectionValue, vehicleStatusValue } from "@lumiere/ui/lib/fleet-state";
 
 function optionalValue(value: unknown): unknown {
   if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -73,7 +73,7 @@ export function fleetVehicleRows(rows: readonly EntityRow[]): EntityRow[] {
     last_position_at: optionalValue(
       field(row, "last_position_at", "lastPositionAt"),
     ),
-    status: fleetEnumTag(row.status).toLowerCase(),
+    status: vehicleStatusValue(row.status),
   }));
 }
 
@@ -144,7 +144,7 @@ export function fleetHistoryRows(
     serviced_at: row.serviced_at ?? row.servicedAt,
     inspected_at: row.inspected_at ?? row.inspectedAt,
     odometer_km: optionalValue(field(row, "odometer_km", "odometerKm")),
-    outcome: fleetEnumTag(row.outcome).toLowerCase(),
+    outcome: inspectionValue(row.outcome),
   }));
 }
 

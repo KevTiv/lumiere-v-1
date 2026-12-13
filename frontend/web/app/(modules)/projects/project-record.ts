@@ -1,3 +1,5 @@
+import { projectTaskState } from '@lumiere/erp-shared/state-registry';
+
 type Row = Record<string, unknown>;
 
 /** Where a project's page lives. */
@@ -54,12 +56,7 @@ export function getProjectFieldValue(project: Record<string, unknown>, fieldName
 }
 
 
-/** Task states in board column order (the `TaskState` enum of the backend). */
-export const TASK_BOARD_STATES = ['InProgress', 'ChangesRequested', 'Approved', 'Done', 'Cancelled'] as const;
-export type TaskBoardState = (typeof TASK_BOARD_STATES)[number];
-
-/** The board column a task row sits in: its `state` tag, `InProgress` when absent or unknown. */
-export function taskBoardState(task: Row): TaskBoardState {
-  const tag = projectStatusTag(task.state);
-  return (TASK_BOARD_STATES as readonly string[]).includes(tag) ? (tag as TaskBoardState) : 'InProgress';
+/** Layout fallback only. Unknown states cannot authorize moves or settle pending writes. */
+export function taskBoardState(task: Row) {
+  return projectTaskState.id(task.state) ?? 'InProgress';
 }
