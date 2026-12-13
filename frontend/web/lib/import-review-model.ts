@@ -1,6 +1,9 @@
 import { SAVED_NATIVE_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { escapeCsvField } from "@lumiere/erp-shared/csv-import-transform"
 
+import { contactCompanyId } from "./contact-import-scope"
+import { nativeProductMapping, productPriceFields } from "./guided-product-mapping"
+
 export type ReviewField = {
   key: string
   label: string
@@ -113,6 +116,7 @@ export async function reviewDatasetFromCsv(args: {
   targetEntity: string
   fileName: string
   csv: string
+  companyId?: number
   headers: string[]
   rows: string[][]
   mapping: Record<string, string>
@@ -131,8 +135,9 @@ export async function reviewDatasetFromCsv(args: {
     ),
     (b) => b.toString(16).padStart(2, "0"),
   ).join("")
+  const mapping = args.targetEntity === "product" ? nativeProductMapping(args.mapping) : args.mapping
   const mapped = args.headers.flatMap((header, index) => {
-    const target = args.mapping[header]
+    const target = mapping[header]
     return target && target !== "__skip__" ? [{ header, index, target }] : []
   })
   if (
@@ -173,7 +178,7 @@ export async function reviewDatasetFromCsv(args: {
       const issues = args.issues.filter((issue) => issue.row_index === index)
       const productPrice = (key: string) =>
         args.targetEntity === "product" &&
-        ["sale_price", "cost_price"].includes(key)
+        productPriceFields.some(field => field === key)
       const fields: ReviewField[] = mapped.map((column) => ({
         key: column.target,
         label: column.target.replaceAll("_", " "),
@@ -213,11 +218,22 @@ export async function reviewDatasetFromCsv(args: {
           ]
         }),
       )
+      if (args.targetEntity === "contact") {
+        const company = contactCompanyId(args.companyId)
+        const field = fields.find(item => item.key === "company_id")
+        if (field) {
+          if (proposed.company_id !== company) throw new Error("Each contact row must identify the selected operating company.")
+          field.required = true
+        } else {
+          fields.push({ key: "company_id", label: "company id", kind: "text", required: true, sourceValue: null, export: true })
+          proposed.company_id = company
+        }
+      }
       const name = mapped.find((column) =>
         ["name", "ref_", "internal_reference"].includes(column.target),
       )
       if (args.targetEntity === "product") {
-        for (const key of ["sale_price", "cost_price"])
+        for (const key of productPriceFields)
           if (!fields.some((field) => field.key === key)) {
             fields.push({
               key,

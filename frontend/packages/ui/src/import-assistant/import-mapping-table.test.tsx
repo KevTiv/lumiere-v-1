@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { useState } from "react"
 import { afterEach, expect, it, onTestFinished, vi } from "vitest"
 import type { ImportAnalyzeResponse } from "@lumiere/query-hooks/hooks/ai-import-mapping"
+import { guidedPriceAnalysis } from "../../../../web/lib/guided-product-mapping"
 import { ImportMappingTable, mappingRecordFromAnalysis } from "./import-mapping-table"
 
 vi.mock("@lumiere/i18n", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
@@ -66,4 +67,36 @@ it("shows choices in place of stale defaults and requires a deliberate skip for 
   expect(states.getAllByRole("option")).toHaveLength(1)
   fireEvent.click(states.getByRole("option", { name: "common.importAssistant.skipColumn" }))
   expect(screen.queryByRole("alert")).toBeNull()
+})
+
+it("offers an independent cost price for the gateway product manifest", async () => {
+  const original = HTMLElement.prototype.scrollIntoView
+  HTMLElement.prototype.scrollIntoView = vi.fn()
+  onTestFinished(() => {
+    HTMLElement.prototype.scrollIntoView = original
+  })
+  const product = guidedPriceAnalysis({
+    ...analysis,
+    target_entity: "product",
+    mappings: [{ source_column: "Retail", target_field: "list_price", confidence: 1 }],
+    unmapped_target_fields: ["name", "default_code"],
+    unmapped_source_columns: ["Purchase"],
+    mapping_choices: [],
+    metadata_suggestions: [],
+  })
+  const onMappingChange = vi.fn()
+  render(
+    <ImportMappingTable
+      headers={["Retail", "Purchase"]}
+      analysis={product}
+      mapping={mappingRecordFromAnalysis(product)}
+      onMappingChange={onMappingChange}
+    />,
+  )
+  expect(screen.getByRole("combobox", { name: "Retail" }).textContent).toContain("sale_price")
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Purchase" }), { key: "Enter" })
+  const options = within(await screen.findByRole("listbox"))
+  expect(options.queryByRole("option", { name: "list_price" })).toBeNull()
+  fireEvent.click(options.getByRole("option", { name: "cost_price" }))
+  expect(onMappingChange).toHaveBeenCalledWith({ Retail: "sale_price", Purchase: "cost_price" })
 })

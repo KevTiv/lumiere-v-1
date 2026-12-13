@@ -91,7 +91,7 @@ export function recordIdFromForm(value: unknown): bigint | undefined | null {
 }
 
 /** Row targets may be Option-wrapped. Never dispatch against contradictory aliases. */
-export function recordIdFromRow(row: Record<string, unknown>): bigint | undefined {
+export function recordIdFromRow(row: { id?: unknown; Id?: unknown }): bigint | undefined {
   function read(value: unknown) {
     for (let depth = 0; typeof value === "object" && value !== null; depth++) {
       if (depth >= MAX_OPTION_DEPTH) return undefined

@@ -41,3 +41,11 @@ test("confirmed review exports keep their source references through prepared pre
   assert.equal(result.preview.rows[0]._source_file, "historic.csv")
   assert.equal(result.mapping._review_revision, "_review_revision")
 })
+
+test("prepared SKU validation checks both sides of the 50 row boundary", () => {
+  const rows = Array.from({ length: 51 }, (_, index) =>
+    `Item,12,13,13,1,0,true,${index === 49 ? " hist-1" : index === 50 ? "x\ty" : index}`)
+  const result = previewPreparedProducts({ ...args, csv: header + ",internal_reference\n" + rows.join("\n") })
+  assert.deepEqual(result.preview.validation_errors.map(error => [error.row_index, error.field]),
+    [[49, "internal_reference"], [50, "internal_reference"]])
+})

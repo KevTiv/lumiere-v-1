@@ -1,5 +1,6 @@
 import { preparedPreview, readPreparedCsv } from "./local-import-preview"
-import { isExplicitProductPrice } from "./guided-import-request"
+import { isExplicitProductPrice, productPriceFields } from "./guided-product-mapping"
+import { catalogSku } from "@lumiere/erp-shared/product-matching"
 
 // Exact headers read by import_product_csv. Do not infer names, units or prices.
 const REQUIRED = ["name", "category_id", "uom_id", "uom_po_id", "sale_price", "cost_price", "active"]
@@ -12,7 +13,8 @@ export function previewPreparedProducts(args: { csv: string; organizationId: num
   const uomIds = new Set(args.uoms.filter(row => String(row.organizationId) === String(args.organizationId)).map(row => String(row.id)))
   return preparedPreview("product", matrix, REQUIRED, (value, error) => {
     for (const field of matrix.headers) value[field] = value[field].trim()
-    for (const field of ["sale_price", "cost_price"]) if (!isExplicitProductPrice(value[field])) error(field, "Enter a nonnegative price in the company currency per stored unit. Unknown is not zero.")
+    if (catalogSku(value.internal_reference) === null) error("internal_reference", "Choose a SKU without control characters or the reserved HIST- prefix.")
+    for (const field of productPriceFields) if (!isExplicitProductPrice(value[field])) error(field, "Enter a nonnegative price in the company currency per stored unit. Unknown is not zero.")
     if (!categoryIds.has(value.category_id)) error("category_id", "Choose a loaded category from this organization.")
     for (const field of ["uom_id", "uom_po_id"]) if (!uomIds.has(value[field])) error(field, "Choose a loaded unit from this organization.")
     for (const field of ["active", "can_be_sold", "can_be_purchased"]) if (field in value && !["true", "false"].includes(value[field])) error(field, "Use true or false explicitly.")

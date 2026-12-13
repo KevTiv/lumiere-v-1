@@ -32,6 +32,7 @@ import { csvImportInvalidatesQuery, fetchCsvImportReceipt, supportsSavedNativeIm
 import { reduceImportSourceAdmission, sourceAdmissionForScope } from "./import-source-admission"
 import { previewSubmittedReview } from "./submitted-import-preview"
 import { approvedMasterDataRows, startDurableImportRun } from "./durable-import-request"
+import { gatewayPriceMapping, guidedPriceAnalysis, nativePriceMapping } from "./guided-product-mapping"
 import { buildGuidedImportCsv, guidedCustomColumns, guidedImportRequest, standardImportMapping, trackedImportEntity } from "./guided-import-request"
 import { clearImportRecovery, importRecoveryKey, readImportRecovery, retainImportRequest, type ImportRecoveryScope } from "./guided-import-recovery"
 import { previewPreparedProducts, type ProductImportReference } from "./prepared-product-preview"
@@ -657,7 +658,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       }
       const prior = priorMappingsFromTemplate(template)
       if (!prior) return
-      const compatible = filterMappingForHeaders(prior, headers)
+      const compatible = nativePriceMapping(analysis.target_entity, filterMappingForHeaders(prior, headers))
       setMapping(reviewImportMapping(compatible, analysis.mapping_choices))
       setAppliedTemplateId(templateId)
       setPreviewResult(null)
@@ -681,17 +682,17 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     setStep("analyze")
     try {
       const templateMatches = importMappingTemplateMatchesHeaders(selectedTemplate, headers)
-      const priorMappings = filterMappingForHeaders(
+      const priorMappings = nativePriceMapping(targetEntity, filterMappingForHeaders(
         templateMatches ? priorMappingsFromTemplate(selectedTemplate) ?? {} : {},
         headers,
-      )
-      const result = await analyze.mutateAsync({
+      ))
+      const result = guidedPriceAnalysis(await analyze.mutateAsync({
         targetEntity,
         headers,
         sampleRows: rows.slice(0, 50),
         csvText,
-        ...(Object.keys(priorMappings).length > 0 ? { priorMappings: standardImportMapping(priorMappings) } : {}),
-      })
+        ...(Object.keys(priorMappings).length > 0 ? { priorMappings: gatewayPriceMapping(targetEntity, standardImportMapping(priorMappings)) } : {}),
+      }))
       setAnalysis(result)
       setAppliedTemplateId(Object.keys(priorMappings).length > 0 ? selectedTemplateId : null)
       setMapping(Object.keys(priorMappings).length > 0
@@ -716,7 +717,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     try {
       const result = previewPreparedProducts({ csv: csvText, organizationId, categories, uoms })
       setAnalysis(result.analysis); setMapping(result.mapping); setPreviewResult(result.preview)
-      setAppliedTemplateId(null); setPreviewSource("prepared")
+      setAppliedTemplateId(null); setPreviewSource(reviewBatch.current ? "approved" : "prepared")
       setStep("preview")
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
   }
@@ -726,7 +727,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     try {
       const result = previewPreparedLocations(csvText)
       setAnalysis(result.analysis); setMapping(result.mapping); setPreviewResult(result.preview)
-      setAppliedTemplateId(null); setPreviewSource("prepared")
+      setAppliedTemplateId(null); setPreviewSource(reviewBatch.current ? "approved" : "prepared")
       setStep("preview")
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
   }
@@ -738,7 +739,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       const parsed = parseCsvText(result.csv)
       setCsvText(result.csv); setHeaders(parsed.headers); setRows(parsed.rows)
       setAnalysis(result.analysis); setMapping(result.mapping); setPreviewResult(result.preview)
-      setAppliedTemplateId(null); setPreviewSource("prepared")
+      setAppliedTemplateId(null); setPreviewSource(reviewBatch.current ? "approved" : "prepared")
       setStep("preview")
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
   }
@@ -866,7 +867,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     submitting.current = true
     setBusy(true); setError(null)
     try {
-      const dataset = await reviewDatasetFromCsv({ title: sourceFileName || entityOption.label, targetEntity: trackedImportEntity(targetEntity), fileName: sourceFileName || "source.csv", csv: csvText, headers, rows, mapping, requiredFields: analysis?.mappings.filter(item => item.required).map(item => item.target_field) ?? [], issues: previewResult.validation_errors })
+      const dataset = await reviewDatasetFromCsv({ companyId, title: sourceFileName || entityOption.label, targetEntity: trackedImportEntity(targetEntity), fileName: sourceFileName || "source.csv", csv: csvText, headers, rows, mapping, requiredFields: analysis?.mappings.filter(item => item.required).map(item => item.target_field) ?? [], issues: previewResult.validation_errors })
       if (!mounted.current) return
       const response = await apiFetch("/api/import-reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ companyId, dataset }) })
       const result = await response.json()
@@ -932,7 +933,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       const skipRows = new Set(
         duplicateStates.filter((item) => item.action === "skip").map((item) => item.rowIndex),
       )
-      const importCsv = importRequestRef.current?.csvData ?? buildGuidedImportCsv(headers, rows, mapping, skipRows, reviewTask.current)
+      const importCsv = importRequestRef.current?.csvData ?? buildGuidedImportCsv(headers, rows, mapping, skipRows, reviewTask.current, targetEntity)
 
       const request = importRequestRef.current ?? guidedImportRequest({ organizationId: orgId, companyId, entity: targetEntity, csv: importCsv, fileName: sourceFileName || "source.csv", sourceAdmissionId, reviewTaskId: reviewTask.current, companies: companiesQuery.data ?? [] })
       const taskId = reviewTask.current
@@ -1613,7 +1614,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
             {t("settings.import.run", "Import")}
           </Button>
         ) : null}
-        {step === "preview" && targetEntity === "sale_order" && !workbookProposal ? (
+        {step === "preview" && (targetEntity === "sale_order" || (targetEntity === "product" && !preparedPreview)) && !workbookProposal ? (
           <Button type="button" variant="outline" disabled={operationBusy} onClick={() => setStep("map")}>
             {t("settings.import.editMapping")}
           </Button>
