@@ -6,10 +6,11 @@ use axum::{routing::post, Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::sats::sats_option;
 use crate::{
     commands::{dispatch_ai_evidence_mutation, dispatch_user_evidence_contribution},
     error::ApiError,
-    query_exec::resolve_membership_company_id,
+    query_exec::{plain_row_u64, resolve_membership_company_id, row_id},
     state::AppState,
     trusted_context::TrustedOperationContext,
     web_session::OrgSession,
@@ -244,17 +245,6 @@ fn validate_decision_body(body: &CaptureDecisionBody) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn row_id(row: &Value) -> Option<u64> {
-    row.get("id")
-        .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
-}
-
-fn row_u64_field(row: &Value, camel: &str, snake: &str) -> Option<u64> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
-}
-
 /// Resolve a cited passage to the source version it is bound to. Scoped to
 /// the caller's own organization/company so a passage id cannot be used to
 /// probe another tenant's evidence graph.
@@ -274,7 +264,7 @@ async fn resolve_passage_source_version_id(
     if rows.len() != 1 {
         return Err(ApiError::NotFound("cited passage not found".into()));
     }
-    row_u64_field(&rows[0], "sourceVersionId", "source_version_id").ok_or_else(|| {
+    plain_row_u64(&rows[0], "sourceVersionId", "source_version_id").ok_or_else(|| {
         ApiError::Unprocessable("cited passage is not bound to a source version".into())
     })
 }
@@ -476,15 +466,6 @@ async fn capture_decision(
     })))
 }
 
-// Composite reducer parameters keep their generated SATS representation;
-// stdb-client encodes only top-level optional scalars.
-fn sats_optional_string(value: Option<&str>) -> Value {
-    match value {
-        Some(value) => json!({ "some": value }),
-        None => json!({ "none": [] }),
-    }
-}
-
 fn review_evidence_payload(body: &ReviewEvidenceBody) -> Result<(&'static str, Value), ApiError> {
     if body.company_id == 0
         || body.id == 0
@@ -504,12 +485,12 @@ fn review_evidence_payload(body: &ReviewEvidenceBody) -> Result<(&'static str, V
         {
             (
                 "review_ai_evidence_claim",
-                json!({ "verification_outcome": body.outcome, "verification_note": sats_optional_string(body.note.as_deref()) }),
+                json!({ "verification_outcome": body.outcome, "verification_note": sats_option(body.note.as_deref()) }),
             )
         }
         "decision" if matches!(body.outcome.as_str(), "accepted" | "rejected") => (
             "review_ai_evidence_decision",
-            json!({ "outcome": body.outcome, "note": sats_optional_string(body.note.as_deref()) }),
+            json!({ "outcome": body.outcome, "note": sats_option(body.note.as_deref()) }),
         ),
         "component" if matches!(body.outcome.as_str(), "confirmed" | "unresolved") => {
             if body.outcome == "confirmed"
@@ -526,8 +507,8 @@ fn review_evidence_payload(body: &ReviewEvidenceBody) -> Result<(&'static str, V
                 "review_ai_artifact_component_links",
                 json!({
                     "outcome": body.outcome,
-                    "note": sats_optional_string(body.note.as_deref()),
-                    "expected_content_hash": sats_optional_string(body.expected_content_hash.as_deref()),
+                    "note": sats_option(body.note.as_deref()),
+                    "expected_content_hash": sats_option(body.expected_content_hash.as_deref()),
                 }),
             )
         }

@@ -2,23 +2,8 @@
 
 use serde_json::Value;
 
-pub(crate) fn row_id(row: &Value) -> Option<u64> {
-    row.get("id")
-        .and_then(|v| v.as_u64())
-        .or_else(|| row.get("id").and_then(|v| v.as_str())?.parse().ok())
-}
-
 pub(crate) fn row_report_id(row: &Value) -> Option<u64> {
-    row.get("reportId")
-        .or_else(|| row.get("report_id"))
-        .and_then(|v| v.as_u64())
-        .or_else(|| {
-            row.get("reportId")
-                .or_else(|| row.get("report_id"))
-                .and_then(|v| v.as_str())?
-                .parse()
-                .ok()
-        })
+    crate::query_exec::plain_row_u64(row, "reportId", "report_id")
 }
 
 pub(crate) fn row_f64(row: &Value, keys: &[&str]) -> f64 {

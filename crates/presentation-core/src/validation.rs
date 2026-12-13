@@ -24,6 +24,25 @@ pub struct ValidationLimits {
     pub max_title_length: usize,
 }
 
+impl ValidationLimits {
+    /// Structural limits for draft validation, storage and readback.
+    pub const DRAFT: Self = Self {
+        max_pages: 8,
+        max_nodes_per_page: 16,
+        max_fields_per_node: 32,
+        max_page_size: 100,
+        max_read_bindings: 16,
+        max_id_length: 64,
+        max_title_length: 160,
+    };
+
+    /// Live preview has a smaller read budget than an offline draft.
+    pub const PREVIEW: Self = Self {
+        max_read_bindings: 4,
+        ..Self::DRAFT
+    };
+}
+
 /// Actor-filtered component and capability metadata used for validation.
 #[derive(Clone, Debug)]
 pub struct ValidationCatalog {

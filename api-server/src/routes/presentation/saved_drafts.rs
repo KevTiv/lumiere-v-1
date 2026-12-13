@@ -1,5 +1,5 @@
 //! Personal immutable snapshots and explicit save/read HTTP admission.
-use super::{catalog, context, limits, session};
+use super::{catalog, context, session};
 use crate::{
     commands::dispatch_presentation_save, error::ApiError, session::normalize_identity_hex_for_sql,
     state::AppState, trusted_context::TrustedOperationContext,
@@ -11,7 +11,7 @@ use axum::{
 };
 use lumiere_presentation_core::{
     validate_module_draft, ModuleDraft, SaveDraftRequest, SavedDraft, SavedDraftList,
-    SavedDraftSummary,
+    SavedDraftSummary, ValidationLimits,
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -184,11 +184,14 @@ fn decode_saved_draft(
     }
     definition.base_revision = Some(row.revision.to_string());
     let catalog = catalog(context)?;
-    validate_module_draft(&definition, &catalog, &limits()).map_err(|diagnostics| {
-        ApiError::Unprocessable(
-            serde_json::to_string(&diagnostics).unwrap_or_else(|_| "invalid saved draft".into()),
-        )
-    })?;
+    validate_module_draft(&definition, &catalog, &ValidationLimits::DRAFT).map_err(
+        |diagnostics| {
+            ApiError::Unprocessable(
+                serde_json::to_string(&diagnostics)
+                    .unwrap_or_else(|_| "invalid saved draft".into()),
+            )
+        },
+    )?;
     Ok(SavedDraft {
         module_key: row.module_key.clone(),
         revision: row.revision.to_string(),
@@ -320,12 +323,14 @@ pub(super) async fn save_draft(
         ));
     }
     let catalog = catalog(&context)?;
-    validate_module_draft(&request.definition, &catalog, &limits()).map_err(|diagnostics| {
-        ApiError::Unprocessable(
-            serde_json::to_string(&diagnostics)
-                .unwrap_or_else(|_| "invalid module definition".into()),
-        )
-    })?;
+    validate_module_draft(&request.definition, &catalog, &ValidationLimits::DRAFT).map_err(
+        |diagnostics| {
+            ApiError::Unprocessable(
+                serde_json::to_string(&diagnostics)
+                    .unwrap_or_else(|_| "invalid module definition".into()),
+            )
+        },
+    )?;
     let module_key = module_key_path(&request.definition.module_id)?.to_string();
     let definition_json = serde_json::to_string(&request.definition).map_err(ApiError::internal)?;
     let args = json!([context.organization_id(), expected, definition_json]);

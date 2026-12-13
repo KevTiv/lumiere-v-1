@@ -2,11 +2,17 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  commaSeparatedList,
+  finiteNumberFromForm,
   formValue,
+  optionalTimestampFromForm,
+  requiredTimestampFromForm,
+  stringArrayFromForm,
   nullableBigIntU64,
   optionalTrimmedString,
   unwrapSome,
 } from "./form-coercion"
+import { toCreateAiChatSessionParams } from "./ai-create-params"
 import { toCreatePosConfigParams, toCreatePosOrderParams } from "./pos-create-params"
 
 test("unwrapSome only unwraps an Option::Some wire value", () => {
@@ -89,4 +95,28 @@ test("POS form mapping preserves signed returns and rejects a partial cart with 
   for (const invalid of [{ ...product, qty: -1 }, { ...linked, qty: 1 }, { ...linked, qty: -0.5 }]) {
     assert.equal(toCreatePosOrderParams({ sessionId: 1n, lines: [product, invalid] }), null)
   }
+})
+
+test("chat titles accept a scalar or one option and omit malformed text", () => {
+  const title = (value: unknown) => toCreateAiChatSessionParams({ sessionKey: "test", title: value })?.title
+  assert.equal(title({ some: " ICU " }), "ICU")
+  assert.equal(title(" hello "), "hello")
+  for (const raw of ["", "  ", null, { none: [] }, { some: { some: "nested" } }, { extra: "field" }, ["title"]]) {
+    assert.equal(title(raw), undefined)
+  }
+  assert.equal(optionalTrimmedString(false), "false")
+  assert.equal(optionalTrimmedString(0), "0")
+})
+
+test("ordinary forms distinguish missing required dates, optional dates and zero quantities", () => {
+  for (const value of ["", null, undefined, "malformed"]) {
+    assert.equal(optionalTimestampFromForm(value), undefined)
+    assert.equal(requiredTimestampFromForm(value), null)
+  }
+  assert.equal(requiredTimestampFromForm("1970-01-01T01:00:00.001+01:00")?.microsSinceUnixEpoch, 1000n)
+  assert.equal(finiteNumberFromForm("", 7), 0)
+  assert.equal(finiteNumberFromForm("NaN", 7), 7)
+  assert.deepEqual(commaSeparatedList("East Africa, , West"), ["East Africa", "West"])
+  assert.deepEqual(stringArrayFromForm("a, b ;c  d"), ["a", "b", "c", "d"])
+  assert.deepEqual(stringArrayFromForm([" a b ", "", 2]), ["a b", "2"])
 })

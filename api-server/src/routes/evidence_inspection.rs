@@ -12,13 +12,12 @@ use lumiere_auth_context::ACTOR_TOKEN_HEADER;
 use std::{sync::Arc, time::Duration};
 
 use axum::{
-    body::Body,
     extract::State,
     http::{
         header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_DISPOSITION},
-        HeaderMap, HeaderValue, Request, StatusCode,
+        HeaderMap, HeaderValue, StatusCode,
     },
-    middleware::{self, Next},
+    middleware,
     response::{IntoResponse, Response},
     routing::post,
     Json, Router,
@@ -438,14 +437,6 @@ async fn forward_evidence_read(
     Ok((status, headers, Json(payload)).into_response())
 }
 
-async fn no_store(request: Request<Body>, next: Next) -> Response {
-    let mut response = next.run(request).await;
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
-}
-
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/ai/evidence/inspect", post(inspect_evidence))
@@ -454,7 +445,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/ai/evidence/runs/history", post(run_history))
         .route("/ai/evidence/review-queue", post(review_queue))
         .route("/ai/evidence/rag-outcomes", post(rag_outcomes))
-        .route_layer(middleware::from_fn(no_store))
+        .route_layer(middleware::from_fn(crate::middleware::no_store))
 }
 
 #[cfg(test)]

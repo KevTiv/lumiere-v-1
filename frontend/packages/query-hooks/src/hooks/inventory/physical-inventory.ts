@@ -16,7 +16,6 @@ import {
   inventoryInitialData,
   inventoryListQueryOptions,
   companyScopeParams,
-  mergeReducerParams,
   CREATE_PRODUCT_DEFAULTS,
   CREATE_STOCK_QUANT_DEFAULTS,
   CREATE_STOCK_PICKING_DEFAULTS,

@@ -35,6 +35,7 @@ mod knowledge_guides;
 mod mail;
 mod messaging;
 pub(crate) mod operations;
+mod pagination;
 mod presentation;
 mod product_discount_comparison;
 mod proposals;

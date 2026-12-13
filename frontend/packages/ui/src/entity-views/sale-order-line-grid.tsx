@@ -19,7 +19,7 @@ import {
   AlertDialogTitle,
 } from "../components/alert-dialog"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "../components/table"
-import { lineAmounts, orderTotals, type LineEdit } from "../lib/sale-order-line-totals"
+import { lineAmounts, lineNumber, orderTotals, type LineEdit } from "../lib/sale-order-line-totals"
 import { useEntityTable } from "./use-entity-table"
 
 type LineRow = Record<string, unknown>
@@ -65,14 +65,6 @@ const NO_FILTERS = {}
 const ALL_LINES = 100_000
 
 const money = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-
-function num(row: LineRow, ...keys: string[]): number {
-  for (const key of keys) {
-    const value = Number(row[key])
-    if (row[key] != null && Number.isFinite(value)) return value
-  }
-  return 0
-}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -173,7 +165,7 @@ export function SaleOrderLineGrid({
                     <EditableNumber
                       aria-label={t("sales.orderLines.quantityOf", { product: label })}
                       data-testid={`${testIdPrefix}-qty-${id}`}
-                      value={num(line, "productUomQty", "product_uom_qty")}
+                      value={lineNumber(line, "productUomQty", "product_uom_qty")}
                       min={0.0001}
                       step={1}
                       disabled={!editable}
@@ -185,7 +177,7 @@ export function SaleOrderLineGrid({
                     <EditableNumber
                       aria-label={t("sales.orderLines.unitPriceOf", { product: label })}
                       data-testid={`${testIdPrefix}-price-${id}`}
-                      value={num(line, "priceUnit", "price_unit")}
+                      value={lineNumber(line, "priceUnit", "price_unit")}
                       min={0}
                       step={0.01}
                       disabled={!editable}
@@ -197,7 +189,7 @@ export function SaleOrderLineGrid({
                     <EditableNumber
                       aria-label={t("sales.orderLines.discountOf", { product: label })}
                       data-testid={`${testIdPrefix}-discount-${id}`}
-                      value={num(line, "discount")}
+                      value={lineNumber(line, "discount")}
                       min={0}
                       max={100}
                       step={0.5}

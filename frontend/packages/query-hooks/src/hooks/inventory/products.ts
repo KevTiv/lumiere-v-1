@@ -18,7 +18,6 @@ import { productCategoryUpdateParams, renameCategory } from "../product-category
 // ── Shared helpers ───────────────────────────────────────────────────────────
 import {
   companyScopeParams,
-  mergeReducerParams,
   CREATE_PRODUCT_DEFAULTS,
   CREATE_STOCK_QUANT_DEFAULTS,
   CREATE_STOCK_PICKING_DEFAULTS,
@@ -26,6 +25,7 @@ import {
   invalidateInventoryQueries,
   inventoryListQueryOptions,
 } from "./shared"
+import { mergeReducerParams } from "../reducer-params"
 
 
 import type {

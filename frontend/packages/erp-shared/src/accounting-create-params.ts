@@ -47,18 +47,15 @@ import {
   type AccountTypeLookupRow,
 } from "./accounting-defaults"
 import {
+  finiteNumberFromForm as num,
   formValue as field,
   optionalBigIntU64,
+  optionalTimestampFromForm,
+  optionalTrimmedString,
+  requiredTrimmedString,
   u64IdArrayFromForm,
 } from "./form-coercion"
-import { stbTimestampFromDate } from "./stb-timestamp"
 import { encodeTaggedUnitEnum, stdbParamsToJson } from "./stdb-params-json"
-
-function optionalTrimmedString(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  return s === '' ? undefined : s
-}
 
 function hasOwn(formData: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(formData, key)
@@ -90,18 +87,9 @@ function requiredBigIntU64(v: unknown): bigint | null {
 }
 
 function timestampFromFormDate(v: unknown): Timestamp {
-  if (v != null && String(v).trim() !== '') {
-    const d = new Date(String(v))
-    if (!Number.isNaN(d.getTime())) return stbTimestampFromDate(d)
-  }
-  throw new Error('A valid business date is required')
-}
-
-function optionalTimestampFromFormDate(v: unknown): Timestamp | undefined {
-  if (v == null || String(v).trim() === '') return undefined
-  const d = new Date(String(v))
-  if (Number.isNaN(d.getTime())) return undefined
-  return stbTimestampFromDate(d)
+  const timestamp = optionalTimestampFromForm(v)
+  if (!timestamp) throw new Error('A valid business date is required')
+  return timestamp
 }
 
 function capitalizeTag(raw: unknown): string {
@@ -210,8 +198,8 @@ export function toCreateJournalEntryMoveParams(
     partnerId: optionalBigIntU64(formData.partnerId),
     partnerBankId: undefined,
     fiscalPositionId: undefined,
-    invoiceDate: optionalTimestampFromFormDate(formData.invoiceDate),
-    invoiceDateDue: optionalTimestampFromFormDate(formData.invoiceDateDue),
+    invoiceDate: optionalTimestampFromForm(formData.invoiceDate),
+    invoiceDateDue: optionalTimestampFromForm(formData.invoiceDateDue),
     invoicePaymentTermId: optionalBigIntU64(formData.invoicePaymentTermId),
     paymentReference: undefined,
     invoiceOrigin: undefined,
@@ -254,8 +242,8 @@ export function toCreateAccountMoveFromInvoiceModal(
     partnerId: optionalBigIntU64(params.partnerId),
     partnerBankId: undefined,
     fiscalPositionId: undefined,
-    invoiceDate: optionalTimestampFromFormDate(params.invoiceDate),
-    invoiceDateDue: optionalTimestampFromFormDate(params.invoiceDateDue ?? params.dueDate),
+    invoiceDate: optionalTimestampFromForm(params.invoiceDate),
+    invoiceDateDue: optionalTimestampFromForm(params.invoiceDateDue ?? params.dueDate),
     invoicePaymentTermId: optionalBigIntU64(params.invoicePaymentTermId),
     paymentReference: undefined,
     invoiceOrigin: undefined,
@@ -397,7 +385,7 @@ export function toCreateManualInvoiceParams(
     counterpartAccountId,
     date: timestampFromFormDate(formData.date ?? formData.invoiceDate),
     invoiceDate: timestampFromFormDate(formData.invoiceDate ?? formData.date),
-    invoiceDateDue: optionalTimestampFromFormDate(formData.invoiceDateDue ?? formData.dueDate),
+    invoiceDateDue: optionalTimestampFromForm(formData.invoiceDateDue ?? formData.dueDate),
     ref: optionalTrimmedString(formData.ref),
     lines,
     metadata: optionalTrimmedString(formData.metadata),
@@ -1637,8 +1625,8 @@ export function toCreateTaxScheduleParams(
       ? formData.taxIds.map((id) => BigInt(String(id)))
       : [],
     isActive: formData.isActive !== false, // default true
-    effectiveFrom: optionalTimestampFromFormDate(formData.effectiveFrom),
-    effectiveTo: optionalTimestampFromFormDate(formData.effectiveTo),
+    effectiveFrom: optionalTimestampFromForm(formData.effectiveFrom),
+    effectiveTo: optionalTimestampFromForm(formData.effectiveTo),
     metadata: optionalTrimmedString(formData.metadata),
   }
 }
@@ -1670,13 +1658,13 @@ export function toUpdateTaxScheduleParams(
     params.effectiveFrom =
       formData.effectiveFrom == null || String(formData.effectiveFrom).trim() === ''
         ? null
-        : optionalTimestampFromFormDate(formData.effectiveFrom) ?? null
+        : optionalTimestampFromForm(formData.effectiveFrom) ?? null
   }
   if (hasOwn(formData, 'effectiveTo')) {
     params.effectiveTo =
       formData.effectiveTo == null || String(formData.effectiveTo).trim() === ''
         ? null
-        : optionalTimestampFromFormDate(formData.effectiveTo) ?? null
+        : optionalTimestampFromForm(formData.effectiveTo) ?? null
   }
   if (hasOwn(formData, 'metadata')) params.metadata = nullableTrimmedString(formData.metadata)
   return params
@@ -1723,8 +1711,8 @@ export function toCreateTaxDeadlineParams(
     title,
     description: optionalTrimmedString(formData.description),
     dueDate,
-    fiscalPeriodStart: optionalTimestampFromFormDate(formData.fiscalPeriodStart),
-    fiscalPeriodEnd: optionalTimestampFromFormDate(formData.fiscalPeriodEnd),
+    fiscalPeriodStart: optionalTimestampFromForm(formData.fiscalPeriodStart),
+    fiscalPeriodEnd: optionalTimestampFromForm(formData.fiscalPeriodEnd),
     reminderDaysBefore: Array.isArray(formData.reminderDaysBefore)
       ? formData.reminderDaysBefore.map((d) => Number(d))
       : [],
@@ -1745,19 +1733,19 @@ export function toUpdateTaxDeadlineParams(
     params.description = nullableTrimmedString(formData.description)
   }
   if (hasOwn(formData, 'dueDate') && formData.dueDate != null && String(formData.dueDate).trim() !== '') {
-    params.dueDate = optionalTimestampFromFormDate(formData.dueDate)
+    params.dueDate = optionalTimestampFromForm(formData.dueDate)
   }
   if (hasOwn(formData, 'fiscalPeriodStart')) {
     params.fiscalPeriodStart =
       formData.fiscalPeriodStart == null || String(formData.fiscalPeriodStart).trim() === ''
         ? null
-        : optionalTimestampFromFormDate(formData.fiscalPeriodStart) ?? null
+        : optionalTimestampFromForm(formData.fiscalPeriodStart) ?? null
   }
   if (hasOwn(formData, 'fiscalPeriodEnd')) {
     params.fiscalPeriodEnd =
       formData.fiscalPeriodEnd == null || String(formData.fiscalPeriodEnd).trim() === ''
         ? null
-        : optionalTimestampFromFormDate(formData.fiscalPeriodEnd) ?? null
+        : optionalTimestampFromForm(formData.fiscalPeriodEnd) ?? null
   }
   if (hasOwn(formData, 'reminderDaysBefore')) {
     params.reminderDaysBefore = Array.isArray(formData.reminderDaysBefore)
@@ -1814,7 +1802,7 @@ export function toCreateAccountJournalParams(
     saleActivityTypeId: optionalBigIntU64(formData.saleActivityTypeId),
     saleActivityUserId: optionalBigIntU64(formData.saleActivityUserId),
     saleActivityNote: optionalTrimmedString(formData.saleActivityNote),
-    saleActivityDateDeadline: optionalTimestampFromFormDate(formData.saleActivityDateDeadline),
+    saleActivityDateDeadline: optionalTimestampFromForm(formData.saleActivityDateDeadline),
     restrictModeHashTable: formData.restrictModeHashTable === true,
     active: formData.active !== false,
     atLeastOneInbound: formData.atLeastOneInbound === true,
@@ -1942,7 +1930,7 @@ export function toCreateManualAccountInvoiceParams(
   if (invoicePaymentTermId === null || invoicePaymentTermId === 0n) return null
 
   const rawDueDate = formData.invoiceDateDue ?? formData.invoice_date_due
-  const invoiceDateDue = optionalTimestampFromFormDate(rawDueDate)
+  const invoiceDateDue = optionalTimestampFromForm(rawDueDate)
   if (rawDueDate != null && String(rawDueDate).trim() !== "" && invoiceDateDue == null) return null
 
   try {
@@ -1986,7 +1974,7 @@ export function toCreateAccountBankStatementParams(
   return {
     name: optionalTrimmedString(formData.name),
     reference: optionalTrimmedString(formData.reference),
-    date: optionalTimestampFromFormDate(formData.date),
+    date: optionalTimestampFromForm(formData.date),
     balanceStart: Number.isFinite(balanceStart) ? balanceStart : 0,
     currencyId,
     metadata: optionalTrimmedString(formData.metadata),
@@ -2002,7 +1990,7 @@ export function toCreateCrossoveredBudgetLineParams(
     projectId: optionalBigIntU64(field(formData, "projectId", "project_id")),
     dateFrom: timestampFromFormDate(field(formData, "dateFrom", "date_from")),
     dateTo: timestampFromFormDate(field(formData, "dateTo", "date_to")),
-    paidDate: optionalTimestampFromFormDate(field(formData, "paidDate", "paid_date")),
+    paidDate: optionalTimestampFromForm(field(formData, "paidDate", "paid_date")),
     plannedAmount: Number.isFinite(plannedAmount) ? plannedAmount : 0,
     metadata: optionalTrimmedString(formData.metadata),
   }
@@ -2024,17 +2012,6 @@ export function toCreateCreditNoteParams(
     lineIds,
     reason,
   }
-}
-
-function num(v: unknown, fallback = 0): number {
-  const n = Number(v)
-  return Number.isFinite(n) ? n : fallback
-}
-
-function requiredTrimmedString(v: unknown): string | null {
-  if (v == null) return null
-  const s = String(v).trim()
-  return s === '' ? null : s
 }
 
 function assetTypeFromForm(raw: unknown): AssetType {
@@ -2085,7 +2062,7 @@ export function toCreateAccountAssetParams(
     methodPeriod: Math.trunc(num(field(formData, 'methodPeriod', 'method_period'), 12)),
     methodProgressFactor: num(field(formData, 'methodProgressFactor', 'method_progress_factor'), 0),
     prorata: field(formData, 'prorata', 'prorata') === true,
-    prorataDate: optionalTimestampFromFormDate(field(formData, 'prorataDate', 'prorata_date')),
+    prorataDate: optionalTimestampFromForm(field(formData, 'prorataDate', 'prorata_date')),
     accountAssetId:
       optionalBigIntU64(field(formData, 'accountAssetId', 'account_asset_id')) ?? context.accountAssetId,
     accountDepreciationId:
@@ -2104,10 +2081,10 @@ export function toCreateAccountAssetParams(
     gainAccountId: optionalBigIntU64(field(formData, 'gainAccountId', 'gain_account_id')),
     lossAccountId: optionalBigIntU64(field(formData, 'lossAccountId', 'loss_account_id')),
     accountDisposalId: optionalBigIntU64(field(formData, 'accountDisposalId', 'account_disposal_id')),
-    firstDepreciationDate: optionalTimestampFromFormDate(
+    firstDepreciationDate: optionalTimestampFromForm(
       field(formData, 'firstDepreciationDate', 'first_depreciation_date'),
     ),
-    firstDepreciationDateManual: optionalTimestampFromFormDate(
+    firstDepreciationDateManual: optionalTimestampFromForm(
       field(formData, 'firstDepreciationDateManual', 'first_depreciation_date_manual'),
     ),
     alreadyDepreciatedAmountImport: num(
@@ -2197,7 +2174,7 @@ export function toCreateConsolidationJournalParams(
     companyIds,
     currencyId,
     exchangeRate: num(field(formData, 'exchangeRate', 'exchange_rate'), 1),
-    exchangeRateDate: optionalTimestampFromFormDate(
+    exchangeRateDate: optionalTimestampFromForm(
       field(formData, 'exchangeRateDate', 'exchange_rate_date'),
     ),
     notes: optionalTrimmedString(field(formData, 'notes', 'notes')),

@@ -24,7 +24,6 @@ import {
   inventoryInitialData,
   inventoryListQueryOptions,
   companyScopeParams,
-  mergeReducerParams,
   CREATE_PRODUCT_DEFAULTS,
   CREATE_STOCK_QUANT_DEFAULTS,
   CREATE_STOCK_PICKING_DEFAULTS,
@@ -32,6 +31,7 @@ import {
   invalidateFulfillmentQueries,
   invalidateInventoryQueries,
 } from "./shared"
+import { mergeReducerParams } from "../reducer-params"
 
 
 import type {

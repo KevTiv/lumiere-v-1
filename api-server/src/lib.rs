@@ -35,6 +35,7 @@ pub mod realtime;
 pub mod reports;
 pub mod routes;
 mod rwanda_vsdc;
+mod sats;
 pub mod service_identity;
 pub mod session;
 mod spreadsheet;

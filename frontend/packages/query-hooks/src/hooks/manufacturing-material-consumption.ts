@@ -3,10 +3,11 @@
 import { decodeOperationDispatch } from "@lumiere/api-client"
 import { parseStrictU64, scalarToU64, type ScalarId } from "@lumiere/erp-shared/u64"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { apiFetch, fetchQueryList, rqBigIntKey } from "../http"
-import { invalidateResourceQueries } from "../subscription-query"
+import { apiFetch, fetchQueryList } from "../http"
+import { refreshResources } from "./manufacturing-resources"
+import { numeric, parseIdList } from "./manufacturing-values"
 import { resolveManufacturingOrderState, type ManufacturingOrderEffectRef } from "./manufacturing-order-confirmation"
 import {
   executeOperationWithCanonicalReadback,
@@ -15,9 +16,6 @@ import {
   type CanonicalRecordRef,
   type ResolvedOperationEffectOutcome,
 } from "./operation-effect"
-
-const START_AFFECTS = ["mrp-productions"] as const
-const CONSUME_AFFECTS = ["mrp-productions", "stock-moves", "stock-quants"] as const
 
 export interface ManufacturingMaterialOrderProjection {
   readonly id?: unknown
@@ -78,16 +76,6 @@ export interface ManufacturingMaterialEffectRef extends CanonicalRecordRef {
   readonly stockMoveIds: readonly string[]
 }
 
-function numeric(value: unknown): number | undefined {
-  if (typeof value === "number") return Number.isFinite(value) ? value : undefined
-  if (typeof value === "bigint") return Number(value)
-  if (typeof value === "string" && value.trim() !== "") {
-    const parsed = Number(value)
-    return Number.isFinite(parsed) ? parsed : undefined
-  }
-  return undefined
-}
-
 function stateTag(value: unknown): string {
   if (value == null) return ""
   if (typeof value === "string") return value.toLowerCase()
@@ -95,17 +83,6 @@ function stateTag(value: unknown): string {
     return String((value as { tag?: unknown }).tag ?? "").toLowerCase()
   }
   return String(value).toLowerCase()
-}
-
-function parseIdList(value: unknown): bigint[] | null {
-  if (!Array.isArray(value)) return null
-  const ids: bigint[] = []
-  for (const item of value) {
-    const id = parseStrictU64(item)
-    if (id == null || id === 0n) return null
-    ids.push(id)
-  }
-  return ids
 }
 
 function sameQty(left: number, right: number): boolean {
@@ -211,20 +188,6 @@ export function resolveManufacturingMaterialEffect(
   }
 }
 
-async function refreshResources(
-  qc: QueryClient,
-  organizationId: bigint,
-  resources: readonly string[],
-): Promise<void> {
-  invalidateResourceQueries(qc, organizationId, resources)
-  const orgKey = rqBigIntKey(organizationId)
-  await Promise.all(
-    resources.map((resource) =>
-      qc.invalidateQueries({ queryKey: [resource, orgKey] }),
-    ),
-  )
-}
-
 async function readOrderState(
   manufacturingOrderId: bigint,
   companyId: bigint,
@@ -302,14 +265,14 @@ export function useStartManufacturingOrder(
           )
         },
         afterDispatch: () =>
-          refreshResources(qc, organizationId, START_AFFECTS),
+          refreshResources(qc, organizationId, "start"),
         readbackAttempts: 6,
         readbackDelayMs: 150,
       })
 
       const resolved = requireResolvedOperationEffect(outcome)
       if (resolved.kind === "already-applied") {
-        void refreshResources(qc, organizationId, START_AFFECTS)
+        void refreshResources(qc, organizationId, "start")
       }
       return resolved
     },
@@ -348,14 +311,14 @@ export function useConsumeMoMaterials(
           )
         },
         afterDispatch: () =>
-          refreshResources(qc, organizationId, CONSUME_AFFECTS),
+          refreshResources(qc, organizationId, "consume"),
         readbackAttempts: 6,
         readbackDelayMs: 150,
       })
 
       const resolved = requireResolvedOperationEffect(outcome)
       if (resolved.kind === "already-applied") {
-        void refreshResources(qc, organizationId, CONSUME_AFFECTS)
+        void refreshResources(qc, organizationId, "consume")
       }
       return resolved
     },
