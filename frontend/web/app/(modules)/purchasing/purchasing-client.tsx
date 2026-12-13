@@ -112,7 +112,7 @@ import {
 } from "./purchase-order-forms"
 import { usePurchasingWorkflow } from "@lumiere/query-hooks/hooks/purchasing-workflow"
 import { useCreateWorkflowDelegation } from "@lumiere/query-hooks/hooks/approvals"
-import { recordRef, type TransitionNotice } from "@lumiere/erp-workflows"
+import { isIntakeOpen, isIntakeReviewable, isLandedCostDraft, recordRef, type TransitionNotice } from "@lumiere/erp-workflows"
 import {
   usePurchaseOrders,
   usePurchaseOrdersToApprove,
@@ -185,12 +185,13 @@ import { useDepartments, type HrDepartment } from "@lumiere/query-hooks/hooks/hr
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
 import { useRuntimeListConfig } from "@lumiere/ui/forms"
 import {
+  landedCostState,
   purchaseInvoiceStatus,
   purchaseOrderLineState,
   purchaseOrderState,
   purchaseRequisitionState,
 } from "@lumiere/erp-shared/state-registry"
-import { purchaseOrderLabels } from "@lumiere/i18n/state-labels"
+import { landedCostLabels, purchaseOrderLabels } from "@lumiere/i18n/state-labels"
 import { purchaseOrderLineStatusBadges, purchaseOrderListFieldAliases } from "@lumiere/ui/lib/purchasing-entity-configs"
 import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
@@ -240,18 +241,6 @@ const WORKFLOW_CONFIRMATION = (t: (key: string) => string) => ({
   cancelLabel: t("erpWorkflow.confirm.dismiss"),
 })
 
-function landedCostState(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
-
-function supplierIntakeState(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
-
 function optionalFormString(v: unknown): string | undefined {
   if (v == null || v === "") return undefined
   return String(v)
@@ -261,7 +250,7 @@ function draftLandedCostRowsToSelectOptions(
   rows: Record<string, unknown>[],
 ): Array<{ value: string; label: string }> {
   return rows
-    .filter((r) => landedCostState(r) === "Draft")
+    .filter(isLandedCostDraft)
     .map((row) => ({
       value: String(row.id),
       label: String(row.description ?? `Landed cost ${row.id}`),
@@ -272,16 +261,7 @@ function supplierIntakeRowsToSelectOptions(
   rows: Record<string, unknown>[],
   opts?: { reviewableOnly?: boolean },
 ): Array<{ value: string; label: string }> {
-  const list =
-    opts?.reviewableOnly === true
-      ? rows.filter((r) => {
-          const st = supplierIntakeState(r)
-          return st === "Submitted" || st === "OnHold"
-        })
-      : rows.filter((r) => {
-          const st = supplierIntakeState(r)
-          return st !== "Approved" && st !== "Rejected" && st !== "Onboarded"
-        })
+  const list = opts?.reviewableOnly === true ? rows.filter(isIntakeReviewable) : rows.filter(isIntakeOpen)
   return list.map((row) => ({
     value: String(row.id),
     label: String(row.companyName ?? row.company_name ?? `Intake ${row.id}`),
@@ -1512,6 +1492,7 @@ function PurchasingClientLoaded({
             isApplicable: (rows) => rows.every(canLockPurchaseOrder),
             successMessage: t("common.actionCompleted", { action: t("purchasing.actions.lockSelected") }),
             onClick: async (rows) => {
+              if (!rows.every(canLockPurchaseOrder)) return
               for (const r of rows) {
                 await lockPurchaseOrder.mutateAsync(r.id as string | number | bigint)
               }
@@ -1525,6 +1506,7 @@ function PurchasingClientLoaded({
             isApplicable: (rows) => rows.every(canUnlockPurchaseOrder),
             successMessage: t("common.actionCompleted", { action: t("purchasing.actions.unlockSelected") }),
             onClick: async (rows) => {
+              if (!rows.every(canUnlockPurchaseOrder)) return
               for (const r of rows) {
                 await unlockPurchaseOrder.mutateAsync(r.id as string | number | bigint)
               }
@@ -1895,11 +1877,11 @@ function PurchasingClientLoaded({
           requiresSelection: true,
           selection: "multiple",
           variant: "destructive",
-          isApplicable: (rows) => rows.some((r) => landedCostState(r) === "Draft"),
+          isApplicable: (rows) => rows.some(isLandedCostDraft),
           successMessage: t("common.actionCompleted", { action: t("common.delete") }),
           onClick: async (rows) => {
             for (const r of rows) {
-              if (landedCostState(r) === "Draft") {
+              if (isLandedCostDraft(r)) {
                 await deleteLandedCost.mutateAsync(r.id as string | number | bigint)
               }
             }
@@ -2054,10 +2036,10 @@ function PurchasingClientLoaded({
           requiresSelection: true,
           selection: "multiple",
           variant: "destructive",
-          isApplicable: (rows) =>
-            rows.every((r) => !["Approved", "Rejected", "Onboarded"].includes(supplierIntakeState(r))),
+          isApplicable: (rows) => rows.every(isIntakeOpen),
           successMessage: t("common.actionCompleted", { action: t("common.delete") }),
           onClick: async (rows) => {
+            if (!rows.every(isIntakeOpen)) return
             for (const r of rows) {
               await deleteSupplierIntake.mutateAsync(r.id as string | number | bigint)
             }
@@ -2761,6 +2743,7 @@ function PurchasingClientLoaded({
     [addLandedCostLineFormConfig, landedCostLines, removeLandedCostLineForm, t],
   )
 
+  const detailState = landedCostState.id(landedCostDetailRow?.state)
   const landedCostDetailLines = useMemo(() => {
     if (landedCostDetailRow == null) return []
     const costId = String(landedCostDetailRow.id ?? "")
@@ -3010,7 +2993,7 @@ function PurchasingClientLoaded({
             <ErpModalBody spacing="compact">
               <p>{formatEntityReference(landedCostDetailRow.id, { label: entityScalarText(landedCostDetailRow.description) })}</p>
               <p>
-                {t("purchasing.landedCostDetail.state")}: {landedCostState(landedCostDetailRow)}
+                {t("purchasing.landedCostDetail.state")}: {detailState ? landedCostLabels.label(detailState, t) : "—"}
               </p>
               <p>
                 {t("purchasing.landedCostDetail.amountTotal")}:{" "}

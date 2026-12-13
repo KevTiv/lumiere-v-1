@@ -186,6 +186,8 @@ test('edit-form defaults come from the project row', () => {
 });
 
 test('taskBoardState reads the state tag and defaults to InProgress', () => {
+  assert.equal(taskBoardState({ state: { changes_requested: [] } }), 'ChangesRequested');
+  assert.equal(taskBoardState({ state: { tag: 'Done', Cancelled: [] } }), 'InProgress');
   assert.equal(taskBoardState({ state: { tag: 'Done' } }), 'Done');
   assert.equal(taskBoardState({ state: 'ChangesRequested' }), 'ChangesRequested');
   assert.equal(taskBoardState({}), 'InProgress');

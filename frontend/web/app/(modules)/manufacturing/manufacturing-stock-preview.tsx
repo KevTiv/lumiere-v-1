@@ -13,7 +13,7 @@ import { moduleQueryState, mergeModuleStates } from "@lumiere/ui/lib/module-data
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { useCheckMoAvailability, type MrpProduction } from "@lumiere/query-hooks/hooks/manufacturing"
 import { usePermission } from "@lumiere/ui/lib/rbac-context"
-import { trackingState } from "@/lib/manufacturing-tracking-intent"
+import { productionPlanningState } from "./manufacturing-order"
 import type { Product, Uom } from "@lumiere/stdb/types"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { fetchStoredDashboardResource } from "@/hooks/stored-dashboard-resource"
@@ -61,7 +61,7 @@ export function ManufacturingStockPreview({
   const held = order.reservationState === "reserved"
   const scope = { organizationId, companyId, enabled: !held && Boolean(parseStrictU64(order.bomId)) }
   const eligible = scope.enabled && order.reservationState === "none" && canWriteOrder && canReserveStock &&
-    ["confirmed", "planned", "progress", "toclose"].includes(trackingState(order)) &&
+    productionPlanningState(order.state) === "open" &&
     parseStrictU64(order.companyId) === companyId && parseStrictU64(order.organizationId) === organizationId
   const boms = useStockSource("mrp-boms", scope)
   const lines = useStockSource("mrp-bom-lines", scope)

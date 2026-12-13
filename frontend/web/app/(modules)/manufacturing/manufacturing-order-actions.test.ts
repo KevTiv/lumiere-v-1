@@ -80,3 +80,9 @@ test('order action gates accept registered wire values and reject display labels
     assert.equal(canStartOrder({ state }), false);
   }
 });
+
+test('workorder actions decode unit states and fail closed on ambiguous values', () => {
+  assert.equal(canStartWorkorder({ state: { ready: [] } }, { state: { Progress: [] } }, []), true);
+  assert.equal(canStartWorkorder({ state: { tag: 'Ready', Done: [] } }, mo('Progress'), []), false);
+  assert.equal(canFinishWorkorder({ state: { Progress: [1] } }, mo('Progress')), false);
+});

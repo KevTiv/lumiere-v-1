@@ -119,6 +119,7 @@ describe("PeriodCloseChecklist", () => {
     render(<PeriodCloseChecklist {...props({ moves: [
       { id: 90n, companyId: 1n, date: timestamp("2026-01-15"), state },
     ] })} />)
+    selectTargetPeriod()
     expect(stepStatus("draft-moves")).toBe(expected)
   })
 

@@ -1,5 +1,5 @@
-import { manufacturingOrderState, type ManufacturingOrderStateId } from "@lumiere/erp-shared/state-registry"
-import { manufacturingOrderLabels } from "@lumiere/i18n/state-labels"
+import { manufacturingOrderState, type ManufacturingOrderStateId, type ManufacturingWorkorderStateId } from "@lumiere/erp-shared/state-registry"
+import { manufacturingOrderLabels, manufacturingWorkorderLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import type { FormConfig, RadioField } from "./form-types"
 
@@ -317,7 +317,7 @@ export function manufacturingBomRowActionForm(
 
 export interface ManufacturingWorkorderRowFormParams {
   recordId: string;
-  state: string;
+  state: ManufacturingWorkorderStateId;
   workcenterId: string;
   qualityCheckId?: string;
   qualityState?: string;
@@ -363,7 +363,7 @@ export function manufacturingWorkorderRowActionForm(
     title: t("manufacturing.rowActions.titleWo"),
     description: t("manufacturing.rowActions.form.woDescription", {
       id: p.recordId,
-      state: p.state,
+      state: manufacturingWorkorderLabels.label(p.state, t),
     }),
     size: "md",
     icon: "Wrench",

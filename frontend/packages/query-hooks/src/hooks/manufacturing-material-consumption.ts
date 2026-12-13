@@ -1,5 +1,7 @@
 "use client"
 
+import { manufacturingOrderState } from "@lumiere/erp-shared/state-registry"
+import { stockMoveIsDone } from "./manufacturing-stock-move"
 import { decodeOperationDispatch } from "@lumiere/api-client"
 import { parseStrictU64, scalarToU64, type ScalarId } from "@lumiere/erp-shared/u64"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
@@ -88,15 +90,6 @@ function numeric(value: unknown): number | undefined {
   return undefined
 }
 
-function stateTag(value: unknown): string {
-  if (value == null) return ""
-  if (typeof value === "string") return value.toLowerCase()
-  if (typeof value === "object" && !Array.isArray(value) && "tag" in value) {
-    return String((value as { tag?: unknown }).tag ?? "").toLowerCase()
-  }
-  return String(value).toLowerCase()
-}
-
 function parseIdList(value: unknown): bigint[] | null {
   if (!Array.isArray(value)) return null
   const ids: bigint[] = []
@@ -110,12 +103,6 @@ function parseIdList(value: unknown): bigint[] | null {
 
 function sameQty(left: number, right: number): boolean {
   return Math.abs(left - right) <= 1e-9
-}
-
-function rowDone(move: ManufacturingStockMoveProjection): boolean {
-  const explicit = move.isDone ?? move.is_done
-  if (explicit === false) return false
-  return stateTag(move.state) === "done"
 }
 
 /**
@@ -139,8 +126,8 @@ export function resolveManufacturingMaterialEffect(
   )
   if (!order) return null
 
-  const orderState = stateTag(order.state)
-  if (orderState !== "progress" && orderState !== "toclose") return null
+  const orderState = manufacturingOrderState.id(order.state)
+  if (orderState !== "Progress" && orderState !== "ToClose") return null
 
   const bomId = parseStrictU64(order.bomId ?? order.bom_id)
   const sourceLocationId = parseStrictU64(order.locationSrcId ?? order.location_src_id)
@@ -194,7 +181,7 @@ export function resolveManufacturingMaterialEffect(
         quantityDone != null &&
         sameQty(moveQty, requiredQty) &&
         sameQty(quantityDone, requiredQty) &&
-        rowDone(move)
+        stockMoveIsDone(move)
       )
     })
     if (index < 0) return null

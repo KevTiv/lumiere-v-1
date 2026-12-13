@@ -1,5 +1,6 @@
 "use client"
 
+import { manufacturingWorkorderState } from "@lumiere/erp-shared/state-registry"
 import { decodeOperationDispatch } from "@lumiere/api-client"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { parseStrictU64, scalarToU64, type ScalarId } from "@lumiere/erp-shared/u64"
@@ -101,15 +102,6 @@ function numeric(value: unknown): number | undefined {
   return undefined
 }
 
-function stateTag(value: unknown): string {
-  if (value == null) return ""
-  if (typeof value === "string") return value.toLowerCase()
-  if (typeof value === "object" && !Array.isArray(value) && "tag" in value) {
-    return String((value as { tag?: unknown }).tag ?? "").toLowerCase()
-  }
-  return String(value).toLowerCase()
-}
-
 function parseIdList(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null
   const ids: string[] = []
@@ -203,6 +195,9 @@ export function resolveWorkorderStateEffect(
   companyId: bigint,
   expectedState: "progress" | "done",
 ): WorkorderEffectRef | null {
+  const expected = manufacturingWorkorderState.id(expectedState)
+  if (expected === undefined) return null
+
   const context = resolveExecutionContext(
     workorders,
     productions,
@@ -210,7 +205,7 @@ export function resolveWorkorderStateEffect(
     workorderId,
     companyId,
   )
-  if (!context || stateTag(context.workorder.state) !== expectedState) return null
+  if (!context || manufacturingWorkorderState.id(context.workorder.state) !== expected) return null
 
   return {
     resource: "mrp-workorders",
@@ -241,7 +236,7 @@ export function resolveProductivityEffect(
   if (
     !context ||
     context.workcenterId !== expectedWorkcenterId ||
-    stateTag(context.workorder.state) !== "progress"
+    manufacturingWorkorderState.id(context.workorder.state) !== "Progress"
   ) {
     return null
   }
@@ -309,7 +304,7 @@ export function resolveWorkorderFinishedEffect(
     workorderId,
     companyId,
   )
-  if (!context || stateTag(context.workorder.state) !== "done") return null
+  if (!context || manufacturingWorkorderState.id(context.workorder.state) !== "Done") return null
 
   const timeIds = parseIdList(
     context.workorder.timeIds ?? context.workorder.time_ids,
@@ -549,7 +544,7 @@ export function useFinishWorkorder(
         workorderId,
         companyId,
       )
-      if (!context || stateTag(context.workorder.state) !== "progress") {
+      if (!context || manufacturingWorkorderState.id(context.workorder.state) !== "Progress") {
         throw new Error("Workorder must be in Progress state")
       }
 

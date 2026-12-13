@@ -1,3 +1,4 @@
+import { entityEnumTag } from '@lumiere/ui/lib/entity-row-values';
 import { projectTaskState } from '@lumiere/erp-shared/state-registry';
 
 type Row = Record<string, unknown>;
@@ -7,15 +8,9 @@ export function projectHref(project: Row): string | undefined {
   return project.id == null ? undefined : `/projects/${String(project.id)}`;
 }
 
-/** Lower-cased tag of an enum cell (`{ tag }`, `{ Paused: [] }`) or plain string. */
+/* Project.lastUpdateStatus is free text. Task state has its own enum. */
 export function projectStatusTag(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    if ('tag' in value && typeof (value as { tag: unknown }).tag === 'string') return (value as { tag: string }).tag;
-    const keys = Object.keys(value);
-    if (keys.length === 1) return keys[0]!;
-  }
-  return '';
+  return entityEnumTag(value) ?? '';
 }
 
 /** The rows of a related list (tasks, timesheets) that belong to one project. */

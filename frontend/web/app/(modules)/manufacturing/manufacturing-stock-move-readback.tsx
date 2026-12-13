@@ -1,5 +1,6 @@
 "use client"
 
+import { manufacturingOrderState } from "@lumiere/erp-shared/state-registry"
 import Link from "next/link"
 import { moduleTabHref } from "@lumiere/erp-shared/record-links"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
@@ -12,7 +13,7 @@ import { Skeleton } from "@lumiere/ui/components/skeleton"
 import { ErpDataGrid, type ErpGridColumn } from "@lumiere/ui/entity-views/erp-data-grid"
 import { moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
-import { trackingState } from "@/lib/manufacturing-tracking-intent"
+import { productionPlanningState } from "./manufacturing-order"
 import { ManufacturingStockPreview } from "./manufacturing-stock-preview"
 import { readManufacturingStockMoves } from "./manufacturing-stock-moves"
 
@@ -31,7 +32,8 @@ export function ManufacturingStockMoveReadback({
 }) {
   const { t } = useTranslation()
   const canOpenStock = usePermission("module:inventory", "read").allowed
-  const unconsumed = ["draft", "confirmed", "planned", "progress", "toclose"].includes(trackingState(order))
+  const state = manufacturingOrderState.id(order.state)
+  const unconsumed = (state === "Draft" || productionPlanningState(state) === "open")
     && parseStrictU64(order.moveRawCount) === 0n && Array.isArray(order.moveRawIds) && order.moveRawIds.length === 0
   const stockMovesQuery = useStockMoves(organizationId, undefined, companyId > 0n, companyId)
   const stockMoves = moduleCollection(stockMovesQuery)
