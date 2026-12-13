@@ -1005,6 +1005,15 @@
       "fileLabel": "Fichier CSV"
     },
     "importAssistant": {
+      "mappingChoice": {
+        "choose": "Choisir un champ ou ignorer",
+        "required": "Traitez les colonnes signalées avant de continuer.",
+        "ambiguous_alias": "Plusieurs champs correspondent à cet en-tête.",
+        "stale_target": "Le champ enregistré n’est plus disponible.",
+        "read_only_state": "Le processus définit cet état. Ignorez cette colonne.",
+        "duplicate_target": "Une seule colonne peut utiliser ce champ.",
+        "duplicate_header": "Ignorez toutes les occurrences ou donnez un en-tête unique à chaque colonne du fichier."
+      },
       "description": "Téléversez un CSV, vérifiez les associations de colonnes proposées par l’IA, prévisualisez les lignes transformées, puis importez-les dans l’ERP.",
       "stepUpload": "Téléverser",
       "stepMap": "Associer les colonnes",

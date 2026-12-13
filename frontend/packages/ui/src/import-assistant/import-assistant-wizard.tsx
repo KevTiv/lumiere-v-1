@@ -1,5 +1,6 @@
 "use client"
 
+import { hasUnresolvedImportChoices, reviewImportMapping } from "@lumiere/erp-shared/csv-import-transform"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import {
@@ -137,6 +138,7 @@ export function ImportAssistantWizard({
   const [headers, setHeaders] = useState<string[]>([])
   const [rows, setRows] = useState<string[][]>([])
   const [safety, setSafety] = useState<CsvSafetyReport | null>(null)
+  const [lineChoices, setLineChoices] = useState<ImportPreviewResponse["mapping_choices"]>()
   const [analysis, setAnalysis] = useState<ImportAnalyzeResponse | null>(null)
   const [mapping, setMapping] = useState<Record<string, string>>({})
   const [lineMapping, setLineMapping] = useState<Record<string, string>>({})
@@ -168,7 +170,10 @@ export function ImportAssistantWizard({
   )
   const selectedTemplate = selectedTemplateRow(entityTemplates, selectedTemplateId)
   const bundleActive = Boolean(importBundle && analysis?.bundle)
-  const lineAnalysis = analysis ? lineAnalysisFromBundle(analysis) : null
+  const bundleAnalysis = analysis ? lineAnalysisFromBundle(analysis) : null
+  const lineAnalysis = bundleAnalysis && { ...bundleAnalysis, mapping_choices: lineChoices }
+  const needsChoice = hasUnresolvedImportChoices(mapping, analysis?.mapping_choices)
+    || (bundleActive && hasUnresolvedImportChoices(lineMapping, lineChoices))
   const parentHeaders = headersForMapping(headers, mapping)
   const lineHeaders = headersForMapping(headers, lineMapping)
 
@@ -186,6 +191,7 @@ export function ImportAssistantWizard({
     setHeaders([])
     setRows([])
     setSafety(null)
+    setLineChoices(undefined)
     setAnalysis(null)
     setMapping({})
     setLineMapping({})
@@ -280,6 +286,7 @@ export function ImportAssistantWizard({
     const sourceEpoch = sourceEpochRef.current
     setError(null)
     setPreviewResult(null)
+    setLineChoices(undefined)
     setAnalysis(null)
     setIsReading(true)
 
@@ -376,7 +383,8 @@ export function ImportAssistantWizard({
       if (priorMappings) setAppliedTemplateId(selectedTemplateId)
       if (selectedTemplate && !templateMatches) setError(t("settings.import.templateLayoutChanged"))
       setAnalysis(result)
-      setMapping(mappingRecordFromAnalysis(result))
+      setLineChoices(undefined)
+      setMapping(mappingRecordFromAnalysis(result, priorMappings))
       setLineMapping(mappingRecordFromLineBundle(result))
       setStep("map")
     } catch (e) {
@@ -385,6 +393,7 @@ export function ImportAssistantWizard({
   }
 
   const handleSaveTemplate = async () => {
+    if (needsChoice) return
     if (!sourceReadyRef.current || importBusy || submissionStartedRef.current) return
     setError(null)
     try {
@@ -415,6 +424,7 @@ export function ImportAssistantWizard({
   }
 
   const runPreview = async () => {
+    if (needsChoice || !analysis) return
     if (!sourceReadyRef.current || importBusy || submissionStartedRef.current || preview.isPending) return
     const sourceEpoch = sourceEpochRef.current
     setError(null)
@@ -427,7 +437,13 @@ export function ImportAssistantWizard({
         maxRows: 25,
       })
       if (!sourceReadyRef.current || sourceEpoch !== sourceEpochRef.current) return
-      setPreviewResult(result)
+      if (result.mapping_choices?.length) {
+        setAnalysis({ ...analysis, mapping_choices: result.mapping_choices })
+        setMapping(reviewImportMapping(mapping, result.mapping_choices))
+        setPreviewResult(null)
+        setLinePreviewResult(null)
+        return
+      }
       if (bundleActive && lineAnalysis && Object.keys(lineMapping).length > 0) {
         const lineResult = await preview.mutateAsync({
           targetEntity: lineAnalysis.target_entity,
@@ -437,10 +453,18 @@ export function ImportAssistantWizard({
           maxRows: 25,
         })
         if (!sourceReadyRef.current || sourceEpoch !== sourceEpochRef.current) return
+        if (lineResult.mapping_choices?.length) {
+          setLineChoices(lineResult.mapping_choices)
+          setLineMapping(reviewImportMapping(lineMapping, lineResult.mapping_choices))
+          setLinePreviewResult(null)
+          setPreviewResult(null)
+          return
+        }
         setLinePreviewResult(lineResult)
       } else {
         setLinePreviewResult(null)
       }
+      setPreviewResult(result)
       setStep("preview")
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -535,6 +559,7 @@ export function ImportAssistantWizard({
   const linePreviewErrors =
     linePreviewResult?.validation_errors.filter((item) => item.severity === "error") ?? []
   const canImport =
+    !needsChoice &&
     sourceReady && !submissionStarted &&
     previewResult != null &&
     previewErrors.length === 0 &&
@@ -643,19 +668,21 @@ export function ImportAssistantWizard({
                 </p>
               ) : null}
               <ImportMappingTable
-                headers={parentHeaders.length ? parentHeaders : headers}
+                headers={analysis.mapping_choices?.length || !parentHeaders.length ? headers : parentHeaders}
                 analysis={analysis}
                 mapping={mapping}
                 onMappingChange={setMapping}
+                disabled={preview.isPending}
               />
               {bundleActive && lineAnalysis ? (
                 <div className="space-y-2">
                   <p className="text-sm font-medium">{t("common.importAssistant.lineMappingTitle")}</p>
                   <ImportMappingTable
-                    headers={lineHeaders.length ? lineHeaders : headers}
+                    headers={lineChoices?.length || !lineHeaders.length ? headers : lineHeaders}
                     analysis={lineAnalysis}
                     mapping={lineMapping}
                     onMappingChange={setLineMapping}
+                    disabled={preview.isPending}
                     viewportLabel={t("common.importAssistant.lineMappingTitle")}
                   />
                 </div>
@@ -668,6 +695,7 @@ export function ImportAssistantWizard({
                 onSaveNameChange={setTemplateSaveName}
                 onSaveTemplate={() => void handleSaveTemplate()}
                 onDeleteTemplate={() => void handleDeleteTemplate()}
+                disableSave={needsChoice || preview.isPending}
                 isSaving={saveTemplate.isPending}
                 isDeleting={deleteTemplate.isPending}
                 showLoad={false}
@@ -754,7 +782,7 @@ export function ImportAssistantWizard({
             ) : null}
 
             {step === "map" ? (
-              <Button type="button" onClick={() => void runPreview()} disabled={!sourceReady || importBusy || preview.isPending}>
+              <Button type="button" onClick={() => void runPreview()} disabled={!sourceReady || importBusy || needsChoice || preview.isPending}>
                 {preview.isPending ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />

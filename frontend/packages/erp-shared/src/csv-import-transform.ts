@@ -2,6 +2,55 @@ export type ColumnMappingMap = Record<string, string>
 
 const SKIP_TARGET = "__skip__"
 
+export type ImportMappingChoice = {
+  source_column: string
+  column_index: number
+  reason: "ambiguous_alias" | "stale_target" | "read_only_state" | "duplicate_target" | "duplicate_header"
+  candidate_fields: string[]
+}
+
+/** A decision from a previous analysis must not silently resolve a new hold. */
+export function reviewImportMapping(
+  mapping: ColumnMappingMap,
+  choices: readonly ImportMappingChoice[] = [],
+  prior?: ColumnMappingMap,
+): ColumnMappingMap {
+  const next = { ...mapping }
+  for (const [source, target] of Object.entries(prior ?? {})) {
+    if (target === SKIP_TARGET) next[source] = target
+  }
+  for (const { source_column } of choices) delete next[source_column]
+  return next
+}
+
+export function onlySkipAllowed(choice: ImportMappingChoice): boolean {
+  return choice.reason === "duplicate_header" || choice.reason === "read_only_state"
+}
+
+export function hasUnresolvedImportChoices(
+  mapping: ColumnMappingMap,
+  choices: readonly ImportMappingChoice[] = [],
+): boolean {
+  if (!choices.length) return false
+  const targets = new Set<string>()
+  const repeated = new Set<string>()
+  for (const target of Object.values(mapping)) {
+    if (targets.has(target)) repeated.add(target)
+    targets.add(target)
+  }
+  return choices.some((choice) => {
+    const source = choice.source_column
+    const target = Object.hasOwn(mapping, source) ? mapping[source] : undefined
+    if (target === SKIP_TARGET) return false
+    return (
+      !target ||
+      onlySkipAllowed(choice) ||
+      repeated.has(target) ||
+      (choice.candidate_fields.length > 0 && !choice.candidate_fields.includes(target))
+    )
+  })
+}
+
 export function isSkippedMappingTarget(target: string | undefined): boolean {
   return !target || target === SKIP_TARGET
 }

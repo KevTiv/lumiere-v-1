@@ -1,5 +1,6 @@
 "use client"
 
+import { hasUnresolvedImportChoices, reviewImportMapping } from "@lumiere/erp-shared/csv-import-transform"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -249,6 +250,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
   const [previewSource, setPreviewSource] = useState<"mapped" | "prepared" | "approved">("mapped")
   const preparedPreview = previewSource !== "mapped"
   const [mapping, setMapping] = useState<Record<string, string>>({})
+  const needsChoice = hasUnresolvedImportChoices(mapping, analysis?.mapping_choices)
   const [previewResult, setPreviewResult] = useState<ImportPreviewResponse | null>(null)
   const entityOption = wizardEntityByKey(wizardKey) ?? wizardEntityByKey("contact")!
   // Saved reviews already carry approved row IDs and revisions. Keep their exact export.
@@ -655,7 +657,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       const prior = priorMappingsFromTemplate(template)
       if (!prior) return
       const compatible = filterMappingForHeaders(prior, headers)
-      setMapping(compatible)
+      setMapping(reviewImportMapping(compatible, analysis.mapping_choices))
       setAppliedTemplateId(templateId)
       setPreviewResult(null)
       setConfirmImportWithErrors(false)
@@ -691,11 +693,9 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       })
       setAnalysis(result)
       setAppliedTemplateId(Object.keys(priorMappings).length > 0 ? selectedTemplateId : null)
-      setMapping(
-        Object.keys(priorMappings).length > 0
-          ? priorMappings
-          : mappingRecordFromAnalysis(result),
-      )
+      setMapping(Object.keys(priorMappings).length > 0
+        ? reviewImportMapping(priorMappings, result.mapping_choices)
+        : mappingRecordFromAnalysis(result))
       setStep("map")
       phCapture("ai_import_analyzed", {
         entity: targetEntity,
@@ -743,7 +743,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
   }
 
   const runPreview = useCallback(async () => {
-    if (currentWork.current.busy || !csvText.trim() || Object.keys(mapping).length === 0) return
+    if (!analysis || needsChoice || currentWork.current.busy || !csvText.trim() || Object.keys(mapping).length === 0) return
     setError(null)
     setStatus(null)
     setConfirmImportWithErrors(false)
@@ -761,6 +761,13 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
         },
         (batch) => preview.mutateAsync(batch),
       )
+      if (result.mapping_choices?.length) {
+        setAnalysis({ ...analysis, mapping_choices: result.mapping_choices })
+        setMapping(reviewImportMapping(mapping, result.mapping_choices))
+        setPreviewResult(null)
+        setStep("map")
+        return
+      }
       setPreviewResult(result)
       setStep("preview")
     } catch (e) {
@@ -768,10 +775,10 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     } finally {
       if (mounted.current) setBusy(false)
     }
-  }, [csvText, customColumns, headers, mapping, preview, rows, targetEntity, validateCustomMapping])
+  }, [analysis, csvText, customColumns, headers, mapping, needsChoice, preview, rows, targetEntity, validateCustomMapping])
 
   const reviewWorkbook = async () => {
-    if (!isWorkbookMode || (workbookChoice !== "new" && !linkedWorkbook) ||
+    if (!isWorkbookMode || (workbookChoice === "new" && needsChoice) || (workbookChoice !== "new" && !linkedWorkbook) ||
         !sourceAdmissionId || !sourceSha256 || !workbookRowKey || workbookIssues.length > 0 ||
         workbookProposal || currentWork.current.busy || submitting.current) return
     const name = (workbookName?.trim() || sourceFileName).slice(0, 120)
@@ -1059,6 +1066,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
 
   const handleSaveTemplate = useCallback(
     async (data: Record<string, unknown>) => {
+      if (needsChoice) throw new Error(t("common.importAssistant.mappingChoice.required"))
       const name = String(data.name ?? "").trim()
       if (!name) throw new Error(t("settings.import.templateNameRequired", "Template name is required"))
       await saveTemplate.mutateAsync({
@@ -1071,7 +1079,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
       setSaveTemplateOpen(false)
       setStatus(t("settings.import.templateSaved", "Mapping template saved."))
     },
-    [headers, mapping, saveTemplate, selectedTemplateId, targetEntity, t],
+    [headers, mapping, needsChoice, saveTemplate, selectedTemplateId, targetEntity, t],
   )
 
   const handleDeleteTemplate = useCallback(async () => {
@@ -1405,7 +1413,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
               variant="secondary"
               size="sm"
               onClick={() => setSaveTemplateOpen(true)}
-              disabled={operationBusy || Object.keys(mapping).length === 0}
+              disabled={operationBusy || needsChoice || Object.keys(mapping).length === 0}
             >
               {t("settings.import.saveTemplate", "Save template")}
             </Button>
@@ -1584,13 +1592,13 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
           </Button>
         ) : null}
         {step === "map" && !isWorkbookMode ? (
-          <Button type="button" disabled={operationBusy} onClick={() => void runPreview()}>
+          <Button type="button" disabled={operationBusy || needsChoice} onClick={() => void runPreview()}>
             {t("settings.import.preview", "Preview import")}
           </Button>
         ) : null}
         {isWorkbookMode && !workbookProposal && !workbookReceipt &&
           (workbookChoice === "new" ? step === "map" || step === "preview" : !!linkedWorkbook) ? (
-          <Button type="button" disabled={operationBusy || !sourceAdmissionId || !workbookRowKey || workbookIssues.length > 0} onClick={() => void reviewWorkbook()}>
+          <Button type="button" disabled={operationBusy || (workbookChoice === "new" && needsChoice) || !sourceAdmissionId || !workbookRowKey || workbookIssues.length > 0} onClick={() => void reviewWorkbook()}>
             {t("settings.import.workbook.preview")}
           </Button>
         ) : null}

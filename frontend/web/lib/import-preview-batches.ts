@@ -45,6 +45,8 @@ export async function previewAllImportRows(
       rows: batch.rows,
       maxRows: batch.rows.length,
     })
+    // A column decision invalidates every row, including earlier batches.
+    if (result.mapping_choices?.length) return { ...result, rows: [] }
     if (result.rows.length !== batch.rows.length) {
       throw new Error(
         `Preview covered ${batch.offset + result.rows.length} of ${input.rows.length} rows. Import was blocked so no unpreviewed rows are submitted.`,

@@ -696,6 +696,15 @@
       "fileLabel": "Dosiye ya CSV"
     },
     "importAssistant": {
+      "mappingChoice": {
+        "choose": "Hitamo umwanya cyangwa usimbuke",
+        "required": "Banza usobanure inkingi zagaragajwe mbere yo gukomeza.",
+        "ambiguous_alias": "Uyu mutwe uhuye n’imyanya myinshi.",
+        "stale_target": "Umwanya wabitswe ntukiboneka.",
+        "read_only_state": "Iki cyiciro kigenwa n’inzira y’akazi. Simbuka iyi nkingi.",
+        "duplicate_target": "Inkingi imwe gusa ni yo yakoresha uyu mwanya.",
+        "duplicate_header": "Simbuka inkingi zose zisa cyangwa uhe buri nkingi umutwe wihariye mu nyandiko."
+      },
       "description": "Ohereza dosiye ya CSV, ugenzure ihuzwa ry’inkingi ryatanzwe na AI, urebe imirongo yahinduwe, hanyuma uyinjize muri ERP.",
       "stepUpload": "Ohereza dosiye",
       "stepMap": "Huza inkingi",

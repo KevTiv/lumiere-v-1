@@ -939,6 +939,15 @@
       "fileLabel": "CSV file"
     },
     "importAssistant": {
+      "mappingChoice": {
+        "choose": "Choose a field or skip",
+        "required": "Resolve the highlighted columns before continuing.",
+        "ambiguous_alias": "Several fields match this header.",
+        "stale_target": "The saved field is no longer available.",
+        "read_only_state": "The workflow sets this status. Skip this column.",
+        "duplicate_target": "Only one column can use this field.",
+        "duplicate_header": "Skip all copies or give each column a unique header in the file."
+      },
       "description": "Upload a CSV, review AI-suggested column mappings, preview transformed rows, then import into ERP.",
       "stepUpload": "Upload",
       "stepMap": "Map columns",

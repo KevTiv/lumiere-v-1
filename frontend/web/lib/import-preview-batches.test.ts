@@ -54,3 +54,25 @@ test("fails closed when a batch response omits rows", async () => {
     /Import was blocked so no unpreviewed rows are submitted/,
   )
 })
+
+test("a column hold discards earlier previews and stops remaining batches", async () => {
+  let calls = 0
+  const rows = Array.from({ length: 205 }, () => ["A"])
+  const result = await previewAllImportRows(
+    { targetEntity: "contact", headers: ["Code"], rows, mapping: { Code: "old" } },
+    async (batch) => ({
+      target_entity: "contact",
+      rows: batch.rows.map(([code]) => ({ code })),
+      mapping_choices:
+        ++calls === 2
+          ? [{ source_column: "Code", column_index: 0, reason: "stale_target", candidate_fields: [] }]
+          : [],
+      validation_errors: [],
+      safety: { findings: [], blocked_cell_count: 0, is_safe_for_ai: true },
+      warnings: [],
+    }),
+  )
+  assert.equal(calls, 2)
+  assert.equal(result.mapping_choices?.[0]?.reason, "stale_target")
+  assert.deepEqual(result.rows, [])
+})

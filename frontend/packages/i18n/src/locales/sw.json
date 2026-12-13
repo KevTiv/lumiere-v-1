@@ -604,6 +604,15 @@
       "fileLabel": "Faili ya CSV"
     },
     "importAssistant": {
+      "mappingChoice": {
+        "choose": "Chagua sehemu au ruka",
+        "required": "Tatua safu wima zilizoangaziwa kabla ya kuendelea.",
+        "ambiguous_alias": "Kichwa hiki kinalingana na sehemu kadhaa.",
+        "stale_target": "Sehemu iliyohifadhiwa haipatikani tena.",
+        "read_only_state": "Hali hii huwekwa na mtiririko wa kazi. Ruka safu wima hii.",
+        "duplicate_target": "Sehemu hii inaweza kutumiwa na safu wima moja pekee.",
+        "duplicate_header": "Ruka nakala zote au kipe kila safu wima kichwa cha kipekee kwenye faili."
+      },
       "description": "Pakia CSV, kagua ulinganishaji wa safu wima uliopendekezwa na AI, hakiki safu zilizobadilishwa, kisha ziingize katika ERP.",
       "stepUpload": "Pakia",
       "stepMap": "Linganisha safu wima",
