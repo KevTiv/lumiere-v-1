@@ -1,4 +1,4 @@
-import { variantTag } from '@lumiere/erp-workflows';
+import { manufacturingOrderState } from '@lumiere/erp-shared/state-registry';
 import { compatNumberToDate, isoToDate, stdbTimestampToDate } from '@lumiere/erp-shared/timestamp-values';
 
 type Row = Record<string, unknown>;
@@ -6,10 +6,19 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 /** Only released, non-terminal orders contribute to material or workcenter plans. */
 export function productionPlanningState(value: unknown) {
-  const state = variantTag(value).toLowerCase();
-  if (['confirmed', 'planned', 'progress', 'toclose'].includes(state)) return 'open';
-  if (['draft', 'cancel', 'cancelled', 'done'].includes(state)) return 'excluded';
-  return 'unknown';
+  const state = manufacturingOrderState.decode(value);
+  if (state.kind === 'unknown') return 'unknown';
+  switch (state.id) {
+    case 'Confirmed':
+    case 'Planned':
+    case 'Progress':
+    case 'ToClose':
+      return 'open';
+    case 'Draft':
+    case 'Cancelled':
+    case 'Done':
+      return 'excluded';
+  }
 }
 
 /** Where a manufacturing order's page lives. */
@@ -25,7 +34,8 @@ export function manufacturingOrderStatusBar(
   order: Row,
   t: Translate,
 ): { steps: Array<{ id: string; label: string }>; current: string; terminal?: { label: string } } {
-  const state = variantTag(order.state);
+  const decoded = manufacturingOrderState.decode(order.state);
+  const state = decoded.kind === 'known' ? decoded.id : '';
   const label = (key: string, fallback: string) => t(`manufacturing.manufacturingOrders.states.${key}`, { defaultValue: fallback });
   const steps = [
     { id: 'Draft', label: label('Draft', 'Draft') },
@@ -35,7 +45,7 @@ export function manufacturingOrderStatusBar(
     { id: 'ToClose', label: label('ToClose', 'To close') },
     { id: 'Done', label: label('Done', 'Done') },
   ];
-  if (state === 'Cancelled' || state === 'Cancel') {
+  if (state === 'Cancelled') {
     return { steps, current: '', terminal: { label: label('Cancelled', 'Cancelled') } };
   }
   return { steps, current: state };
@@ -78,10 +88,10 @@ export function manufacturingCompletionTrend(orders: readonly Row[], now: Date) 
   }));
 
   for (const order of orders) {
-    const state = variantTag(order.state).toLowerCase();
-    if (state === 'cancel' || state === 'cancelled') continue;
+    const state = manufacturingOrderState.decode(order.state);
+    if (state.kind === 'unknown' || state.id === 'Cancelled') continue;
     const planned = manufacturingOrderDate(order.datePlannedFinished);
-    const finished = state === 'done' ? manufacturingOrderDate(order.dateFinished) : null;
+    const finished = state.id === 'Done' ? manufacturingOrderDate(order.dateFinished) : null;
     const plannedWeek = planned ? values[Math.floor((planned.getTime() - start) / WEEK_MS)] : undefined;
     const finishedWeek = finished ? values[Math.floor((finished.getTime() - start) / WEEK_MS)] : undefined;
     if (plannedWeek) plannedWeek.planned += 1;

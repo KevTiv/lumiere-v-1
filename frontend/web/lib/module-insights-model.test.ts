@@ -157,3 +157,15 @@ test("Historical activity selection does not turn current action queues into his
   assert.equal(model.periodCounts.value?.current, 1)
   assert.deepEqual(model.queues.value?.find((queue) => queue.key === "overdue")?.records.map((record) => record.id), ["1"])
 })
+
+test("sales and purchase insights coalesce legacy IDs and reject ambiguous display labels", () => {
+  for (const module of ["sales", "purchasing"] as const) {
+    const input = data(module, [row(1, { state: "Cancel" }), row(2, { state: { Cancelled: [] } })])
+    const model = buildModuleInsights(input, 30, "1", now)
+    assert.equal(model.counts.value?.states.find(({ status }) => status === "cancelled")?.count, 2)
+    assert.equal(model.periodCounts.value?.current, 0)
+    for (const state of ["Confirmé", "Byemejwe", { tag: "Done", Draft: [] }]) {
+      assert.equal(buildModuleInsights(data(module, [row(1, { state })]), 30, "1", now).counts.value, null)
+    }
+  }
+})
