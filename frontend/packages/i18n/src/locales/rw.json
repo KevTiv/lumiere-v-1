@@ -122,6 +122,9 @@
     }
   },
   "aiChat": {
+    "workspace": {
+      "resize": "Hindura ubugari bw’umufasha"
+    },
     "recovery": {
       "attachSource": "Ongeraho inkomoko",
       "retryQuestion": "Ongera ubaze ikibazo",

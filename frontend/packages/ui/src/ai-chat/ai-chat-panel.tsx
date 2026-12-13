@@ -36,6 +36,7 @@ import {
   SlidersHorizontal,
   Search,
   History,
+  SquarePen,
   ArrowDown,
   Building2,
   ChevronRight,
@@ -120,6 +121,7 @@ function projectedMessages(turn: ChatTurnProjection, companyId?: number): LocalC
 export type AIChatHistory = {
   open: boolean
   onToggle: () => void
+  onNewChat?: () => void
   content: React.ReactNode
   title?: string
   actions?: React.ReactNode
@@ -1036,14 +1038,21 @@ function AIChatConversation({
       {draggingFiles ? <div className="pointer-events-none absolute inset-2 z-50 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/95 p-6 text-center text-sm" role="status">{t("aiChat.import.dropFiles", { defaultValue: "Drop CSV or XLSX files to attach them" })}</div> : null}
       <header className={cn("flex min-h-[calc(2rem+var(--group-gap))] shrink-0 items-center justify-between gap-3 px-(--panel-padding)", !docked && "border-b border-border")}>
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg">
+          <div className="hidden size-8 shrink-0 items-center justify-center rounded-lg @min-[28rem]/chat-workspace:flex">
             <Sparkles className="size-4 text-foreground" aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold tracking-tight">{config?.title || t("aiChat.title")}</h2>
           </div>
         </div>
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-0.5 @min-[28rem]/chat-workspace:gap-1.5">
+          {history?.onNewChat && !modal && !historyOpen ? (
+            <Button variant="ghost" size="sm" className="px-2 pointer-coarse:min-w-11"
+              aria-label={t("aiChat.history.newChat")} title={t("aiChat.history.newChat")} onClick={history.onNewChat}>
+              <SquarePen aria-hidden="true" />
+              <span className="hidden @min-[28rem]/chat-workspace:inline">{t("aiChat.history.newChat")}</span>
+            </Button>
+          ) : null}
           {history && !modal ? (
             <Button ref={historyToggleRef} variant="ghost" size="icon" className="shrink-0"
               aria-expanded={historyOpen} aria-controls={historyId}

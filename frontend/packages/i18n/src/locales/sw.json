@@ -37,6 +37,9 @@
     }
   },
   "aiChat": {
+    "workspace": {
+      "resize": "Badilisha upana wa msaidizi"
+    },
     "recovery": {
       "attachSource": "Ambatisha chanzo",
       "retryQuestion": "Uliza swali tena",

@@ -14736,6 +14736,7 @@
       "invalid": "Choose up to 3 non-empty text files (.txt, .md, .csv, .tsv, .json), up to 4 KB each."
     },
     "workspace": {
+      "resize": "Resize assistant",
       "context": "Workspace context",
       "modules": "Modules",
       "files": "Files",

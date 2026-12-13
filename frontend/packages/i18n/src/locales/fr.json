@@ -419,6 +419,9 @@
     }
   },
   "aiChat": {
+    "workspace": {
+      "resize": "Redimensionner l’assistant"
+    },
     "recovery": {
       "attachSource": "Joindre une source",
       "retryQuestion": "Relancer la question",

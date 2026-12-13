@@ -1256,6 +1256,7 @@ function ErpAiChatPanel({
       </>}
       history={actorHistoryScope ? {
         open: history.filters.open,
+        onNewChat: history.newChat,
         onToggle: () => setHistoryOpen(!history.filters.open),
         title: conversation ? conversationTitle : undefined,
         actions: historyActions,
