@@ -105,32 +105,27 @@ fn record(
     ctx: &ReducerContext,
     mut row: StockCycleCount,
     progress: Progress,
-    operation: &'static str,
-) -> Result<(), String> {
+) -> Result<AuditLogParams, String> {
     let request = row
         .metadata
         .as_deref()
         .and_then(|v| v.split_once('\n'))
         .ok_or("rotation inactive")?
         .0;
+    let old_values = serde_json::json!({ "metadata": row.metadata });
     row.metadata = Some(append_progress(request, &progress)?);
     row.updated_at = ctx.timestamp;
     let row = ctx.db.stock_cycle_count().id().update(row);
-    write_business_audit(
-        ctx,
-        row.organization_id,
-        operation,
-        AuditLogParams {
-            company_id: Some(row.company_id),
-            table_name: "stock_cycle_count",
-            record_id: row.id,
-            action: "UPDATE",
-            old_values: None,
-            new_values: Some(serde_json::to_string(&progress).map_err(|e| e.to_string())?),
-            changed_fields: vec!["metadata".into()],
-            metadata: None,
-        },
-    )
+    Ok(AuditLogParams {
+        company_id: Some(row.company_id),
+        table_name: "stock_cycle_count",
+        record_id: row.id,
+        action: "UPDATE",
+        old_values: Some(old_values.to_string()),
+        new_values: Some(serde_json::json!({ "metadata": row.metadata }).to_string()),
+        changed_fields: vec!["metadata".into()],
+        metadata: None,
+    })
 }
 
 #[spacetimedb::reducer]
@@ -155,7 +150,13 @@ pub fn set_cycle_count_rotation_paused(
         return Err("only the scheduling user can resume this rotation".into());
     }
     progress.paused = paused;
-    record(ctx, row, progress, "set_cycle_count_rotation_paused")
+    let change = record(ctx, row, progress)?;
+    write_business_audit(
+        ctx,
+        organization_id,
+        "set_cycle_count_rotation_paused",
+        change,
+    )
 }
 
 fn notification(
@@ -287,5 +288,11 @@ pub fn dispatch_cycle_count_rotation(
         }
         Effect::Repeat => progress.successor = Some(repeat(ctx, &row, spec, progress.due)?),
     }
-    record(ctx, row, progress, "dispatch_cycle_count_rotation")
+    let change = record(ctx, row, progress)?;
+    write_business_audit(
+        ctx,
+        organization_id,
+        "dispatch_cycle_count_rotation",
+        change,
+    )
 }

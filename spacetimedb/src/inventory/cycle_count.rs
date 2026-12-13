@@ -18,7 +18,7 @@ use crate::inventory::stock_correction::{
 use serde_json;
 
 mod plan;
-mod rotation;
+pub(crate) mod rotation;
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
