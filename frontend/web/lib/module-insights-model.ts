@@ -1,6 +1,11 @@
 import { createHistoryBuckets, previousHistoryPeriod, resolveHistoryPeriod, type HistoryBounds, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
-import { normalizedTag } from "@lumiere/erp-workflows"
+import {
+  expenseSheetState,
+  purchaseOrderState,
+  reportState,
+  saleOrderState,
+} from "@lumiere/erp-shared/state-registry"
 import { MODULE_HISTORY_FIELDS, moduleHistoryDateValue, moduleHistoryTimestampMs } from "@lumiere/ui/lib/module-history-filter"
 import { mergeModuleStates, type ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 
@@ -31,12 +36,23 @@ export interface InsightQueue { key: string; records: Array<{ id: string; name: 
 
 const unavailable: ModuleDataState = { status: "partial" }
 const ready: ModuleDataState = { status: "ready" }
+// Dashboard keys stay stable for saved drilldowns. Only canonical IDs reach the projection.
+const insightDomains = {
+  sales: saleOrderState,
+  purchasing: purchaseOrderState,
+  expenses: expenseSheetState,
+  reports: reportState,
+}
+
+const insightStates = (domain: (typeof insightDomains)[keyof typeof insightDomains]) =>
+  domain.ids.map((id) => id.toLowerCase())
+
 export const insightDefinitions = {
-  sales: { model: "sale_order", tab: MODULE_HISTORY_FIELDS.sales.tabId, states: ["draft", "sent", "toapprove", "sale", "done", "cancelled"], eligible: ["sale", "done"], current: ["draft", "sent"], dateField: MODULE_HISTORY_FIELDS.sales.dateField, more: ["ops", "deliveries", "returns", "commission-plans"] },
+  sales: { model: "sale_order", tab: MODULE_HISTORY_FIELDS.sales.tabId, states: insightStates(insightDomains.sales), eligible: ["sale", "done"], current: ["draft", "sent"], dateField: MODULE_HISTORY_FIELDS.sales.dateField, more: ["ops", "deliveries", "returns", "commission-plans"] },
   crm: { model: "opportunity", tab: MODULE_HISTORY_FIELDS.crm.tabId, states: ["open", "won", "lost"], eligible: ["open", "won"], current: ["open"], dateField: MODULE_HISTORY_FIELDS.crm.dateField, more: ["leads", "activities", "contacts"] },
-  purchasing: { model: "purchase_order", tab: MODULE_HISTORY_FIELDS.purchasing.tabId, states: ["draft", "sent", "toapprove", "purchase", "done", "cancelled"], eligible: ["purchase", "done"], current: ["purchase"], dateField: MODULE_HISTORY_FIELDS.purchasing.dateField, more: ["requisitions", "vendors", "lines"] },
-  expenses: { model: "expense_sheet", tab: MODULE_HISTORY_FIELDS.expenses.tabId, states: ["draft", "submitted", "approved", "posted", "done", "refused"], eligible: ["submitted", "approved", "posted", "done"], current: ["submitted"], dateField: MODULE_HISTORY_FIELDS.expenses.dateField, more: ["expenses", "operations"] },
-  reports: { model: "financial_report", tab: MODULE_HISTORY_FIELDS.reports.tabId, states: ["draft", "generated", "exported", "archived"], eligible: ["draft", "generated", "exported", "archived"], current: ["generated", "exported"], dateField: MODULE_HISTORY_FIELDS.reports.dateField, more: ["statements", "trial-balance", "scheduled-reports", "dashboards"] },
+  purchasing: { model: "purchase_order", tab: MODULE_HISTORY_FIELDS.purchasing.tabId, states: insightStates(insightDomains.purchasing), eligible: ["purchase", "done"], current: ["purchase"], dateField: MODULE_HISTORY_FIELDS.purchasing.dateField, more: ["requisitions", "vendors", "lines"] },
+  expenses: { model: "expense_sheet", tab: MODULE_HISTORY_FIELDS.expenses.tabId, states: insightStates(insightDomains.expenses), eligible: ["submitted", "approved", "posted", "done"], current: ["submitted"], dateField: MODULE_HISTORY_FIELDS.expenses.dateField, more: ["expenses", "operations"] },
+  reports: { model: "financial_report", tab: MODULE_HISTORY_FIELDS.reports.tabId, states: insightStates(insightDomains.reports), eligible: ["draft", "generated", "exported", "archived"], current: ["generated", "exported"], dateField: MODULE_HISTORY_FIELDS.reports.dateField, more: ["statements", "trial-balance", "scheduled-reports", "dashboards"] },
 } satisfies { [K in InsightModule]: { model: string; tab: string; states: string[]; eligible: string[]; current: string[]; dateField: string; more: string[] } }
 
 export function insightId(value: unknown): string {
@@ -81,7 +97,11 @@ function scope(input: ModuleInsightInput): InsightSource {
   return { rows, state: ready }
 }
 function recordState(row: InsightRecord, module: InsightModule): string {
-  if (module !== "crm") return normalizedTag(row.state)
+  if (module !== "crm") {
+    const state = insightDomains[module].decode(row.state)
+    if (state.kind === "unknown") throw new Error("unavailable state")
+    return state.id.toLowerCase()
+  }
   const won = row.isWon ?? row.is_won, lost = row.isLost ?? row.is_lost
   if (typeof won !== "boolean" || typeof lost !== "boolean" || won && lost) throw new Error("invalid opportunity outcome")
   return won ? "won" : lost ? "lost" : "open"
@@ -114,7 +134,6 @@ export function buildModuleInsights(input: ModuleInsightInput, selection: Insigh
   const selected = monetary ? source.rows.filter((row) => currencyId(row) === selectedId) : source.rows
   const classified = panel(state, () => selected.map((row) => {
     const status = recordState(row, input.module)
-    if (!(definition.states as readonly string[]).includes(status)) throw new Error("unavailable state")
     return { row, status }
   }))
   const decimals = currency?.decimals

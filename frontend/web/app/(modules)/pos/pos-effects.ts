@@ -1,3 +1,5 @@
+import { accountMoveState } from '@lumiere/erp-shared/state-registry';
+import { ticketState } from './pos-order-state';
 import { unwrapSome } from '@lumiere/erp-shared/form-coercion';
 import { getRowField, type RowValueMap } from '@lumiere/erp-shared/row-values';
 import { parseStrictU64 } from '@lumiere/erp-shared/u64';
@@ -64,7 +66,7 @@ function metadata(value: unknown): RowValueMap | undefined {
 }
 
 function receipt(order: RowValueMap, id: bigint): PosReceipt {
-  const state = normalizedTag(order.state);
+  const state = ticketState(order.state);
   const info = metadata(order.metadata);
   const invoice = getRowField(order, 'toInvoice');
   const base = {
@@ -72,10 +74,10 @@ function receipt(order: RowValueMap, id: bigint): PosReceipt {
     id,
     moveId: link(getRowField(order, 'accountMove')),
     pickingId: link(getRowField(order, 'pickingId')),
-    toInvoice: state === 'invoiced' ? true : typeof invoice === 'boolean' ? invoice : undefined,
+    toInvoice: state.id === 'Invoiced' ? true : typeof invoice === 'boolean' ? invoice : undefined,
   };
-  if (state === 'draft' || state === 'cancelled') return { ...base, kind: 'inactive' };
-  if (['paid', 'done', 'invoiced'].includes(state)) {
+  if (state.group === 'inactive') return { ...base, kind: 'inactive' };
+  if (state.group === 'recorded') {
     if (absent(order.metadata) || (info && info.posEffects == null)) return { ...base, kind: 'legacy' };
     if (info?.posEffects === 1) {
       if (
@@ -131,10 +133,10 @@ function checkPosting(r: PosReceipt, move?: RowValueMap): PosEffects['posting'] 
   if (!move || r.kind === 'unknown') return 'unknown';
   const reference = unwrapSome(move.ref ?? move.ref_);
   const type = normalizedTag(getRowField(move, 'moveType'));
-  const state = normalizedTag(move.state);
+  const state = accountMoveState.decode(move.state);
   // The account-moves list does not project ref_. Integrated records carry
   // an exact reverse link in the posted journal metadata instead.
-  if (!type || !state || (!reference && r.kind === 'legacy')) return 'unknown';
+  if (!type || state.kind === 'unknown' || (!reference && r.kind === 'legacy')) return 'unknown';
   if (reference != null && reference !== `POS/${r.id}`) return 'mismatch';
   if (r.kind !== 'legacy') {
     const journal = parseStrictU64(getRowField(move, 'journalId'));
@@ -151,7 +153,7 @@ function checkPosting(r: PosReceipt, move?: RowValueMap): PosEffects['posting'] 
       if (reversal !== r.originalId) return 'mismatch';
     } else if (info.reverses_pos_order_id != null) return 'mismatch';
   } else if (type !== 'entry' && type !== 'outinvoice') return 'mismatch';
-  return state === 'posted' ? 'posted' : 'incomplete';
+  return state.id === 'Posted' ? 'posted' : 'incomplete';
 }
 
 function checkStock(r: PosReceipt, picking?: RowValueMap): PosEffects['stock'] {
@@ -212,7 +214,7 @@ export function posEffectsReport(
         r.kind === 'sale' &&
         !!r.moveId &&
         r.toInvoice === false &&
-        normalizedTag(r.order.state) === 'paid' &&
+        ticketState(r.order.state).id === 'Paid' &&
         posting !== 'mismatch' &&
         posting !== 'incomplete' &&
         (r.stockRequired ? !!r.pickingId : r.pickingId === null) &&
