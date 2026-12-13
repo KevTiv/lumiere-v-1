@@ -2854,25 +2854,16 @@
       },
       "filters": {
         "state": {
-          "label": "Uko bihagaze",
-          "options": {
-            "Draft": "Umushinga",
-            "Sent": "Byoherejwe",
-            "ToApprove": "Bitegereje kwemezwa",
-            "Approved": "Komande y’amasoko",
-            "Done": "Byarangiye",
-            "Cancelled": "Byahagaritswe"
-          }
+          "label": "Uko bihagaze"
         }
       },
       "states": {
         "Draft": "Umushinga",
         "Sent": "Byoherejwe",
         "ToApprove": "Bitegereje kwemezwa",
-        "Approved": "Komande y’amasoko",
+        "Purchase": "Komande y’amasoko",
         "Done": "Byarangiye",
-        "Cancelled": "Byahagaritswe",
-        "Purchase": "Komande y’amasoko"
+        "Cancelled": "Byahagaritswe"
       },
       "fulfillment": {
         "standard": "Bisanzwe"
@@ -2928,15 +2919,7 @@
       },
       "filters": {
         "state": {
-          "label": "Uko bihagaze",
-          "options": {
-            "Draft": "Umushinga",
-            "Sent": "Byoherejwe",
-            "InProgress": "Birimo gukorwa",
-            "Approved": "Byemejwe",
-            "Cancelled": "Byahagaritswe",
-            "Closed": "Byafunzwe"
-          }
+          "label": "Uko bihagaze"
         }
       },
       "states": {
@@ -4455,15 +4438,7 @@
       },
       "filters": {
         "state": {
-          "label": "Uko bihagaze",
-          "options": {
-            "Draft": "Umushinga",
-            "Submitted": "Byoherejwe",
-            "Approved": "Byemejwe",
-            "Posted": "Byanditswe mu ibaruramari",
-            "Done": "Byarangiye",
-            "Refused": "Byanzwe"
-          }
+          "label": "Uko bihagaze"
         }
       },
       "states": {
@@ -4487,15 +4462,7 @@
       },
       "filters": {
         "state": {
-          "label": "Uko bihagaze",
-          "options": {
-            "Draft": "Umushinga",
-            "Submitted": "Byoherejwe",
-            "Approved": "Byemejwe",
-            "Posted": "Byanditswe mu ibaruramari",
-            "Done": "Byarangiye",
-            "Refused": "Byanzwe"
-          }
+          "label": "Uko bihagaze"
         }
       },
       "states": {

@@ -110,3 +110,9 @@ function defineLabels<Id extends string>({
 
 export const saleOrderLabels = defineLabels(index.domains.saleOrderState)
 export const fiscalYearLabels = defineLabels(index.domains.fiscalYearState)
+export const purchaseOrderLabels = defineLabels(index.domains.purchaseOrderState)
+export const purchaseInvoiceLabels = defineLabels(index.domains.purchaseInvoiceStatus)
+export const purchaseOrderLineLabels = defineLabels(index.domains.purchaseOrderLineState)
+export const purchaseRequisitionLabels = defineLabels(index.domains.purchaseRequisitionState)
+export const expenseLabels = defineLabels(index.domains.expenseState)
+export const expenseSheetLabels = defineLabels(index.domains.expenseSheetState)

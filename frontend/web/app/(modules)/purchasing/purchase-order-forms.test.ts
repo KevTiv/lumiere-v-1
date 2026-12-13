@@ -7,6 +7,7 @@ import {
   canEditPurchaseOrder,
   canInvoicePurchaseOrderLine,
   canLockPurchaseOrder,
+  canUnlockPurchaseOrder,
   linesOfOrder,
   purchaseOrderHeaderDefaults,
   purchaseOrderLineEditDefaults,
@@ -123,4 +124,14 @@ test('RFQ bids derive currency from the selected RFQ', () => {
 
 test('receipt handoff preserves u64 identities above Number precision', () => {
   assert.deepEqual(toReceiveLineInput({ lineId: 9007199254740993n, qty: 2, lotId: 9007199254740995n }), { lineId: '9007199254740993', qty: 2, lotId: '9007199254740995' });
+});
+
+test('editing and locking require a known purchase order state', () => {
+  assert.ok(canEditPurchaseOrder({ state: { draft: [] } }));
+  assert.ok(canUnlockPurchaseOrder({ state: 'purchase', isLocked: true }));
+  for (const state of ['Approved', 'Brouillon', 'Cancel', { tag: 'Draft', extra: 1 }]) {
+    assert.equal(canEditPurchaseOrder({ state }), false);
+    assert.equal(canLockPurchaseOrder({ state }), false);
+  }
+  assert.equal(canUnlockPurchaseOrder({ state: 'Brouillon', isLocked: true }), false);
 });

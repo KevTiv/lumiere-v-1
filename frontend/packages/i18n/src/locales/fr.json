@@ -3213,25 +3213,16 @@
       },
       "filters": {
         "state": {
-          "label": "Statut",
-          "options": {
-            "Draft": "Brouillon",
-            "Sent": "Envoyé",
-            "ToApprove": "À approuver",
-            "Approved": "Commande fournisseur",
-            "Done": "Terminé",
-            "Cancelled": "Annulé"
-          }
+          "label": "Statut"
         }
       },
       "states": {
         "Draft": "Brouillon",
         "Sent": "Envoyé",
         "ToApprove": "À approuver",
-        "Approved": "Commande fournisseur",
+        "Purchase": "Commande fournisseur",
         "Done": "Terminé",
-        "Cancelled": "Annulé",
-        "Purchase": "Commande fournisseur"
+        "Cancelled": "Annulé"
       },
       "fulfillment": {
         "standard": "Standard"
@@ -3287,15 +3278,7 @@
       },
       "filters": {
         "state": {
-          "label": "Statut",
-          "options": {
-            "Draft": "Brouillon",
-            "Sent": "Envoyé",
-            "InProgress": "En cours",
-            "Approved": "Approuvé",
-            "Cancelled": "Annulé",
-            "Closed": "Clôturé"
-          }
+          "label": "Statut"
         }
       },
       "states": {
@@ -4828,15 +4811,7 @@
       },
       "filters": {
         "state": {
-          "label": "Statut",
-          "options": {
-            "Draft": "Brouillon",
-            "Submitted": "Envoyé",
-            "Approved": "Approuvé",
-            "Posted": "Comptabilisé",
-            "Done": "Terminé",
-            "Refused": "Refusé"
-          }
+          "label": "Statut"
         }
       },
       "states": {
@@ -4860,15 +4835,7 @@
       },
       "filters": {
         "state": {
-          "label": "Statut",
-          "options": {
-            "Draft": "Brouillon",
-            "Submitted": "Envoyé",
-            "Approved": "Approuvé",
-            "Posted": "Comptabilisé",
-            "Done": "Terminé",
-            "Refused": "Refusé"
-          }
+          "label": "Statut"
         }
       },
       "states": {

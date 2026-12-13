@@ -33,6 +33,8 @@ test("retired filter keys stay retired in every pack, even for an orphan or a ne
   )
   assert.equal(audit('t("sales.salesOrders.filters.state.options.Draft")').length, 1)
   assert.equal(audit("i18n.t(`accounting.entities.fiscalYears.filters.state.options.${id}`)").length, 1)
+  assert.equal(audit('t("purchasing.purchaseOrders.filters.invoiceStatus.options.No")').length, 1)
+  assert.equal(audit('t("purchasing.purchaseOrders.invoiceStatus.No")').length, 0)
   assert.equal(audit('t("sales.salesOrders.filters.state.label")').length, 0)
   assert.equal(audit('t("sales.deliveries.filters.state.options.Draft")').length, 0)
 })
@@ -78,4 +80,18 @@ test("do not flag presentation, stable IDs, missing-key tests, text search, comm
     'const same = colorLabels.label(id, t) === "Blue"',
   ].join("\n")
   assert.deepEqual(audit(text), [])
+})
+
+test("purchasing and expense fields retire duplicate filters and label-based decisions", () => {
+  for (const [namespace, helper] of [
+    ["purchasing.purchaseOrders", "purchaseOrderLabels"],
+    ["purchasing.orderLines", "purchaseOrderLineLabels"],
+    ["purchasing.purchaseAgreements", "purchaseRequisitionLabels"],
+    ["expenses.expenses", "expenseLabels"],
+    ["expenses.expenseReports", "expenseSheetLabels"],
+  ]) {
+    assert.equal(audit(`t("${namespace}.filters.state.options.Draft")`).length, 1)
+    assert.equal(audit(`if (${helper}.label(id, t) === selected) approve()`).length, 1)
+    assert.equal(audit(`const label = ${helper}.label(id, t)`).length, 0)
+  }
 })

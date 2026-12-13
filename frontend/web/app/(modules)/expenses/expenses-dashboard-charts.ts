@@ -2,6 +2,7 @@
  * Pure data behind the Expenses dashboard charts: spend by category, monthly spend, and the
  * approval backlog, all from the expense and expense-report rows the module already loads.
  */
+import { expenseSheetState, expenseState } from "@lumiere/erp-shared/state-registry"
 import { variantTag } from "@lumiere/erp-workflows"
 import type { HrExpense, HrExpenseSheet } from "@lumiere/stdb/types"
 import type { RankedBarItem, TabbedTableRow } from "@lumiere/ui"
@@ -19,8 +20,8 @@ const LINE_KIND_LABELS: { [kind: string]: string } = {
 
 /** Spend that counts: everything submitted onwards, never drafts or refused lines. */
 export function countsAsSpend(expense: HrExpense): boolean {
-  const state = variantTag(expense.state)
-  return state !== "Draft" && state !== "Refused" && state !== ""
+  const state = expenseState.id(expense.state)
+  return state === "Submitted" || state === "Approved" || state === "Posted" || state === "Done"
 }
 
 function expenseMs(expense: HrExpense): number | null {
@@ -114,14 +115,14 @@ export function approvalBacklog(
   const day = (ms: number | null) =>
     ms == null ? "" : new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(ms))
   return sheets
-    .filter((sheet) => {
-      const state = variantTag(sheet.state)
+    .flatMap((sheet) => {
+      const state = expenseSheetState.id(sheet.state)
       return state === "Submitted" || state === "Approved"
+        ? [{ sheet, state, createdMs: timestampMs(sheet.createdAt) }]
+        : []
     })
-    .map((sheet) => ({ sheet, createdMs: timestampMs(sheet.createdAt) }))
     .sort((a, b) => (a.createdMs ?? 0) - (b.createdMs ?? 0))
-    .map(({ sheet, createdMs }) => {
-      const state = variantTag(sheet.state)
+    .map(({ sheet, state, createdMs }) => {
       const tab: BacklogTab = state === "Submitted" ? "awaiting-approval" : "awaiting-posting"
       return {
         id: String(sheet.id),
@@ -132,7 +133,7 @@ export function approvalBacklog(
         ageDays: createdMs == null ? 0 : Math.max(0, Math.floor((nowMs - createdMs) / DAY_MS)),
         amount: Number(sheet.totalAmount ?? 0),
         currency: currencyCodeById.get(String(sheet.currencyId)) ?? "",
-        status: state === "Submitted" ? "Awaiting approval" : "Awaiting posting",
+        status: state,
       }
     })
 }

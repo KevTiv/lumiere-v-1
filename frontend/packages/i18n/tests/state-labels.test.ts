@@ -1,8 +1,26 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { fiscalYearState, saleOrderState } from "../../erp-shared/src/state-registry"
+import {
+  expenseState,
+  expenseSheetState,
+  fiscalYearState,
+  purchaseInvoiceStatus,
+  purchaseOrderState,
+  purchaseOrderLineState,
+  purchaseRequisitionState,
+  saleOrderState,
+} from "../../erp-shared/src/state-registry"
 import { i18n, resources, type SupportedLanguage } from "../src/config"
-import { fiscalYearLabels, saleOrderLabels } from "@lumiere/i18n/state-labels"
+import {
+  expenseLabels,
+  expenseSheetLabels,
+  fiscalYearLabels,
+  purchaseInvoiceLabels,
+  purchaseOrderLabels,
+  purchaseOrderLineLabels,
+  purchaseRequisitionLabels,
+  saleOrderLabels,
+} from "@lumiere/i18n/state-labels"
 import { collectLabels } from "../../../scripts/generate-state-labels.mjs"
 import index from "../src/generated-state-labels.json"
 
@@ -13,6 +31,12 @@ test("the approved vocabulary retains every candidate and only reviewed collisio
   for (const [name, catalog] of [
     ["saleOrderState", saleOrderLabels],
     ["fiscalYearState", fiscalYearLabels],
+    ["purchaseOrderState", purchaseOrderLabels],
+    ["purchaseInvoiceStatus", purchaseInvoiceLabels],
+    ["purchaseOrderLineState", purchaseOrderLineLabels],
+    ["purchaseRequisitionState", purchaseRequisitionLabels],
+    ["expenseState", expenseLabels],
+    ["expenseSheetState", expenseSheetLabels],
   ] as const) {
     for (const [id, label] of Object.entries(index.domains[name].labels)) {
       for (const [locale, text] of Object.entries(label.translations)) {
@@ -37,6 +61,12 @@ test("every state renders and round-trips via its own field, including fallback 
   for (const [domain, catalog] of [
     [saleOrderState, saleOrderLabels],
     [fiscalYearState, fiscalYearLabels],
+    [purchaseOrderState, purchaseOrderLabels],
+    [purchaseInvoiceStatus, purchaseInvoiceLabels],
+    [purchaseOrderLineState, purchaseOrderLineLabels],
+    [purchaseRequisitionState, purchaseRequisitionLabels],
+    [expenseState, expenseLabels],
+    [expenseSheetState, expenseSheetLabels],
   ] as const) {
     assert.equal(catalog.field, domain.field)
     for (const locale of locales) {
@@ -117,4 +147,27 @@ test("the compiler rejects missing IDs, competing aliases and interpolated label
   assert.throws(() => compile({ Cancel: "Cancelled", Cancelled: "Cancelled" }), /duplicate state label/)
   assert.throws(() => compile({ Cancel: "Cancelled by {{name}}" }), /Invalid state label/)
   assert.notEqual(compile({ Cancel: "Cancelled" }).revision, compile({ Cancel: "Canceled" }).revision)
+})
+
+test("identical purchasing and expense labels resolve only within their registered field", () => {
+  const purchase = purchaseOrderLabels.resolve("Commande fournisseur", ["fr"])
+  assert.equal(purchase.kind, "matched")
+  assert.equal(purchase.id, "Purchase")
+  assert.equal(purchaseOrderLabels.resolve("Approuvé", ["fr"]).kind, "unknown")
+  for (const labels of [purchaseRequisitionLabels, expenseLabels, expenseSheetLabels]) {
+    const result = labels.resolve("Approuvé", ["fr"])
+    assert.equal(result.kind, "matched")
+    assert.equal(result.id, "Approved")
+    assert.equal(result.field, labels.field)
+  }
+  assert.equal(purchaseOrderState.id("Approved"), undefined)
+  assert.equal(expenseSheetState.id("Approuvé"), undefined)
+})
+
+test("purchase invoice status uses its own keys and preserves fallback provenance", () => {
+  const result = purchaseInvoiceLabels.resolve("Partially billed", ["pt-BR"])
+  assert.deepEqual(result.candidates, [
+    { id: "Partial", sources: [{ key: "purchasing.purchaseOrders.invoiceStatus.Partial", locale: "en" }] },
+  ])
+  assert.equal(purchaseOrderLabels.resolve("Partially billed", ["en"]).kind, "unknown")
 })

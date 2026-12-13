@@ -10,8 +10,14 @@ const version = 1
 
 // Only reviewed state fields are input vocabulary. Do not index arbitrary UI strings.
 export const namespaces = {
-  saleOrderState: "sales.salesOrders",
-  fiscalYearState: "accounting.entities.fiscalYears",
+  saleOrderState: { namespace: "sales.salesOrders" },
+  fiscalYearState: { namespace: "accounting.entities.fiscalYears" },
+  purchaseOrderState: { namespace: "purchasing.purchaseOrders" },
+  purchaseInvoiceStatus: { namespace: "purchasing.purchaseOrders", property: "invoiceStatus" },
+  purchaseOrderLineState: { namespace: "purchasing.orderLines" },
+  purchaseRequisitionState: { namespace: "purchasing.purchaseAgreements" },
+  expenseState: { namespace: "expenses.expenses" },
+  expenseSheetState: { namespace: "expenses.expenseReports" },
 }
 
 function term(key, packs) {
@@ -27,18 +33,20 @@ function term(key, packs) {
   return { key, translations }
 }
 
-export function collectLabels(namespace, { field, aliases, ids }, packs) {
+export function collectLabels(namespace, { field, aliases, ids }, packs, property = "state") {
+  const labelKey = property === "state" ? "states" : property
+  const choiceKey = `${property}Choices`
   const entity = namespace.split(".").reduce((object, part) => object?.[part], packs.en)
   const labels = {}
   // Keep the presentation order in the English source, independent of enum order.
-  for (const name of Object.keys(entity.states)) {
+  for (const name of Object.keys(entity[labelKey])) {
     const id = aliases[name] ?? name
     if (!ids.includes(id) || Object.hasOwn(labels, id)) {
       throw new Error(`Unrecognized or duplicate state label ${namespace}.${name}`)
     }
-    labels[id] = term(`${namespace}.states.${name}`, packs)
-    if (Object.hasOwn(entity.stateChoices ?? {}, name)) {
-      labels[id].choice = term(`${namespace}.stateChoices.${name}`, packs)
+    labels[id] = term(`${namespace}.${labelKey}.${name}`, packs)
+    if (Object.hasOwn(entity[choiceKey] ?? {}, name)) {
+      labels[id].choice = term(`${namespace}.${choiceKey}.${name}`, packs)
     }
   }
   for (const id of ids) {
@@ -59,8 +67,8 @@ export function generateStateLabels({ check = false } = {}) {
   }
   const keys = new Set()
   const index = { version, domains: {} }
-  for (const [name, namespace] of Object.entries(namespaces)) {
-    index.domains[name] = collectLabels(namespace, domains[name], packs)
+  for (const [name, { namespace, property }] of Object.entries(namespaces)) {
+    index.domains[name] = collectLabels(namespace, domains[name], packs, property)
     for (const label of Object.values(index.domains[name].labels)) {
       keys.add(label.key)
       if (label.choice) keys.add(label.choice.key)

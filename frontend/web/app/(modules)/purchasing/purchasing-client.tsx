@@ -103,6 +103,9 @@ import {
   purchaseOrderFormConfigs,
 } from "./purchase-order-dialogs"
 import {
+  canEditPurchaseOrder,
+  canLockPurchaseOrder,
+  canUnlockPurchaseOrder,
   purchaseOrderHeaderDefaults,
   toReceiveLineInput,
   toUpdatePurchaseOrderHeaderArgs,
@@ -181,7 +184,14 @@ import { useProducts, useUoms, useStockPickings, useWarehouses } from "@lumiere/
 import { useDepartments, type HrDepartment } from "@lumiere/query-hooks/hooks/hr"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
 import { useRuntimeListConfig } from "@lumiere/ui/forms"
-import { purchaseOrderListFieldAliases } from "@lumiere/ui/lib/purchasing-entity-configs"
+import {
+  purchaseInvoiceStatus,
+  purchaseOrderLineState,
+  purchaseOrderState,
+  purchaseRequisitionState,
+} from "@lumiere/erp-shared/state-registry"
+import { purchaseOrderLabels } from "@lumiere/i18n/state-labels"
+import { purchaseOrderLineStatusBadges, purchaseOrderListFieldAliases } from "@lumiere/ui/lib/purchasing-entity-configs"
 import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
 import { currencyCodeMap, type KpiTileDef } from "@lumiere/ui/lib/kpi-tiles"
@@ -229,12 +239,6 @@ const WORKFLOW_CONFIRMATION = (t: (key: string) => string) => ({
   confirmLabel: t("erpWorkflow.confirm.confirm"),
   cancelLabel: t("erpWorkflow.confirm.dismiss"),
 })
-
-function poState(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
 
 function landedCostState(row: Record<string, unknown>): string {
   const v = row.state
@@ -1433,10 +1437,10 @@ function PurchasingClientLoaded({
               defaultValue: "Edit header",
             }),
             requiresSelection: true,
-            isApplicable: (rows) => rows.every((r) => poState(r) === "Draft"),
+            isApplicable: (rows) => rows.every(canEditPurchaseOrder),
             onClick: (rows) => {
               const first = rows[0]
-              if (!first || poState(first) !== "Draft") return
+              if (!first || !canEditPurchaseOrder(first)) return
               setQuickActionForm({
                 form: mergeFieldDefaultValues(editPurchaseOrderFormConfig, purchaseOrderHeaderDefaults(first)),
                 action: "updatePurchaseOrder",
@@ -1505,7 +1509,7 @@ function PurchasingClientLoaded({
             label: t("purchasing.actions.lockSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.every((r) => poState(r) !== "Done" && poState(r) !== "Cancelled"),
+            isApplicable: (rows) => rows.every(canLockPurchaseOrder),
             successMessage: t("common.actionCompleted", { action: t("purchasing.actions.lockSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
@@ -1518,6 +1522,7 @@ function PurchasingClientLoaded({
             label: t("purchasing.actions.unlockSelected"),
             requiresSelection: true,
             selection: "multiple",
+            isApplicable: (rows) => rows.every(canUnlockPurchaseOrder),
             successMessage: t("common.actionCompleted", { action: t("purchasing.actions.unlockSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
@@ -1656,18 +1661,7 @@ function PurchasingClientLoaded({
             label: t("purchasing.orderLines.columns.state"),
             type: "badge",
             layout: entityColumnLayouts.status,
-            badgeVariants: {
-              Draft: "secondary",
-              Confirmed: "outline",
-              Done: "default",
-              Cancelled: "destructive",
-            },
-            badgeLabels: {
-              Draft: t("purchasing.orderLines.states.Draft"),
-              Confirmed: t("purchasing.orderLines.states.Confirmed"),
-              Done: t("purchasing.orderLines.states.Done"),
-              Cancelled: t("purchasing.orderLines.states.Cancelled"),
-            },
+            ...purchaseOrderLineStatusBadges(t),
           },
           { key: "datePlanned", label: t("purchasing.orderLines.columns.datePlanned"), type: "date" },
         ],
@@ -2188,7 +2182,7 @@ function PurchasingClientLoaded({
         if (w.id === "pur-po-table") {
           const dateLabel = (date: Date | null) => date ? new Intl.DateTimeFormat(financialLocale, { month: "short", day: "numeric", year: "numeric" }).format(date) : "—"
           const openRows = financial.status === "ready" ? financial.openOrders.map((order) => ({ po: order.name, vendor: vendorLabel(order.vendorId),
-            amount: order.value, ordered: dateLabel(order.ordered), expected: dateLabel(order.expected), status: order.state }))
+            amount: order.value, ordered: dateLabel(order.ordered), expected: dateLabel(order.expected), status: purchaseOrderLabels.label(order.state, t) }))
             : [{ po: t("common.recordsUnavailable"), vendor: "—", amount: "—", ordered: "—", expected: "—", status: "—" }]
           return { ...w, data: { ...(w.data as Record<string, unknown>), rows: openRows } }
         }
@@ -2455,6 +2449,7 @@ function PurchasingClientLoaded({
         const match = purchaseMatchRecovery(line, order)
         return {
           ...line,
+          state: purchaseOrderLineState.id(line.state) ?? "",
           matchStatus: match.status,
           matchTooltip: `purchasing.orderLines.matchStatus.tooltips.${match.status}${match.variance !== 0 ? `:var=${match.variance.toFixed(4)}` : ""}`,
         }
@@ -2482,6 +2477,8 @@ function PurchasingClientLoaded({
         })()
         return {
           ...order,
+          state: purchaseOrderState.id(order.state) ?? "",
+          invoiceStatus: purchaseInvoiceStatus.id(order.invoiceStatus ?? order.invoice_status) ?? "",
           fulfillmentLabel: dropship ? "Dropship" : "Standard",
           dropshipSaleOrderRef: saleOrderId,
           originDisplay:
@@ -2497,7 +2494,7 @@ function PurchasingClientLoaded({
     () => ({
       orders: enrichedOrders,
       lines: enrichedLines,
-      requisitions: requisitions as unknown as Record<string, unknown>[],
+      requisitions: requisitions.map((row) => ({ ...row, state: purchaseRequisitionState.id(row.state) ?? "" })),
       vendors: vendors as unknown as Record<string, unknown>[],
       rfqs: rfqs as unknown as EntityRow[],
       "rfq-bids": rfqBids as unknown as EntityRow[],

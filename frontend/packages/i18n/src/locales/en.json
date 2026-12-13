@@ -8128,25 +8128,16 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Sent": "Sent",
-            "ToApprove": "To Approve",
-            "Approved": "Purchase Order",
-            "Done": "Done",
-            "Cancelled": "Cancelled"
-          }
+          "label": "Status"
         }
       },
       "states": {
         "Draft": "Draft",
         "Sent": "Sent",
         "ToApprove": "To Approve",
-        "Approved": "Purchase Order",
+        "Purchase": "Purchase order",
         "Done": "Done",
-        "Cancelled": "Cancelled",
-        "Purchase": "Purchase order"
+        "Cancelled": "Cancelled"
       },
       "fulfillment": {
         "dropship": "Dropship",
@@ -8249,15 +8240,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Sent": "Sent",
-            "InProgress": "In Progress",
-            "Approved": "Approved",
-            "Cancelled": "Cancelled",
-            "Closed": "Closed"
-          }
+          "label": "Status"
         }
       },
       "states": {
@@ -13212,15 +13195,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Submitted": "Submitted",
-            "Approved": "Approved",
-            "Posted": "Posted",
-            "Done": "Done",
-            "Refused": "Refused"
-          }
+          "label": "Status"
         }
       },
       "states": {
@@ -13252,15 +13227,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Submitted": "Submitted",
-            "Approved": "Approved",
-            "Posted": "Posted",
-            "Done": "Done",
-            "Refused": "Refused"
-          }
+          "label": "Status"
         }
       },
       "states": {

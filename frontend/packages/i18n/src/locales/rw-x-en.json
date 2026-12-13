@@ -327,15 +327,7 @@
       "columns": {
         "fulfillment": "Kuzuza order"
       },
-      "filters": {
-        "state": {
-          "options": {
-            "Approved": "Order y’amasoko"
-          }
-        }
-      },
       "states": {
-        "Approved": "Order y’amasoko",
         "Purchase": "Order y’amasoko"
       }
     },

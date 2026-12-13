@@ -99,6 +99,8 @@ import { allocationLookupRows, expenseAllocationLines } from "./expense-allocati
 import { useExpenseAllocationReadback } from "./use-expense-allocation-readback"
 import { CurrencyFormatProvider } from "@lumiere/ui"
 import { formatEntityReference } from "@lumiere/ui/lib/entity-row-values"
+import { expenseSheetState, expenseState } from "@lumiere/erp-shared/state-registry"
+import { expenseLabels, expenseSheetLabels } from "@lumiere/i18n/state-labels"
 import { expenseVariantTag } from "@/lib/expense-state"
 import { useExplainErpError } from "@/lib/erp-ai-context"
 import { createExpenseReceiptAttemptCache, expenseCreateContext, expenseCompanyLookupRows, expenseDefaultEmployee, expenseEmployeeDefaultForm, expensePricelistLookupRows, expenseInputsForLineKind, expenseProductLookupRows, expenseTaxLookupRows, preserveExpenseEditSelections } from "./expense-capture-input"
@@ -467,7 +469,7 @@ function ExpensesClientLoaded({
     const unmatchedCardCount = unmatchedCards.length
     const scopedSheets = companyWorkflowRows(sheetsRaw, orgId, operatingCompanyId)
     const approved = sheets.filter((s) => {
-      const st = String(s.state)
+      const st = expenseSheetState.id(s.state)
       return st === "Approved" || st === "Posted" || st === "Done"
     }).length
 
@@ -532,7 +534,8 @@ function ExpensesClientLoaded({
                   key: "status",
                   label: "Status",
                   type: "badge",
-                  badgeVariants: { "Awaiting approval": "warning", "Awaiting posting": "info" },
+                  badgeVariants: { Submitted: "warning", Approved: "info" },
+                  badgeLabels: expenseSheetLabels.badges(t),
                 },
               ],
               rows: approvalBacklog(sheetsRaw, employeeNames, currencyCodeById, nowMs),
@@ -696,9 +699,9 @@ function ExpensesClientLoaded({
                   label: t("expenses.workflow.submitReport"),
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((r) => rowState(r) === "Draft"),
+                  isApplicable: (rows) => rows.some((r) => expenseSheetState.id(r.state) === "Draft"),
                   onClick: async (rows) => {
-                    const draft = rows.filter((r) => rowState(r) === "Draft")
+                    const draft = rows.filter((r) => expenseSheetState.id(r.state) === "Draft")
                     if (draft.length === 0) {
                       setToolbarError(t("expenses.workflow.noDraftSheets"))
                       return
@@ -715,9 +718,9 @@ function ExpensesClientLoaded({
                   label: t("expenses.workflow.approveReport"),
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((r) => rowState(r) === "Submitted"),
+                  isApplicable: (rows) => rows.some((r) => expenseSheetState.id(r.state) === "Submitted"),
                   onClick: async (rows) => {
-                    const submitted = rows.filter((r) => rowState(r) === "Submitted")
+                    const submitted = rows.filter((r) => expenseSheetState.id(r.state) === "Submitted")
                     if (submitted.length === 0) {
                       setToolbarError(t("expenses.workflow.noSubmittedSheets"))
                       return
@@ -734,10 +737,10 @@ function ExpensesClientLoaded({
                   label: t("expenses.workflow.refuseReport"),
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((r) => rowState(r) === "Submitted"),
+                  isApplicable: (rows) => rows.some((r) => expenseSheetState.id(r.state) === "Submitted"),
                   variant: "destructive",
                   onClick: (rows) => {
-                    const submitted = rows.filter((r) => rowState(r) === "Submitted")
+                    const submitted = rows.filter((r) => expenseSheetState.id(r.state) === "Submitted")
                     if (submitted.length === 0) {
                       setToolbarError(t("expenses.workflow.noSubmittedSheets"))
                       return
@@ -754,9 +757,9 @@ function ExpensesClientLoaded({
                   label: t("expenses.workflow.postReport"),
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((r) => rowState(r) === "Approved"),
+                  isApplicable: (rows) => rows.some((r) => expenseSheetState.id(r.state) === "Approved"),
                   onClick: (rows) => {
-                    const approved = rows.filter((r) => rowState(r) === "Approved")
+                    const approved = rows.filter((r) => expenseSheetState.id(r.state) === "Approved")
                     if (approved.length === 0) {
                       setToolbarError(t("expenses.workflow.noApprovedSheets"))
                       return
@@ -773,9 +776,9 @@ function ExpensesClientLoaded({
                   label: t("expenses.workflow.reimburseReport"),
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((r) => rowState(r) === "Posted"),
+                  isApplicable: (rows) => rows.some((r) => expenseSheetState.id(r.state) === "Posted"),
                   onClick: (rows) => {
-                    const posted = rows.filter((r) => rowState(r) === "Posted")
+                    const posted = rows.filter((r) => expenseSheetState.id(r.state) === "Posted")
                     if (posted.length === 0) {
                       setToolbarError(t("expenses.workflow.noPostedSheets"))
                       return
@@ -1038,7 +1041,7 @@ function ExpensesClientLoaded({
       })
     } else if (workflowForm.kind === "setAllocations") {
       const currentExpense = companyWorkflowRows(expenses, orgId, operatingCompanyId).find((row) => rowId(row) === rowId(workflowForm.row))
-      if (!currentExpense || expenseVariantTag(currentExpense.state) !== "Draft" || permissionsReady === false || !checkPermission("hr_expense", "write").allowed || formData.confirmAllocationReplacement !== true) {
+      if (!currentExpense || expenseState.id(currentExpense.state) !== "Draft" || permissionsReady === false || !checkPermission("hr_expense", "write").allowed || formData.confirmAllocationReplacement !== true) {
         throw new Error(t("expenses.allocations.reviewRequired", { defaultValue: "Confirm the replacement for a current draft expense you can edit. Your rows are retained." }))
       }
       const lines = expenseAllocationLines(formData.allocationLines,
@@ -1061,14 +1064,14 @@ function ExpensesClientLoaded({
     else if (tabId === "expenses") setRowAction({ tabId, row })
   }, [router])
 
-  const rowState = (row: Record<string, unknown>) => String(row.state ?? "")
+  const selectedExpenseState = expenseState.id(rowAction?.row.state)
 
   const expenseReviewTable = expensesTableConfig(t).view
   const expenseReviewColumns = expenseReviewTable.mode === "table" ? expenseReviewTable.columns.map(({ width: _width, ...column }) => column) : []
   const rowReviewActions = (
 <div className="flex flex-col gap-2 py-2">
             <p className="text-xs text-muted-foreground">
-              {t("expenses.workflow.actionsTitle")} · {rowAction ? rowState(rowAction.row) : ""}
+              {t("expenses.workflow.actionsTitle")} · {selectedExpenseState ? expenseLabels.label(selectedExpenseState, t) : ""}
             </p>
             {rowAction?.tabId === "expenses" && (
               <AskAboutRecordButton
@@ -1079,7 +1082,7 @@ function ExpensesClientLoaded({
                 closeRecord={() => setRowAction(null)}
               />
             )}
-            {rowAction?.tabId === "expenses" && rowState(rowAction.row) === "Draft" && (
+            {rowAction?.tabId === "expenses" && selectedExpenseState === "Draft" && (
               <>
                 <Button
                   variant="default"
@@ -1118,7 +1121,7 @@ function ExpensesClientLoaded({
             )}
             {rowAction &&
               rowAction.tabId === "expenses" &&
-              rowState(rowAction.row) !== "Draft" && (
+              selectedExpenseState !== "Draft" && (
                 <p className="text-sm text-muted-foreground">{t("expenses.workflow.noActions")}</p>
               )}
           </div>

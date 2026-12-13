@@ -2762,25 +2762,16 @@
       },
       "filters": {
         "state": {
-          "label": "Hali",
-          "options": {
-            "Draft": "Rasimu",
-            "Sent": "Imetumwa",
-            "ToApprove": "Inasubiri kuidhinishwa",
-            "Approved": "Oda ya ununuzi",
-            "Done": "Imekamilika",
-            "Cancelled": "Imeghairiwa"
-          }
+          "label": "Hali"
         }
       },
       "states": {
         "Draft": "Rasimu",
         "Sent": "Imetumwa",
         "ToApprove": "Inasubiri kuidhinishwa",
-        "Approved": "Oda ya ununuzi",
+        "Purchase": "Oda ya ununuzi",
         "Done": "Imekamilika",
-        "Cancelled": "Imeghairiwa",
-        "Purchase": "Oda ya ununuzi"
+        "Cancelled": "Imeghairiwa"
       },
       "fulfillment": {
         "standard": "Kawaida"
@@ -2836,15 +2827,7 @@
       },
       "filters": {
         "state": {
-          "label": "Hali",
-          "options": {
-            "Draft": "Rasimu",
-            "Sent": "Imetumwa",
-            "InProgress": "Inaendelea",
-            "Approved": "Imeidhinishwa",
-            "Cancelled": "Imeghairiwa",
-            "Closed": "Imefungwa"
-          }
+          "label": "Hali"
         }
       },
       "states": {
@@ -4363,15 +4346,7 @@
       },
       "filters": {
         "state": {
-          "label": "Hali",
-          "options": {
-            "Draft": "Rasimu",
-            "Submitted": "Imewasilishwa",
-            "Approved": "Imeidhinishwa",
-            "Posted": "Imepostiwa",
-            "Done": "Imekamilika",
-            "Refused": "Imekataliwa"
-          }
+          "label": "Hali"
         }
       },
       "states": {
@@ -4395,15 +4370,7 @@
       },
       "filters": {
         "state": {
-          "label": "Hali",
-          "options": {
-            "Draft": "Rasimu",
-            "Submitted": "Imewasilishwa",
-            "Approved": "Imeidhinishwa",
-            "Posted": "Imepostiwa",
-            "Done": "Imekamilika",
-            "Refused": "Imekataliwa"
-          }
+          "label": "Hali"
         }
       },
       "states": {

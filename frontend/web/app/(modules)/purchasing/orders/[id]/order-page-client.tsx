@@ -8,6 +8,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { FileText, ListOrdered, MoreHorizontal, PackageCheck } from 'lucide-react';
+import { purchaseOrderLineState, purchaseOrderState } from '@lumiere/erp-shared/state-registry';
 import { useTranslation } from '@lumiere/i18n';
 import type { EntityAction, EntityTableConfig } from '@lumiere/ui';
 import {
@@ -50,7 +51,6 @@ import {
 import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import {
-  variantTag,
   type AnyWorkflowAction,
   type RowValueMap,
   type TransitionNotice,
@@ -96,7 +96,6 @@ import {
   canLockPurchaseOrder,
   canRemovePurchaseOrderLine,
   canUnlockPurchaseOrder,
-  enumTag,
   linesOfOrder,
 } from '../../purchase-order-forms';
 import { projectPurchaseOrderRelatedRecords, purchaseFlowTarget } from '../../purchase-order-related-records';
@@ -247,7 +246,8 @@ function PurchaseOrderPageLoaded({
     },
     [orders, orderId],
   );
-  const lines = useMemo(() => linesOfOrder(orderLines as unknown as Row[], orderId), [orderLines, orderId]);
+  const lines = useMemo(() => linesOfOrder(orderLines as unknown as Row[], orderId)
+    .map((line): Row => ({ ...line, state: purchaseOrderLineState.id(line.state) ?? '' })), [orderLines, orderId]);
   const vendorLabelById = useMemo(() => {
     const map = new Map<string, string>();
     for (const contact of contacts as unknown as Row[]) {
@@ -324,7 +324,7 @@ function PurchaseOrderPageLoaded({
   const partnerId = order.partnerId ?? order.partner_id;
   const vendor = partnerId != null ? (vendorLabelById.get(String(partnerId)) ?? '') : '';
   const status = purchaseOrderStatusBar(order, t);
-  const stateTag = variantTag(order.state);
+  const stateTag = purchaseOrderState.id(order.state);
   const badges = purchaseOrderStatusBadges(t);
 
   const receipts = purchaseHandoffSectionData(pickingsQuery, (rows) => purchaseDiscrepancyReceipts(order, scope, rows));
@@ -406,7 +406,7 @@ function PurchaseOrderPageLoaded({
             id: 'pol-edit-form',
             label: t('purchasing.actions.editLineForm'),
             requiresSelection: true,
-            isApplicable: (rows) => rows.length === 1 && enumTag(rows[0]?.state) === 'Draft',
+            isApplicable: (rows) => rows.length === 1 && purchaseOrderLineState.id(rows[0]?.state) === 'Draft',
             onClick: (rows) => setFormDialog({ kind: 'editLine', line: asRow(rows[0]) }),
           } satisfies EntityAction,
         ]
@@ -520,8 +520,8 @@ function PurchaseOrderPageLoaded({
         title={label}
         subtitle={vendor || undefined}
         badge={
-          <Badge variant={(badges.badgeVariants as Record<string, 'default' | 'secondary' | 'outline' | 'destructive'>)[stateTag] ?? 'secondary'}>
-            {(badges.badgeLabels as Record<string, string>)[stateTag] ?? stateTag}
+          <Badge variant={stateTag ? badges.badgeVariants[stateTag] : 'secondary'}>
+            {stateTag ? badges.badgeLabels[stateTag] : '—'}
           </Badge>
         }
         statusBar={<StatusBar steps={status.steps} current={status.current} terminal={status.terminal} />}

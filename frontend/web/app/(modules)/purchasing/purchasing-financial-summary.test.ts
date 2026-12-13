@@ -151,3 +151,11 @@ test("complete operational counts remain usable with masked money, while missing
   assert.equal(maskedDate.change, undefined)
   assert.equal(maskedDate.receivedOrNotDue, null)
 })
+
+test("open-order navigation retains the canonical ID, ignoring cancelled orders and rejecting unknown state", () => {
+  const result = summary([order({ state: { to_approve: [] } }), order({ id: "8", state: "Cancel" })])
+  assert.deepEqual(result.openOrders.map(({ state }) => state), ["ToApprove"])
+  for (const state of ["Approved", "Commande fournisseur", { tag: "Purchase", extra: true }]) {
+    assert.equal(summary([order({ state })]).status, "unavailable")
+  }
+})
