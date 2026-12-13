@@ -67,6 +67,40 @@ test("missing, failed, or ambiguous readback stays unknown with no resend, even 
   }
 })
 
+test("a replay code can only report approval pending after exact readback", async () => {
+  for (const confirmed of [true, false]) {
+    const fake = createFakeCompletionPorts()
+    let commands = 0
+    let observations = 0
+    const run = createTransitionRunner(fake.ports).run(
+      "approve:17",
+      {
+        id: "approve",
+        affects: ["orders"],
+        command: async () => {
+          commands++
+          throw workflowErrorFromResponse(422, '{"code":"already_applied","error":"Déjà demandé"}', "failed")
+        },
+        observe: async () => {
+          observations++
+          return confirmed ? { outcome: "approval_pending" } : {}
+        },
+      },
+      undefined,
+    )
+    if (confirmed) {
+      assert.equal((await run).outcome, "approval_pending")
+      assert.equal(fake.notices[0]?.kind, "info")
+    } else {
+      await assert.rejects(run, (error: unknown) => error instanceof WorkflowError && error.kind === "outcome_unknown")
+      assert.equal(fake.notices[0]?.kind, "error")
+    }
+    assert.equal(commands, 1)
+    assert.equal(observations, 1)
+    assert.equal(fake.notices[0]?.retry, undefined)
+  }
+})
+
 test("definite denied and validation failures never success-readback", async () => {
   for (const status of [400, 401, 403, 422]) {
     const fake = createFakeCompletionPorts()
