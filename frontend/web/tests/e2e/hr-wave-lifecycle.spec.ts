@@ -25,8 +25,10 @@ import {
 const some = <T>(value: T) => ({ some: value })
 const none = { none: [] as [] }
 
-async function openHrTab(page: Page, tabId: string) {
-  await selectModuleTab(page, "hr", tabId)
+async function openPayslips(page: Page) {
+  // BFF calls bypass the UI mutation hooks. Load the confirmed server state on the payslips tab.
+  await gotoModule(page, "/hr?tab=payslips", "hr")
+  await selectModuleTab(page, "hr", "payslips")
 }
 
 async function fetchFirstCompanyId(page: Page): Promise<number> {
@@ -90,7 +92,7 @@ test.describe("HR wave lifecycle e2e @hr", () => {
     await fillField(page, "maxLeaves", "10")
     await submitForm(page, "new-leave-type")
 
-    await openHrTab(page, "leave-types")
+    await selectModuleTab(page, "hr", "leave-types")
     await expect(page.getByText(leaveTypeName)).toBeVisible({ timeout: 45_000 })
 
     const leaveTypesRes = await page.request.get("/api/query/leave-types")
@@ -274,7 +276,7 @@ test.describe("HR wave lifecycle e2e @hr", () => {
       }, { timeout: 45_000 })
       .toMatch(/Done/i)
 
-    await openHrTab(page, "payslips")
+    await openPayslips(page)
     await expectNoAppError(page)
   })
 })
@@ -443,11 +445,7 @@ test.describe("HR-008 employee → contract → payslip lifecycle @hr @p0", () =
       }, { timeout: 45_000 })
       .toMatch(/Verify/i)
 
-    // Reducers invoked through the BFF helper bypass the UI mutation hooks that
-    // invalidate React Query. Reload so the table hydrates from the confirmed
-    // server state instead of the route's still-fresh initial cache.
-    await page.reload({ waitUntil: "domcontentloaded" })
-    await openHrTab(page, "payslips")
+    await openPayslips(page)
     // The payslip table exposes the payslip's own name and employee id; it does
     // not join the employee table to render the employee display name.
     const payslipRow = await page

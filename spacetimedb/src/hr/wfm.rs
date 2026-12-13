@@ -1,14 +1,12 @@
-/// Advanced WFM stubs — labor cost snapshots, shift optimization jobs, HR capacity forecast.
-///
-/// Metadata-only hooks for partner optimizers and PSA adjacency; not a full WFM product.
+/// Workforce planning — labor cost snapshots, shift optimization jobs and capacity.
+/// HR and project planning share employee schedules, holidays and approved leave.
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::reference::require_active_currency_by_id;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
-use crate::hr::attendance::{hr_attendance, hr_work_schedule};
+use crate::hr::attendance::hr_attendance;
 use crate::hr::employees::hr_employee;
-use crate::hr::leaves::hr_leave;
-use crate::types::HrLeaveState;
+use crate::projects::capacity::{scheduled_and_leave_hours, MICROS_PER_DAY};
 
 // ── Tables ────────────────────────────────────────────────────────────────────
 
@@ -122,6 +120,7 @@ pub struct RefreshHrCapacityForecastParams {
 
 fn assert_employee_in_company(
     ctx: &ReducerContext,
+    organization_id: u64,
     company_id: u64,
     employee_id: u64,
 ) -> Result<(), String> {
@@ -131,7 +130,7 @@ fn assert_employee_in_company(
         .id()
         .find(&employee_id)
         .ok_or("Employee not found")?;
-    if employee.company_id != company_id {
+    if employee.organization_id != organization_id || employee.company_id != company_id {
         return Err("Employee does not belong to this company".to_string());
     }
     Ok(())
@@ -160,84 +159,100 @@ fn normalize_shift_opt_status(status: &str) -> Result<String, String> {
     }
 }
 
-fn period_secs(start: Timestamp, end: Timestamp) -> f64 {
-    let start_us = start
-        .to_duration_since_unix_epoch()
-        .unwrap_or_default()
-        .as_micros() as f64;
-    let end_us = end
-        .to_duration_since_unix_epoch()
-        .unwrap_or_default()
-        .as_micros() as f64;
-    ((end_us - start_us) / 1_000_000.0).max(0.0)
-}
-
-fn timestamps_overlap(
-    a_start: Timestamp,
-    a_end: Timestamp,
-    b_start: Timestamp,
-    b_end: Timestamp,
-) -> bool {
-    a_start <= b_end && b_start <= a_end
-}
-
-fn active_work_hours_per_week(ctx: &ReducerContext, employee_id: u64) -> f64 {
-    ctx.db
-        .hr_work_schedule()
-        .work_schedule_by_employee()
-        .filter(&employee_id)
-        .filter(|s| s.is_active)
-        .map(|s| s.work_hours_per_week)
-        .next()
-        .unwrap_or(40.0)
-}
-
-fn leave_hours_in_period(
-    ctx: &ReducerContext,
-    employee_id: u64,
-    period_start: Timestamp,
-    period_end: Timestamp,
-    hours_per_day: f64,
-) -> f64 {
-    let mut total = 0.0f64;
-    for leave in ctx.db.hr_leave().leave_by_employee().filter(&employee_id) {
-        if leave.deleted_at.is_some() {
-            continue;
-        }
-        if leave.state != HrLeaveState::Validated {
-            continue;
-        }
-        if !timestamps_overlap(leave.date_from, leave.date_to, period_start, period_end) {
-            continue;
-        }
-        total += leave.number_of_days.max(0.0) * hours_per_day;
-    }
-    total
-}
-
 fn attendance_hours_in_period(
     ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
     employee_id: u64,
     period_start: Timestamp,
     period_end: Timestamp,
 ) -> f64 {
-    let mut total = 0.0f64;
-    for punch in ctx
-        .db
+    // All capacity periods include both UTC dates. Punch intervals are half-open
+    // and may straddle either boundary (for example an overnight shift).
+    let start = period_start
+        .to_micros_since_unix_epoch()
+        .div_euclid(MICROS_PER_DAY)
+        .saturating_mul(MICROS_PER_DAY);
+    let end = (period_end
+        .to_micros_since_unix_epoch()
+        .div_euclid(MICROS_PER_DAY)
+        + 1)
+    .saturating_mul(MICROS_PER_DAY);
+    ctx.db
         .hr_attendance()
         .attendance_by_employee()
         .filter(&employee_id)
-    {
-        if punch.check_in > period_end {
-            continue;
-        }
-        let punch_end = punch.check_out.unwrap_or(punch.check_in);
-        if punch_end < period_start {
-            continue;
-        }
-        total += period_secs(punch.check_in, punch_end) / 3600.0;
+        .filter(|p| p.organization_id == organization_id && p.company_id == company_id)
+        .filter_map(|p| {
+            let from = p.check_in.to_micros_since_unix_epoch().max(start);
+            let to = p.check_out?.to_micros_since_unix_epoch().min(end);
+            Some(to.saturating_sub(from).max(0) as f64 / 3_600_000_000.0)
+        })
+        .sum()
+}
+
+fn write_hr_forecast(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    employee_id: u64,
+    period_start: Timestamp,
+    period_end: Timestamp,
+    existing_id: Option<u64>,
+) {
+    let Some(employee) = ctx
+        .db
+        .hr_employee()
+        .id()
+        .find(&employee_id)
+        .filter(|e| e.organization_id == organization_id && e.company_id == company_id)
+    else {
+        return;
+    };
+    let (scheduled_hours, leave_hours) = scheduled_and_leave_hours(
+        ctx,
+        organization_id,
+        company_id,
+        employee_id,
+        employee.resource_id,
+        period_start,
+        period_end,
+    );
+    let attendance_hours = attendance_hours_in_period(
+        ctx,
+        organization_id,
+        company_id,
+        employee_id,
+        period_start,
+        period_end,
+    );
+    let row = HrCapacityForecast {
+        id: existing_id.unwrap_or(0),
+        organization_id,
+        company_id,
+        employee_id,
+        period_start,
+        period_end,
+        scheduled_hours,
+        leave_hours,
+        attendance_hours,
+        available_hours: scheduled_hours - leave_hours,
+        metadata: Some(
+            serde_json::json!({
+                "source": "working_calendar",
+                "psa_adjacent": true,
+                "attendance_hours": attendance_hours,
+            })
+            .to_string(),
+        ),
+        write_uid: ctx.sender(),
+        write_date: ctx.timestamp,
+    };
+    if existing_id.is_some() {
+        ctx.db.hr_capacity_forecast().id().update(row);
+    } else {
+        ctx.db.hr_capacity_forecast().insert(row);
     }
-    total
 }
 
 pub fn refresh_hr_capacity_forecast_for_employee(
@@ -248,55 +263,55 @@ pub fn refresh_hr_capacity_forecast_for_employee(
     period_start: Timestamp,
     period_end: Timestamp,
 ) {
-    let hours_per_week = active_work_hours_per_week(ctx, employee_id);
-    let period_days = period_secs(period_start, period_end) / 86_400.0;
-    let scheduled_hours = hours_per_week * (period_days / 7.0).max(0.0);
-    let hours_per_day = (hours_per_week / 5.0).max(0.0);
-    let leave_hours =
-        leave_hours_in_period(ctx, employee_id, period_start, period_end, hours_per_day);
-    let attendance_hours = attendance_hours_in_period(ctx, employee_id, period_start, period_end);
-    let available_hours = (scheduled_hours - leave_hours).max(0.0);
-
-    let metadata = serde_json::json!({
-        "source": "hr_capacity_forecast_stub",
-        "psa_adjacent": true,
-        "attendance_hours": attendance_hours,
-    })
-    .to_string();
-
-    let existing: Vec<u64> = ctx
+    let existing = ctx
         .db
         .hr_capacity_forecast()
-        .hr_capacity_by_company()
-        .filter(&company_id)
-        .filter(|row| {
-            row.organization_id == organization_id
-                && row.employee_id == employee_id
-                && row.period_start == period_start
-                && row.period_end == period_end
-        })
-        .map(|row| row.id)
-        .collect();
-
-    for id in existing {
-        ctx.db.hr_capacity_forecast().id().delete(&id);
-    }
-
-    ctx.db.hr_capacity_forecast().insert(HrCapacityForecast {
-        id: 0,
+        .hr_capacity_by_employee()
+        .filter(&employee_id)
+        .find(|f| {
+            f.organization_id == organization_id
+                && f.company_id == company_id
+                && f.period_start == period_start
+                && f.period_end == period_end
+        });
+    write_hr_forecast(
+        ctx,
         organization_id,
         company_id,
         employee_id,
         period_start,
         period_end,
-        scheduled_hours,
-        leave_hours,
-        attendance_hours,
-        available_hours,
-        metadata: Some(metadata),
-        write_uid: ctx.sender(),
-        write_date: ctx.timestamp,
-    });
+        existing.map(|f| f.id),
+    );
+}
+
+/// HR keeps more than one selected period per employee. Refresh every saved
+/// window in place, without inventing a default forecast on each attendance punch.
+pub(crate) fn refresh_existing_hr_forecasts(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    employee_id: u64,
+) {
+    let windows: Vec<_> = ctx
+        .db
+        .hr_capacity_forecast()
+        .hr_capacity_by_employee()
+        .filter(&employee_id)
+        .filter(|f| f.organization_id == organization_id && f.company_id == company_id)
+        .map(|f| (f.id, f.period_start, f.period_end))
+        .collect();
+    for (id, start, end) in windows {
+        write_hr_forecast(
+            ctx,
+            organization_id,
+            company_id,
+            employee_id,
+            start,
+            end,
+            Some(id),
+        );
+    }
 }
 
 // ── Reducers ──────────────────────────────────────────────────────────────────
@@ -312,7 +327,7 @@ pub fn create_hr_labor_cost_snapshot(
     validate_period(params.period_start, params.period_end)?;
 
     if let Some(employee_id) = params.employee_id {
-        assert_employee_in_company(ctx, company_id, employee_id)?;
+        assert_employee_in_company(ctx, organization_id, company_id, employee_id)?;
     }
 
     let currency = require_active_currency_by_id(ctx, params.currency_id)?;
@@ -409,16 +424,18 @@ pub fn refresh_hr_capacity_forecast(
     params: RefreshHrCapacityForecastParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_capacity_forecast", "write")?;
+    crate::core::organization::company_id_from_scope(ctx, organization_id, Some(company_id))?;
     validate_period(params.period_start, params.period_end)?;
 
     let employee_ids: Vec<u64> = if let Some(employee_id) = params.employee_id {
-        assert_employee_in_company(ctx, company_id, employee_id)?;
+        assert_employee_in_company(ctx, organization_id, company_id, employee_id)?;
         vec![employee_id]
     } else {
         ctx.db
             .hr_employee()
-            .iter()
-            .filter(|e| e.organization_id == organization_id && e.company_id == company_id)
+            .employee_by_company()
+            .filter(&company_id)
+            .filter(|e| e.organization_id == organization_id)
             .map(|e| e.id)
             .collect()
     };

@@ -1,5 +1,6 @@
 "use client"
 
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { useTranslation } from "@lumiere/i18n"
 
 import Link from "next/link"
@@ -27,10 +28,15 @@ import { WorkspaceKpiStrip } from "@lumiere/ui/pages/workspace-kpi-strip"
 import { RecordInspectorHeader, WorkspaceSplitView } from "@lumiere/ui/pages/workspace-split-view"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
+import { useAuthorizedPeople } from "@/lib/use-authorized-people"
+import { identityKey } from "../crm/my-activities"
+import { useOperationalDay } from "../../../components/operational-followups"
+import { distributorElapsedDays, distributorFollowup, overdueDispatches } from "./distributor-followup"
 import { OrderHandoffLinks, orderHref } from "../../../components/order-handoff-links"
+import { AskAboutWorkspaceRecord } from "../../../components/ask-about-record-button"
 
 function updateWorklistUrl(updates: Record<string, string>) {
   const url = new URL(window.location.href)
@@ -58,10 +64,14 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
     credit_hold: t("distributor.hold"),
   }
 
+  const today = useOperationalDay()
   const searchParams = useSearchParams()
   const search = searchParams.get("q") ?? ""
   const requestedStage = searchParams.get("stage") ?? ""
-  const stage = Object.hasOwn(STAGE_LABELS, requestedStage) ? requestedStage : ""
+  const canCheckDispatches = usePermission("stock_picking", "read").allowed
+  const onlyLate = canCheckDispatches && requestedStage === "overdue-dispatches"
+  const stage = onlyLate || Object.hasOwn(STAGE_LABELS, requestedStage) ? requestedStage : ""
+  const overdueLabel = t("operationalWorkspaces.p2.delivery.overdue", { defaultValue: "Overdue dispatches" })
   const sort = searchParams.get("sort") ?? ""
   const selection = searchParams.get("exception")
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -94,24 +104,38 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
     ).filter((row) => row.exceptions.length > 0)
   }, [sourceState.status, orders.rows, pickings.rows, invoices.rows, holds.rows, organizationId, companyId])
 
+  const late = useMemo(
+    () => canCheckDispatches && permissionsReady === true
+      ? overdueDispatches(exceptionRows, { organizationId, companyId }, orders.rows, pickings.rows, today)
+      : new Map<bigint, string>(),
+    [canCheckDispatches, permissionsReady, exceptionRows, organizationId, companyId, orders.rows, pickings.rows, today],
+  )
+
   const customerNames = useMemo(
     () => new Map(contacts.rows.flatMap((contact) =>
-      String(contact.organizationId) === String(organizationId) ? [[String(contact.id), contact.name] as const] : [],
+      contacts.state.status === "ready" && parseStrictU64(contact.organizationId) === organizationId &&
+      (contact.companyId === null || parseStrictU64(contact.companyId) === companyId)
+        ? [[String(contact.id), contact.name] as const] : [],
     )),
-    [contacts.rows, organizationId],
+    [contacts.rows, contacts.state.status, organizationId, companyId],
   )
   const customerName = (row: OrderToCashRow) =>
     row.partnerId == null ? "—" : customerNames.get(String(row.partnerId)) || t("distributor.partnerLabel", { id: String(row.partnerId) })
   const orderName = (row: OrderToCashRow) => row.reference || t("distributor.orderLabel", { id: String(row.orderId) })
   const searchTerm = search.trim().toLocaleLowerCase()
   const visibleRows = exceptionRows.filter((row) =>
-    (!stage || row.stage === stage) &&
+    (onlyLate ? late.has(row.orderId) : !stage || row.stage === stage) &&
     (!searchTerm || [String(row.orderId), orderName(row), customerName(row)].some((value) => value.toLocaleLowerCase().includes(searchTerm))),
   )
   if (sort === "newest") visibleRows.reverse()
   if (sort === "stage") visibleRows.sort((left, right) => STAGE_LABELS[left.stage].localeCompare(STAGE_LABELS[right.stage]))
   const pager = usePagedRows(visibleRows, `${search}:${stage}:${sort}`)
   const selected = visibleRows.find((row) => selection === `${companyId}:${row.orderId}`)
+  const followup = selected && permissionsReady === true ? distributorFollowup(selected, { organizationId, companyId }, orders.rows, pickings.rows, invoices.rows) : null
+  const canOpenDocument = usePermission(followup?.kind === "invoice" ? "module:accounting" : "module:inventory", "read").allowed
+  const ownerId = identityKey(followup?.owner)
+  const people = useAuthorizedPeople(Number(organizationId), Boolean(ownerId))
+  const owner = ownerId && people.options.find((person) => person.value === ownerId)?.label
   const inspect = (row: OrderToCashRow) => updateWorklistUrl({ exception: `${companyId}:${row.orderId}` })
   const closeInspector = () => updateWorklistUrl({ exception: "" })
 
@@ -170,7 +194,12 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
         <div className="flex flex-wrap gap-1">
           {row.exceptions.map((exception) => (
             <Badge key={exception} variant="destructive" data-testid={`distributor-o2c-exception-${row.orderId}-${exception}`}>
-              {EXCEPTION_LABELS[exception]}
+              {exception === "delivery_incomplete" && late.has(row.orderId)
+                ? t("operationalWorkspaces.p2.delivery.late", {
+                    defaultValue: "Dispatch overdue · {{date}} UTC",
+                    date: late.get(row.orderId),
+                  })
+                : EXCEPTION_LABELS[exception]}
             </Badge>
           ))}
         </div>
@@ -226,6 +255,20 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
         <CardHeader>
           <CardTitle>{t("distributor.worklist")}</CardTitle>
           <CardDescription>{t("distributor.worklistHint")}</CardDescription>
+          {sourceState.status === "ready" && (late.size > 0 || onlyLate) && (
+            <CardAction>
+              <Button
+                type="button"
+                variant={onlyLate ? "secondary" : "outline"}
+                size="sm"
+                className="pointer-coarse:min-h-11"
+                aria-pressed={onlyLate}
+                onClick={() => updateWorklistUrl({ stage: onlyLate ? "" : "overdue-dispatches", exception: "" })}
+              >
+                {overdueLabel}
+              </Button>
+            </CardAction>
+          )}
         </CardHeader>
         <CardContent className="min-w-0 space-y-3">
           {sourceState.status === "denied" && (
@@ -271,6 +314,7 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="all">{t("distributor.allStages")}</SelectItem>
+                            {(late.size > 0 || onlyLate) && <SelectItem value="overdue-dispatches">{overdueLabel}</SelectItem>}
                             {Object.entries(STAGE_LABELS).map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
                           </SelectContent>
                         </Select>
@@ -316,6 +360,35 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
                     onClose={closeInspector}
                   />
                   <p className="text-sm">{selected.exceptions.map((exception) => EXCEPTION_LABELS[exception]).join(", ")}</p>
+                  {followup && (
+                    <div className="space-y-1 text-sm" data-testid="distributor-next-step">
+                      {followup.date != null && (
+                        <p>
+                          {followup.kind === "scheduled" ? t("operationalWorkspaces.p2.delivery.schedule", { defaultValue: "Delivery scheduled" })
+                            : followup.kind === "delivered" ? t("operationalWorkspaces.p2.delivery.done", { defaultValue: "Delivery completed" })
+                            : followup.kind === "invoice" ? t("operationalWorkspaces.p2.delivery.due", { defaultValue: "Payment due" })
+                            : t("operationalWorkspaces.p2.delivery.confirmed", { defaultValue: "Order confirmed" })}
+                          {" · "}{new Date(followup.date).toISOString().slice(0, 10)} UTC
+                          {" · "}{new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(distributorElapsedDays(followup.date, Date.now()), "day")}
+                        </p>
+                      )}
+                      {owner && <p className="wrap-anywhere text-muted-foreground">
+                        {followup.kind === "scheduled" ? t("operationalWorkspaces.p2.delivery.assignee", { defaultValue: "Delivery assignee" })
+                          : followup.kind === "invoice" ? t("operationalWorkspaces.p2.delivery.invoiceOwner", { defaultValue: "Invoice owner" })
+                          : t("operationalWorkspaces.p2.delivery.orderOwner", { defaultValue: "Order owner" })}
+                        {" · "}{owner}
+                      </p>}
+                      {canOpenDocument && followup.href && (
+                        <Link className="text-primary hover:underline" href={followup.href}>
+                          {followup.kind === "invoice" ? t("operationalWorkspaces.p2.delivery.openInvoice", { defaultValue: "Review outstanding invoice" })
+                            : followup.kind === "scheduled" ? t("operationalWorkspaces.p2.delivery.openDelivery", { defaultValue: "Review pending delivery" })
+                            : t("operationalWorkspaces.p2.delivery.proof", { defaultValue: "Check completed delivery" })}
+                        </Link>
+                      )}
+                    </div>
+                  )}
+                  <AskAboutWorkspaceRecord actionKey="distributor.exception.open" companyId={companyId}
+                    recordId={selected.orderId} label={orderName(selected)} distributorEnabled />
                   <Link className="text-sm text-primary hover:underline" href={orderHref(selected.orderId)} data-testid={`distributor-o2c-order-${selected.orderId}`}>
                     {t("distributor.openOrder")}
                   </Link>

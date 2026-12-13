@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Button } from "@lumiere/ui/components/button"
 import { toast } from "sonner"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
-import { ModuleActivity } from "../../components/module-activity"
+import { SpecialistTools } from "../../components/specialist-tools"
 import { RealtimeStatus } from "../../components/realtime-status"
 import { NavigationEditorContext } from "@lumiere/ui/forms/navigation-guard-context"
 import { AssistantNativeFormProvider, useAssistantNativeFormController, useAssistantNativeForms } from "@lumiere/ui/components/assistant-native-form-provider"
@@ -80,6 +80,7 @@ import { isAssistantErrorQuestion } from "@/lib/assistant-error-help"
 import { AI_WORKSPACE_SCOPES, aiWorkspaceScopesForProfile, resolveAiWorkspaceScope } from "@/lib/ai-workspace-scope"
 import { useFarmOperationsEnabled } from "@/lib/use-farm-operations-enabled"
 import { parseFarmComparisonRequest, readAssistantFarmMetrics } from "@/lib/assistant-farm-metrics"
+import { AssistantWorkbookPicker } from "./documents/workbooks/assistant-workbook-picker"
 import { prepareAssistantWorkbook, requestedWorkbookReview } from "@/lib/assistant-workbook-review"
 import { parseAssistantDomainRead, readAssistantDomainRead } from "@/lib/assistant-domain-reads"
 import { parseAssistantSupportRecord, readAssistantSupportRecord } from "@/lib/assistant-support-records"
@@ -985,7 +986,10 @@ function ErpAiChatPanel({
       const guides = out?.guides
       const taskStatuses = scopedImportTaskStatuses(out?.importTasks, { organizationId: orgId, companyId: operatingCompanyId, taskIds: importTaskIds ?? [] })
       const draftActions = turn.drafts.kind === "ready" ? turn.drafts.value : []
-      const nativeActions = actionScope ? modelNativeChatActions(out?.ui_actions ?? [], actionScope, userText, turnPage)
+      const nativeActions = actionScope ? modelNativeChatActions(out?.ui_actions ?? [], actionScope, userText, turnPage, {
+        moduleId: uiContext?.module,
+        sources,
+      })
         .filter(card => canDisplayAssistantAction(currentActionContext.current, card.nativeAction)) : []
       const actions = [...draftActions, ...nativeActions]
       const failureText = (phase: "answer" | "draft", failure: AssistantTurnFailure) =>
@@ -1223,6 +1227,13 @@ function ErpAiChatPanel({
       renderCitation={renderCitation}
       composerContext={<>
         {composerContext}
+        {props.open && actionScope && organizationAdmin && permissionsReady && identity && operatingCompanyId &&
+          allowedActionModules.includes("sales") && !selectedRunner && !history.archived ? (
+          <AssistantWorkbookPicker
+            key={historyScope}
+            context={{ identity, organizationId: orgId, companyId: operatingCompanyId }}
+          />
+        ) : null}
         {discountComparison && operatingCompanyId && props.open ? (
           <AssistantDiscountComparison
             key={discountComparison.id}
@@ -1446,7 +1457,7 @@ function ModulesContent({
         onOpenSearch={() => setIsSearchOpen(true)}
         onSignOut={performSignOut}
         userProfile={currentUserProfile.data}
-        headerTools={<>{firstOrgProfile && <RealtimeStatus />}<ModuleActivity /></>}
+        headerTools={<>{firstOrgProfile && <RealtimeStatus />}<SpecialistTools firstOrgProfile={firstOrgProfile} /></>}
         notifications={orgReady && messagesVisible ? <HeaderNotificationBell organizationId={orgId} /> : null}
         sidebar={(collapsed) => (
           <DashboardSidebar

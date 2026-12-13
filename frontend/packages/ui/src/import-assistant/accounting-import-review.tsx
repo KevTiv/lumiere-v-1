@@ -10,7 +10,7 @@ export function AccountingImportReview({ review, reviewed, onReviewedChange }: {
   onReviewedChange: (reviewed: boolean) => void
 }) {
   const { t } = useTranslation()
-  return <section className="space-y-3 rounded-md border p-4" aria-label={t("accounting.importReview.title", { defaultValue: "Source control totals" })}>
+  return <section className="space-y-3 rounded-md border p-(--panel-padding)" aria-label={t("accounting.importReview.title", { defaultValue: "Source control totals" })}>
     <h3 className="text-sm font-semibold">{t("accounting.importReview.title", { defaultValue: "Source control totals" })}</h3>
     <p className="text-sm text-muted-foreground">{t("accounting.importReview.scope", {
       defaultValue: "These totals cover all {{rows}} source rows, before posting or payment allocation. Compare them with your source records.", rows: review.rowCount,
@@ -24,10 +24,10 @@ export function AccountingImportReview({ review, reviewed, onReviewedChange }: {
     <dl className="grid gap-2 text-sm">
       {review.totals.map((total) => <div key={JSON.stringify([total.currency, total.documentType, total.field])} className="flex flex-wrap justify-between gap-2">
         <dt>{total.documentType ? `${total.documentType} · ` : ""}{t(`accounting.importReview.fields.${total.field}`, { defaultValue: total.field.replaceAll("_", " ") })} · {total.currency ? t("accounting.importReview.currency", { defaultValue: "Currency ID {{id}}", id: total.currency }) : t("accounting.importReview.companyCurrency", { defaultValue: "Currency unspecified; verify company default" })}</dt>
-        <dd className="font-mono tabular-nums">{total.amount}</dd>
+        <dd className="ms-auto max-w-full text-end tabular-nums [overflow-wrap:anywhere]">{total.amount}</dd>
       </div>)}
     </dl>
-    <Label className="flex items-start gap-2">
+    <Label className="flex items-start gap-2 pointer-coarse:min-h-11">
       <input type="checkbox" className="mt-0.5" checked={reviewed} disabled={review.issues.length > 0} onChange={(event) => onReviewedChange(event.target.checked)} />
       {t("accounting.importReview.confirm", { defaultValue: "I checked these source totals and references." })}
     </Label>

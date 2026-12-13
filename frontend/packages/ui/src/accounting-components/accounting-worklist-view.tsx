@@ -486,11 +486,12 @@ function AccountingWorklistTable({
     })
   return (
     <div
-      className="min-w-0 space-y-5"
+      className="@container/worklist min-w-0 space-y-(--section-gap)"
       ref={worklistRef}
       data-testid={`accounting-${kind}-worklist`}
     >
       <KpiStrip
+        className="grid-cols-2 @min-[38rem]/worklist:grid-cols-4"
         tiles={[
           {
             key: "total",
@@ -529,7 +530,7 @@ function AccountingWorklistTable({
         ]}
       />
       <Card className="min-w-0">
-        <CardHeader className="min-w-0 space-y-4">
+        <CardHeader className="min-w-0 gap-2">
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
             <h2 className={workspaceStyles.sectionTitle}>{title}</h2>
             {normalized.length > 0 && canCreate && onCreate && (
@@ -561,12 +562,14 @@ function AccountingWorklistTable({
             viewSettings={viewSettings}
             initialFilters={initialFilters}
             onInitialFilterClear={onInitialFilterClear}
+            activeFilterCount={Object.values(effective).filter(Boolean).length}
+            onClearFilters={clear}
             selectedCount={engine.selectedRows.length}
             onClearSelection={engine.clearSelection}
             onExport={canRead && filtered.length > 0 ? exportCsv : undefined}
           />
         </CardHeader>
-        <CardContent className="min-w-0 space-y-4">
+        <CardContent className="min-w-0 space-y-2">
           <p className={workspaceStyles.sectionDescription}>
             {filtered.length}{" "}
             {t("accounting.worklists.matchingRecords", {
@@ -745,13 +748,14 @@ function AccountingWorklistTable({
                             key={column.key}
                             className={cn(
                               "whitespace-normal [overflow-wrap:anywhere]",
+                              column.key === "name" && density === "compact" && "py-0",
                               column.type === "date" && "whitespace-nowrap",
                               isMoneyColumn(column.key) && "text-right whitespace-nowrap tabular-nums",
                             )}
                           >
                             {column.key === "name" ? (
                               <a
-                                className={cn(rowTarget, "inline-flex items-center rounded-sm font-medium underline-offset-4 pointer-coarse:min-w-11 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
+                                className={cn(rowTarget, "inline-flex items-center rounded-sm py-1 font-medium underline-offset-4 pointer-coarse:min-w-11 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")}
                                 href={accountingDocumentHref(move)}
                                 onClick={(event) => event.stopPropagation()}
                               >
@@ -793,7 +797,7 @@ function AccountingWorklistTable({
                             )}
                           </TableCell>
                         ))}
-                        <TableCell>
+                        <TableCell className={density === "compact" ? "py-0" : undefined}>
                           {(onSelect ||
                             canRecalculate ||
                             canPay ||
@@ -806,7 +810,7 @@ function AccountingWorklistTable({
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  className={cn(rowTarget, "size-8")}
+                                  className={cn(rowTarget, "size-8 focus-visible:ring-inset focus-visible:ring-offset-0")}
                                   aria-label={`Actions for ${move.name || move.id}`}
                                 >
                                   <MoreHorizontal className="size-4" />
@@ -900,7 +904,6 @@ function AccountingWorklistTable({
               className="flex flex-wrap items-center justify-end gap-2"
             >
               <Button
-                className="min-h-11"
                 variant="outline"
                 disabled={engine.currentPage === 1}
                 onClick={() => engine.setPage(engine.currentPage - 1)}
@@ -913,7 +916,6 @@ function AccountingWorklistTable({
                 {engine.currentPage} / {engine.pageCount}
               </span>
               <Button
-                className="min-h-11"
                 variant="outline"
                 disabled={engine.currentPage === engine.pageCount}
                 onClick={() => engine.setPage(engine.currentPage + 1)}
@@ -924,7 +926,7 @@ function AccountingWorklistTable({
           )}
           <section
             aria-label="Totals by currency"
-            className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+            className="grid min-w-0 gap-3 @min-[32rem]/worklist:grid-cols-2 @min-[54rem]/worklist:grid-cols-3"
           >
             {summaries.map((group) => (
               <dl

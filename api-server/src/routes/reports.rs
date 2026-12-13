@@ -698,8 +698,14 @@ async fn artifact_rerun_post(
     protected_expense_export(&state, &mut session, request).await
 }
 
+mod dashboard_publication;
+
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
+        .route(
+            "/reports/dashboards/:company_id/:dashboard_id/publish",
+            post(dashboard_publication::publish),
+        )
         .route("/reports/catalog", get(catalog_get))
         .route("/reports/history", get(history_get))
         .route("/reports/history/:report_id/pdf", get(artifact_get))

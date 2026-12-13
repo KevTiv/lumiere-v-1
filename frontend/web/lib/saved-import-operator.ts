@@ -1,3 +1,4 @@
+import { supportsSubmittedRows } from "@lumiere/query-hooks/hooks/csv-import-request"
 import type { TFunction } from "i18next"
 import { z } from "zod"
 import type { ChatImportTask } from "./chat-import-task"
@@ -20,6 +21,7 @@ const projection = z.object({
   }).refine(run => run.verifiedRowCount + run.failedRows + run.heldRows <= run.rowCount)),
   more: z.boolean().default(false),
   coverage: z.object({
+    nativeClaimedItemIds: z.array(z.string().regex(/^[1-9]\d{0,18}$/)).optional(),
     reviewRowCount: count,
     verifiedRowCount: count,
     excludedRowCount: count.default(0),
@@ -36,11 +38,20 @@ export type SavedImportAction = ImportTaskView | "check" | "handoff" | "prepare"
 export function parseSavedImportRuns(payload: unknown, taskId: string): SavedImportRuns {
   const result = projection.parse(payload)
   const { runs, coverage, more } = result
-  if (runs.some(run => run.taskId !== taskId) || new Set(runs.map(run => run.id)).size !== runs.length ||
+  const claimed = coverage.nativeClaimedItemIds ?? []
+  if (claimed.length > coverage.reviewRowCount || new Set(claimed).size !== claimed.length ||
+      runs.some(run => run.taskId !== taskId) || new Set(runs.map(run => run.id)).size !== runs.length ||
       (!more && coverage.verifiedRowCount > runs.reduce((sum, run) => sum + run.verifiedRowCount, 0))) {
     throw new Error("The saved runs did not match this import.")
   }
   return result
+}
+
+/** Runs arrive newest first. A successful retry supersedes older held receipts. */
+export function heldShopSalesRunId(progress?: SavedImportRuns): string | undefined {
+  if (!progress || progress.coverage.complete) return undefined
+  const run = progress.runs.find((entry) => entry.adapter === "shop_sales")
+  return run && run.heldRows > 0 ? run.id : undefined
 }
 
 export function savedImportOperatorState({
@@ -87,7 +98,9 @@ export function savedImportGoal(t: TFunction, task: ChatImportTask, workflow?: I
   const targets = new Set(task.reviews.map(review => review.targetEntity))
   if (targets.size > 1) return t("settings.importOperator.multiple")
   if (workflow?.proposals.length) return t("settings.importOperator.journals")
-  switch (targets.values().next().value) {
+  const target = targets.values().next().value
+  if (target && supportsSubmittedRows(target)) return t(`settings.importTask.nativeEntity.${target}`)
+  switch (target) {
     case "shop_sales":
     case "shop_sale": return t("settings.importOperator.shopSales")
     case "product": return t("settings.importOperator.products")

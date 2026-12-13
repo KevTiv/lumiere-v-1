@@ -84,16 +84,8 @@ test("missing or foreign session policy produces no proposals and no hidden modu
   )
   const all = serverRagUiActionOffers(authority({ isSuperuser: true }))
   const keys = new Set(all.map(({ capability_key }) => capability_key))
-  for (const {
-    key,
-    module,
-    explicitRecordOnly,
-  } of ALPHA_ASSISTANT_CAPABILITIES) {
-    if (
-      module === "farm-batches" ||
-      explicitRecordOnly ||
-      key === "distributor.exception.list"
-    )
+  for (const { key, module } of ALPHA_ASSISTANT_CAPABILITIES) {
+    if (module === "farm-batches" || key.startsWith("distributor.exception."))
       assert.equal(keys.has(key), false, key)
     else if (!key.endsWith(".list") && !key.endsWith(".review"))
       assert.ok(keys.has(key), key)
@@ -129,8 +121,109 @@ test("the full offer budget keeps scoped queues, current lists and exact support
     "farm.batch.create",
   ])
     assert.ok(keys.includes(key), key)
-  assert.ok(!keys.includes("hr.leave.open"))
+  assert.ok(keys.includes("hr.leave.open"))
   assert.ok(!keys.includes("distributor.exception.open"))
+  for (const [moduleId, recordKeys] of [
+    ["workflows", ["workflows.version.open"]],
+    ["inventory", ["inventory.move.open"]],
+    ["manufacturing", ["manufacturing.order.open"]],
+    ["pos", ["pos.session.open"]],
+    ["projects", ["projects.project.open", "projects.timesheet.open"]],
+    ["hr", ["hr.leave.open"]],
+    ["proposals", ["proposals.proposal.open"]],
+    ["distributor", ["distributor.exception.open"]],
+    ["sales", ["sales.order.open"]],
+  ] as const) {
+    const offers = serverRagUiActionOffers(
+      owner,
+      { moduleId, widgets: [] },
+      true,
+      true,
+    )
+    assert.ok(offers.length <= 128)
+    assert.equal(
+      new Set(offers.map((offer) => offer.capability_key)).size,
+      offers.length,
+    )
+    for (const key of recordKeys)
+      assert.ok(
+        offers.some(
+          (offer) =>
+            offer.capability_key === key && offer.kind === "open_record",
+        ),
+        key,
+      )
+  }
+})
+
+test("exact record offers require both module and record read permission", () => {
+  for (const [module, key, entity] of [
+    ["workflows", "workflows.version.open", "workflow_version"],
+    ["pos", "pos.session.open", "pos_session"],
+    ["projects", "projects.project.open", "project_project"],
+    ["projects", "projects.timesheet.open", "project_timesheet"],
+    ["proposals", "proposals.proposal.open", "proposal"],
+    ["hr", "hr.leave.open", "hr_leave"],
+  ] as const) {
+    const surface = `module:${module}:read`
+    const record = `${entity}:read`
+    const offer = (permissions: string[]) =>
+      serverRagUiActionOffers(authority({ rolePermissions: permissions })).find(
+        (action) => action.capability_key === key,
+      )
+    assert.equal(offer([surface]), undefined)
+    assert.equal(offer([record]), undefined)
+    const action = offer([surface, record])
+    assert.equal(action?.kind, "open_record", key)
+    assert.equal(action?.entity_type, entity)
+    assert.equal(offer([`${entity}:write`, surface]), undefined)
+  }
+})
+
+test("Distributor can review a live order only within its workspace and company pack", () => {
+  const permissions = [
+    "module:inventory:read",
+    "sale_order:read",
+    "module:sales:read",
+  ]
+  const offers = (
+    moduleId: string,
+    pack: boolean,
+    rolePermissions = permissions,
+  ) =>
+    serverRagUiActionOffers(
+      authority({ rolePermissions }),
+      { moduleId, widgets: [] },
+      false,
+      pack,
+    )
+  const key = "distributor.exception.open"
+  const review = (
+    moduleId: string,
+    pack: boolean,
+    rolePermissions = permissions,
+  ) =>
+    offers(moduleId, pack, rolePermissions).find(
+      (action) => action.capability_key === key,
+    )
+  assert.equal(review("sales", true), undefined)
+  assert.ok(
+    offers("sales", true).some(
+      (action) => action.capability_key === "sales.order.open",
+    ),
+  )
+  assert.equal(review("distributor", false), undefined)
+  assert.equal(
+    review("distributor", true, ["module:inventory:read"]),
+    undefined,
+  )
+  assert.equal(review("distributor", true, ["sale_order:read"]), undefined)
+  assert.deepEqual(review("distributor", true), {
+    capability_key: key,
+    entity_type: "sale_order",
+    kind: "open_record",
+    label: "Review order in Distributor",
+  })
 })
 
 test("directory reads, pack state and review permissions do not imply one another", () => {
@@ -162,15 +255,23 @@ test("directory reads, pack state and review permissions do not imply one anothe
 })
 
 test("farm offers require the company pack and independent native permissions", () => {
-  const access = authority({ rolePermissions: ["farm_batch:read", "farm_batch:create"] })
+  const access = authority({
+    rolePermissions: ["farm_batch:read", "farm_batch:create"],
+  })
   assert.deepEqual(serverRagUiActionOffers(access), [])
-  assert.deepEqual(serverRagUiActionOffers(access, undefined, true).map(({ capability_key }) => capability_key), [
-    "farm_batches.navigate", "farm.batch.create",
-  ])
+  assert.deepEqual(
+    serverRagUiActionOffers(access, undefined, true).map(
+      ({ capability_key }) => capability_key,
+    ),
+    ["farm_batches.navigate", "farm.batch.create"],
+  )
   access.fieldAccess.rolePermissions = ["farm_batch:read"]
-  assert.deepEqual(serverRagUiActionOffers(access, undefined, true).map(({ capability_key }) => capability_key), [
-    "farm_batches.navigate",
-  ])
+  assert.deepEqual(
+    serverRagUiActionOffers(access, undefined, true).map(
+      ({ capability_key }) => capability_key,
+    ),
+    ["farm_batches.navigate"],
+  )
   const privileged = authority({ isSuperuser: true })
   const farmOffers = serverRagUiActionOffers(privileged, undefined, true)
   const page = { moduleId: "sales", pageId: "dashboard", widgets: [] }

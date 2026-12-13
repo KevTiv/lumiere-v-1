@@ -226,6 +226,15 @@ def proposed_value(value, kind, options=None):
 
 
 TARGET_FIELDS = {
+    "mrp_workcenter": {*rules.SUBMITTED_REQUIRED["mrp_workcenter"], "code", "time_efficiency", "oee_target"},
+    "mrp_bom": {*rules.SUBMITTED_REQUIRED["mrp_bom"], "type_", "warehouse_id", "location_src_id", "location_dest_id", "picking_type_id"},
+    "mrp_production": {*rules.SUBMITTED_REQUIRED["mrp_production"], "origin", "bom_id", "date_deadline"},
+    "project_project": {*rules.SUBMITTED_REQUIRED["project_project"], "description", "partner_id", "date_start", "date_end"},
+    "project_task": {*rules.SUBMITTED_REQUIRED["project_task"], "description", "parent_id", "stage_id", "planned_hours", "date_start", "date_deadline"},
+    "project_timesheet": {*rules.SUBMITTED_REQUIRED["project_timesheet"], "task_id", "name", "validation_status"},
+    "hr_contract": {*rules.SUBMITTED_REQUIRED["hr_contract"], "company_id", "state", "department_id", "job_id", "date_end", "notes"},
+    "hr_leave": {*rules.SUBMITTED_REQUIRED["hr_leave"], "company_id", "name", "notes", "state"},
+    "hr_payslip": {*rules.SUBMITTED_REQUIRED["hr_payslip"], "company_id", "name", "number", "contract_id", "notes", "state"},
     "product": {"name", "internal_reference", "barcode", "sale_price", "cost_price", "uom_id", "uom_po_id", "category_id", "description", "active", "can_be_sold", "can_be_purchased", "type_field", "weight", "volume"},
     "contact": {"name", "first_name", "last_name", "title", "email", "email_secondary", "phone", "mobile", "fax", "website", "street", "street2", "city", "state_code", "zip", "country_code", "tax_id", "company_registry", "industry", "employees_count", "annual_revenue", "notes", "color", "is_customer", "is_vendor", "is_employee", "is_prospect", "is_partner", "type_", "company_id"},
     "stock_location": {"name", "usage", "complete_name", "barcode", "active", "is_scrap"},
@@ -287,7 +296,9 @@ FARM_COST_KIND_ALIASES = {
     "expense_report": "expense_report", "note_de_frais": "expense_report",
     "journal": "journal", "journal_entry": "journal", "écriture_comptable": "journal",
 }
-DECIMALS = {"sale_price", "cost_price", "weight", "volume"}
+DECIMALS = {"sale_price", "cost_price", "weight", "volume", "capacity", "time_efficiency",
+            "oee_target", "product_qty", "planned_hours", "unit_amount", "wage", "number_of_days",
+            "basic_wage", "gross_wage", "net_wage"}
 CHOICES = {"active": ["true", "false"], "is_scrap": ["true", "false"],
            "can_be_sold": ["true", "false"], "can_be_purchased": ["true", "false"],
            "is_customer": ["true", "false"], "is_vendor": ["true", "false"],
@@ -367,10 +378,29 @@ def source_ref(file, row):
     return source
 
 
+def submitted_proposal(value, options):
+    """Keep original cells in evidence. Native reducers take microseconds, not ISO strings."""
+    key = value["key"]
+    raw = (value["sourceValue"] or "").strip()
+    if not raw:
+        return None
+    if key.endswith("_id"):
+        return raw if re.fullmatch(r"[1-9][0-9]{0,19}", raw) and int(raw) < 2**64 else None
+    if key == "date" or key.startswith("date_"):
+        if re.fullmatch(r"[0-9]{15,16}", raw):
+            return raw
+        parsed = rules.parse_date(raw, options.date_order if options else "iso")
+        if parsed["precision"] != "day":
+            return None
+        return str((date.fromisoformat(parsed["from"]) - date(1970, 1, 1)).days * 86_400_000_000)
+    return field_proposal(value, options)
+
+
 def standard_items(file, headers, target, data_rows, section=None):
     if target == "farm_event":
         return farm_items(file, farm_header_keys(headers), data_rows, section)
     items = []
+    required = rules.SUBMITTED_REQUIRED.get(target)
     for row_number, cells in data_rows:
         fields = []
         issues = ["Review the detected mapping and values before creating records."]
@@ -379,10 +409,22 @@ def standard_items(file, headers, target, data_rows, section=None):
             known = key in TARGET_FIELDS[target]
             safe_key = key if known else f"source_column_{index + 1}"
             if known:
-                fields.append(mapped_field(key, value, required=key == "name" or key in DECIMALS or key in CHOICES))
+                mandatory = key in required if required else key == "name" or key in DECIMALS or key in CHOICES
+                mapped = mapped_field(key, value, required=mandatory)
+                if target == "mrp_bom" and key == "type_":
+                    mapped["options"] = ["manufacture", "kit", "subcontract"]
+                if target == "hr_contract" and key == "state":
+                    mapped.update({"kind": "choice", "options": ["new", "open", "expired", "cancelled"]})
+                fields.append(mapped)
             else:
                 fields.append(field(safe_key, value, label=clipped(key, 200) or f"Column {index + 1}"))
                 issues.append(f"Source column {index + 1} is evidence only and is not mapped to a record field.")
+        if required:
+            for key in required:
+                if key not in headers:
+                    fields.append(mapped_field(key, None, required=True))
+            if any(key == "date" or key.startswith("date_") for key in headers):
+                issues.append("Dates are proposed as UTC microseconds. Check the original date and time before confirming.")
         if target == "product":
             for key in ["sale_price", "cost_price", "uom_id", "uom_po_id", "category_id", "active", "can_be_sold", "can_be_purchased"]:
                 if not any(value["key"] == key for value in fields):
@@ -401,7 +443,12 @@ def standard_items(file, headers, target, data_rows, section=None):
             fields.append(field("source_worksheet", file["sheet"]))
         if len(fields) > 32:
             fail("A structured table exceeds the 32-field review limit. Split its columns and retry.")
-        proposed = {value["key"]: field_proposal(value, file.get("options")) for value in fields}
+        propose = submitted_proposal if required else field_proposal
+        proposed = {value["key"]: propose(value, file.get("options")) for value in fields}
+        if required:
+            for value in fields:
+                if value["export"] and value["sourceValue"] and proposed[value["key"]] is None:
+                    value["required"] = True
         if section is not None:
             proposed = {key: rules.apply_text_rules(value, key, section) for key, value in proposed.items()}
             issues.append("The selected preparation recipe proposes these changes; original source values are retained.")
@@ -414,7 +461,7 @@ def standard_items(file, headers, target, data_rows, section=None):
                 issues.append("Multiline source text needs a single-line correction for this importer.")
         if any(value["sourceValue"] and proposed[value["key"]] is None for value in fields):
             issues.append("An invalid or unsupported value remains unresolved; the original cell is preserved.")
-        label_index = headers.index("name")
+        label_index = headers.index("name") if "name" in headers else 0
         label = cells[label_index] if label_index < len(cells) else ""
         items.append({"key": f"row-{row_number}", "label": clipped(label, 300) or f"Row {row_number}",
                       "source": source_ref(file, row_number), "issue": clipped(" ".join(issues), 2000),
@@ -787,7 +834,9 @@ def prepare_sections(file, mode, duplicate, *, detected_sales=None):
             fail("Business identity fields must be explicitly mapped in the source section.")
         if section.target_entity == "farm_event" and not FARM_IDENTITY_FIELDS <= set(farm_header_keys(headers)):
             fail("A farm section requires a flock reference, event reference, event type and business date.")
-        if section.target_entity not in {"source_observation", "farm_event"} and "name" not in headers:
+        if section.target_entity in rules.SUBMITTED_REQUIRED and not set(headers) & known_fields:
+            fail("Map at least one source column to the selected destination.")
+        if section.target_entity in {"product", "contact", "stock_location"} and "name" not in headers:
             fail("The selected master-data section needs an explicit name column.")
         if ((section.target_entity == "stock_location" and set(headers) & {"parent_id", "location_id", "warehouse_id"})
                 or (section.target_entity == "contact" and "parent_id" in headers)):

@@ -110,6 +110,7 @@ type ChartSourceRow = Partial<
 export type ChartRecord = { id: string; label: string; href: string }
 
 export type ChartRecordGroups = {
+  shopSales?: { visibleGroups: number; totalRwf?: number }
   scopeKey: string
   byCategory: ReadonlyMap<string, readonly ChartRecord[]>
 }

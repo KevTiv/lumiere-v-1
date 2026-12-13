@@ -1833,6 +1833,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "create_reviewed_stock_draft",
+      "exposure": "session",
+      "reason": "invoked by the Inventory reviewed purchase and transfer draft route"
+    },
+    {
       "name": "create_role",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -3919,6 +3924,11 @@
       "reason": "read-only native authorization probe for reviewed operator activation; never dispatched through the tenant BFF"
     },
     {
+      "name": "publish_dashboard",
+      "exposure": "session",
+      "reason": "invoked by Reports to publish a reviewed dashboard layout and audience"
+    },
+    {
       "name": "set_ai_capability_role_grant",
       "exposure": "session",
       "reason": "invoked by the authenticated AI capability-policy administration boundary"
@@ -5248,6 +5258,41 @@
       "name": "trash_document_folder",
       "exposure": "session",
       "reason": "reviewed document folder lifecycle action; current organization/company, ancestor access, descendant safety and destination checks remain reducer-enforced"
+    },
+    {
+      "name": "cancel_approved_leave",
+      "exposure": "session",
+      "reason": "spacetimedb/src/hr/leaves.rs: cancellation requires an approved leave in an open payroll period and preserves the original decision."
+    },
+    {
+      "name": "set_pos_cash_variance_limit",
+      "exposure": "session",
+      "reason": "spacetimedb/src/sales/pos_transactions.rs: manager sets the integrated drawer limit with no active sessions."
+    },
+    {
+      "name": "request_pos_session_close",
+      "exposure": "session",
+      "reason": "spacetimedb/src/sales/pos_transactions.rs: a unique close request locks the verified drawer count for independent review."
+    },
+    {
+      "name": "review_pos_session_close",
+      "exposure": "session",
+      "reason": "spacetimedb/src/sales/pos_transactions.rs: a different manager resolves the current close request after rechecking the drawer."
+    },
+    {
+      "name": "queue_project_delivery",
+      "exposure": "session",
+      "reason": "spacetimedb/src/projects/psa_advanced.rs: user explicitly authorizes one new validated delivery for a project. Historical requests never become sendable."
+    },
+    {
+      "name": "claim_project_delivery",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/projects/psa_advanced.rs: the active project worker exclusively claims a queued scoped request before network I/O."
+    },
+    {
+      "name": "record_project_delivery",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/projects/psa_advanced.rs: active project worker records an immutable receipt or requests review against a matching claim."
     }
   ]
 }

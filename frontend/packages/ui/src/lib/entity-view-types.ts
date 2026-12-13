@@ -76,6 +76,8 @@ export interface EntityColumnLayout {
 export interface EntityColumn extends EntityPermissioned {
   key: string
   label: string
+  /** Short table heading. Keep label for accessibility, settings and exports. */
+  shortLabel?: string
   type?: ColumnType
   align?: "left" | "center" | "right"
   /** Tailwind min-width class e.g. "min-w-32" */
@@ -201,6 +203,8 @@ export interface EntityTableConfig {
   columns: EntityColumn[]
   /** Key used for row identity (for selection) */
   rowKey?: string
+  /** Expose one checked record to page actions. Clears on hidden, multiple or unmounted selections. */
+  onSingleSelectionChange?: (key: unknown) => void
   /** When set, filter UI state is persisted in localStorage under this key. */
   listViewKey?: string
   /** Explicitly enable export for a reviewed list. Defaults to false. */

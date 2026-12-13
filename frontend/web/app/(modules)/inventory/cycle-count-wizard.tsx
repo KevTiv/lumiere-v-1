@@ -224,7 +224,7 @@ export function CycleCountWizard({
   }, []);
 
   return (
-    <div className="min-w-0 max-w-3xl space-y-6 text-sm">
+    <div className="min-w-0 max-w-3xl space-y-(--group-gap) text-sm">
       <div>
         <h2 className={workspaceStyles.sectionTitle}>
           {t('inventory.cycleCountWizard.title')}
@@ -260,7 +260,7 @@ export function CycleCountWizard({
       ) : null}
 
       {step === 1 ? (
-        <section className="space-y-3 rounded-lg border border-border p-4">
+        <section className="space-y-3 rounded-lg border border-border p-(--panel-padding)">
           <h3 className="font-medium">{stepLabels[1]}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
@@ -374,7 +374,7 @@ export function CycleCountWizard({
       ) : null}
 
       {step === 2 ? (
-        <section className="space-y-3 rounded-lg border border-border p-4">
+        <section className="space-y-3 rounded-lg border border-border p-(--panel-padding)">
           <h3 className="font-medium">{stepLabels[2]}</h3>
           <p className="text-muted-foreground text-xs">{t('inventory.warehouseWorkspace.selectCount', { defaultValue: 'Choose the count plan to continue. New plans are never selected automatically.' })}</p>
           <div className="space-y-1">
@@ -409,7 +409,7 @@ export function CycleCountWizard({
       ) : null}
 
       {step === 3 ? (
-        <section className="space-y-3 rounded-lg border border-border p-4">
+        <section className="space-y-3 rounded-lg border border-border p-(--panel-padding)">
           <h3 className="font-medium">{stepLabels[3]}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
@@ -484,7 +484,7 @@ export function CycleCountWizard({
       ) : null}
 
       {step === 4 ? (
-        <section className="space-y-3 rounded-lg border border-border p-4">
+        <section className="space-y-3 rounded-lg border border-border p-(--panel-padding)">
           <h3 className="font-medium">{stepLabels[4]}</h3>
           <p className="text-muted-foreground text-xs">
             {t('inventory.cycleCountWizard.validateHint')}
@@ -508,7 +508,7 @@ export function CycleCountWizard({
       ) : null}
 
       {step === 5 ? (
-        <section className="space-y-3 rounded-lg border border-border p-4">
+        <section className="space-y-3 rounded-lg border border-border p-(--panel-padding)">
           <h3 className="font-medium">{stepLabels[5]}</h3>
           <p className="text-muted-foreground text-xs">
             {t('inventory.cycleCountWizard.postHint')}
@@ -709,7 +709,7 @@ export function LocationHierarchyPanel({
   );
 
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="min-w-0 space-y-(--section-gap)">
       <div>
         <h2 className={workspaceStyles.sectionTitle}>
           {t('inventory.locationTree.title')}

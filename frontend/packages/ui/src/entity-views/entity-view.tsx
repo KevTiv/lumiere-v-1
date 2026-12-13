@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState, type ReactNode } from "react"
+import type { ListLocation } from "../lib/workspace-position"
 import type { TFunction } from "i18next"
 import { useTranslation } from "@lumiere/i18n"
 import { BarChart3, LayoutGrid, List } from "lucide-react"
@@ -42,10 +43,13 @@ import {
 } from "../components/select"
 
 interface EntityViewProps {
+  listLocation?: ListLocation
   config: EntityViewConfig
   data?: Record<string, unknown>[]
   record?: Record<string, unknown>
   useCard?: boolean
+  /** Omit repeated heading copy when a module already identifies its embedded list. */
+  moduleHeading?: Pick<EntityViewConfig, "title" | "description">
   /** Rendered on the title row, right-aligned (e.g. the tab's create button). */
   headerAction?: ReactNode
   aiFocusRowKey?: string
@@ -298,6 +302,7 @@ export function EntityView({
   data = [],
   record = {},
   useCard = true,
+  moduleHeading,
   headerAction,
   aiFocusRowKey,
   onRowClick,
@@ -306,6 +311,7 @@ export function EntityView({
   onBoardMove,
   boardFilterItem,
   isLoading,
+  listLocation,
   initialFilters,
   onInitialFilterClear,
   externalFilter,
@@ -416,6 +422,7 @@ export function EntityView({
               aiFocusRowKey={aiFocusRowKey}
               onRowClick={onRowClick}
               isLoading={isLoading}
+              listLocation={listLocation}
               initialFilters={initialFilters}
               onInitialFilterClear={onInitialFilterClear}
               externalFilter={externalFilter}
@@ -433,6 +440,19 @@ export function EntityView({
               {!onBoardMove && (searchKeys.length > 0 || boardFilterDefs.length > 0) ? (
                 <ListToolbar>
                   <ListToolbarFields
+                    activeFilterCount={Object.values(boardFilters).filter((value) => value && value !== ALL_FILTER_VALUE).length}
+                    actions={
+                      <ListToolbarActions>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={!boardSearch.trim() && !Object.values(boardFilters).some((value) => value && value !== ALL_FILTER_VALUE)}
+                          onClick={() => { setBoardSearch(""); setBoardFilters({}) }}
+                        >
+                          {t("common.entityView.noResults.clear", { defaultValue: "Clear filters" })}
+                        </Button>
+                      </ListToolbarActions>
+                    }
                     search={searchKeys.length > 0 && (
                       <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
                         <Input
@@ -466,12 +486,6 @@ export function EntityView({
                       </ListToolbarField>
                     ))}
                   </ListToolbarFields>
-                  <ListToolbarActions><Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={!boardSearch.trim() && !Object.values(boardFilters).some((value) => value && value !== ALL_FILTER_VALUE)}
-                    onClick={() => { setBoardSearch(""); setBoardFilters({}) }}
-                  >{t("common.entityView.noResults.clear", { defaultValue: "Clear filters" })}</Button></ListToolbarActions>
                 </ListToolbar>
               ) : null}
               <EntityBoardView
@@ -501,6 +515,7 @@ export function EntityView({
           aiFocusRowKey={aiFocusRowKey}
           onRowClick={onRowClick}
           isLoading={isLoading}
+          listLocation={listLocation}
           initialFilters={initialFilters}
           onInitialFilterClear={onInitialFilterClear}
           externalFilter={externalFilter}
@@ -512,17 +527,22 @@ export function EntityView({
   })()
 
   if (!useCard) {
+    const sameTitle = config.title === moduleHeading?.title
+    const title = sameTitle ? undefined : config.title
+    const description = sameTitle && config.description === moduleHeading?.description ? undefined : config.description
     return (
-      <div className={cn("space-y-4", className)}>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">{config.title}</h2>
-            {config.description ? (
-              <p className="text-sm text-muted-foreground">{config.description}</p>
+      <div className={cn("space-y-(--section-gap)", className)}>
+        {title || description || headerAction ? (
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            {title || description ? (
+              <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+                {title && <h2 className="text-base font-semibold leading-6 tracking-tight text-foreground">{title}</h2>}
+                {description && <p className="text-sm text-muted-foreground">{description}</p>}
+              </div>
             ) : null}
+            {headerAction ? <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">{headerAction}</div> : null}
           </div>
-          {headerAction ? <div className="flex shrink-0 items-center gap-2">{headerAction}</div> : null}
-        </div>
+        ) : null}
         {content}
       </div>
     )

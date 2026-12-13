@@ -1,4 +1,9 @@
 "use client"
+import { useSavedImportActions } from "@/lib/use-saved-import-actions"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { WorkcenterBacklogPanel } from "./workcenter-backlog-panel"
+import { ProductionDemandPanel } from "./production-demand-panel"
+import { useErpSession } from "@lumiere/erp-session"
 import { useWarehouseChoice } from "@/lib/use-warehouse-choice"
 import { withFormChoiceSetup } from "@lumiere/ui/lib/form-choice-setup"
 
@@ -12,6 +17,7 @@ import { useModuleTab } from "@/hooks/use-module-tab"
 import { useTranslation } from "@lumiere/i18n"
 import {
   ModuleView,
+  useRBAC,
   FormModal,
   CsvImportModal,
   CSV_IMPORT_CONTRACTS,
@@ -121,7 +127,14 @@ function ManufacturingClientLoaded({
   const { t } = useTranslation()
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
+  const savedImport = useSavedImportActions(organizationId, operatingCompanyId)
   const hasActiveCompany = operatingCompanyId > 0n
+  const { checkPermission, permissionsReady } = useRBAC()
+  const { activeCompanyReady } = useErpSession()
+  const canPlan = (...resources: string[]) => permissionsReady === true && activeCompanyReady && hasActiveCompany &&
+    ["mrp_production", ...resources].every((resource) => checkPermission(resource, "read").allowed)
+  const canCheckDemand = canPlan("mrp_bom", "mrp_bom_line", "stock_quant", "product", "uom")
+  const canCheckBacklog = canPlan("mrp_workorder", "mrp_workcenter")
   const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
   const [rowPick, setRowPick] = useState<{ tabId: string; row: Record<string, unknown> } | null>(null)
   const [resultLinks, setResultLinks] = useState<ManufacturingResultLink[]>([])
@@ -450,11 +463,25 @@ function ManufacturingClientLoaded({
       ({
         ...moduleConfig,
         tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((staticTab) => {
-          const tab = withManufacturingLiveCreateForm(staticTab, {
+          let tab = withManufacturingLiveCreateForm(staticTab, {
             orders: moFormConfig,
             boms: bomFormConfig,
             workcenters: workcenterFormConfig,
           })
+          if (canCheckDemand && (tab.id === "dashboard" || tab.id === "orders")) {
+            tab = {
+              ...tab,
+              insightSections: [
+                ...(tab.insightSections ?? []),
+                createPageContentSection({
+                  id: "manufacturing-material-demand",
+                  title: t("operationalWorkspaces.p2.manufacturing.title", { defaultValue: "Shared material demand" }),
+                  shortcut: t("operationalWorkspaces.p2.manufacturing.checkMaterials", { defaultValue: "Check materials" }),
+                  content: <ProductionDemandPanel scope={{ organizationId: orgId, companyId: operatingCompanyId }} />,
+                }),
+              ],
+            }
+          }
           if (tab.id === "cost-settings") return { ...tab, customContent: <ManufacturingCostSettings organizationId={orgId} companyId={operatingCompanyId} /> }
           if (tab.id === "orders" && tab.entityConfig && tab.entityConfig.view.mode === "table") {
             // The row opens the action form; the order's name opens its page.
@@ -483,6 +510,7 @@ function ManufacturingClientLoaded({
                       permission: { resource: CSV_IMPORT_CONTRACTS.manufacturingOrder.resource, action: "create" },
                       onClick: () => setCsvKind("mo"),
                     },
+                    ...savedImport("mrp_production"),
                   ],
                   columns: view.columns.map((column) =>
                     column.key === "name"
@@ -521,6 +549,7 @@ function ManufacturingClientLoaded({
                   permission: { resource: CSV_IMPORT_CONTRACTS.bom.resource, action: "create" },
                   onClick: () => setCsvKind("bom"),
                 },
+                ...savedImport("mrp_bom"),
                 {
                   id: "csv-bom-line",
                   label: t("manufacturing.toolbar.importBomLineCsv"),
@@ -528,6 +557,25 @@ function ManufacturingClientLoaded({
                   onClick: () => setCsvKind("bom_line"),
                 },
               ]),
+            }
+          }
+          if (tab.id === "workorders" && canCheckBacklog) {
+            return {
+              ...tab,
+              insightSections: [
+                ...(tab.insightSections ?? []),
+                createPageContentSection({
+                  id: "manufacturing-workcenter-backlog",
+                  shortcut: t("operationalWorkspaces.p2.manufacturing.backlog", { defaultValue: "Work center backlog" }),
+                  title: t("operationalWorkspaces.p2.manufacturing.backlog", { defaultValue: "Work center backlog" }),
+                  content: (
+                    <WorkcenterBacklogPanel
+                      state={mergeModuleStates([productionsRead.state, workordersRead.state, workcentersRead.state])}
+                      sources={{ organizationId: orgId, companyId: operatingCompanyId, productions, workorders, workcenters }}
+                    />
+                  ),
+                }),
+              ],
             }
           }
           if (tab.id === "workcenters" && tab.entityConfig) {
@@ -541,13 +589,19 @@ function ManufacturingClientLoaded({
                   permission: { resource: CSV_IMPORT_CONTRACTS.workcenter.resource, action: "create" },
                   onClick: () => setCsvKind("workcenter"),
                 },
+                ...savedImport("mrp_workcenter"),
               ]),
             }
           }
           return tab
         }),
       }) as ModuleConfig,
-    [moduleConfig, liveSections, moFormConfig, bomFormConfig, workcenterFormConfig, t, orgId, operatingCompanyId],
+    [
+      savedImport,
+      moduleConfig, liveSections, moFormConfig, bomFormConfig, workcenterFormConfig, t, orgId, operatingCompanyId,
+      canCheckDemand, canCheckBacklog, productions, workorders, workcenters,
+      productionsRead.state, workordersRead.state, workcentersRead.state,
+    ],
   )
 
   const data = useMemo(

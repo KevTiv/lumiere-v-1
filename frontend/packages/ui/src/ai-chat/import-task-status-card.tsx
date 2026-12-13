@@ -126,17 +126,7 @@ export function ImportTaskStatusCard({
     current.recordCount,
   )
   const currency = result && codeFor(result.currencyId)
-  const nativeEntities = {
-    product: t("settings.importTask.nativeEntity.product", {
-      defaultValue: "Products",
-    }),
-    contact: t("settings.importTask.nativeEntity.contact", {
-      defaultValue: "Contacts",
-    }),
-    stock_location: t("settings.importTask.nativeEntity.stock_location", {
-      defaultValue: "Locations",
-    }),
-  }
+  const nativeEntity = (entity: string) => t(`settings.importTask.nativeEntity.${entity}`)
   const nativeStates = {
     pending: t("settings.importTask.nativeJobStatus.pending", {
       defaultValue: "Pending",
@@ -199,7 +189,7 @@ export function ImportTaskStatusCard({
         : nativeResults.length === 1 && nativeResult
           ? t("settings.importTask.cardNativeResultTitle", {
               defaultValue: "{{entity}} import · {{state}}",
-              entity: nativeEntities[nativeResult.entity],
+              entity: nativeEntity(nativeResult.entity),
               state: nativeLabel,
             })
           : nativeResults.length > 0
@@ -419,12 +409,12 @@ export function ImportTaskStatusCard({
           <p className="text-xs text-muted-foreground">
             {t("settings.importTask.cardNativeBoundary", {
               defaultValue:
-                "These counts come from native import jobs. They do not verify the current product, contact or location records.",
+                "These counts come from the import job. Open the saved task to check individual records.",
             })}
           </p>
           {shownNativeResults.map((result) => (
             <div key={result.requestId} className="space-y-1 border-t pt-2">
-              <p className="font-medium">{nativeEntities[result.entity]}</p>
+              <p className="font-medium">{nativeEntity(result.entity)}</p>
               {result.receipt ? (
                 <>
                   <p>

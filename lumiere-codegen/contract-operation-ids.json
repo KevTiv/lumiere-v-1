@@ -454,6 +454,7 @@
     "create_resource_allocation": "erp.create_resource_allocation",
     "create_return_order": "erp.create_return_order",
     "create_revenue_recognition_rule": "erp.create_revenue_recognition_rule",
+    "create_reviewed_stock_draft": "erp.create_reviewed_stock_draft",
     "create_role": "erp.create_role",
     "create_routing_workcenter": "erp.create_routing_workcenter",
     "create_salary_rule": "erp.create_salary_rule",
@@ -792,6 +793,7 @@
     "propose_ai_decision_pattern": "erp.propose_ai_decision_pattern",
     "propose_ai_knowledge_entry_version": "erp.propose_ai_knowledge_entry_version",
     "propose_ai_knowledge_skill_promotion": "erp.propose_ai_knowledge_skill_promotion",
+    "publish_dashboard": "erp.publish_dashboard",
     "publish_form_configuration": "erp.publish_form_configuration",
     "publish_workflow_version": "erp.publish_workflow_version",
     "purchasing_integrity_inventory": "erp.purchasing_integrity_inventory",
@@ -1536,6 +1538,13 @@
     "set_ai_platform_default": "erp.set_ai_platform_default",
     "publish_ai_platform_skill": "erp.publish_ai_platform_skill",
     "ensure_ai_managed_allowance": "erp.ensure_ai_managed_allowance",
-    "enroll_persistent_platform_operator": "erp.enroll_persistent_platform_operator"
+    "enroll_persistent_platform_operator": "erp.enroll_persistent_platform_operator",
+    "cancel_approved_leave": "erp.cancel_approved_leave",
+    "set_pos_cash_variance_limit": "erp.set_pos_cash_variance_limit",
+    "request_pos_session_close": "erp.request_pos_session_close",
+    "review_pos_session_close": "erp.review_pos_session_close",
+    "queue_project_delivery": "erp.queue_project_delivery",
+    "claim_project_delivery": "erp.claim_project_delivery",
+    "record_project_delivery": "erp.record_project_delivery"
   }
 }

@@ -123,7 +123,7 @@ test("coverage never treats held operations, catalog presence or baseline code a
 test("operations with durable saved-task runs cite both the caller and the execution owner", () => {
   const durableOwners = [
     {
-      operations: ["contact", "product", "stock_location"],
+      operations: ["bom", "contact", "hr_contract", "hr_leave", "hr_payslip", "manufacturing_order", "product", "project", "stock_location", "tasks", "timesheet", "workcenter"],
       caller: "guided-import-wizard.tsx",
       owner: "durable_master_data.rs",
     },

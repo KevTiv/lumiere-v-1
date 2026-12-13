@@ -151,6 +151,7 @@ function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
             ) : null}
             <AiActionDraftCard
               draft={draft}
+              reviewerIdentity={identity}
               scopeKey={identity ? scopeKey : undefined}
               onRefresh={async (nextDraft) => {
                 if (!operatingCompanyId) throw new Error("Choose a company before checking the draft")

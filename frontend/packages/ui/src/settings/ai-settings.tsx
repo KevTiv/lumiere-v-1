@@ -424,7 +424,7 @@ export function AiSettings() {
     allowlistPending
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="p-3 rounded-lg bg-primary/10">

@@ -1,4 +1,5 @@
 import { parseStrictU64 } from "@lumiere/erp-shared/u64";
+import { stdbTimestampToDate } from "@lumiere/erp-shared/timestamp-values";
 import { kpiDate } from "@lumiere/ui/lib/kpi-tiles";
 import type { EntityRow } from "@lumiere/ui/lib/entity-view-types";
 import { fleetEnumTag } from "./fleet-record";
@@ -159,8 +160,8 @@ export function fleetMaintenanceEntries(
     .flatMap(({ rows, tab, dateField }) =>
       rows.flatMap((row) => {
         const id = parseStrictU64(row.id);
-        const date = kpiDate(row[dateField]);
-        if (id == null || !date || !Number.isFinite(date.getTime())) return [];
+        const date = stdbTimestampToDate(row[dateField]) ?? kpiDate(row[dateField]);
+        if (!id || !date || !Number.isFinite(date.getTime()) || date.getTime() <= 0) return [];
         return [{ id: id.toString(), date, tab, row }];
       }),
     )

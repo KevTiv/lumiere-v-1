@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { History } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
@@ -14,7 +14,7 @@ import { historyActivityHref, historyActivityModule, historyActivitySelection } 
 import { historyRecordHref } from "../lib/history-record-href"
 
 /** A URL-backed activity drawer uses the existing route's admission and history's own read authority. */
-export function ModuleActivity() {
+export function ModuleActivity({ auditAction }: { auditAction?: ReactNode }) {
   const pathname = usePathname()
   const search = useSearchParams()
   const router = useRouter()
@@ -58,6 +58,7 @@ export function ModuleActivity() {
           <SheetDescription>{description()}</SheetDescription>
         </SheetHeader>
         {open ? <SheetBody className="space-y-4 pb-6">
+          {auditAction}
           {selection ? <Link className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4" href={historyActivityHref(pathname, search.toString(), true)} scroll={false}>
             {t("businessHistory.allActivity")}
           </Link> : null}

@@ -7,6 +7,7 @@ import {
   ASSISTANT_PAGE_MODULES,
   ASSISTANT_PROMPT_LIMIT,
   assistantActionHref,
+  assistantRecordQuestion,
   assistantSurfaceNavigationKey,
   canPresentAssistantCapability,
   decodeAssistantAction,
@@ -168,6 +169,34 @@ test("unqualified order requests clarify instead of choosing Sales or Purchasing
     action("Create a contact named Bread and Butter").capabilityKey,
     "crm.contact.create",
   )
+})
+
+test("named workspace records and single days reach the live reader without a guessed ID", () => {
+  for (const prompt of [
+    "Open project named Kigali",
+    "Show proposal titled Supply contract",
+    'Find workflow version "Dispatch"',
+    "Show POS session REG/4",
+    "Open timesheet 2026-04-09",
+    "Show leave request on April 9, 2026",
+    "Find stock movement ST-11",
+    "Open manufacturing order MO-11",
+    "Open distributor order SO-42",
+  ]) {
+    assert.equal(request(prompt).kind, "none", prompt)
+    assert.equal(looksLikeActionDraftRequest(prompt), false, prompt)
+  }
+  assert.equal(request("Show order SO-42", "distributor").kind, "none")
+  for (const prompt of [
+    "Open project",
+    "Open proposal #42 and proposal #43",
+    "Open timesheet named Internal",
+    "Show leave request for Alice on 2026-04-09",
+    "Open POS session #wrong",
+    "Approve leave request on 2026-04-09",
+  ])
+    assert.equal(request(prompt).kind, "clarify", prompt)
+  assert.equal(action("Open project #42").recordId, "42")
 })
 
 test("record requests require exact identity and preserve u64 values", () => {
@@ -467,6 +496,71 @@ test("expanded workspaces share their native queues and exact record destination
     assert.equal(request(command).kind, "clarify", command)
 })
 
+test("workspace questions require the current company, read access and a canonical record", () => {
+  const record = { id: "9007199254740993", companyId: "7" }
+  const yes = () => true
+  for (const [key, entityType] of [
+    ["workflows.version.open", "workflow_version"],
+    ["pos.session.open", "pos_session"],
+    ["projects.project.open", "project_project"],
+    ["projects.timesheet.open", "project_timesheet"],
+    ["proposals.proposal.open", "proposal"],
+    ["hr.leave.open", "hr_leave"],
+    ["distributor.exception.open", "sale_order"],
+  ] as const) {
+    const selection = assistantRecordQuestion(key, record, 7, yes, true)
+    assert.equal(selection?.entityType, entityType)
+    assert.equal(selection?.entityId, record.id)
+    assert.equal(assistantRecordQuestion(key, record, 8, yes, true), undefined)
+    assert.equal(
+      assistantRecordQuestion(key, record, 7, () => false, true),
+      undefined,
+    )
+    assert.equal(
+      assistantRecordQuestion(
+        key,
+        { ...record, companyId: undefined },
+        7,
+        yes,
+        true,
+      ),
+      undefined,
+    )
+    assert.equal(
+      assistantRecordQuestion(
+        key,
+        { ...record, id: Number(record.id) },
+        7,
+        yes,
+        true,
+      ),
+      undefined,
+    )
+    assert.equal(
+      Boolean(
+        assistantRecordQuestion(
+          key,
+          { ...record, companyId: null },
+          7,
+          yes,
+          true,
+        ),
+      ),
+      entityType === "workflow_version",
+    )
+  }
+  assert.equal(
+    assistantRecordQuestion(
+      "distributor.exception.open",
+      record,
+      7,
+      yes,
+      false,
+    ),
+    undefined,
+  )
+})
+
 test("only exact entity selections supply an implicit record ID", () => {
   const selection = { entityType: "mrp_production", entityId: "85" }
   const request = (text: string) =>
@@ -551,6 +645,10 @@ test("page commands open the native editor across modules without broadening bus
   assert.equal(
     getAssistantCapability("distributor.page.edit")?.permission.resource,
     "module:inventory",
+  )
+  assert.equal(
+    getAssistantCapability("farm-batches.page.edit")?.permission.resource,
+    "farm_batch",
   )
   assert.equal(
     getAssistantCapability("trackers.page.edit")?.permission.resource,

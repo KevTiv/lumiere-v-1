@@ -1139,6 +1139,29 @@ pub fn update_company(
     Ok(())
 }
 
+/// Check the live company entitlement when persisting a farm operation or layout.
+pub(crate) fn require_farm_pack(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+) -> Result<(), String> {
+    if ctx
+        .db
+        .company_vertical_pack()
+        .company_pack_by_company()
+        .filter(&company_id)
+        .any(|pack| {
+            pack.organization_id == organization_id
+                && pack.pack_key == "farm_operations"
+                && pack.enabled
+        })
+    {
+        Ok(())
+    } else {
+        Err("Farm Operations is unavailable for this company".into())
+    }
+}
+
 /// Upsert a company-scoped vertical pack configuration.
 #[spacetimedb::reducer]
 pub fn set_company_vertical_pack(

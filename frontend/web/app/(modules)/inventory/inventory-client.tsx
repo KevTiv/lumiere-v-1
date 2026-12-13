@@ -4,6 +4,10 @@ import { ModuleBackfillRecords, useCanReadModuleBackfill } from '../../../compon
 import { moduleBackfillEmptyHref, moduleBackfillTabs } from '@/lib/module-backfill-navigation';
 import { savedImportIntakeHref } from "@/lib/saved-import-intake-navigation";
 import { InventoryOpsPanel } from './inventory-ops-panel';
+import { createPageContentSection } from '@lumiere/ui/lib/page-composition';
+import { useWarehouseOperationsSections } from './warehouse-operations';
+import type { StockFocus } from './stock-availability-selection';
+import { FloorPlanAction } from './floor-plan-action';
 import { CatalogQualityReviewDialog } from './catalog-quality-review-dialog';
 import { CATALOG_QUALITY_REVIEW_PARAM, catalogQualityProductId, catalogQualityReviewHref } from './catalog-quality-review';
 
@@ -362,7 +366,6 @@ import type {
   Product,
   StockQuant,
   StockPicking,
-  Warehouse,
   Uom,
   CreateProductParams,
   CreateStockPickingParams,
@@ -384,13 +387,23 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 function InventoryViewLoading() {
   const { t } = useTranslation();
   return (
-    <div role="status" className="space-y-3">
+    <div role="status" className="space-y-(--section-gap)">
       <span className="sr-only">{t('common.loading')}</span>
-      <Skeleton aria-hidden="true" className="h-6 w-48 max-w-full motion-reduce:animate-none" />
-      <Skeleton aria-hidden="true" className="h-40 w-full motion-reduce:animate-none" />
+      <Skeleton aria-hidden="true" className="h-6 w-48" />
+      <Skeleton aria-hidden="true" className="h-40 w-full" />
     </div>
   );
 }
+
+const StockAvailabilityPanel = dynamic(
+  () => import('./stock-availability-panel').then((module) => module.StockAvailabilityPanel),
+  { loading: InventoryViewLoading },
+);
+
+const ProductPerformancePanel = dynamic(
+  () => import('./product-performance-panel').then((module) => module.ProductPerformancePanel),
+  { loading: InventoryViewLoading },
+);
 
 // WarehouseViewer uses Three.js — must be loaded client-side only, imported directly to avoid SSR barrel evaluation
 const WarehouseViewer = dynamic(
@@ -1104,14 +1117,15 @@ function InventoryClientLoaded({
     return withDefaultsFromRow(base, editWarehouseRow);
   }, [t, editWarehouseRow, qcLocationOptions]);
 
-  const [warehouseSelection, setWarehouseSelection] = useState('');
+  const stockScope = useMemo(() => ({ organizationId: orgId, companyId: operatingCompanyId }), [orgId, operatingCompanyId]);
+  const [warehouseSelection, setWarehouseSelection] = useState<{ warehouseId: string; locationId?: string }>();
   const [warehouseLotId, setWarehouseLotId] = useState<string | null>(null);
   const activeWarehouses = useMemo(
-    () => scopedStockRows(warehouses, { organizationId: orgId, companyId: operatingCompanyId }).filter(
+    () => scopedStockRows(warehouses, stockScope).filter(
       (warehouse) => warehouse.active !== false && warehouse.isActive !== false,
-    ), [warehouses, orgId, operatingCompanyId],
+    ), [warehouses, stockScope],
   );
-  const selectedWarehouse = activeWarehouses.find((warehouse) => String(warehouse.id) === warehouseSelection)
+  const selectedWarehouse = activeWarehouses.find((warehouse) => String(warehouse.id) === warehouseSelection?.warehouseId)
     ?? (activeWarehouses.length === 1 ? activeWarehouses[0] : undefined);
   useEffect(() => setWarehouseLotId(null), [catalogScope, selectedWarehouse?.id, activeTab]);
   const warehouseZonesRead = moduleCollection(useWarehouse3DZones(orgId, operatingCompanyId, workspace === 'inventory' && activeTab === '3d-view'));
@@ -1652,6 +1666,64 @@ function InventoryClientLoaded({
     };
   }, [t, openCreateTransfer, workspace, organizationId, operatingCompanyId]);
 
+  // Capture a checked row only when the operator opens a shortcut. Checking
+  // another row must not discard a scenario in an existing page placement.
+  const checkedProduct = useRef<string | undefined>(undefined);
+  const checkedStock = useRef<string | undefined>(undefined);
+  const [stockFocus, setStockFocus] = useState<StockFocus>();
+  const [historyProduct, setHistoryProduct] = useState<string>();
+  const availability = useMemo(() => {
+    const canRead = (...resources: string[]) => permissionsReady === true &&
+      ['product', 'uom', ...resources].every((resource) => checkPermission(resource, 'read').allowed);
+    const allowed = canRead('stock_quant', 'stock_move', 'stock_picking', 'stock_location', 'warehouse');
+    const salesAllowed = canRead('module:sales', 'sale_order', 'sale_order_line');
+    const salesLabel = t('operationalWorkspaces.availability.salesTitle', { defaultValue: 'Sales history' });
+    const label = t('operationalWorkspaces.availability.title', { defaultValue: 'Stock availability' });
+    const scope = { organizationId: orgId, companyId: operatingCompanyId };
+    const kind = activeTab === 'products' ? 'product' : activeTab === 'stock' ? 'stock' : undefined;
+    const focus = stockFocus?.kind === kind ? stockFocus : undefined;
+    const tabs = (kind: 'product' | 'stock') => allowed ? [{
+      id: 'stock-availability',
+      label,
+      content: (record: EntityRow) => (
+        <StockAvailabilityPanel key={`${catalogScope}/${record.id}`} scope={scope} focus={{ kind, id: record.id }} />
+      ),
+    }] : [];
+    return {
+      productSelection: allowed || salesAllowed ? (value: unknown) => {
+        checkedProduct.current = (parseStrictU64(value) || undefined)?.toString();
+      } : undefined,
+      stockSelection: allowed ? (value: unknown) => {
+        checkedStock.current = (parseStrictU64(value) || undefined)?.toString();
+      } : undefined,
+      tabs,
+      sections: allowed ? [createPageContentSection({
+        id: 'stock-availability',
+        title: label,
+        shortcut: t('operationalWorkspaces.availability.checkStock', { defaultValue: 'Check stock' }),
+        onShortcut: () => {
+          const id = kind === 'product' ? checkedProduct.current : checkedStock.current;
+          setStockFocus(kind && id ? { kind, id } : undefined);
+        },
+        content: <StockAvailabilityPanel key={`${catalogScope}/${focus?.kind}/${focus?.id}`} scope={scope} focus={focus} />,
+      })] : [],
+      salesTabs: salesAllowed ? [{
+        id: 'product-sales-history',
+        label: salesLabel,
+        content: (record: EntityRow) => (
+          <ProductPerformancePanel key={`${catalogScope}/${record.id}`} scope={scope} productId={String(record.id)} />
+        ),
+      }] : [],
+      salesSections: salesAllowed ? [createPageContentSection({
+        id: 'product-sales-history',
+        title: salesLabel,
+        shortcut: salesLabel,
+        onShortcut: () => setHistoryProduct(checkedProduct.current),
+        content: <ProductPerformancePanel key={`${catalogScope}/${historyProduct}`} scope={scope} productId={historyProduct} />,
+      })] : [],
+    };
+  }, [permissionsReady, checkPermission, t, orgId, operatingCompanyId, catalogScope, activeTab, stockFocus, historyProduct]);
+
   const productRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const status = productStatusBadges(t);
     return {
@@ -1673,6 +1745,8 @@ function InventoryClientLoaded({
       ),
       discussion: {},
       customTabs: [
+        ...availability.tabs('product'),
+        ...availability.salesTabs,
         {
           id: 'variants',
           label: t('inventory.productTabs.variants.title', { defaultValue: 'Variants' }),
@@ -1692,37 +1766,65 @@ function InventoryClientLoaded({
         },
       ],
     };
-  }, [t, orgId, vendorNameById, workspace]);
+  }, [t, orgId, vendorNameById, workspace, availability]);
+
+  const floorPlanAction = useCallback((locationId: unknown, close: () => void) => {
+    if (workspace !== 'inventory' || !permissionsReady ||
+      warehousesRead.state.status !== 'ready' || locationsRead.state.status !== 'ready' ||
+      !['module:inventory', 'warehouse', 'stock_location', 'stock_quant'].every((resource) => checkPermission(resource, 'read').allowed)
+    ) return null;
+    return (
+      <FloorPlanAction
+        scope={stockScope}
+        locationId={locationId}
+        locations={locations}
+        warehouses={activeWarehouses}
+        onOpen={(target) => {
+          close();
+          setWarehouseSelection(target);
+          setActiveTab('3d-view');
+        }}
+      />
+    );
+  }, [workspace, permissionsReady, checkPermission, warehousesRead.state.status, locationsRead.state.status,
+    stockScope, locations, activeWarehouses, setActiveTab]);
 
   const stockQuantRecordSheet = useMemo((): EntityRecordSheetConfig => ({
     titleKey: 'sheetTitle',
     detailConfig: warehouseStockDetail(stockQuantDetailConfig(t), t),
     auditTableName: 'stock_quant',
+    customTabs: availability.tabs('stock'),
     actions: (record, close) => (
-      <AskAboutRecordButton
-        entityType="stock_quant"
-        recordId={record.id}
-        label={String(record.sheetTitle ?? '')}
-        activeTab="stock"
-        closeRecord={close}
-      />
+      <>
+        {floorPlanAction(getRowField(record, 'locationId'), close)}
+        <AskAboutRecordButton
+          entityType="stock_quant"
+          recordId={record.id}
+          label={String(record.sheetTitle ?? '')}
+          activeTab="stock"
+          closeRecord={close}
+        />
+      </>
     ),
-  }), [t]);
+  }), [t, availability, floorPlanAction]);
 
   const locationRecordSheet = useMemo((): EntityRecordSheetConfig => ({
     titleKey: 'name',
     detailConfig: stockLocationDetailConfig(t),
     auditTableName: 'stock_location',
     actions: (record, close) => (
-      <AskAboutRecordButton
-        entityType="stock_location"
-        recordId={record.id}
-        label={String(record.name ?? '')}
-        activeTab="locations"
-        closeRecord={close}
-      />
+      <>
+        {floorPlanAction(record.id, close)}
+        <AskAboutRecordButton
+          entityType="stock_location"
+          recordId={record.id}
+          label={String(record.name ?? '')}
+          activeTab="locations"
+          closeRecord={close}
+        />
+      </>
     ),
-  }), [t]);
+  }), [t, floorPlanAction]);
 
   const transferRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const status = transferStatusBadges(t);
@@ -1865,7 +1967,6 @@ function InventoryClientLoaded({
   const [isMounted, setIsMounted] = useState(false);
   useEffect(() => setIsMounted(true), []);
 
-  const stockScope = useMemo(() => ({ organizationId: orgId, companyId: operatingCompanyId }), [orgId, operatingCompanyId]);
   const scopedQuants = useMemo(() => scopedStockRows(stockQuants, stockScope), [stockQuants, stockScope]);
   const stockQueue = useMemo(
     () => stockReorderQueue(scopedQuants, replenishmentRulesList, stockScope),
@@ -2038,13 +2139,13 @@ function InventoryClientLoaded({
       customContent: !isMounted || warehouseViewerState.status === 'loading' ? <InventoryViewLoading /> : activeWarehouses.length === 0 ? (
         <EmptyStateCard compact title={t('inventory.warehouse3d.noWarehouses', { defaultValue: 'No active warehouses in this company.' })} />
       ) : (
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-(--section-gap)">
           <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
             <label htmlFor="warehouse-3d-selection">{t('inventory.forms.newWarehouse3dZone.fields.warehouseId')}</label>
             <Select
               value={selectedWarehouse ? String(selectedWarehouse.id) : ''}
               onValueChange={(warehouseId) => {
-                setWarehouseSelection(warehouseId);
+                setWarehouseSelection({ warehouseId });
                 setMoveQuantRow(null);
                 setQuickActionForm(null);
                 cancelForm();
@@ -2163,6 +2264,7 @@ function InventoryClientLoaded({
             <div className="h-[60dvh] min-h-72 min-w-0">
               <WarehouseViewer
                 key={String(selectedWarehouse?.id)}
+                initialFloorLocationId={warehouseSelection?.warehouseId === String(selectedWarehouse?.id) ? warehouseSelection.locationId : undefined}
                 zones={warehouseView.zones}
                 slots={warehouseView.slots}
                 items={warehouseView.items}
@@ -2182,7 +2284,7 @@ function InventoryClientLoaded({
       ),
     }),
     [
-      activeWarehouses, selectedWarehouse, warehouseView, warehouseViewerState.status, zones, scopedQuants, stockQueue.incomplete,
+      activeWarehouses, selectedWarehouse, warehouseSelection, warehouseView, warehouseViewerState.status, zones, scopedQuants, stockQueue.incomplete,
       warehouseLowStockLocationIds, getWarehouseLotAction,
       canMoveQuant, canEditWarehouseZone, canDeleteWarehouseZone, t, isMounted, warehouse3dZoneFormConfig, updateWarehouse3dZone, deleteWarehouse3dZone, askForm, cancelForm,
     ],
@@ -2345,6 +2447,7 @@ function InventoryClientLoaded({
   });
 
   const canStartSavedImport = permissionsReady === true && operatingCompanyId > 0n && checkPermission('module:settings', 'read').allowed;
+  const warehouseOps = useWarehouseOperationsSections({ organizationId: orgId, companyId: operatingCompanyId, openTransferHref });
   const config = useMemo(() => {
     const importMenu = { id: 'imports', label: t('common.importMenu') };
     const withTransferActions = (
@@ -2413,6 +2516,7 @@ function InventoryClientLoaded({
             ...tab.entityConfig,
             view: {
               ...v,
+              onSingleSelectionChange: availability.productSelection,
               actions: [
                 ...(workspace === 'products' ? [{
                   id: 'review-catalog-quality',
@@ -2981,6 +3085,7 @@ function InventoryClientLoaded({
             ...tab.entityConfig,
             view: {
               ...v,
+              onSingleSelectionChange: availability.stockSelection,
               actions: [
                 // Keep the stock tab's own actions (move-stock-quant).
                 ...(v.actions ?? []),
@@ -3295,6 +3400,7 @@ function InventoryClientLoaded({
           if (tab.id === 'ops' && workspace === 'inventory') {
             return {
               ...tab,
+              insightSections: [...(tab.insightSections ?? []), ...availability.sections, ...warehouseOps.schedule, ...warehouseOps.stock],
               customContent: (
                 <InventoryOpsPanel
                   organizationId={orgId}
@@ -3307,6 +3413,7 @@ function InventoryClientLoaded({
           if (tab.id === 'products') {
             return withTransferActions({
               ...tab,
+              insightSections: [...(tab.insightSections ?? []), ...availability.sections, ...availability.salesSections],
               entityConfig: productsEntityConfig,
               recordSheet: productRecordSheet,
             });
@@ -3314,6 +3421,7 @@ function InventoryClientLoaded({
           if (tab.id === 'transfers') {
             return withTransferActions({
               ...tab,
+              insightSections: [...(tab.insightSections ?? []), ...warehouseOps.schedule],
               entityConfig: transfersEntityConfig,
               recordSheet: transferRecordSheet,
             });
@@ -3323,6 +3431,7 @@ function InventoryClientLoaded({
           if (tab.id === 'stock') {
             return withTransferActions({
               ...tab,
+              insightSections: [...(tab.insightSections ?? []), ...availability.sections, ...warehouseOps.stock],
               entityConfig: stockEntityConfig,
               recordSheet: stockQuantRecordSheet,
             });
@@ -3409,6 +3518,8 @@ function InventoryClientLoaded({
     productsEntityConfig,
     stockEntityConfig,
     transfersEntityConfig,
+    availability,
+    warehouseOps,
     productRecordSheet,
     stockQuantRecordSheet,
     locationRecordSheet,

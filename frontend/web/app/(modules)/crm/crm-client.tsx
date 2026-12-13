@@ -25,6 +25,7 @@ import { OpportunityPresenceBanner } from "./opportunity-presence-banner"
 import { CrmMyWorkPanel } from "./crm-my-work-panel"
 import { CrmRecordActions } from "./crm-record-actions"
 import { AskAboutRecordButton } from "../../../components/ask-about-record-button"
+import { EntityDetail } from "@lumiere/ui/entity-views/entity-detail"
 import { EntityRecordSheet } from "@lumiere/ui/entity-views/entity-record-sheet"
 import { crmWorkflowActions, crmLeadState, crmOpportunityClosed, crmOpportunityStatus, type CrmRecordKind, type CrmActionContext, type CrmActionId } from "./crm-workflow"
 import { useQuery } from "@tanstack/react-query"
@@ -32,6 +33,7 @@ import { CrmPipelineAdminPanel } from "./crm-pipeline-admin-panel"
 import { CrmCountryPackPanel } from "./crm-country-pack-panel"
 import { LeadScorePanel } from "./lead-score-panel"
 import { CrmInboxPanel } from "./crm-inbox-panel"
+import { ContactFollowupPanel } from "./contact-followup-panel"
 import { RelationshipInsightPanel } from "./relationship-insight-panel"
 import { SegmentRulesPanel } from "./segment-rules-panel"
 import { useCrmModuleSubscription } from "@/lib/module-subscription-hooks"
@@ -1324,11 +1326,25 @@ function CrmClientLoaded({
     [t, organizationId, opportunityDetail, renderRecordActions],
   )
 
+  const contactDetail = useMemo(() => contactDetailConfig(t), [t])
   const contactRecordSheet = useMemo(
     (): EntityRecordSheetConfig => ({
       titleKey: "name",
       actions: (record, close) => renderRecordActions("contact", record, close),
-      detailConfig: contactDetailConfig(t),
+      detailConfig: contactDetail,
+      overviewContent: (record) => (
+        <div className="space-y-4">
+          {contactsRead.state.status === "ready" && activitiesRead.state.status === "ready" && (
+            <ContactFollowupPanel
+              key={String(record.id)}
+              contact={record}
+              activities={activities}
+              scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+            />
+          )}
+          <EntityDetail config={contactDetail} data={record} />
+        </div>
+      ),
       wide: true,
       auditTableName: "contact",
       customTabs: [
@@ -1405,7 +1421,7 @@ function CrmClientLoaded({
         },
       ],
     }),
-    [t, organizationId, operatingCompanyId, renderRecordActions],
+    [t, contactDetail, organizationId, operatingCompanyId, renderRecordActions, contactsRead.state.status, activitiesRead.state.status, activities, orgId],
   )
 
   const moduleConfig = useMemo((): ModuleConfig => {
@@ -1949,7 +1965,7 @@ function CrmClientLoaded({
           label: t("crm.admin.tabLabel", "Pipeline admin"),
           type: "custom" as const,
           customContent: (
-            <div className="space-y-6">
+            <div className="space-y-(--group-gap)">
               <CrmPipelineAdminPanel organizationId={organizationId} />
               <SegmentRulesPanel organizationId={organizationId} />
               <CrmCountryPackPanel

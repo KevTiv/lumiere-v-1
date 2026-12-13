@@ -12,12 +12,14 @@ mod accounting;
 mod ai;
 mod authoritative;
 mod authoritative_search;
+mod authoritative_workspace;
 pub(crate) use authoritative_search::{
     execute_authorized_resource_search, AuthoritativeSearchQuery,
 };
 mod company_scope;
 pub(crate) use company_scope::membership_company_id;
 mod crm;
+mod dashboard_access;
 mod documents;
 mod forms;
 mod hr;
@@ -120,6 +122,17 @@ async fn read_resource_query_for_company(
 ) -> Result<Vec<Value>, ApiError> {
     let fa = field_access;
     require_ui_child_read_permission(resource, organization_id, identity_hex, fa)?;
+    if matches!(resource, "dashboards" | "dashboard-widgets") {
+        return dashboard_access::read(
+            client,
+            resource,
+            organization_id,
+            identity_hex,
+            fa,
+            requested_company_id,
+        )
+        .await;
+    }
     if iot_resource(resource) && !has_iot_read_permission(fa, resource) {
         return Err(ApiError::Forbidden(format!(
             "Read permission denied for IoT resource '{resource}'"

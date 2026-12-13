@@ -10,6 +10,16 @@ vi.mock("next/link", () => ({
 afterEach(cleanup)
 
 describe("DashboardHeader action hierarchy", () => {
+  it("allows an inline primary action and keeps descriptive headers in the full grid", () => {
+    const action = <Button>New Product</Button>
+    const view = render(<DashboardHeader title="Products" primaryAction={action} />)
+    expect(screen.getByRole("banner").dataset.layout).toBe("primary")
+    view.rerender(<DashboardHeader title="Products" description="Review pending changes" primaryAction={action} />)
+    expect(screen.getByRole("banner").dataset.layout).toBeUndefined()
+    expect(screen.getByText("Review pending changes")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "New Product" })).toBeTruthy()
+  })
+
   it("keeps routine actions neutral while honoring explicit variants", () => {
     const create = vi.fn()
     render(<DashboardHeader title="Accounting" actions={[

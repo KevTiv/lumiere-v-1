@@ -1,5 +1,5 @@
 import { variantTag } from '@lumiere/erp-workflows';
-import { timestampToIso } from '@lumiere/erp-shared/timestamp-values';
+import { posOrderDate } from './pos-hourly-sales';
 
 type Row = Record<string, unknown>;
 
@@ -18,10 +18,10 @@ export function posOrderDisplayRow(order: Row): Row {
     id: order.id,
     reference,
     state: variantTag(order.state),
-    amountTotal: Number(order.amountTotal ?? order.amount_total ?? 0),
+    amountTotal: order.amountTotal ?? order.amount_total ?? null,
     amountPaid: order.amountPaid ?? order.amount_paid ?? null,
     amountReturn: order.amountReturn ?? order.amount_return ?? null,
     partner,
-    dateOrder: rawDate == null ? null : timestampToIso(rawDate),
+    dateOrder: posOrderDate(rawDate)?.toISOString() ?? null,
   };
 }

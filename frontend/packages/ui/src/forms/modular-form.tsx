@@ -534,7 +534,7 @@ export function ModularForm({
     <>
       {formDraft.banner}
       {aiEnabled ? (
-        <div data-form-ai-panel className={cn(workspaceStyles.surface, "space-y-3 bg-muted/30 p-4")}>
+        <div data-form-ai-panel className={cn(workspaceStyles.surface, "space-y-3 bg-muted/30 p-(--panel-padding)")}>
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className={workspaceStyles.sectionTitle}>{t("forms.aiAssist.title", { defaultValue: "Fill with AI" })}</p>
@@ -606,7 +606,7 @@ export function ModularForm({
           : undefined
 
         const fields = (
-          <div className="@container/form-fields grid min-w-0 grid-cols-12 gap-x-4 gap-y-5 [&>div]:min-w-0">
+          <div className="@container/form-fields grid min-w-0 grid-cols-12 gap-x-(--section-gap) gap-y-(--form-row-gap) [&>div]:min-w-0">
             {visibleSectionFields(section.fields, values).map((field) => (
               <FormFieldRenderer
                 key={field.id}
@@ -638,12 +638,12 @@ export function ModularForm({
 
         if (section.collapsible) return (
           <details key={section.id} open={section.fields.some((field) => errors[field.name]) || undefined}
-            className="rounded-lg border border-border p-4">
-            <summary className="cursor-pointer text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+            className="rounded-(--panel-radius) border border-border p-(--panel-padding)">
+            <summary className="cursor-pointer text-sm font-medium pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
               {section.title}
             </summary>
-            <div className="pt-4">
-              {section.description && <p className="mb-4 text-sm text-muted-foreground">{section.description}</p>}
+            <div className="pt-(--section-gap)">
+              {section.description && <p className="mb-(--section-gap) text-sm text-muted-foreground">{section.description}</p>}
               {fields}
             </div>
           </details>
@@ -651,10 +651,10 @@ export function ModularForm({
 
         return (
           <div key={section.id}>
-            {idx > 0 && <Separator className="mb-6" />}
+            {idx > 0 && <Separator className="mb-(--group-gap)" />}
             <div className={workspaceStyles.formSection}>
               {(section.title || section.description) && (
-                <div className="mb-4 flex items-start gap-3">
+                <div className="mb-(--section-gap) flex items-start gap-3">
                   {SectionIcon && (
                     <div className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40">
                       <SectionIcon className="h-3.5 w-3.5 text-muted-foreground" />
@@ -685,6 +685,7 @@ export function ModularForm({
   const preview = renderPreview?.(values)
   const hasPreview = preview != null && preview !== false
   const FormActions = scrollable ? ErpModalFooter : "div"
+  const sectionGap = scrollable ? "gap-(--section-gap)" : "gap-(--group-gap)"
 
   const formContent = (
     <form
@@ -693,7 +694,7 @@ export function ModularForm({
       onKeyDown={handleKeyDown}
       className={cn(
         "@container/form-layout flex flex-col",
-        scrollable ? "min-h-0 flex-1 overflow-hidden [@media(max-height:24rem)]:overflow-visible" : "gap-6",
+        scrollable ? "min-h-0 flex-1 overflow-hidden [@media(max-height:24rem)]:overflow-visible" : sectionGap,
       )}
     >
       <div
@@ -701,10 +702,10 @@ export function ModularForm({
         data-form-body={scrollable ? "" : undefined}
         className={cn(
           scrollable && [modalBodyClass, modalRegionClass],
-          hasPreview && ["grid items-start @min-[58rem]/form-layout:grid-cols-2", scrollable ? "gap-4" : "gap-6"],
+          hasPreview && ["grid items-start @min-[58rem]/form-layout:grid-cols-2", sectionGap],
         )}
       >
-        <div className={cn("flex min-w-0 flex-col", scrollable ? "gap-4" : "gap-6")}>
+        <div className={cn("flex min-w-0 flex-col", sectionGap)}>
           {visibleSubmitError ? (
             <div ref={submitErrorRef} tabIndex={-1} className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive [overflow-wrap:anywhere]" role="alert">
               <p>{visibleSubmitError}</p>
@@ -734,7 +735,7 @@ export function ModularForm({
         <FormActions
           data-form-actions
           className={cn(
-            scrollable ? "ui-form-actions items-start py-3 sm:items-center sm:py-4" : workspaceStyles.formActions,
+            scrollable ? "ui-form-actions items-start py-3 sm:items-center sm:py-(--panel-padding)" : workspaceStyles.formActions,
             leadingActions ? "justify-between sm:justify-between" : "justify-end",
           )}
         >
@@ -798,7 +799,7 @@ export function ModularForm({
   }
 
   return (
-    <div className={cn(scrollable ? "flex min-h-0 flex-1 flex-col" : "space-y-6", className)}>
+    <div className={cn(scrollable ? "flex min-h-0 flex-1 flex-col" : "space-y-(--group-gap)", className)}>
       {!config.hideTitle && (config.title || config.description) ? (
         <div className={cn(workspaceStyles.formHeader, "md:flex-col md:items-start")}>
           {config.title ? (

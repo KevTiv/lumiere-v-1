@@ -358,6 +358,57 @@ test("a prepared task opens its exact source in the existing review workspace", 
   expect(requests.businessWrites).toBe(0)
 })
 
+test("Trace held rows opens only the held source revisions from the Shop Sales receipt", async ({ page }) => {
+  const requests = await mockTasks(page)
+  await mockSourceReview(page)
+  const runId = "e".repeat(64)
+  await page.route(/\/api\/import-tasks\/[a-f0-9]{32}\/runs(?:\/([a-f0-9]{64}))?\?/, (route) => {
+    const url = new URL(route.request().url())
+    const [, , , taskId, , requestedRun] = url.pathname.split("/")
+    expect(route.request().method()).toBe("GET")
+    expect(url.searchParams.get("companyId")).toBe("9001")
+    const run = {
+      id: runId, taskId, adapter: "shop_sales", status: "partial",
+      rowCount: 3, verifiedRowCount: 1, heldRows: 1, failedRows: 1,
+    }
+    if (!requestedRun) {
+      return route.fulfill({ json: {
+        runs: [run], coverage: { reviewRowCount: 15, verifiedRowCount: 1, complete: false },
+      } })
+    }
+    expect(requestedRun).toBe(runId)
+    return route.fulfill({ json: {
+      ...run,
+      chunks: [{
+        sourceRows: ["711", "712", "713"].map((itemId) => ({ batchId: "71", itemId, revision: 3 })),
+        receipt: {
+          module: "shop_sales", verifiedItemIds: ["711"],
+          results: [
+            { itemId: "711", status: "saved", recordId: "65" },
+            { itemId: "712", status: "held", reason: "Confirm the product." },
+            { itemId: "713", status: "conflict" },
+          ],
+        },
+      }],
+    } })
+  })
+
+  await openChat(page)
+  await dropCsvFiles(page)
+  await page.getByRole("button", { name: "Review Synthetic farm history", exact: true }).click()
+  const workspace = page.getByTestId("saved-import-workspace")
+  await workspace.getByRole("button", { name: "Trace held rows", exact: true }).click()
+  const trace = workspace.getByTestId("saved-import-trace")
+  await expect(trace.getByRole("link", { name: "Open source review" })).toHaveAttribute(
+    "href", "/settings?section=imports&sourceReview=71&sourceReviewCompany=9001&sourceReviewItem=712&sourceReviewRevision=3#source-review-history",
+  )
+  await expect(trace).toContainText("Confirm the product.")
+  await expect(trace).not.toContainText("Source row #711")
+  await expect(trace).not.toContainText("Source row #713")
+  await expect(trace.getByRole("link", { name: /Open saved record/ })).toHaveCount(0)
+  expect(requests.businessWrites).toBe(0)
+})
+
 test("assessment explains source product matches and held variants", async ({ page }) => {
   const requests = await mockTasks(page, { coverage: task => {
     const sources = task.files.map((file, index) => ({
@@ -420,7 +471,7 @@ test("assessment explains source product matches and held variants", async ({ pa
 test("Shop Sales queues only ready rows and resumes the same run after reload", async ({ page }) => {
   test.slow()
   await page.clock.install()
-  let reviewedRecords: ChatImportReviewedRecords | undefined
+  let reviewedRecords: ChatImportReviewedRecords | undefined = undefined
   const requests = await mockTasks(page, { reviewedRecords: () => reviewedRecords })
   await mockSourceReview(page)
 

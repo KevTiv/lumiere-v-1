@@ -52,6 +52,7 @@ test("Shop Sales only includes dated RWF evidence from the selected company acro
     id: row.id,
     companyId: "4097",
     product: "Chicken (#45)",
+    productKey: "id:45",
     dayProduct: "2026-03-08 · Chicken (#45)",
     saleDate: "2026-03-08",
     shop: "Kicukiro",
@@ -99,5 +100,31 @@ test("Shop Sales rejects missing evidence, ambiguous amounts, repeated pages, ca
       AbortSignal.abort(),
     ),
     { name: "AbortError" },
+  )
+})
+
+test("linked products retain identity across pages and variants stay separate", async () => {
+  const sale = (id: string, canonicalProductName: string, variantId?: string) => ({
+    ...row,
+    id,
+    facts: { ...row.facts, canonicalProductName, variantId },
+  })
+  const rows = await fetchShopSalesDashboard(
+    async (url) =>
+      Response.json(
+        url.includes("beforeId=")
+          ? { data: [sale("19", "Previous name"), sale("18", "Chicken", "8")], nextBeforeId: null }
+          : { data: [sale("20", "Chicken")], nextBeforeId: "20" },
+      ),
+    "4097",
+    signal,
+  )
+  assert.deepEqual(
+    rows.map(({ product, productKey }) => [product, productKey]),
+    [
+      ["Chicken (#45)", "id:45"],
+      ["Chicken (#45)", "id:45"],
+      ["Chicken (#45/8)", "id:45/8"],
+    ],
   )
 })

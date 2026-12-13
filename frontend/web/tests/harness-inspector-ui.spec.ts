@@ -25,8 +25,13 @@ async function noPageOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 }
 
+async function waitForInspector(page: Page) {
+  await expect(page.getByTestId("harness-inspector-fixture")).toHaveAttribute("data-ready", "true", { timeout: 30_000 })
+}
+
 test("reopens the scoped lifecycle record from its URL and denies a company outside the list", async ({ page }) => {
-  test.setTimeout(60_000)
+  // Routing disables the HTTP cache for all three navigations, including the reload.
+  test.setTimeout(90_000)
   const inspected: unknown[] = []
   await page.route("**/api/ai/**", async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -35,7 +40,8 @@ test("reopens the scoped lifecycle record from its URL and denies a company outs
     return route.fulfill({ json: { runId: 42, state: "parked", questions: [], events: [] } })
   })
 
-  await page.goto("/harness-inspector?tab=run-lifecycle&companyId=7&runId=42")
+  await page.goto("/harness-inspector?tab=run-lifecycle&companyId=7&runId=42", { waitUntil: "domcontentloaded" })
+  await waitForInspector(page)
   const expected = { companyId: 7, intent: { kind: "inspect", runId: 42 } }
   const link = page.getByRole("link", { name: "Run #42", exact: true })
   await expect(link).toHaveAttribute("href", "/ai-harness?tab=run-lifecycle&companyId=7&runId=42")
@@ -43,18 +49,53 @@ test("reopens the scoped lifecycle record from its URL and denies a company outs
   expect(inspected).toEqual(Array.from({ length: inspected.length }, () => expected))
   const initialRequests = inspected.length
 
-  await page.reload()
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await waitForInspector(page)
   await expect(link).toBeVisible()
   expect(inspected.length).toBeGreaterThan(initialRequests)
   expect(inspected).toEqual(Array.from({ length: inspected.length }, () => expected))
   const reopenedRequests = inspected.length
 
-  await page.goto("/harness-inspector?tab=run-lifecycle&companyId=77&runId=42")
+  await page.goto("/harness-inspector?tab=run-lifecycle&companyId=77&runId=42", { waitUntil: "domcontentloaded" })
+  await waitForInspector(page)
   await expect(page.getByRole("alert").filter({
     hasText: "This run is unavailable to the current session.",
   })).toBeVisible()
   await expect(link).toHaveCount(0)
   expect(inspected).toHaveLength(reopenedRequests)
+})
+
+test("Run activity opens only recorded follow-ups from the inspected run", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const reads: number[] = []
+  await page.route("**/api/ai/**", (route) => {
+    if (!route.request().url().endsWith("/runs/lifecycle")) return route.fulfill({ status: 404 })
+    const { companyId, intent } = route.request().postDataJSON()
+    expect(companyId).toBe(7)
+    expect(intent.kind).toBe("inspect")
+    reads.push(intent.runId)
+    return route.fulfill({ json: {
+      runId: intent.runId, state: "parked",
+      ...(intent.runId === 42 && {
+        events: [{ id: 8, kind: "checkpoint", cursor: 9 }],
+        queuedInputs: [{ id: 1, status: "promoted", promotedRunId: 46 }],
+      }),
+    } })
+  })
+
+  await page.goto("/harness-inspector?tab=run-lifecycle&companyId=7&runId=42")
+  const toggle = page.getByRole("button", { name: "Run activity", exact: true })
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await expect(page.getByTestId("record-graph")).toHaveCount(0)
+  await toggle.click()
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  await page.getByTestId("record-graph").getByRole("button", { name: /Run #46/ }).click()
+  expect(reads.every((id) => id === 42)).toBe(true)
+  await page.getByRole("button", { name: "Open follow-up run", exact: true }).click()
+  await expect(page.getByRole("link", { name: "Run #46", exact: true })).toBeVisible()
+  expect(reads.at(-1)).toBe(46)
+  await expect(toggle).toHaveCount(0)
+  await noPageOverflow(page)
 })
 
 for (const width of [320, 390]) {
@@ -75,7 +116,7 @@ for (const width of [320, 390]) {
         return route.fulfill({ status: 403, json: { error: "No synthetic mutations are allowed" } })
       })
       await page.goto("/harness-inspector", { waitUntil: "domcontentloaded" })
-      await expect(page.getByTestId("harness-inspector-fixture")).toHaveAttribute("data-ready", "true", { timeout: 30_000 })
+      await waitForInspector(page)
       const manual = page.locator("summary").filter({ hasText: "Advanced: find a run by identifier" })
       await expect(page.locator("#lifecycle-run-id")).toBeHidden()
       await manual.focus()
@@ -130,7 +171,7 @@ for (const width of [320, 390]) {
         return route.fulfill({ status: 403, json: { error: "No synthetic mutations are allowed" } })
       })
       await page.goto("/harness-inspector", { waitUntil: "domcontentloaded" })
-      await expect(page.getByTestId("harness-inspector-fixture")).toHaveAttribute("data-ready", "true", { timeout: 30_000 })
+      await waitForInspector(page)
       await page.getByRole("button", { name: "Review evidence", exact: true }).click()
       await expect(page.getByText("1 of 4 answers withheld (25.0%)", { exact: true })).toBeVisible()
       await page.getByTestId("queue-claim-8").getByRole("button", { name: "Inspect", exact: true }).click()
@@ -160,7 +201,7 @@ for (const width of [320, 390]) {
         return route.fulfill({ status: 403, json: { error: "No synthetic mutations are allowed" } })
       })
       await page.goto("/harness-inspector", { waitUntil: "domcontentloaded" })
-      await expect(page.getByTestId("harness-inspector-fixture")).toHaveAttribute("data-ready", "true", { timeout: 30_000 })
+      await waitForInspector(page)
       await page.getByRole("button", { name: "Review evidence", exact: true }).click()
       const lookup = page.locator("summary").filter({ hasText: "Advanced: find evidence by identifier" })
       await expect(page.locator("#evidence-target-id")).toBeHidden()
@@ -222,7 +263,7 @@ test("compares saved runs by ID and shows the evidence visible to the reviewer",
   })
 
   await page.goto("/harness-inspector", { waitUntil: "domcontentloaded" })
-  await expect(page.getByTestId("harness-inspector-fixture")).toHaveAttribute("data-ready", "true", { timeout: 30_000 })
+  await waitForInspector(page)
   await page.getByRole("button", { name: "Load history", exact: true }).click()
   await page.getByRole("button", { name: "Run #42", exact: true }).click()
   await page.locator("#lifecycle-command").click()

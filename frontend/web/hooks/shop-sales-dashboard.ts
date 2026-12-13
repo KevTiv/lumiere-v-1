@@ -9,6 +9,7 @@ type ShopSale = {
   companyId: string
   saleDate: string
   product: string
+  productKey: string
   dayProduct: string
   shop: string
   amountRwf: number
@@ -63,6 +64,7 @@ export async function fetchShopSalesDashboard(
   const params = new URLSearchParams({ companyId })
   const ids = new Set<string>()
   const rows: ShopSale[] = []
+  const productLabels = new Map<string, string>()
   let total = 0
   // The endpoint caps pages at 100. Never return a subtotal as the complete series.
   for (let index = 0; index < 200; index++) {
@@ -92,14 +94,20 @@ export async function fetchShopSalesDashboard(
       total += amountRwf
       if (amountRwf <= 0 || !Number.isSafeInteger(total)) invalidSource()
       const name = facts.canonicalProductName ?? facts.product
-      const product = facts.productId
-        ? `${name} (#${facts.productId}${facts.variantId ? "/" + facts.variantId : ""})`
-        : name
+      if (facts.variantId && !facts.productId) invalidSource()
+      const linkedId =
+        facts.productId && [facts.productId, facts.variantId].filter(Boolean).join("/")
+      const productKey = linkedId ? `id:${linkedId}` : `name:${name}`
+      // The newest observation supplies the display name for a linked product.
+      // A renamed catalog item remains a single group across cursor pages.
+      const product = productLabels.get(productKey) ?? (linkedId ? `${name} (#${linkedId})` : name)
+      productLabels.set(productKey, product)
       rows.push({
         id,
         companyId,
         shop: facts.shop,
         product,
+        productKey,
         amountRwf,
         saleDate: periodStart,
         dayProduct: `${periodStart} · ${product}`,

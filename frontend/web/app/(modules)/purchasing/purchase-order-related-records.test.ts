@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { projectPurchaseOrderRelatedRecords } from './purchase-order-related-records';
+import {
+  projectPurchaseOrderRelatedRecords,
+  purchaseFlowTarget,
+} from './purchase-order-related-records';
 
 const scope = { organizationId: 1n, companyId: 2n };
 const order = { ...scope, id: '10', name: 'PO/10' };
@@ -88,4 +91,35 @@ test('a payment reference cannot introduce a bill whose source is unavailable', 
     ['order:10'],
   );
   assert.deepEqual(graph.edges, []);
+});
+
+test('one verified purchase link opens exactly its inspector and unavailable or ambiguous links do not', () => {
+  const receipt = {
+    kind: 'receipt' as const,
+    id: '9007199254740993',
+    label: 'Receipt',
+    href: '/inventory',
+  };
+  const bill = { ...receipt, kind: 'bill' as const, id: '15' };
+  assert.equal(
+    purchaseFlowTarget({ status: 'ready', links: [receipt] }),
+    'receipt:9007199254740993',
+  );
+  assert.equal(
+    purchaseFlowTarget({ status: 'ready', links: [bill] }),
+    'bill:15',
+  );
+  assert.equal(
+    purchaseFlowTarget({
+      status: 'ready',
+      links: [receipt, { ...receipt, id: '42' }],
+    }),
+    null,
+  );
+  assert.equal(purchaseFlowTarget({ status: 'ready', links: [] }), null);
+  assert.equal(
+    purchaseFlowTarget({ status: 'unavailable', reason: 'denied', links: [] }),
+    null,
+  );
+  assert.equal(purchaseFlowTarget(undefined), null);
 });

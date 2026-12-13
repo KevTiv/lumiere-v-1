@@ -87,6 +87,7 @@ export interface ChatActionDraftPayload {
   executionRecordId?: number | string | null
   executionRecordHref?: string
   expiresAt?: string | null
+  proposedBy?: string
   proposedAt?: string | null
   reviewedAt?: string | null
   executedAt?: string | null

@@ -10,13 +10,7 @@ import { useErpSession } from "@lumiere/erp-session"
 import { buttonVariants } from "@lumiere/ui/components/button"
 import { historyActivitySelection } from "@/lib/history-activity-navigation"
 import { historyRecordHref } from "@/lib/history-record-href"
-
-const sources = [
-  { id: "accounting", label: "nav.accounting", permission: "module:accounting" },
-  { id: "sales", label: "nav.sales", permission: "module:sales" },
-  { id: "purchasing", label: "nav.purchasing", permission: "module:purchasing" },
-  { id: "warehouse", label: "modules.tabGroups.warehouse", permission: "module:inventory" },
-] as const
+import { FORENSICS_SOURCES } from "@/lib/specialist-navigation"
 
 export default function ForensicsPage() {
   const { t } = useTranslation()
@@ -28,7 +22,7 @@ export default function ForensicsPage() {
     && checkPermission("dashboard:analytics", "read").allowed
     && checkPermission("admin:audit-log", "read").allowed
     && checkPermission("business_history", "read").allowed
-  const authorized = canAudit ? sources.filter(({ permission }) => checkPermission(permission, "read").allowed) : []
+  const authorized = canAudit ? FORENSICS_SOURCES.filter(({ permission }) => checkPermission(permission, "read").allowed) : []
   const requested = query.get("area")
   const area = requested ? authorized.find(({ id }) => id === requested) : authorized[0]
   const selection = historyActivitySelection(query)

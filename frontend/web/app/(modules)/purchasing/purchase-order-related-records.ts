@@ -1,5 +1,6 @@
 import {
   accountPaymentHref,
+  invoiceRecordPageHref,
   moduleTabHref,
   purchaseOrderRecordPageHref,
 } from '@lumiere/erp-shared/record-links';
@@ -116,7 +117,7 @@ export function projectPurchaseOrderRelatedRecords(
     for (const link of result.links) {
       const id = parseStrictU64(link.id);
       if (!id || link.kind !== kind) continue;
-      const target = addRecord(kind, id, link.label, link.href, 2);
+      const target = addRecord(kind, id, link.label, kind === 'bill' ? invoiceRecordPageHref(id) : link.href, 2);
       addEdge(root, target, kind);
       if (kind === 'bill') billsById.set(id, target);
     }
@@ -146,4 +147,13 @@ export function projectPurchaseOrderRelatedRecords(
     edges,
     paymentNotice: paymentHandoffs.paymentNotice,
   };
+}
+
+/** Multiple choices stay visible together. A unique source can open its inspector directly. */
+export function purchaseFlowTarget(result?: CrossRecordLinks): string | null {
+  if (result?.status !== 'ready' || result.links.length !== 1) return null;
+  const [link] = result.links;
+  if (!link || (link.kind !== 'receipt' && link.kind !== 'bill')) return null;
+  const id = parseStrictU64(link.id);
+  return id ? `${link.kind}:${id}` : null;
 }

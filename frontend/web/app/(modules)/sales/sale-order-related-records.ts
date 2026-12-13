@@ -1,10 +1,15 @@
 import {
   accountMoveDetailHref,
   accountPaymentHref,
+  invoiceRecordPageHref,
   returnOrderHref,
   saleOrderRecordPageHref,
   stockTransferRecordPageHref,
 } from '@lumiere/erp-shared/record-links';
+import {
+  kpiMoneySummary,
+  type KpiMoneyRow,
+} from '../../../lib/kpi-money-summary';
 import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import {
   orderHandoffs,
@@ -12,6 +17,7 @@ import {
   stateName,
   type OrderToCashProjection,
   type OrderToCashScope,
+  type OrderHandoffs,
 } from '@lumiere/query-hooks/hooks/order-to-cash';
 
 type RelatedRecordKind =
@@ -67,7 +73,8 @@ interface RelatedEdge {
 interface RelatedRecords {
   records: RelatedRecord[];
   edges: RelatedEdge[];
-  paymentNotice?: ReturnType<typeof orderHandoffs>['paymentNotice'];
+  handoffs: OrderHandoffs;
+  incompleteInvoices?: boolean;
 }
 
 interface RelatedSourceRows {
@@ -82,7 +89,7 @@ const recordHref = {
   delivery: stockTransferRecordPageHref,
   return: returnOrderHref,
   'return-picking': stockTransferRecordPageHref,
-  invoice: accountMoveDetailHref,
+  invoice: invoiceRecordPageHref,
   'credit-note': accountMoveDetailHref,
   payment: accountPaymentHref,
 } satisfies Record<RelatedRecordKind, (id: bigint) => string>;
@@ -123,7 +130,13 @@ function activeRecord(row: OrderToCashProjection) {
 function balanceOf(row: AccountMove) {
   const currencyId = parseStrictU64(row.currencyId ?? row.currency_id);
   const value = row.amountResidual ?? row.amount_residual;
-  if (!currencyId || (typeof value !== 'number' && typeof value !== 'string'))
+  if (
+    !currencyId ||
+    (typeof value !== 'number' &&
+      (typeof value !== 'string' || !/^\d+(?:\.\d+)?$/.test(value))) ||
+    !Number.isFinite(Number(value)) ||
+    Number(value) < 0
+  )
     return undefined;
   return { currencyId, value };
 }
@@ -141,13 +154,25 @@ export function projectSaleOrderRelatedRecords(
     !scope.companyId ||
     !inScope(order, scope)
   ) {
-    return { records: [], edges: [] };
+    return { records: [], edges: [], handoffs: { pickings: [], invoices: [] } };
   }
 
   const pickings = scopedRecords(sources.pickings, scope);
   const returns = scopedRecords(sources.returns, scope);
   const moves = scopedRecords(sources.moves, scope);
   const payments = scopedRecords(sources.payments, scope);
+  // A dropped invoice must never turn a verified subset into an order-wide balance.
+  const incompleteInvoices = sources.moves.some((row) => {
+    if (
+      parseStrictU64(row.saleOrderId ?? row.sale_order_id) !== orderId ||
+      !inScope(row, scope) ||
+      !activeRecord(row)
+    )
+      return false;
+    const type = stateName(row.moveType ?? row.move_type);
+    const id = parseStrictU64(row.id);
+    return !type || (type === 'outinvoice' && (!id || !moves.has(id)));
+  });
   const handoffs = orderHandoffs(
     orderId,
     scope,
@@ -260,6 +285,86 @@ export function projectSaleOrderRelatedRecords(
   return {
     records: [...records.values()],
     edges,
-    paymentNotice: paymentHandoffs.paymentNotice,
+    handoffs: { ...handoffs, ...paymentHandoffs },
+    incompleteInvoices,
   };
+}
+
+/** Prefer a verified exception over a raw count. Never choose between multiple possible targets. */
+export function saleOrderFlowSummary(
+  graph: RelatedRecords,
+  currencies: readonly KpiMoneyRow[],
+  locale?: string,
+) {
+  const { pickings, invoices } = graph.handoffs;
+  const backorderIds = new Set(
+    graph.edges
+      .filter((edge) => edge.relation === 'backorder')
+      .map((edge) => edge.target),
+  );
+  const pending = pickings.filter(({ state }) =>
+    ['waiting', 'confirmed', 'assigned'].includes(state),
+  );
+  const backorders = pending.filter(({ id }) =>
+    backorderIds.has(nodeId('delivery', id)),
+  );
+  const deliveries = backorders.length
+    ? backorders
+    : pending.length
+      ? pending
+      : pickings;
+  const deliveryKind = backorders.length
+    ? 'backorder'
+    : pending.length
+      ? 'pending'
+      : pickings.every(({ state }) => state === 'done')
+        ? 'delivered'
+        : 'delivery';
+
+  const linked = graph.records.filter(({ kind }) => kind === 'invoice');
+  const verified =
+    !graph.incompleteInvoices &&
+    linked.length > 0 &&
+    !invoices.some(
+      ({ paymentState, residual }) =>
+        residual > 0 && ['paid', 'reversed'].includes(paymentState),
+    ) &&
+    linked.every(
+      ({ state, openBalance }) =>
+        state === 'posted' &&
+        openBalance != null &&
+        openBalance.currencyId === linked[0]?.openBalance?.currencyId,
+    );
+  const due = verified
+    ? linked.filter((row) => Number(row.openBalance?.value) > 0)
+    : [];
+  const amount = due.length
+    ? kpiMoneySummary({
+        rows: due.map(({ openBalance }) => ({
+          value: openBalance?.value,
+          currencyId: openBalance?.currencyId,
+        })),
+        rowsState: { status: 'ready' },
+        currenciesState: { status: 'ready' },
+        currencies,
+        amount: (row) => row.value,
+        currencyId: (row) => row.currencyId,
+        locale,
+      }).value
+    : null;
+  const paid =
+    verified &&
+    !due.length &&
+    invoices.every(({ paymentState }) => paymentState === 'paid');
+  const targets = graph.incompleteInvoices ? [] : amount ? due : linked;
+  return {
+    deliveryKind,
+    deliveryCount: deliveries.length,
+    deliveryId:
+      deliveries.length === 1 ? nodeId('delivery', deliveries[0]!.id) : null,
+    invoiceId: targets.length === 1 ? targets[0]!.id : null,
+    invoiceCount: graph.incompleteInvoices ? 0 : linked.length,
+    outstanding: amount,
+    paid,
+  } as const;
 }

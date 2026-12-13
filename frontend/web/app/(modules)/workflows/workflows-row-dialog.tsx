@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { AskAboutWorkspaceRecord } from "../../../components/ask-about-record-button"
 import Link from "next/link"
 import type { TFunction } from "i18next"
 import type { JsonObject } from "@lumiere/api-client/json-object"
@@ -293,6 +294,11 @@ export function WorkflowsRowDialog({
         </ErpModalHeader>
 
         <ErpModalBody className="text-sm" data-testid={`workflow-row-dialog-${tabId}`}>
+          {tabId === "versions" && (
+            <AskAboutWorkspaceRecord actionKey="workflows.version.open"
+              companyId={Object.hasOwn(row, "companyId") ? row.companyId : row.company_id}
+              recordId={row.id} label={String(row.name ?? "")} closeRecord={() => onOpenChange(false)} />
+          )}
           {error ? (
             <p
               className="rounded border border-destructive/40 bg-destructive/5 px-3 py-2 text-destructive"
@@ -329,33 +335,20 @@ export function WorkflowsRowDialog({
                   {description}
                 </p>
               ) : null}
-              <details
-                open={diagramOpen}
-                className="rounded border p-3"
-                onToggle={(event) => setDiagramOpen(event.currentTarget.open)}
-              >
-                <summary className="cursor-pointer font-medium" data-testid="workflow-version-diagram-toggle">
-                  {t("workflows.diagram.title", { defaultValue: "Diagram" })}
-                </summary>
-                {diagramOpen ? (
-                  <div className="mt-3">
-                    {simulation && simulation.revision !== draftRevision ? (
-                      <p role="status" className="mb-2 text-sm text-muted-foreground">
-                        {t("workflows.diagram.outdatedTrace")}
-                      </p>
-                    ) : null}
-                    <WorkflowVersionDiagram
-                      traceScope={traceScope}
-                      versionId={id}
-                      workflowNodes={workflowNodes}
-                      workflowEdges={workflowEdges}
-                      state={diagramState}
-                      simulation={canReadWorkflows && simulation?.revision === draftRevision ? simulation : null}
-                      t={t}
-                    />
-                  </div>
-                ) : null}
-              </details>
+              {canReadWorkflows && (
+                <WorkflowVersionDiagram
+                  traceScope={traceScope}
+                  versionId={id}
+                  workflowNodes={workflowNodes}
+                  workflowEdges={workflowEdges}
+                  state={diagramState}
+                  simulation={simulation?.revision === draftRevision ? simulation : null}
+                  outdated={!!simulation && simulation.revision !== draftRevision}
+                  expanded={diagramOpen}
+                  onExpandedChange={setDiagramOpen}
+                  t={t}
+                />
+              )}
               {isPublished &&
               canStartWorkflow &&
               operatingCompanyId != null &&

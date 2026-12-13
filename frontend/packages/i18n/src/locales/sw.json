@@ -90,7 +90,7 @@
         },
         "distributor": {
           "exception": {
-            "open": "Angalia tatizo la uwasilishaji wa agizo #{{id}}",
+            "open": "Kagua agizo #{{id}} katika Usambazaji",
             "list": "Angalia matatizo ya uwasilishaji"
           }
         },
@@ -385,7 +385,7 @@
     "expanded": "Imepanuliwa",
     "compact": "Imebanwa",
     "comfortable": "Nafasi kubwa",
-    "density": "Msongamano wa jedwali",
+    "density": "Msongamano wa eneo la kazi",
     "light": "Mwanga",
     "dark": "Giza",
     "system": "Mfumo",
@@ -430,6 +430,7 @@
     }
   },
   "common": {
+    "continue": "Endelea",
     "importMenu": "Ingiza",
     "clearSearch": "Futa utafutaji",
     "name": "Jina",
@@ -640,6 +641,8 @@
     "overview": "Muhtasari",
     "remove": "Ondoa",
     "entityView": {
+      "recordLeftList": "Rekodi ya awali haipo tena kwenye orodha hii.",
+      "loadedRecordCount": "Rekodi {{shown}} kati ya {{total}} zilizopakiwa",
       "mixedCurrencies": "Kikundi hiki kina sarafu tofauti, kwa hiyo jumla moja haionyeshwi.",
       "inlineEdit": {
         "edit": "Hariri {{label}}",
@@ -811,6 +814,10 @@
       "apply": "Tumia mapendekezo"
     },
     "listToolbar": {
+      "filters": "Vichujio",
+      "more": "Zaidi",
+      "clearSelection": "Ondoa uteuzi",
+      "selected": "Zilizochaguliwa · {{count}}",
       "viewSettings": "Mipangilio ya mwonekano"
     },
     "restore": "Rejesha",
@@ -1751,7 +1758,9 @@
           "Closed": "Imefungwa"
         },
         "actions": {
-          "closeSelected": "Funga kipindi"
+          "closeSelected": "Funga kipindi",
+          "reopen": "Fungua tena kipindi",
+          "confirmReopen": "Kufungua tena kipindi cha {{period}} kunaruhusu miamala mipya. Uamuzi wako utarekodiwa."
         }
       }
     },
@@ -5606,6 +5615,7 @@
     }
   },
   "financeReview": {
+    "workspaceDensity": "Tumia mpangilio wa eneo la kazi",
     "compare": "Linganisha",
     "currency": "Sarafu",
     "receipt": "Risiti",
@@ -5654,6 +5664,10 @@
     "addBelowNamed": "Ongeza wijeti chini ya {{title}}"
   },
   "inventory": {
+    "products": {
+      "searchPlaceholder": "Jina au SKU",
+      "unitLabel": "Kipimo"
+    },
     "warehouseSetup": {
       "title": "Usanidi wa maghala",
       "denied": "Huna ruhusa ya kuona maghala au maeneo ya kuhifadhi bidhaa yanayohitajika kwa usanidi.",
@@ -5925,6 +5939,35 @@
       "readFailed": "Imeshindikana kupakia kaunta au vipindi. Kagua ruhusa zako kisha upakie upya.",
       "askManager": "Mwombe msimamizi akusaidie kusanidi kaunta au kufungua kipindi.",
       "reviewSetup": "Kagua vipindi vilivyopo katika Usimamizi kabla ya kufungua kingine."
+    },
+    "payment": {
+      "additionalMethods": "Njia nyingine za malipo",
+      "split": "Gawanya malipo",
+      "remaining": "Salio",
+      "invalid": "Kagua desimali za sarafu. Ziada inaruhusiwa kwa pesa taslimu pekee.",
+      "confirmExternal": "Nimepokea malipo yote yasiyo ya pesa taslimu.",
+      "pendingOrder": "Thibitisha mauzo ya {{amount}} kabla ya kupokea malipo mengine.",
+      "checkReceipt": "Kagua risiti",
+      "retry": "Jaribu mauzo yale yale tena",
+      "postReceipts": "Rekodi mauzo na marejesho kwenye hesabu na stoo wakati wa malipo",
+      "integrated": "Kurekodi malipo husasisha stoo na maingizo ya uhasibu.",
+      "standalone": "Kaunta hii hurekodi risiti tu. Stoo na uhasibu hushughulikiwa kando."
+    },
+    "refund": {
+      "title": "Rekodi marejesho",
+      "changed": "Marejesho yamebadilika. Fungua risiti tena ili ukague.",
+      "unverified": "Hakuna risiti ya marejesho iliyothibitishwa. Kagua kaunta kabla ya kujaribu tena.",
+      "explain": "Risiti #{{id}}. Chagua idadi kamili. Bidhaa zilizorejeshwa zitarudi kwenye stoo. Hakuna pesa zitakazotumwa hapa.",
+      "saved": "Marejesho yamerekodiwa kwenye risiti {{ticket}}.",
+      "storage": "Hifadhi ya kurejesha taarifa haipatikani. Kagua zamu kabla ya kuendelea.",
+      "unavailable": "Hakuna bidhaa zilizothibitishwa zinazoweza kurejeshwa ndani ya siku 30 tangu mauzo.",
+      "session": "Fungua zamu moja kwenye kaunta ya mauzo haya.",
+      "remaining": "{{left}} zinaweza kurejeshwa",
+      "total": "Jumla ya marejesho",
+      "confirm": "Nimekagua bidhaa zilizorejeshwa na kiasi kilichorudishwa kwa kila njia ya malipo.",
+      "pending": "Kagua risiti iliyohifadhiwa kwanza. Usimrudishie mteja pesa tena.",
+      "retry": "Jaribu kurekodi marejesho haya tena",
+      "record": "Rekodi marejesho"
     }
   },
   "manufacturing": {
@@ -5936,7 +5979,10 @@
         "required": "Inayohitajika",
         "available": "Iliyopo",
         "shortage": "Upungufu",
-        "unknown": "Akiba haijathibitishwa"
+        "unknown": "Akiba haijathibitishwa",
+        "reserve": "Tenga vifaa",
+        "reserved": "Vifaa vimetengwa kwa agizo hili. Ukilighairi, vifaa ambavyo havijatumika vitaachiliwa.",
+        "recheck": "Utengaji haujathibitishwa. Pakia tena agizo kabla ya kuendelea."
       }
     }
   },

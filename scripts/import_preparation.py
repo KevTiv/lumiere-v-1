@@ -49,6 +49,20 @@ def field_key(value: Any) -> str:
 
 # Deliberately excludes IDs, money, quantities, dates, status and approval fields.
 # Localized numbers/dates have their own strict rules; aliases never convert units.
+# Explicit recipe destinations. Never classify historical or payroll files
+# by filename or a few matching headers.
+SUBMITTED_REQUIRED = {
+    "mrp_workcenter": ["name", "capacity", "active"],
+    "mrp_bom": ["product_id", "product_qty", "product_uom_id"],
+    "mrp_production": ["product_id", "product_qty", "product_uom_id", "warehouse_id", "location_src_id", "location_dest_id", "picking_type_id", "date_planned_start", "date_planned_finished"],
+    "project_project": ["name", "currency_id"],
+    "project_task": ["name", "project_id"],
+    "project_timesheet": ["project_id", "employee_id", "date", "unit_amount", "currency_id"],
+    "hr_contract": ["name", "employee_id", "date_start", "wage", "currency_id"],
+    "hr_leave": ["employee_id", "leave_type_id", "date_from", "date_to", "number_of_days"],
+    "hr_payslip": ["employee_id", "struct_id", "date_from", "date_to", "basic_wage", "gross_wage", "net_wage"],
+}
+
 TEXT_RULE_FIELDS = frozenset({
     "name", "description", "internal_reference", "barcode", "first_name", "last_name",
     "title", "email", "email_secondary", "phone", "mobile", "fax", "website", "street",
@@ -259,7 +273,7 @@ def parse_section(value: Any) -> Section:
     if not header < first <= last:
         raise PreparationError("A section needs a header before its ordered data records.")
     target = row["targetEntity"]
-    if not isinstance(target, str) or target not in {"product", "contact", "stock_location", "source_observation", "farm_event"}:
+    if not isinstance(target, str) or target not in {*SUBMITTED_REQUIRED, "product", "contact", "stock_location", "source_observation", "farm_event"}:
         raise PreparationError("This destination requires a registered preparation contract.")
     headers = row["expectedHeaders"]
     if (not isinstance(headers, list) or not 1 <= len(headers) <= 200

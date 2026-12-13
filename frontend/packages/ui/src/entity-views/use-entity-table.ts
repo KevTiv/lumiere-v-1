@@ -34,6 +34,8 @@ export interface UseEntityTableOptions {
   defaultSorting?: SortingState
   /** Validated return state, applied only when this table owner mounts. */
   initialSorting?: SortingState
+  /** Optional route-controlled sort, validated against the visible sortable columns. */
+  routeSorting?: { value: SortingState; onChange: (sorting: SortingState) => void }
   /** One-based return page. Other callers retain the first-page default. */
   initialPage?: number
   /**
@@ -67,13 +69,15 @@ export function useEntityTable({
   filters,
   defaultSorting,
   initialSorting,
+  routeSorting,
   initialPage = 1,
   groupBy = null,
 }: UseEntityTableOptions) {
-  const [userSorting, setUserSorting] = useState<SortingState>(() => {
+  const [localSorting, setUserSorting] = useState<SortingState>(() => {
     const keys = new Set([rowKey, ...columns.map((column) => column.key)])
     return (initialSorting ?? []).filter((sort) => keys.has(sort.id) && typeof sort.desc === "boolean")
   })
+  const userSorting = routeSorting?.value ?? localSorting
   const [pageIndex, setPageIndex] = useState(() => Number.isSafeInteger(initialPage) && initialPage > 0 ? initialPage - 1 : 0)
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
 
@@ -125,11 +129,15 @@ export function useEntityTable({
   const onSortingChange = useCallback<OnChangeFn<SortingState>>((updater) => {
     // The default order is not a user choice: toggling is computed against what is on screen, and
     // only the result is remembered.
+    if (routeSorting) {
+      routeSorting.onChange(typeof updater === "function" ? updater(sorting) : updater)
+      return
+    }
     setUserSorting((previous) => {
       const shown = previous.length > 0 ? previous : fallbackSorting
       return typeof updater === "function" ? updater(shown) : updater
     })
-  }, [fallbackSorting])
+  }, [fallbackSorting, routeSorting, sorting])
 
   const onPaginationChange = useCallback<OnChangeFn<PaginationState>>(
     (updater) => {

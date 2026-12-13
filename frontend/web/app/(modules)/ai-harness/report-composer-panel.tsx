@@ -128,13 +128,13 @@ export function ReportComposerPanel({
     }} />
   }
   if (!reportOptions.length) {
-    return <p role="status" className="rounded-md border p-4 text-sm">
+    return <p role="status" className="rounded-md border p-(--panel-padding) text-sm">
       {t("aiHarness.reportComposer.catalogEmpty", { defaultValue: "No reports are available for composition." })}
     </p>
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <h2 className="text-xl font-semibold tracking-tight">
@@ -157,7 +157,7 @@ export function ReportComposerPanel({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <FieldGroup className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] items-start gap-4">
+          <FieldGroup className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] items-start gap-(--section-gap)">
             <Field>
               <FieldLabel htmlFor="report-composer-company">{t("aiHarness.reportComposer.companyLabel")}</FieldLabel>
               <Select
@@ -269,7 +269,7 @@ function ReportComposerResultView({ result }: { result: ReportComposerResult }) 
     result.summaryVerification.outcome === "blocked"
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-(--section-gap)">
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
@@ -279,7 +279,7 @@ function ReportComposerResultView({ result }: { result: ReportComposerResult }) 
             </CardTitle>
           </div>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <CardContent className="flex flex-col gap-(--section-gap)">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={decisionBadgeVariant(decision.outcome)}>
               {policyOutcomeLabel(t, decision.outcome)}
@@ -369,7 +369,7 @@ function ReportComposerResultView({ result }: { result: ReportComposerResult }) 
 
 function ReportComposerPanelSkeleton() {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-(--section-gap)">
       <Skeleton className="h-8 w-64" />
       <Skeleton className="h-24 w-full" />
       <Skeleton className="h-48 w-full" />

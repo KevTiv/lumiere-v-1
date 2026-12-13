@@ -153,9 +153,16 @@ test("preparing a named workbook resolves exactly one scoped original and return
   assert.match(ambiguous.content, /Choose the workbook/)
   assert.equal(prepared, 1)
   page.hasMore = false
+  page.workbooks.push({id:"f".repeat(32), name:"Daily Orders", revision:3})
+  assert.match((await prepareAssistantWorkbook(selector!, scope)).content, /Choose the workbook/)
+  assert.equal(prepared, 1)
+  page.workbooks.pop()
   page.companyId = "9"
   await assert.rejects(prepareAssistantWorkbook(selector!, scope), /scope changed/)
   assert.equal(prepared, 1)
+  page.companyId = "7"
+  page.workbooks[0]!.revision = 4
+  await assert.rejects(prepareAssistantWorkbook(selector!, scope), /does not match/)
   review.sourceSha256 = "e".repeat(64)
   await assert.rejects(prepareAssistantWorkbook({ id: book }, scope), /does not match/)
 })

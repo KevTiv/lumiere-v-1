@@ -6,7 +6,7 @@ import { OperationalPageComposition } from "../../../components/operational-page
 
 import dynamic from "next/dynamic"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useCallback, useMemo, useState } from "react"
 import { useErpSession } from "@lumiere/erp-session"
 import { useTranslation } from "@lumiere/i18n"
@@ -31,7 +31,8 @@ import { fleetVehicleRowsToSelectOptions } from "@/lib/form-lookup"
 import { hasValidOrganizationId } from "@/lib/org-scoped"
 import { useMapModuleSubscription } from "@/lib/module-subscription-hooks"
 import { fleetCompanyRows, fleetPosition } from "../fleet/fleet-workspace"
-import { mapRecords } from "./map-records"
+import { selectedMapLayer } from "@/lib/specialist-navigation"
+import { mapRecords, type MapRecord } from "./map-records"
 
 // SSR-safe: import directly from file, not the barrel (leaflet needs browser APIs)
 const MapView = dynamic(
@@ -115,6 +116,7 @@ export function MapClient({ organizationId }: MapClientProps) {
   const { identity, activeCompanyReady, activeCompanyId } = useErpSession()
   const { t } = useTranslation()
   const { permissionsReady, checkPermission } = useRBAC()
+  const requestedLayer = useSearchParams().get("layer")
 
   if (!hasValidOrganizationId(organizationId)) return <MissingOrganization />
   if (!activeCompanyReady || !permissionsReady) {
@@ -127,22 +129,25 @@ export function MapClient({ organizationId }: MapClientProps) {
     return <p role="status">{t("map.fleet.companyRequired")}</p>
   }
   const scope = { identity, organizationId: BigInt(organizationId), companyId: BigInt(activeCompanyId) }
-  return <MapClientLoaded key={`${identity}:${organizationId}:${activeCompanyId}`} scope={scope} />
+  const layer = selectedMapLayer(requestedLayer, (resource) => checkPermission(resource, "read").allowed)
+  if (requestedLayer && !layer) return <p role="status">{t("map.layersDenied")}</p>
+  return <MapClientLoaded key={[identity, organizationId, activeCompanyId, layer].join(":")} scope={scope} layer={layer} />
 }
 
-function MapClientLoaded({ scope }: { scope: MapQueryScope }) {
+function MapClientLoaded({ scope, layer }: { scope: MapQueryScope; layer: MapRecord["layer"] | null }) {
   useMapModuleSubscription()
   const { organizationId: orgId, companyId } = scope
   const { t } = useTranslation()
   const { checkPermission } = useRBAC()
   const router = useRouter()
   const [visibleLayers, setVisibleLayers] = useState<Set<string>>(
-    () => new Set(layers.filter((layer) => layer.defaultVisible !== false).map((layer) => layer.id))
+    () => new Set(layer ? [layer] : layers.filter((item) => item.defaultVisible !== false).map((item) => item.id))
   )
   const { target: compositionTarget, slot: compositionSlot } = usePageCompositionActionSlot()
-  const canReadFleet = checkPermission("module:fleet", "read").allowed
-  const canReadPos = checkPermission("module:pos", "read").allowed
-  const canReadWarehouse = checkPermission("module:inventory", "read").allowed
+  const canRead = (resource: string) => checkPermission(resource, "read").allowed
+  const canReadFleet = !!selectedMapLayer("vehicle", canRead)
+  const canReadPos = !!selectedMapLayer("pos", canRead)
+  const canReadWarehouse = !!selectedMapLayer("warehouse", canRead)
   const canCreateVehicle = canReadFleet && checkPermission("fleet_vehicle", "create").allowed
   const canUpdatePosition = canReadFleet && checkPermission("fleet_vehicle", "update").allowed
   const vehiclesQuery = useFleetVehicles(scope, canReadFleet)

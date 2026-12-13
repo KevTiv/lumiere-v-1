@@ -19,6 +19,8 @@ import { canUseModuleData, mergeModuleStates, moduleCollection, moduleQueryState
 import { CompanyModuleInsights } from "../../../components/module-insights"
 import { withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
 import { useRouter } from "next/navigation"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { ExpensePatternsPanel } from "./expense-patterns-panel"
 import { ExpensesInboxPanel } from "./expenses-inbox-panel"
 import { useExpenseReportDecision } from "./expense-report-decision"
 import { companyWorkflowRows, eligibleExpenseReports, reportCurrencyTotals, workflowOptions } from "./expense-workflow-model"
@@ -597,15 +599,46 @@ function ExpensesClientLoaded({
     router, orgId, operatingCompanyId,
   ])
 
+  const expenseInsights = useMemo(() => {
+    if (operatingCompanyId <= 0n || expensesRead.state.status !== "ready" ||
+      permissionsReady !== true || !checkPermission("hr_expense", "read").allowed) return []
+    return [
+      createPageContentSection({
+        id: "expense-pattern-review",
+        title: t("operationalWorkspaces.p1.expenseReview", { defaultValue: "Review expense patterns" }),
+        shortcut: t("operationalWorkspaces.p1.expenseShortcut", { defaultValue: "Review expenses" }),
+        content: (
+          <ExpensePatternsPanel
+            orgId={orgId}
+            companyId={operatingCompanyId}
+            rows={expensesRaw}
+            employees={moduleQueryState(employeesQuery).status === "ready" && checkPermission("hr_employee", "read").allowed && checkPermission("hr_department", "read").allowed ? employees : []}
+            currencies={moduleQueryState(currenciesQuery).status === "ready" ? currencies : []}
+            locale={locale}
+            onReview={(id) => {
+              const row = expenses.find((expense) => String(expense.id) === id)
+              if (row && companyWorkflowRows([row], orgId, operatingCompanyId).length) setRowAction({ tabId: "expenses", row })
+            }}
+          />
+        ),
+      }),
+    ]
+  }, [expensesRead.state.status, permissionsReady, checkPermission, expensesRaw, expenses,
+    orgId, operatingCompanyId, employeesQuery, employees, currenciesQuery, currencies, locale, t])
+
   const config = useMemo(
     () =>
       ({
         ...moduleConfig,
         tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
+          if (tab.type === "dashboard") {
+            return { ...tab, insightSections: [...(tab.insightSections ?? []), ...expenseInsights] }
+          }
           if (tab.id === "expenses" && tab.entityConfig) {
             return {
               ...tab,
               createForm: expenseFormConfig,
+              insightSections: [...(tab.insightSections ?? []), ...expenseInsights],
               entityConfig: withInlineEdits(
                 addCsvToolbar(tab.entityConfig, [
                   {
@@ -771,7 +804,7 @@ function ExpensesClientLoaded({
             defaultValue: "Capture receipts and review retained expense saves",
           }),
           customContent: (
-            <div className="space-y-6">
+            <div className="space-y-(--group-gap)">
               <ExpensesCapturePanel organizationId={organizationId} />
             </div>
           ),
@@ -780,12 +813,13 @@ function ExpensesClientLoaded({
           customContent: <ExpensesOpsPanel organizationId={organizationId} section="cards" />,
         }, {
           id: "expense-settings", label: t("expenses.workflowUi.settings"), type: "custom" as const,
-          customContent: <div className="space-y-6"><ExpensesOpsPanel organizationId={organizationId} section="rates" /><ExpensesAdminPanel organizationId={organizationId} /></div>,
+          customContent: <div className="space-y-(--group-gap)"><ExpensesOpsPanel organizationId={organizationId} section="rates" /><ExpensesAdminPanel organizationId={organizationId} /></div>,
         }),
       }) as ModuleConfig,
     [
       liveSections,
       moduleConfig,
+      expenseInsights,
       expenseFormConfig,
       expenseSheetFormConfig,
       t,

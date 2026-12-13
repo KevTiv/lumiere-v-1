@@ -57,7 +57,7 @@ export function AiHarnessClient({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <DashboardHeader title={t("aiHarness.title")} description={t("aiHarness.description")} />
-      <Tabs value={tab} onValueChange={setTab} className="flex min-w-0 flex-col gap-4">
+      <Tabs value={tab} onValueChange={setTab} className="flex min-w-0 flex-col gap-(--section-gap)">
         <WorkspaceNav
           moduleId="ai-harness"
           tabs={tabs}
@@ -128,7 +128,7 @@ export function AiHarnessClient({
 export function CompanyDataError({ status, message }: { status: string; message: string }) {
   const { t } = useTranslation()
   return (
-    <main className="p-6" role="alert">
+    <main className="p-(--group-gap)" role="alert">
       {t("aiHarness.companyDataError", { status, message })}
     </main>
   )

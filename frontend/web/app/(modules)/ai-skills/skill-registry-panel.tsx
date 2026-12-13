@@ -315,7 +315,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
         </p>
       </div>
 
-      <div className="flex flex-col gap-6 p-4">
+      <div className="flex flex-col gap-(--group-gap) p-4">
         {skills.length > 0 ? <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted-foreground">{t("aiSkills.registry.fields.skill")}</span>

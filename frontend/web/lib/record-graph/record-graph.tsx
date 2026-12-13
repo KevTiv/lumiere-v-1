@@ -1,7 +1,8 @@
 "use client";
 
+import { useGraphView } from "./use-graph-view";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefCallback } from "react";
 import { useTranslation } from "@lumiere/i18n";
 import { Button } from "@lumiere/ui/components/button";
 import { cn } from "@lumiere/ui/lib/utils";
@@ -21,7 +22,13 @@ const RecordGraphCanvas = dynamic(() => import("./record-graph-canvas"), {
   loading: () => <GraphLoading />,
 });
 
-type GraphView = "diagram" | "list";
+export type GraphView = "diagram" | "list";
+
+interface ViewProps extends RecordGraphProps {
+  preferredView?: GraphView;
+  onViewChange?: (view: GraphView) => void;
+  nodeButtonRef?: RefCallback<HTMLButtonElement>;
+}
 
 function GraphLoading() {
   const { t } = useTranslation();
@@ -48,12 +55,16 @@ export function RecordGraph({
   selectedEdgeId,
   onSelectNode,
   onSelectEdge,
-}: RecordGraphProps) {
+  preferredView,
+  onViewChange,
+  nodeButtonRef,
+}: ViewProps) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLElement>(null);
-  const [wide, setWide] = useState(false);
-  const [preferredView, setPreferredView] = useState<GraphView>();
-  const view = preferredView ?? (wide ? "diagram" : "list");
+  const [defaultView, setDefaultView] = useState<GraphView>();
+  const [localView, setLocalView] = useGraphView(!onViewChange);
+  const view = preferredView ?? localView ?? defaultView;
+  const chooseView = onViewChange ?? setLocalView;
   const graph = useMemo(
     () => getVisibleRecordGraph(nodes, edges),
     [nodes, edges],
@@ -62,7 +73,8 @@ export function RecordGraph({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const updateWidth = () => setWide(container.clientWidth >= 560);
+    const updateWidth = () =>
+      setDefaultView(container.clientWidth >= 560 ? "diagram" : "list");
     updateWidth();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(updateWidth);
@@ -93,7 +105,7 @@ export function RecordGraph({
               size="sm"
               variant={view === "diagram" ? "secondary" : "ghost"}
               aria-pressed={view === "diagram"}
-              onClick={() => setPreferredView("diagram")}
+              onClick={() => chooseView("diagram")}
             >
               {t("recordGraph.diagram")}
             </Button>
@@ -102,16 +114,19 @@ export function RecordGraph({
               size="sm"
               variant={view === "list" ? "secondary" : "ghost"}
               aria-pressed={view === "list"}
-              onClick={() => setPreferredView("list")}
+              onClick={() => chooseView("list")}
             >
               {t("recordGraph.list")}
             </Button>
           </div>
-          {view === "diagram" ? (
+          {!view ? (
+            <GraphLoading />
+          ) : view === "diagram" ? (
             <RecordGraphCanvas
               ariaLabel={ariaLabel}
               nodes={nodes}
-              edges={graph.edges}
+              graph={graph}
+              nodeButtonRef={nodeButtonRef}
               selectedNodeId={selectedNodeId}
               selectedEdgeId={selectedEdgeId}
               onSelectNode={onSelectNode}
@@ -136,6 +151,8 @@ export function RecordGraph({
                       {onSelectNode ? (
                         <button
                           type="button"
+                          value={node.id}
+                          ref={nodeButtonRef}
                           aria-pressed={node.id === selectedNodeId}
                           onClick={() => onSelectNode(node.id)}
                           className={cn(listItemClass, listButtonClass)}

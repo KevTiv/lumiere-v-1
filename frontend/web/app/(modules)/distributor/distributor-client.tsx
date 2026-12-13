@@ -50,7 +50,7 @@ export function DistributorClient() {
 
   return (
     <main
-      className="flex w-full min-w-0 flex-col gap-4 p-4 md:p-6"
+      className="flex w-full min-w-0 flex-col gap-(--section-gap) p-(--panel-padding) md:p-(--group-gap)"
       data-testid="module-view-distributor"
       data-hydrated={packReady ? "true" : "false"}
     >
@@ -60,7 +60,7 @@ export function DistributorClient() {
         description={t("distributor.description")}
       />
       <OperationalPageComposition moduleId="distributor" title={t("distributor.title")} actionTarget={compositionTarget}>
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-(--section-gap)">
           {!activeCompanyReady || (hasCompany && packRead.state.status === "loading") ? (
             <Skeleton className="h-24 w-full" aria-label={t("distributor.loading")} />
           ) : !hasCompany ? (

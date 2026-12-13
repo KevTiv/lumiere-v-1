@@ -21,6 +21,8 @@ interface WarehouseViewerProps {
   slots: StorageSlot[]
   items: StockItem[]
   warehouseName?: string
+  /** Start on the plan when navigating from a known stock location. */
+  initialFloorLocationId?: string
   warehouseDimensions?: { width: number; height: number; depth: number }
   lowStockLocationIds?: ReadonlySet<string>
   getLotAction?: (itemId: string) => (() => void) | undefined
@@ -35,6 +37,7 @@ export function WarehouseViewer({
   slots,
   items,
   warehouseName,
+  initialFloorLocationId,
   warehouseDimensions,
   lowStockLocationIds,
   getLotAction,
@@ -43,7 +46,7 @@ export function WarehouseViewer({
   onRemoveItem,
 }: WarehouseViewerProps) {
   const { t } = useTranslation()
-  const [view, setView] = useState<'3d' | 'floor'>('3d')
+  const [view, setView] = useState<'3d' | 'floor'>(initialFloorLocationId ? 'floor' : '3d')
   const controlsRef = useRef<OrbitControlsType | null>(null)
 
   const flyToItem = useCallback(
@@ -102,6 +105,7 @@ export function WarehouseViewer({
       zones={zones}
       slots={slots}
       items={items}
+      initialSlotId={initialFloorLocationId ? slots.find(slot => slot.locationId === initialFloorLocationId)?.id : undefined}
       onMoveItem={onMoveItem}
       onUpdateQuantity={onUpdateQuantity}
       onRemoveItem={onRemoveItem}

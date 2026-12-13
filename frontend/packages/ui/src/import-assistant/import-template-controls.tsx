@@ -84,7 +84,7 @@ export function ImportTemplateControls({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-auto min-h-9 min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]"
+                className="h-auto min-h-(--control-height) min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]"
                 onClick={onDeleteTemplate}
                 disabled={isDeleting}
               >
@@ -111,7 +111,7 @@ export function ImportTemplateControls({
             <Button
               type="button"
               variant="secondary"
-              className="h-auto min-h-9 min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]"
+              className="h-auto min-h-(--control-height) min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]"
               onClick={onSaveTemplate}
               disabled={isSaving || !saveName.trim()}
             >

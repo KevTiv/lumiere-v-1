@@ -2,6 +2,7 @@
 
 import { Fragment, useState, useRef, useEffect, useCallback, useId, type SetStateAction } from "react"
 import { cn } from "@/lib/utils"
+import { workspaceStyles } from "../lib/workspace-styles"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -1033,7 +1034,7 @@ function AIChatConversation({
       )}
     >
       {draggingFiles ? <div className="pointer-events-none absolute inset-2 z-50 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/95 p-6 text-center text-sm" role="status">{t("aiChat.import.dropFiles", { defaultValue: "Drop CSV or XLSX files to attach them" })}</div> : null}
-      <header className={cn("flex h-14 shrink-0 items-center justify-between gap-3 px-4", !docked && "border-b border-border")}>
+      <header className={cn("flex min-h-[calc(2rem+var(--group-gap))] shrink-0 items-center justify-between gap-3 px-(--panel-padding)", !docked && "border-b border-border")}>
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-lg">
             <Sparkles className="size-4 text-foreground" aria-hidden="true" />
@@ -1044,7 +1045,7 @@ function AIChatConversation({
         </div>
         <div className="flex min-w-0 items-center gap-1.5">
           {history && !modal ? (
-            <Button ref={historyToggleRef} variant="ghost" size="icon" className="size-9 shrink-0"
+            <Button ref={historyToggleRef} variant="ghost" size="icon" className="shrink-0"
               aria-expanded={historyOpen} aria-controls={historyId}
               aria-label={t("aiChat.history.title", { defaultValue: "History" })}
               title={t("aiChat.history.title", { defaultValue: "History" })}
@@ -1053,7 +1054,7 @@ function AIChatConversation({
             </Button>
           ) : null}
           {!docked && !modal && !historyOpen ? (
-            <Button variant="ghost" size="icon" className="hidden size-9 @min-[58rem]/chat-workspace:inline-flex"
+            <Button variant="ghost" size="icon" className="hidden @min-[58rem]/chat-workspace:inline-flex"
               aria-label={contextTitle} aria-expanded={showContext} aria-controls={contextId}
               onClick={() => setContextVisible(visible => !visible)}>
               <SlidersHorizontal className="size-4" aria-hidden="true" />
@@ -1061,7 +1062,7 @@ function AIChatConversation({
           ) : null}
           {!modal ? (
             <Popover>
-              <PopoverTrigger render={<Button variant="ghost" size="icon" className={cn("size-9", !docked && !historyOpen && "@min-[58rem]/chat-workspace:hidden")} />} aria-label={contextTitle}>
+              <PopoverTrigger render={<Button variant="ghost" size="icon" className={cn(!docked && !historyOpen && "@min-[58rem]/chat-workspace:hidden")} />} aria-label={contextTitle}>
                 <SlidersHorizontal className="size-4" aria-hidden="true" />
               </PopoverTrigger>
               <PopoverContent align="end" className="max-h-[70dvh] w-72 max-w-[calc(100vw-2rem)] overflow-auto p-0">
@@ -1074,11 +1075,11 @@ function AIChatConversation({
             <Button variant="ghost" size="icon" onClick={() => {
               onDockToggle()
               inputRef.current?.focus()
-            }} className="size-9 shrink-0" title={dockLabel} aria-label={dockLabel}>
+            }} className="shrink-0" title={dockLabel} aria-label={dockLabel}>
               {docked ? <PanelRightClose className="size-4" /> : <PanelRight className="size-4" />}
             </Button>
           ) : null}
-          <Button variant="ghost" size="icon" onClick={onClose} className="size-9 shrink-0" aria-label={t("common.close")}>
+          <Button variant="ghost" size="icon" onClick={onClose} className="shrink-0" aria-label={t("common.close")}>
             <X className="size-4" />
           </Button>
         </div>
@@ -1097,7 +1098,7 @@ function AIChatConversation({
         ? "hidden @min-[58rem]/chat-workspace:flex"
         : "flex")}>
         {history?.title || history?.actions ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-(--panel-padding) py-2">
             <h3 className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{history.title}</h3>
             {!historyOpen ? history.actions : null}
           </div>
@@ -1109,7 +1110,7 @@ function AIChatConversation({
             setShowJumpToLatest(!atBottom.current)
           }
         }}>
-          <div className="mx-auto w-full max-w-[768px] px-4 py-6 sm:px-6">
+          <div className="mx-auto w-full max-w-[768px] px-(--panel-padding) py-(--group-gap) @min-[40rem]/chat-workspace:px-(--group-gap)">
           {sendError || (turnProjection?.settled && "error" in turnProjection) ? <p role="alert" className="break-words text-sm text-destructive">{t("aiChat.requestFailed", { defaultValue: "The assistant request failed. Review the error and your message before sending again." })}</p> : null}
           {guideError ? <p role="alert" className="mb-4 break-words text-sm text-destructive">{guideError}</p> : null}
           {historySaveFailed ? <p role="alert" className="mb-4 break-words rounded-md border p-3 text-sm">{t("aiChat.historySaveFailed", { defaultValue: "Conversation history may not be available after leaving this page. Your answer is still here. Copy anything you need to keep. This warning does not describe whether a business action completed." })}</p> : null}
@@ -1139,21 +1140,21 @@ function AIChatConversation({
               ) : null}
             </div>
           ) : null}
-          {!history?.unavailable && importTaskContent ? <div className="mb-6 space-y-3" data-testid="erp-ai-chat-import-tasks">{importTaskContent}</div> : null}
+          {!history?.unavailable && importTaskContent ? <div className="mb-(--group-gap) space-y-3" data-testid="erp-ai-chat-import-tasks">{importTaskContent}</div> : null}
           {messages.length === 0 && !pending ? (
               history?.loading || history?.error || readOnly ? null : <div className={cn("flex flex-col justify-center", docked ? "py-8" : "min-h-[48vh] py-12")}>
                 <div className="mb-3 flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   <span className="inline-block size-1.5 rounded-full bg-primary" aria-hidden="true" />
                   {context?.activeView ?? "Your organization"}
                 </div>
-                <h3 className={cn("font-semibold tracking-tight text-foreground", docked ? "text-xl" : "text-3xl sm:text-4xl")}>
+                <h3 className={docked ? "text-base font-semibold leading-6 tracking-tight text-foreground" : workspaceStyles.pageTitle}>
                   What would you like to work on?
                 </h3>
                 <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
                   {config?.welcomeMessage || t("aiChat.emptyState.welcome")}
                 </p>
                 {!docked ? (
-                  <div className="mt-8 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="mt-(--group-gap) grid grid-cols-1 gap-2 @min-[40rem]/chat-workspace:grid-cols-2">
                     {assistantStarterIds(context).map((id) => {
                       const starter = assistantStarters[id]
                       const label = t(`aiChat.starters.${id}.label`, { defaultValue: starter.label })
@@ -1166,7 +1167,7 @@ function AIChatConversation({
                             setInput((current) => current.trim() ? `${current}\n\n${prompt}` : prompt)
                             inputRef.current?.focus()
                           }}
-                          className="flex min-h-11 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="flex min-h-11 items-center gap-3 rounded-(--panel-radius) border border-border bg-card px-(--panel-padding) py-3 text-left text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <span className="shrink-0 text-muted-foreground" aria-hidden="true">{iconMap[starter.icon]}</span>
                           <span>{label}</span>
@@ -1177,7 +1178,7 @@ function AIChatConversation({
                 ) : null}
               </div>
             ) : (
-              <div className="space-y-6 pb-2">
+              <div className="space-y-(--group-gap) pb-2">
                 {messages.map((message) => {
                   const inFlightId = streamingTurnId ?? (turnProjection?.settled === false ? turnProjection.id : null)
                   const streaming = message.role === "assistant" && inFlightId !== null
@@ -1299,7 +1300,7 @@ function AIChatConversation({
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                className="min-h-9 px-2 text-xs"
+                                className="min-h-(--control-height) px-2 text-xs"
                                 disabled={dismissed}
                                 aria-label={t("aiChat.followUp.clearLabel")}
                                 onClick={() => {
@@ -1315,7 +1316,7 @@ function AIChatConversation({
                       })()}
                       {message.role === "assistant" && !provisional && message.sources != null && message.sources.length > 0 && (
                         <details className="group w-full max-w-full text-xs leading-5 text-muted-foreground">
-                          <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-md px-1 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                          <summary className="inline-flex min-h-(--control-height) pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md px-1 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                             <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-open:rotate-90" />
                             {t("aiChat.sources")} <span className="text-muted-foreground">{message.sources.length}</span>
                           </summary>
@@ -1455,7 +1456,7 @@ function AIChatConversation({
                           })}
                         </div>
                       )}
-                      {!provisional ? <div className="flex flex-wrap items-center gap-3 pt-1">
+                      {!provisional ? <div className="flex flex-wrap items-center gap-(--item-padding) pt-1">
                         <span className="text-[11px] text-muted-foreground">
                           {message.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                         </span>
@@ -1570,7 +1571,7 @@ function AIChatConversation({
               </div>
             </div>
           )}
-        <div className="mx-auto w-full max-w-[768px] px-4 sm:px-6">
+        <div className="mx-auto w-full max-w-[768px] px-(--panel-padding) @min-[40rem]/chat-workspace:px-(--group-gap)">
           <div id={skillsId} hidden={!showSkills} className="max-h-[30dvh] overflow-y-auto">
             <ActionSkillList className="mb-3" items={skills.map(skill => ({ ...skill, icon: iconMap[skill.icon ?? ""] ?? <Sparkles className="size-4" /> }))}
               selectedIds={selectedSkillIds} activeId={focusedSkillId} matchingIds={slash ? matchingSkills.map(skill => skill.id) : undefined}
@@ -1681,7 +1682,7 @@ function AIChatConversation({
               placeholder={config?.placeholder || t("aiChat.placeholder")}
               rows={2}
               aria-label="Message Lumière assistant"
-              className="block field-sizing-content min-h-[50px] max-h-[180px] w-full resize-none rounded-none border-0 bg-transparent px-2 pt-2 text-sm leading-6 text-foreground shadow-none placeholder:text-muted-foreground focus:outline-none focus-visible:ring-0 dark:bg-transparent"
+              className="block field-sizing-content min-h-[50px] max-h-[180px] w-full resize-none rounded-none border-0 bg-transparent px-2 pt-2 text-sm leading-6 text-foreground shadow-none pointer-coarse:text-base placeholder:text-muted-foreground focus:outline-none focus-visible:ring-0 dark:bg-transparent"
             />
             <div className="flex min-h-10 items-center justify-between gap-2 ps-2">
               <span className="min-w-0 text-xs text-muted-foreground">
@@ -1690,7 +1691,7 @@ function AIChatConversation({
               {canStopReply || stopping ? (
                 <Button type="button" size="icon" variant="outline"
                   data-testid="erp-ai-chat-stop"
-                  className="size-9 shrink-0 rounded-xl pointer-coarse:size-11"
+                  className="size-9 shrink-0 rounded-(--panel-radius) pointer-coarse:size-11"
                   disabled={stopping}
                   aria-label={t("aiChat.progress.stop", { defaultValue: "Stop reply" })}
                   title={t("aiChat.progress.stop", { defaultValue: "Stop reply" })}
@@ -1704,7 +1705,7 @@ function AIChatConversation({
                   data-testid="erp-ai-chat-send"
                   onClick={() => void handleSend()}
                   disabled={(!input.trim() && selectedSkills.length === 0) || pending || history?.loading || slash !== null}
-                  className="size-9 shrink-0 rounded-xl pointer-coarse:size-11"
+                  className="size-9 shrink-0 rounded-(--panel-radius) pointer-coarse:size-11"
                   aria-label="Send message"
                 >
                   {pending ? <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}
@@ -1719,7 +1720,7 @@ function AIChatConversation({
               <Select value={selectedAgent ?? "default"} onValueChange={onAgentChange}>
                 <SelectTrigger
                   data-testid="erp-ai-chat-agent"
-                  className="h-9 max-w-[12rem] border-transparent bg-transparent text-xs"
+                  className="max-w-[12rem] border-transparent bg-transparent text-xs"
                   aria-label="AI agent"
                 >
                   <SelectValue />
@@ -1742,7 +1743,7 @@ function AIChatConversation({
               >
                 <SelectTrigger
                   data-testid="erp-ai-chat-context"
-                  className="h-9 max-w-[10rem] border-transparent bg-transparent text-xs"
+                  className="max-w-[10rem] border-transparent bg-transparent text-xs"
                   aria-label={t("aiChat.workspace.contextSelect", { defaultValue: "Assistant context" })}
                 >
                   <SelectValue />
@@ -1765,7 +1766,7 @@ function AIChatConversation({
             </div>
           ) : null}
             {config?.enableFileUpload || enableChatAttachments ? (
-              <Button variant="ghost" size="sm" className="h-9 gap-1.5 px-2 text-xs"
+              <Button variant="ghost" size="sm" className="h-(--control-height) gap-1.5 px-2 text-xs"
                 aria-controls={filesId} aria-expanded={showFiles}
                 onClick={() => {
                   if (slash) setDismissedSlash(slashSignature)
@@ -1776,7 +1777,7 @@ function AIChatConversation({
                 {(importFileNames?.length ?? 0) + attachmentFiles.length > 0 ? <span>{(importFileNames?.length ?? 0) + attachmentFiles.length}</span> : null}
               </Button>
             ) : null}
-            <Button variant="ghost" size="sm" className="h-9 gap-1.5 px-2 text-xs"
+            <Button variant="ghost" size="sm" className="h-(--control-height) gap-1.5 px-2 text-xs"
               aria-controls={skillsId} aria-expanded={showSkills}
               onClick={() => {
                 if (slash) setDismissedSlash(slashSignature)
@@ -1786,7 +1787,7 @@ function AIChatConversation({
               {t("aiChat.deck.cards")}
               {selectedSkills.length ? <span>{selectedSkills.length}</span> : null}
             </Button>
-          {config?.guideLibraryHref && safeGuideHref(config.guideLibraryHref) ? <a href={safeGuideHref(config.guideLibraryHref)} className="flex min-h-8 items-center gap-2 text-xs text-primary hover:underline"><BookOpen className="size-3.5" aria-hidden="true" />{t("aiChat.guide.library", { defaultValue: "Saved guides" })}</a> : null}
+          {config?.guideLibraryHref && safeGuideHref(config.guideLibraryHref) ? <a href={safeGuideHref(config.guideLibraryHref)} className="flex min-h-8 items-center gap-2 text-xs text-primary hover:underline pointer-coarse:min-h-11"><BookOpen className="size-3.5" aria-hidden="true" />{t("aiChat.guide.library", { defaultValue: "Saved guides" })}</a> : null}
           </div>
         </div>
         </div>}
@@ -1869,7 +1870,7 @@ function ChatScopeChip({ label, title = label, icon, clearLabel, onClear }: {
       <span className="truncate">{label}</span>
       {onClear ? (
         <button type="button"
-          className="inline-flex size-7 shrink-0 items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:size-9"
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:size-11"
           aria-label={clearLabel} onClick={onClear}>
           <X className="size-3.5" aria-hidden="true" />
         </button>

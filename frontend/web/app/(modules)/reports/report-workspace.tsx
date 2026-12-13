@@ -18,7 +18,7 @@ export function ReportStart({ onGenerate, canGenerate, sourceState, reportTypes 
   children?: ReactNode
 }) {
   const { t } = useTranslation()
-  return <section className="space-y-6" data-testid="report-start">
+  return <section className="space-y-(--group-gap)" data-testid="report-start">
     <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
       <div><h2 className="text-xl font-semibold">{t("reports.workspace.run")}</h2><p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t("reports.workspace.runHint")}</p></div>
     </div>

@@ -958,7 +958,12 @@ fn authorize_reviewed_workflow_import(
         ));
     }
     validate_currency(spec, currency)?;
-    import_read_columns(spec, context.field_access())?;
+    let columns = import_read_columns(spec, context.field_access())?;
+    if supports_submitted_rows(spec.job_table) && !columns.iter().any(|column| column == "id") {
+        return Err(ApiError::Forbidden(
+            "Record IDs must be readable to verify this saved import".into(),
+        ));
+    }
     require_tracked_capability()?;
     Ok(spec)
 }
@@ -985,6 +990,7 @@ pub(crate) async fn read_workflow_import(
         context.actor_identity(),
         request,
         content_sha256,
+        false,
     )
     .await
 }
@@ -997,6 +1003,7 @@ pub(super) async fn read_workflow_import_for_actor(
     submitter: &str,
     request: &WorkflowImportRequest,
     content_sha256: &str,
+    include_submitted_rows: bool,
 ) -> Result<Value, ApiError> {
     validate_request_id(&request.request_id)?;
     let spec = resolve_import_entity(&request.entity)
@@ -1019,7 +1026,11 @@ pub(super) async fn read_workflow_import_for_actor(
         request.company_id,
         currency,
         Some(content_sha256),
-        ReceiptProjection::Standard,
+        if include_submitted_rows {
+            ReceiptProjection::SubmittedRows
+        } else {
+            ReceiptProjection::Standard
+        },
     )
     .await
 }
@@ -1338,6 +1349,72 @@ enum ReceiptProjection {
     SubmittedRows,
 }
 
+pub(super) fn supports_submitted_rows(table: &str) -> bool {
+    matches!(
+        table,
+        "mrp_production"
+            | "mrp_bom"
+            | "mrp_workcenter"
+            | "project_project"
+            | "project_task"
+            | "project_timesheet"
+            | "hr_leave"
+            | "hr_contract"
+            | "hr_payslip"
+    )
+}
+
+/// A submitted-row receipt proves what the job created. Before linking it,
+/// also require the destination to exist for today's viewer in this company.
+pub(super) async fn submitted_destination_visible(
+    context: &TrustedOperationContext,
+    entity: &str,
+    company: u64,
+    record: u64,
+) -> Result<bool, ApiError> {
+    let Some(spec) =
+        resolve_import_entity(entity).filter(|spec| supports_submitted_rows(spec.job_table))
+    else {
+        return Ok(false);
+    };
+    let Some(resource) = spec.read_resource else {
+        return Ok(false);
+    };
+    let access = context.field_access();
+    if !import_read_columns(spec, access)?
+        .iter()
+        .any(|column| column == "id")
+    {
+        return Ok(false);
+    }
+    let org = context.organization_id();
+    match spec.job_table {
+        // These public tables use direct company membership and do not have a
+        // standalone exact-record reader. Read only the identity, never wages.
+        "mrp_workcenter" | "mrp_bom" | "hr_contract" | "hr_payslip" => {
+            let table = spec.job_table;
+            let rows = context.client().query_sql(&format!(
+                "SELECT id, organization_id, company_id FROM {table} WHERE organization_id = {org} AND company_id = {company} AND id = {record} LIMIT 2"
+            )).await.map_err(ApiError::internal)?;
+            Ok(
+                matches!(rows.as_slice(), [row] if row_number(row, "id", "id") == Some(record)
+                && row_number(row, "organization_id", "organizationId") == Some(org)
+                && row_number(row, "company_id", "companyId") == Some(company)),
+            )
+        }
+        _ => Ok(crate::query_exec::execute_authorized_resource_record(
+            context.client(),
+            resource,
+            org,
+            company,
+            record,
+            Some(access),
+        )
+        .await?
+        .is_some()),
+    }
+}
+
 fn can_read_submitted_rows(
     table: &str,
     status: &str,
@@ -1347,18 +1424,7 @@ fn can_read_submitted_rows(
     projection == ReceiptProjection::SubmittedRows
         && matches!(status, "success" | "partial")
         && columns.iter().any(|column| column == "id")
-        && matches!(
-            table,
-            "mrp_production"
-                | "mrp_bom"
-                | "mrp_workcenter"
-                | "project_project"
-                | "project_task"
-                | "project_timesheet"
-                | "hr_leave"
-                | "hr_contract"
-                | "hr_payslip"
-        )
+        && supports_submitted_rows(table)
 }
 
 /// The generic job projection omits metadata. On an exact job read, expose only

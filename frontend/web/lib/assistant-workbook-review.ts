@@ -24,7 +24,7 @@ export function requestedWorkbookReview(text: string): WorkbookSelector | undefi
   return undefined
 }
 
-export async function prepareWorkbookReview(companyId: number, workbookId: string, signal?: AbortSignal) {
+export async function prepareWorkbookReview(companyId: number, workbookId: string, signal?: AbortSignal, expectedRevision?: number) {
   const response = await apiFetch("/api/ai/workbooks/prepare", {
     method: "POST", cache: "no-store", signal, headers: { "content-type": "application/json" },
     body: JSON.stringify({ companyId, workbookId }),
@@ -32,7 +32,7 @@ export async function prepareWorkbookReview(companyId: number, workbookId: strin
   const payload: unknown = await response.json().catch(() => null)
   if (!response.ok) throw new Error(z.object({ error: z.string() }).safeParse(payload).data?.error ?? "The workbook could not be prepared for review.")
   const data = result.parse(payload)
-  if (data.workbookId !== workbookId || (data.status === "prepared" && (
+  if (data.workbookId !== workbookId || (expectedRevision != null && data.expectedRevision !== expectedRevision) || (data.status === "prepared" && (
     data.proposal.workbookId !== workbookId || data.proposal.expectedRevision !== data.expectedRevision ||
     data.proposal.sourceSha256 !== data.sourceSha256
   ))) throw new Error("The returned proposal does not match the selected workbook revision.")
@@ -41,6 +41,7 @@ export async function prepareWorkbookReview(companyId: number, workbookId: strin
 
 export async function prepareAssistantWorkbook(selector: WorkbookSelector, scope: { companyId: number; organizationId: number }, signal?: AbortSignal): Promise<Reply> {
   let workbookId: string
+  let expectedRevision: number | undefined
   if ("id" in selector) {
     workbookId = selector.id
   } else {
@@ -54,8 +55,9 @@ export async function prepareAssistantWorkbook(selector: WorkbookSelector, scope
       }
     }
     workbookId = matches[0]!.id
+    expectedRevision = matches[0]!.revision
   }
-  const prepared = await prepareWorkbookReview(scope.companyId, workbookId, signal)
+  const prepared = await prepareWorkbookReview(scope.companyId, workbookId, signal, expectedRevision)
   const isReady = prepared.status === "prepared"
   const href = workbookImportHref(scope.companyId, workbookId, isReady ? prepared.proposal.proposalId : null)
   let content = "The linked file matches the approved Sales workbook revision."

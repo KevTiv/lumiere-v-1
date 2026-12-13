@@ -240,15 +240,12 @@ pub(super) fn validate_dataset(data: &Dataset) -> Result<(), String> {
     {
         return Err("invalid source review document".into());
     }
-    if !matches!(
-        data.target_entity.as_str(),
-        "product"
-            | "account_move"
-            | "stock_location"
-            | "contact"
-            | "source_observation"
-            | "farm_event"
-    ) {
+    if !super::native_requests::supported(&data.target_entity)
+        && !matches!(
+            data.target_entity.as_str(),
+            "account_move" | "source_observation" | "farm_event"
+        )
+    {
         return Err("unsupported review target".into());
     }
     if data.items.is_empty() || data.items.len() > 1000 {

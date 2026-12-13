@@ -201,7 +201,7 @@ export function ConsolidationWorkspace({
   const journalsPager = usePagedRows(consolidationJournals)
   const accountsPager = usePagedRows(consolidationAccounts)
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       {/* ── Consolidation accounts ────────────────────────────────────────── */}
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-2">
@@ -292,7 +292,7 @@ export function ConsolidationWorkspace({
             {t("accounting.consolidation.journals.newJournal")}
           </Button>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-(--section-gap)">
           {consolidationJournals.length === 0 ? (
             <p className="text-muted-foreground text-sm">
               {t("accounting.consolidation.journals.empty")}

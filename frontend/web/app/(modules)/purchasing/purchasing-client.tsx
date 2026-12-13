@@ -10,12 +10,17 @@ import { resolveRuntimeFormRoleId } from "@lumiere/ui/lib/runtime-form-role"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 import { moduleQueryState } from "@lumiere/ui/lib/module-data-state"
 import { CompanyModuleInsights } from "../../../components/module-insights"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { VendorPerformancePanel } from "./vendor-performance-panel"
 import { PurchaseDiscrepancyPanel } from "./purchase-discrepancy-panel"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import type { QueryResourceState } from "@lumiere/api-client"
 import { useModuleTab } from "@/hooks/use-module-tab"
+import { useSearchParams } from "next/navigation"
+import { listRouteFromQuery, recordHrefWithListRoute } from "@/lib/record-list-route"
+import { moduleTabHref } from "@lumiere/erp-shared/record-links"
 import { useTranslation } from "@lumiere/i18n"
 import { toast } from "sonner"
 import { useErpSession } from "@lumiere/erp-session"
@@ -389,13 +394,20 @@ function PurchasingClientLoaded({
   const { t, i18n } = useTranslation()
   const financialLocale = i18n.resolvedLanguage ?? i18n.language ?? "en"
   const { identity } = useErpSession()
-  const { currentUser } = useRBAC()
+  const { currentUser, permissionsReady, checkPermission } = useRBAC()
   const runtimeRoleId = resolveRuntimeFormRoleId(currentUser?.roles)
   const { orgId } = orgBigInts(organizationId)
   const { askForm, cancelForm, formDialog } = useFormDialog()
 
+  const searchParams = useSearchParams()
+  const ordersHref = moduleTabHref("purchasing", "orders")
+  const ordersReturnHref = listRouteFromQuery(ordersHref, searchParams.toString())
+  const orderHref = useCallback((order: Parameters<typeof purchaseOrderRecordHref>[0]) => {
+    const href = purchaseOrderRecordHref(order)
+    return href && recordHrefWithListRoute(href, ordersReturnHref === ordersHref ? undefined : ordersReturnHref)
+  }, [ordersHref, ordersReturnHref])
   const purchaseOrdersTableRuntime = useRuntimeListConfig({
-    base: purchaseOrdersTableConfig(t).view as EntityTableConfig,
+    base: purchaseOrdersTableConfig(t, { recordHref: orderHref }).view as EntityTableConfig,
     fieldAliases: purchaseOrderListFieldAliases,
     moduleId: "purchasing",
     formId: "new-purchase-order",
@@ -1100,7 +1112,7 @@ function PurchasingClientLoaded({
       statusBadgeLabels: status.badgeLabels,
       detailConfig,
       auditTableName: "purchase_order",
-      openHref: purchaseOrderRecordHref,
+      openHref: orderHref,
       discussion: {
         attachments: (record) => (
           <RecordDocumentAttachments
@@ -1161,7 +1173,7 @@ function PurchasingClientLoaded({
         },
       ],
     }
-  }, [t, lines, vendorLabelById, orgId, operatingCompanyId, stockPickings, accountMoves, receiptQuery.isError, receiptQuery.isPending, billQuery.isError, billQuery.isPending])
+  }, [t, orderHref, lines, vendorLabelById, orgId, operatingCompanyId, stockPickings, accountMoves, receiptQuery.isError, receiptQuery.isPending, billQuery.isError, billQuery.isPending])
 
   const purchaseRequisitionFormConfig = useMemo(
     () =>
@@ -1398,7 +1410,7 @@ function PurchasingClientLoaded({
   )
 
   const ordersEntityConfig = useMemo((): EntityViewConfig => {
-    const base = purchaseOrdersTableConfig(t, { onEmptyAction: openCreatePurchaseOrder, recordHref: purchaseOrderRecordHref })
+    const base = purchaseOrdersTableConfig(t, { onEmptyAction: openCreatePurchaseOrder, recordHref: orderHref })
     const runtimeView = purchaseOrdersTableRuntime
     return {
       ...base,
@@ -1533,6 +1545,7 @@ function PurchasingClientLoaded({
   }, [
     t,
     purchaseOrdersTableRuntime,
+    orderHref,
     openCreatePurchaseOrder,
     editPurchaseOrderFormConfig,
     purchasingWorkflow.orderActions,
@@ -2208,15 +2221,40 @@ function PurchasingClientLoaded({
     vendorLabelById,
   ])
 
+  const vendorInsights = useMemo(() => {
+    if (operatingCompanyId <= 0n || !permissionsReady || !["purchase_order", "purchase_order_line"].every((key) => checkPermission(key, "read").allowed)) {
+      return []
+    }
+    return [createPageContentSection({
+      id: "purchasing-vendor-performance",
+      title: t("operationalWorkspaces.purchasing.title"),
+      shortcut: t("operationalWorkspaces.purchasing.shortcut", { defaultValue: "Vendor performance" }),
+      content: (
+        <VendorPerformancePanel
+          key={String(orgId) + "/" + String(operatingCompanyId)}
+          scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+          vendors={vendorLabelById}
+          products={new Map(products.map((row) => [String(row.id), String(row.displayName ?? row.name ?? row.id)]))}
+          units={new Map(uoms.map((row) => [String(row.id), String(row.name ?? row.id)]))}
+          currencies={currencyCodeMap(currencies)}
+        />
+      ),
+    })]
+  }, [permissionsReady, checkPermission, t, orgId, operatingCompanyId, vendorLabelById, products, uoms, currencies])
+
   const config = useMemo(
     () =>
       ({
         ...moduleConfig,
         tabs: [
           ...withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
+            if (tab.type === "dashboard") {
+              return { ...tab, insightSections: [...(tab.insightSections ?? []), ...vendorInsights] }
+            }
             if (tab.id === "orders" && tab.type === "entity") {
               return {
                 ...tab,
+                insightSections: [...(tab.insightSections ?? []), ...vendorInsights],
                 entityConfig: ordersEntityConfig,
                 createForm: purchaseOrderFormConfig,
                 recordSheet: purchaseOrderRecordSheet,
@@ -2371,6 +2409,7 @@ function PurchasingClientLoaded({
       purchaseOrderFormConfig,
       purchaseRequisitionFormConfig,
       ordersEntityConfig,
+      vendorInsights,
       purchaseOrderRecordSheet,
       linesEntityConfig,
       requisitionsEntityConfig,

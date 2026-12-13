@@ -36,6 +36,7 @@ export interface StoredDashboardResolverOptions {
   endMs?: number
   timeZone?: string
   sourceStates?: StoredDashboardSourceStates
+  shopSalesFilters?: { shop: string; productKey: string }
   customDimensions?: StoredDashboardCustomDimensions
   drillScope?: ChartDrillScope
   onDrillTarget?: (target: StoredDashboardDrillTarget) => void
@@ -631,16 +632,31 @@ export function resolveStoredDashboard(
     }
 
     const rawRows = dataSources[model] ?? []
+    const shopSales = model === SHOP_SALES_MODEL
+    const scope = options?.drillScope
     const state = options?.sourceStates?.[model] ?? {
       status: rawRows.length === 0 ? "empty" : "ready",
       rowCount: rawRows.length,
     }
-    usedSourceStates[model] = state
-    hasSourceRows ||= rawRows.length > 0
-    const currentSourceIssue = sourceIssue(widgetId, model, state)
+    const denied = state.status === "denied" || (shopSales && scope && (
+      !scope.identity || !scope.canRead("sales")
+      || rawRows.some((sale) => String(sale.companyId ?? sale.company_id) !== scope.companyId)
+    ))
+    // A cached result cannot authorize either a total or the count of hidden rows.
+    const visibleState: StoredDashboardSourceState = denied
+      ? { status: "denied", rowCount: 0, message: shopSales ? undefined : state.message }
+      : state
+    usedSourceStates[model] = visibleState
+    const currentSourceIssue = sourceIssue(widgetId, model, visibleState)
     if (currentSourceIssue) issues.push(currentSourceIssue)
-    if (state.status === "loading" || state.status === "denied" || state.status === "unavailable") return
-
+    if (denied || state.status === "loading" || state.status === "unavailable") return
+    if (shopSales && state.status === "partial") return
+    const filters = shopSales && options?.shopSalesFilters
+    const eligible = filters ? rawRows.filter((sale) =>
+      (!filters.shop || sale.shop === filters.shop) &&
+      (!filters.productKey || sale.productKey === filters.productKey),
+    ) : rawRows
+    if (!shopSales) hasSourceRows ||= rawRows.length > 0
     const bindingResult = parseBinding(row.configuration)
     if (!bindingResult.ok) {
       pushDiagnostic(bindingResult)
@@ -648,7 +664,7 @@ export function resolveStoredDashboard(
     }
     const binding = bindingResult.value
 
-    const domainResult = applyDomain(rawRows, (row.domain as string | null | undefined) ?? null)
+    const domainResult = applyDomain(eligible, (row.domain as string | null | undefined) ?? null)
     if (!domainResult.ok) {
       pushDiagnostic(domainResult)
       return
@@ -692,6 +708,7 @@ export function resolveStoredDashboard(
     }
 
     const sourceRows = measureResult.value
+    if (shopSales) hasSourceRows ||= sourceRows.length > 0
     const chartType = String(row.chartType ?? row.chart_type ?? "bar").toLowerCase()
     const widgetType = widgetTypeTag(row.widgetType ?? row.widget_type)
 
@@ -795,10 +812,19 @@ export function resolveStoredDashboard(
       const entries = groupedValues.slice(0, Number(row.limit ?? 12))
       const categories = entries.map((entry) => entry.name)
       const drillModel = modelTable(model)
-      const scope = options?.drillScope
       const sourceRecords = scope && state.status === "ready"
-        ? chartRecordGroups(drillModel, groupBy, categories, groups, scope)
+        ? chartRecordGroups(drillModel, groupBy,
+            shopSales ? groupedValues.map((entry) => entry.name) : categories, groups, scope)
         : undefined
+      if (shopSales && sourceRecords) {
+        sourceRecords.scopeKey = JSON.stringify([sourceRecords.scopeKey, options?.startMs, options?.endMs, filters])
+        sourceRecords.shopSales = {
+          visibleGroups: categories.length,
+          ...(primaryField === "amount_rwf" && aggregationResult.value === "sum"
+            ? { totalRwf: groupedValues.reduce((sum, group) => sum + group.value, 0) }
+            : {}),
+        }
+      }
       // An ordinary category link cannot express a time range or a saved domain.
       // Keep those groups in the exact record inspector instead of opening a broader list.
       const direct = state.status === "ready" && (!scope || !!sourceRecords) &&

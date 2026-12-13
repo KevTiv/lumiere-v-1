@@ -13,6 +13,7 @@ import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef } from "react"
+import { useErpSession } from "@lumiere/erp-session"
 
 import { apiFetch, fetchQueryList, type QueryRows, rqBigIntKey } from "../http"
 import { responseErrorMessage } from "@lumiere/api-client/response-error"
@@ -140,20 +141,26 @@ export function useSavedReports(
 }
 
 export function useDashboards(organizationId: bigint, initialData?: Dashboard[]) {
+  const { identity } = useErpSession()
+  const initialActor = useRef(identity)
   return useQuery<Dashboard[]>({
-    queryKey: ['dashboards', rqBigIntKey(organizationId)],
+    queryKey: ['dashboards', rqBigIntKey(organizationId), identity ?? null],
+    enabled: Boolean(identity && organizationId > 0n),
     queryFn: () => fetchQueryList('/api/query/dashboards', 'Failed to fetch dashboards'),
     staleTime: 30_000,
-    initialData,
+    initialData: identity && initialActor.current === identity ? initialData : undefined,
   })
 }
 
 export function useDashboardWidgets(organizationId: bigint, initialData?: DashboardWidget[]) {
+  const { identity } = useErpSession()
+  const initialActor = useRef(identity)
   return useQuery<DashboardWidget[]>({
-    queryKey: ['dashboard-widgets', rqBigIntKey(organizationId)],
+    queryKey: ['dashboard-widgets', rqBigIntKey(organizationId), identity ?? null],
+    enabled: Boolean(identity && organizationId > 0n),
     queryFn: () => fetchQueryList('/api/query/dashboard-widgets', 'Failed to fetch dashboard widgets'),
     staleTime: 30_000,
-    initialData,
+    initialData: identity && initialActor.current === identity ? initialData : undefined,
   })
 }
 
@@ -901,6 +908,39 @@ export function useUpdateWidgetLayout(
     },
     onSuccess: async () => {
       await invalidateReportsModule(qc, organizationId)
+    },
+  })
+}
+
+export function usePublishDashboard(organizationId: bigint, companyId?: bigint) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: {
+      dashboardId: string
+      expectedRevision: number
+      publication: {
+        expectedUsers: string[]
+        expectedGroups: string[]
+        placements: { widgetId: string; width: number }[]
+      }
+    }) => {
+      const company = requireOperatingCompany(companyId)
+      const dashboard = parseStrictU64(input.dashboardId)
+      if (!dashboard || dashboard.toString() !== input.dashboardId || !Number.isSafeInteger(input.expectedRevision)
+          || input.expectedRevision < 0) throw new Error("Invalid dashboard revision")
+      const response = await apiFetch(`/api/reports/dashboards/${company}/${dashboard}/publish`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organizationId: organizationId.toString(),
+          expectedRevision: input.expectedRevision,
+          publication: input.publication,
+        }),
+      })
+      if (!response.ok) throw new Error(await responseErrorMessage(response))
+    },
+    onSettled: async () => {
+      await qc.invalidateQueries({ queryKey: ['dashboards', rqBigIntKey(organizationId)] })
     },
   })
 }

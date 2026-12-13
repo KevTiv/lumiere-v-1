@@ -12,6 +12,7 @@ import {
   type FarmMetric,
 } from "./farm-batch-model"
 import { FarmPerformanceCharts } from "./farm-performance-charts"
+import { FarmScenario } from "./farm-scenario"
 
 const unavailableNotes = {
   missingIntake: "farmBatches.recordTheOpeningIntake",
@@ -258,6 +259,7 @@ export function FarmMetricsView({
             format={(value) => formatMargin(locale, value)}
           />
         </dl>
+        <FarmScenario key={`${batch.id}:${batch.revision}:${metrics.asOf}`} locale={locale} metrics={metrics} />
         <LinkedPostedCosts
           batchId={batch.id}
           companyId={companyId}

@@ -3,6 +3,8 @@ import test from "node:test"
 
 import { AmbiguousOperationEffectError } from "./operation-effect"
 import {
+  cancellableLeaveId,
+  cancellationReason,
   hrLeaveStateTag,
   resolveLeaveStateEffect,
   type HrLeaveEffectProjection,
@@ -55,4 +57,52 @@ test("throws on duplicate leave ids", () => {
     () => resolveLeaveStateEffect([row(5n, 1n, 3n, "Validated"), row(5n, 1n, 3n, "Validated")], 1n, 3n, 5n, APPROVED),
     AmbiguousOperationEffectError,
   )
+})
+
+test("reset readback requires the saved request to be in draft", () => {
+  const draft = resolveLeaveStateEffect([row(5n, 1n, 3n, { draft: [] })], 1n, 3n, 5n, ["Draft"])
+  assert.deepEqual(draft, { resource: "leave-requests", id: "5" })
+  for (const state of ["Validated", "ValidatedOne", "Confirm", "Refused"]) {
+    assert.equal(resolveLeaveStateEffect([row(5n, 1n, 3n, state)], 1n, 3n, 5n, ["Draft"]), null)
+  }
+})
+
+test("only a scoped single-approval request can open the cancellation form", () => {
+  const id = 9007199254740993n
+  const approved = { ...row(id, 1n, 3n, { tag: "Validated" }), numberOfDays: 5 }
+  assert.equal(cancellableLeaveId(approved, 1n, 3n), id)
+  assert.equal(cancellableLeaveId(approved, 1n, 4n), undefined)
+  assert.equal(cancellableLeaveId(approved, 2n, 3n), undefined)
+  for (const state of ["Draft", "Confirm", "ValidatedOne", "Cancelled", "Refused"]) {
+    assert.equal(cancellableLeaveId({ ...approved, state }, 1n, 3n), undefined)
+  }
+  for (const numberOfDays of [undefined, 0, 5.1, NaN, -1, Infinity]) {
+    assert.equal(cancellableLeaveId({ ...approved, numberOfDays }, 1n, 3n), undefined)
+  }
+  assert.equal(cancellableLeaveId({ ...approved, second_approver_id: "actor" }, 1n, 3n), undefined)
+  assert.equal(cancellableLeaveId({ ...approved, deletedAt: 1n }, 1n, 3n), undefined)
+})
+
+test("cancellation requires a bounded nonblank reason and exact terminal readback", () => {
+  assert.equal(cancellationReason("  rescheduled  "), "rescheduled")
+  assert.equal(cancellationReason("   "), undefined)
+  assert.equal(cancellationReason("😀".repeat(500)), "😀".repeat(500))
+  assert.equal(cancellationReason("x".repeat(501)), undefined)
+  const cancelled = row(5n, 1n, 3n, { cancelled: [] })
+  assert.deepEqual(resolveLeaveStateEffect([cancelled], 1n, 3n, 5n, ["Cancelled"]), {
+    resource: "leave-requests", id: "5",
+  })
+  for (const state of ["Refused", "Draft", "Validated", "ValidatedOne", "Confirm"]) {
+    assert.equal(resolveLeaveStateEffect([{ ...cancelled, state }], 1n, 3n, 5n, ["Cancelled"]), null)
+  }
+  assert.equal(resolveLeaveStateEffect([{ ...cancelled, deleted_at: 1n }], 1n, 3n, 5n, ["Cancelled"]), null)
+})
+
+test("wire option wrappers distinguish absent approvals and deletions from present ones", () => {
+  const request = { ...row(5n, 1n, 3n, "Validated"), numberOfDays: 2, secondApproverId: { none: [] }, deletedAt: { None: [] } }
+  assert.equal(cancellableLeaveId(request, 1n, 3n), 5n)
+  assert.equal(cancellableLeaveId({ ...request, secondApproverId: { some: ["actor"] } }, 1n, 3n), undefined)
+  assert.equal(cancellableLeaveId({ ...request, deletedAt: { some: 1n } }, 1n, 3n), undefined)
+  assert.equal(cancellableLeaveId({ ...request, deletedAt: { none: [1n] } }, 1n, 3n), undefined)
+  assert.ok(resolveLeaveStateEffect([{ ...request, state: "Cancelled" }], 1n, 3n, 5n, ["Cancelled"]))
 })

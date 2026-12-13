@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import {
   type POSProduct,
   type POSCartItem,
@@ -17,24 +17,23 @@ import { useProducts, useWarehouses } from '@lumiere/query-hooks/hooks/inventory
 import type { PosConfig, PosSession, PosTerminal, Product } from '@lumiere/stdb/types';
 import {
   useActivatePosConfig,
-  useClosePosSession,
   useComputePosSessionTotals,
   useCreatePosConfig,
-  useCreatePosOrder,
   useCreatePosTerminal,
   useDeactivatePosConfig,
   useOpenPosSession,
-  PosOrderRejectedError,
   usePosConfigs,
   usePosSessions,
   usePosTerminals,
   useUpdatePosTerminal,
 } from '@lumiere/query-hooks/hooks/pos';
-import type { CreatePosConfigParams } from '@lumiere/stdb/types';
+import { canCountDrawer } from '@lumiere/query-hooks/hooks/pos-drawer';
+import { toCreatePosConfigParams } from '@lumiere/erp-shared/pos-create-params';
 
-import { posCheckoutParams, posCheckoutTotals, posSessionOwner, readPosReceipt, readPosSessionOrderIds } from './pos-checkout';
+import { canPostPosProduct, posCheckoutTotals, posSessionOwner } from './pos-checkout';
+import { manualTenderKind, type RegisterMethod, type PosTender } from '@lumiere/erp-shared/pos-tenders';
+import { useRegisterCheckout } from './use-register-checkout';
 
-type PosRegisterPayment = { id: string; label: string; cash: boolean };
 
 export interface UsePOSReturn {
   isHydrated: boolean;
@@ -56,19 +55,20 @@ export interface UsePOSReturn {
     sessions: PosSession[];
     sessionId: string;
     setSessionId: (id: string) => void;
-    paymentMethods: PosRegisterPayment[];
+    paymentMethods: RegisterMethod[];
+    paymentMethodsLoading: boolean;
+    amountScale: number;
+    postReceipts: boolean;
     currency: string | null;
-    canCharge: boolean;
-    isCharging: boolean;
-    checkoutError: string | null;
-    needsReconciliation: boolean;
+
     productsLoading: boolean;
     productsError: string | null;
-  };
+  } & ReturnType<typeof useRegisterCheckout>['registerState'];
   setupOptions: {
     warehouseId: Array<{ value: string; label: string }>;
     journalId: Array<{ value: string; label: string }>;
     pricelistId: Array<{ value: string; label: string }>;
+    additionalMethodIds: Array<{ value: string; label: string }>;
     paymentMethodId: Array<{ value: string; label: string }>;
   };
   terminalReadError: string | null;
@@ -84,14 +84,13 @@ export interface UsePOSReturn {
   updateQty: (id: string, delta: number) => void;
   removeItem: (id: string) => void;
   clearCart: () => void;
-  handlePaymentComplete: (methodId: string, tendered: number) => Promise<void>;
+  handlePaymentComplete: (tenders: readonly PosTender[]) => Promise<void>;
   createTerminal: (data: Record<string, unknown>) => Promise<void>;
   updatePrimaryTerminal: (data: Record<string, unknown>) => Promise<void>;
   createDefaultConfig: (data: Record<string, unknown>) => Promise<void>;
   activateConfig: (data: Record<string, unknown>) => Promise<void>;
   deactivateConfig: (data: Record<string, unknown>) => Promise<void>;
   openSession: (data: Record<string, unknown>) => Promise<void>;
-  closeSession: (data: Record<string, unknown>) => Promise<void>;
   computeSessionTotals: (data: Record<string, unknown>) => Promise<void>;
 }
 
@@ -116,7 +115,6 @@ function toColor(seed: string): string {
   return palette[acc];
 }
 
-const supportedTenders = new Set(['cash', 'card', 'bank', 'digitalwallet']);
 
 function toPosProduct(row: Product, taxRate: number, price: number): POSProduct {
   const id = String(row.id);
@@ -153,16 +151,12 @@ export function usePOS(
   const [showPayment, setShowPayment] = useState(false);
   const [lastOrder, setLastOrder] = useState<POSOrder | null>(null);
   const [selectedSessionId, setSessionId] = useState('');
-  const [checkoutError, setCheckoutError] = useState<string | null>(null);
-  const [isCharging, setIsCharging] = useState(false);
-  const [needsReconciliation, setNeedsReconciliation] = useState(false);
-  const checkoutInFlight = useRef(false);
   const { identity } = useErpSession();
   const canCreateOrder = usePermission('pos_order', 'create').allowed;
   const { data: warehouses = [] } = useWarehouses(organizationId, undefined, readSetup, companyId);
   const { data: journals = [] } = useAccountJournals(organizationId, { enabled: readSetup });
   const { data: pricelists = [] } = usePricelists(organizationId);
-  const { data: paymentRows = [] } = usePosPaymentMethods(companyId);
+  const { data: paymentRows = [], isLoading: paymentMethodsLoading } = usePosPaymentMethods(companyId);
   const { data: currencies = [] } = useCurrencies();
   const [posLifecycleError, setPosLifecycleError] = useState<string | null>(
     null,
@@ -188,38 +182,35 @@ export function usePOS(
   const configs = configRows.filter((row) => parseStrictU64(row.companyId) === companyId);
   const sessions = sessionRows.filter((row) => configs.some((config) => String(config.id) === String(row.configId)));
   const registerSessions = sessions.filter((row) =>
-    variantTag(row.state).toLowerCase() === 'opened' && posSessionOwner(row, identity),
+    canCountDrawer(row) && posSessionOwner(row, identity),
   );
   const registerSession = registerSessions.find((row) => String(row.id) === selectedSessionId) ??
     (registerSessions.length === 1 ? registerSessions[0] : undefined);
   const registerConfig = configs.find((config) => String(config.id) === String(registerSession?.configId));
   const taxes = useAccountTaxes(organizationId, { enabled: !!registerConfig });
-  const currencyCode = currencies.find((row) => String(row.id) === String(registerConfig?.currencyId))?.code;
+  const currencyRow = currencies.find((row) => String(row.id) === String(registerConfig?.currencyId));
+  const currencyCode = currencyRow?.code;
   const currency = typeof currencyCode === 'string' && /^[A-Z]{3}$/.test(currencyCode) ? currencyCode : null;
-  const amountScale = currency
-    ? 10 ** new Intl.NumberFormat(undefined, { style: 'currency', currency }).resolvedOptions().maximumFractionDigits!
-    : 100;
-  const paymentMethods = registerConfig ? paymentRows
-    .filter((method) => {
-      if (!method.active || parseStrictU64(method.companyId) !== companyId ||
-          !supportedTenders.has(variantTag(method.paymentMethodType).toLowerCase())) return false;
-      const configured = registerConfig.paymentMethodIds ?? [];
-      if (configured.length > 0) return configured.some((id) => String(id) === String(method.id));
-      return !method.configIds?.length || method.configIds.some((id) => String(id) === String(registerConfig.id));
-    })
-    .map((method) => ({
-      id: String(method.id),
-      label: method.name,
-      cash: method.isCashCount || variantTag(method.paymentMethodType).toLowerCase() === 'cash',
-    })) : [];
-  const createPosOrder = useCreatePosOrder(organizationId);
+  const decimals = Number(currencyRow?.decimalPlaces ?? currencyRow?.decimal_places ?? NaN);
+  const amountScale = Number.isInteger(decimals) && decimals >= 0 && decimals <= 9
+    ? 10 ** decimals
+    : currency ? 10 ** new Intl.NumberFormat(undefined, { style: 'currency', currency }).resolvedOptions().maximumFractionDigits! : 100;
+  const setupPaymentMethods = paymentRows.flatMap((row) => {
+    const kind = manualTenderKind(variantTag(row.paymentMethodType).toLowerCase());
+    if (!row.active || parseStrictU64(row.companyId) !== companyId || !kind || row.usePaymentTerminal?.trim()) return [];
+    return [{ id: String(row.id), label: row.name, kind, configIds: row.configIds }];
+  });
+  const paymentMethods = registerConfig ? setupPaymentMethods.filter((method) => {
+    const configured = registerConfig.paymentMethodIds ?? [];
+    if (configured.length > 0) return configured.some((id) => String(id) === method.id);
+    return !method.configIds?.length || method.configIds.some((id) => String(id) === String(registerConfig.id));
+  }) : [];
   const createPosTerminal = useCreatePosTerminal(organizationId, companyId);
   const updatePosTerminal = useUpdatePosTerminal(organizationId);
   const createPosConfig = useCreatePosConfig(organizationId, companyId);
   const activatePosConfig = useActivatePosConfig(organizationId);
   const deactivatePosConfig = useDeactivatePosConfig(organizationId);
   const openPosSession = useOpenPosSession(organizationId);
-  const closePosSession = useClosePosSession(organizationId, companyId);
   const computePosSessionTotals = useComputePosSessionTotals(organizationId);
 
   const isPosLifecyclePending =
@@ -229,12 +220,13 @@ export function usePOS(
     activatePosConfig.isPending ||
     deactivatePosConfig.isPending ||
     openPosSession.isPending ||
-    closePosSession.isPending ||
     computePosSessionTotals.isPending;
 
+  const postReceipts = registerConfig?.updateStockQuantities === 'real_time';
   const liveProducts = useMemo(() => {
     if (!registerConfig || registerConfig.usePricelist) return [];
     return productRows.flatMap((row) => {
+      if (postReceipts && !canPostPosProduct(row)) return [];
       if (!row.active || !row.availableInPos || !row.saleOk || !parseStrictU64(row.uomId)
           || String(row.currencyId) !== String(registerConfig.currencyId)
           || (registerConfig.restrictCateg && !registerConfig.ifaceAvailableCategIds?.some(
@@ -262,7 +254,7 @@ export function usePOS(
       if (!Number.isFinite(price) || price < 0) return [];
       return [toPosProduct(row, taxRate, price)];
     });
-  }, [productRows, registerConfig, taxes.data, amountScale]);
+  }, [productRows, registerConfig, taxes.data, amountScale, postReceipts]);
 
   const filteredProducts = useMemo(
     () =>
@@ -404,15 +396,13 @@ export function usePOS(
   const setupPricelists = pricelists.filter((row) =>
     row.isActive && (row.companyId == null || parseStrictU64(row.companyId) === companyId),
   );
-  const setupPaymentMethods = paymentRows.filter((row) =>
-    row.active && parseStrictU64(row.companyId) === companyId &&
-    supportedTenders.has(variantTag(row.paymentMethodType).toLowerCase()),
-  );
+  const methodOptions = setupPaymentMethods.map(({ id, label }) => ({ value: id, label }));
   const setupOptions = {
     warehouseId: setupWarehouses.map((row) => ({ value: String(row.id), label: row.name })),
     journalId: setupJournals.map((row) => ({ value: String(row.id), label: String(row.name ?? row.id) })),
     pricelistId: setupPricelists.map((row) => ({ value: String(row.id), label: row.name })),
-    paymentMethodId: setupPaymentMethods.map((row) => ({ value: String(row.id), label: row.name })),
+    paymentMethodId: methodOptions,
+    additionalMethodIds: methodOptions,
   };
 
   const createDefaultConfig = (data: Record<string, unknown>) =>
@@ -433,55 +423,22 @@ export function usePOS(
           !stockLocationId || pickingTypeId === undefined || !currencyId) {
         throw new Error('Choose a warehouse, journal, pricelist and payment method from this company.');
       }
-      const params: CreatePosConfigParams = {
-        name,
-        warehouseId,
-        journalId,
-        pricelistId,
-        currencyId,
-        stockLocationId,
-        pickingTypeId,
-        paymentMethodIds: [paymentMethodId],
-        invoiceJournalId: undefined,
-        tipProductId: undefined,
-        ifaceStartCategId: undefined,
-        ifaceAvailableCategIds: [],
-        fposId: undefined,
-        teamId: undefined,
-        crmTeamId: undefined,
-        routeId: undefined,
-        partnerId: undefined,
-        analyticAccountId: undefined,
-        trustedConfigIds: [],
-        receiptHeader: undefined,
-        receiptFooter: undefined,
-        proxyIp: undefined,
-        availablePricelistIds: [],
-        moduleConfig: {
-          moduleAccount: true,
-          moduleInvoice: false,
-          modulePosHr: false,
-          modulePosRestaurant: false,
-          modulePosDiscount: false,
-          modulePosLoyalty: false,
-          modulePosMercury: false,
-          modulePosReprint: false,
-          modulePosRestaurantAppointment: false,
-          modulePosRestaurantPreparationDisplay: false,
-          modulePosStripe: false,
-          modulePosSix: false,
-          modulePosAdyen: false,
-          modulePosPaytm: false,
-          modulePosVantiv: false,
-          modulePosIngenico: false,
-          isPosbox: false,
-          ifaceTaxIncluded: false,
-          taxRegimeSelection: false,
-          taxRegime: false,
-          cashControl: paymentMethod?.isCashCount === true,
-          autoValidateTerminalPayment: false,
+      const paymentMethodIds = new Set([paymentMethodId]);
+      for (const id of Array.isArray(data.additionalMethodIds) ? data.additionalMethodIds : []) {
+        const method = parseStrictU64(setupPaymentMethods.find((row) => row.id === String(id))?.id);
+        if (!method) throw new Error('Choose an active payment method from this company.');
+        paymentMethodIds.add(method);
+      }
+      const params = toCreatePosConfigParams(
+        {
+          name,
+          paymentMethodIds: [...paymentMethodIds],
+          postReceipts: data.postReceipts === true,
+          cashControl: setupPaymentMethods.some(({ id, kind }) => kind === 'cash' && paymentMethodIds.has(BigInt(id))),
         },
-      };
+        { warehouseId, journalId, pricelistId, currencyId, stockLocationId, pickingTypeId },
+      );
+      if (!params) throw new Error('Choose a name for the register.');
       await createPosConfig.mutateAsync(params);
     });
 
@@ -516,17 +473,6 @@ export function usePOS(
     [openPosSession, requireNumericId, runLifecycle],
   );
 
-  const closeSession = useCallback(
-    (data: Record<string, unknown>) =>
-      runLifecycle(async () => {
-        await closePosSession.mutateAsync({
-          sessionId: requireNumericId(data.sessionId, 'Session ID'),
-          closingBalance: Number(data.closingBalance) || 0,
-        });
-      }),
-    [closePosSession, requireNumericId, runLifecycle],
-  );
-
   const computeSessionTotals = useCallback(
     (data: Record<string, unknown>) =>
       runLifecycle(async () => {
@@ -537,52 +483,19 @@ export function usePOS(
     [computePosSessionTotals, requireNumericId, runLifecycle],
   );
 
-  const canCharge = canCreateOrder && !!registerConfig && !!currency && !productsError &&
-    !sessionReadError && !configReadError && paymentMethods.length > 0 && !needsReconciliation;
-
-  const handlePaymentComplete = async (methodId: string, tendered: number) => {
-    if (checkoutInFlight.current || !canCharge || cart.length === 0 || !identity) return;
-    if (cart.some((item) => !liveProducts.some((product) => product.id === item.product.id &&
-      product.price === item.product.price && product.taxRate === item.product.taxRate))) {
-      setCheckoutError('A product or price changed. Clear the cart and add the current products before payment.');
-      return;
-    }
-    const sessionId = parseStrictU64(registerSession?.id);
-    const method = paymentMethods.find((payment) => payment.id === methodId);
-    const paymentMethodId = parseStrictU64(method?.id);
-    if (!sessionId || !method || !paymentMethodId || !Number.isFinite(tendered) || tendered < total - 0.0001) {
-      setCheckoutError('Choose an active payment method and enter enough to cover the sale.');
-      return;
-    }
-
-    checkoutInFlight.current = true;
-    setIsCharging(true);
-    setCheckoutError(null);
-    let dispatched = false;
-    try {
-      const params = posCheckoutParams({ sessionId, methodId: paymentMethodId, amount: tendered, cart, products: productRows, scale: amountScale });
-      const before = await readPosSessionOrderIds(sessionId);
-      if (!before) throw new Error('Could not verify the selected POS session.');
-      dispatched = true;
-      await createPosOrder.mutateAsync(params);
-      const receipt = await readPosReceipt({ sessionId, companyId, identity, before, amount: tendered, total, cart, cash: method.cash });
-      if (!receipt) throw new Error('The saved order could not be verified.');
+  const { handlePaymentComplete, registerState } = useRegisterCheckout({
+    postReceipts,
+    organizationId, companyId, identity: identity ?? '', sessionId: parseStrictU64(registerSession?.id) ?? 0n,
+    currency, scale: amountScale, total, cart, products: productRows, liveProducts, methods: paymentMethods,
+    enabled: canCreateOrder && !!registerConfig && !productsError && !sessionReadError &&
+      !configReadError && paymentMethods.length > 0,
+    closeDialog: () => setShowPayment(false),
+    onReceipt: (receipt) => {
       setLastOrder(receipt);
       clearCart();
       setShowPayment(false);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (dispatched && !(error instanceof PosOrderRejectedError)) {
-        setNeedsReconciliation(true);
-        setCheckoutError(`${message} Check the selected session’s orders before charging again.`);
-      } else {
-        setCheckoutError(message);
-      }
-    } finally {
-      checkoutInFlight.current = false;
-      setIsCharging(false);
-    }
-  };
+    },
+  });
 
   return {
     isHydrated:
@@ -609,11 +522,11 @@ export function usePOS(
       sessionId: registerSession ? String(registerSession.id) : '',
       setSessionId,
       paymentMethods,
+      paymentMethodsLoading,
       currency,
-      canCharge,
-      isCharging,
-      checkoutError,
-      needsReconciliation,
+      amountScale,
+      postReceipts,
+      ...registerState,
       productsLoading,
       productsError: productsError?.message ?? null,
     },
@@ -638,7 +551,6 @@ export function usePOS(
     activateConfig,
     deactivateConfig,
     openSession,
-    closeSession,
     computeSessionTotals,
   };
 }

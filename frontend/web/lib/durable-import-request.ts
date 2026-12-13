@@ -1,3 +1,4 @@
+import { type SavedNativeEntity } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { parseCsvText } from "@lumiere/erp-shared/csv-import-safety"
 import { z } from "zod"
 import { apiFetch } from "./api-fetch"
@@ -38,7 +39,7 @@ type BackfillRow = SourceRow & {
 type Approval = { companyId: number; rows: SourceRow[] } & (
   | {
     adapter: "tracked_master_data"
-    config: { entity: "product" | "contact" | "stock_location"; csvData: string; fileName: string; currencyId?: string }
+    config: { entity: SavedNativeEntity; csvData: string; fileName: string; currencyId?: string }
   }
   | {
     adapter: "sales" | "shop_sales" | "warehouse"
@@ -62,11 +63,16 @@ export function approvedMasterDataRows(csv: string, batchId: string): SourceRow[
   return parsed
 }
 
-export async function startDurableImportRun(taskId: string, approval: Approval) {
+/** Retry the same task and approved source after a timeout, even on a new page. */
+export async function durableImportRequestId(taskId: string, approval: Approval) {
   const input = new TextEncoder().encode(JSON.stringify([taskId, approval]))
   const digest = await crypto.subtle.digest("SHA-256", input)
-  const requestId = Array.from(new Uint8Array(digest).slice(0, 16), byte =>
+  return Array.from(new Uint8Array(digest).slice(0, 16), byte =>
     byte.toString(16).padStart(2, "0")).join("")
+}
+
+export async function startDurableImportRun(taskId: string, approval: Approval) {
+  const requestId = await durableImportRequestId(taskId, approval)
   const response = await apiFetch("/api/import-tasks/" + encodeURIComponent(taskId) + "/runs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

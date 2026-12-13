@@ -382,7 +382,7 @@ function AiSkillsLoaded({
     unassignSkill.isPending
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <DashboardHeader
         title={t("aiSkills.title")}
         description={t("aiSkills.description")}
@@ -556,11 +556,11 @@ function AiSkillsLoaded({
         </div>
         <div className="divide-y divide-border">
           {assignmentsState.status === "loading" ? (
-            <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{t("common.loading")}</p>
+            <p role="status" className="px-(--panel-padding) py-(--group-gap) text-sm text-muted-foreground">{t("common.loading")}</p>
           ) : assignmentsState.status !== "ready" ? (
             <ModuleDataNotice state={{ ...assignmentsState, message: t("aiSkills.assignments.unavailable", { defaultValue: "Skill assignments are unavailable." }) }} />
           ) : !assignmentsQuery.data?.length ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground">{t("aiSkills.assignments.empty")}</p>
+            <p className="px-(--panel-padding) py-(--group-gap) text-sm text-muted-foreground">{t("aiSkills.assignments.empty")}</p>
           ) : (
             assignmentsQuery.data.map((row) => {
               const assignmentId = Number(row.id)
