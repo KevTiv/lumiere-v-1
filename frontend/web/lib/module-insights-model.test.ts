@@ -1,3 +1,4 @@
+import { insightId, insightPanel } from "./insight-panel"
 import assert from "node:assert/strict"
 import test from "node:test"
 import { buildModuleInsights, insightRecordHref, type InsightModule, type InsightRecord, type InsightSource, type ModuleInsightInput } from "./module-insights-model"
@@ -156,4 +157,19 @@ test("Historical activity selection does not turn current action queues into his
     { kind: "custom", from: "2022-01-01", through: "2022-12-31" }, "1", now)
   assert.equal(model.periodCounts.value?.current, 1)
   assert.deepEqual(model.queues.value?.find((queue) => queue.key === "overdue")?.records.map((record) => record.id), ["1"])
+})
+
+test("panels preserve source state, distinguish valid zero, and retain exact identifiers", () => {
+  for (const status of ["loading", "partial", "denied", "error"] as const) {
+    const state = { status }
+    let called = false
+    const result = insightPanel(state, () => { called = true })
+    assert.equal(result.state, state)
+    assert.equal(result.value, null)
+    assert.equal(called, false)
+  }
+  assert.equal(insightPanel({ status: "ready" }, () => 0).value, 0)
+  assert.deepEqual(insightPanel({ status: "ready" }, () => { throw new Error("Missing") }), { state: { status: "partial" }, value: null })
+  assert.equal(insightId({ some: "9007199254740993" }), "9007199254740993")
+  for (const value of [0, -1, 1.1, 2 ** 53, "18446744073709551616"]) assert.equal(insightId(value), "")
 })

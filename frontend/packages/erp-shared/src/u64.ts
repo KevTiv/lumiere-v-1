@@ -90,8 +90,28 @@ export function recordIdFromForm(value: unknown): bigint | undefined | null {
   return parseRecordId(value) ?? null
 }
 
+/** Throwing adapters for submit callbacks where returning null would report a successful save. */
+export function optionalFormId(value: unknown): bigint | undefined {
+  const id = recordIdFromForm(value)
+  if (id === null) throw new RangeError("Invalid record ID")
+  return id
+}
+
+export function requiredFormId(value: unknown): bigint {
+  const id = optionalFormId(value)
+  if (id === undefined) throw new RangeError("Missing record ID")
+  return id
+}
+
+/** Legacy commands whose input type still requires a JS number. */
+export function numericFormId(value: unknown): number {
+  const id = requiredFormId(value)
+  if (id > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError("Record ID exceeds the numeric transport range")
+  return Number(id)
+}
+
 /** Row targets may be Option-wrapped. Never dispatch against contradictory aliases. */
-export function recordIdFromRow(row: Record<string, unknown>): bigint | undefined {
+export function recordIdFromRow(row: { id?: unknown; Id?: unknown }): bigint | undefined {
   function read(value: unknown) {
     for (let depth = 0; typeof value === "object" && value !== null; depth++) {
       if (depth >= MAX_OPTION_DEPTH) return undefined

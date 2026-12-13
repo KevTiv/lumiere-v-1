@@ -47,10 +47,8 @@ import {
   employeeStatusBadges,
   leaveRequestStatusBadges,
   contractStatusBadges,
-  isTimestampInRange,
+  dashboardActivityRanges,
   percentChange,
-  previousPeriodMs,
-  timeRangeToMs,
 } from "@lumiere/ui"
 import { useHistoryPeriod } from "@/lib/use-history-period"
 import { InvalidHistoryPeriod } from "../../../components/invalid-history-period"
@@ -366,14 +364,6 @@ const postPayslipForm: FormConfig = {
       ],
     },
   ],
-}
-
-function recordTimestampMs(row: Record<string, unknown>): number {
-  const raw = row.writeDate ?? row.write_date ?? row.createDate ?? row.create_date
-  if (raw == null) return 0
-  const n = Number(raw)
-  if (!Number.isFinite(n) || n <= 0) return 0
-  return n > 1e15 ? n / 1000 : n
 }
 
 function attachEmptyStateAction(
@@ -981,12 +971,7 @@ function HrClientLoaded({
   )
 
   const liveSections = useMemo(() => {
-    const { startMs, endMs } = timeRangeToMs(dashboardTimeRange)
-    const previousRange = previousPeriodMs(dashboardTimeRange)
-    const inCurrentRange = (row: Record<string, unknown>) =>
-      isTimestampInRange(recordTimestampMs(row), startMs, endMs)
-    const inPreviousRange = (row: Record<string, unknown>) =>
-      previousRange != null && isTimestampInRange(recordTimestampMs(row), previousRange.startMs, previousRange.endMs)
+    const { previousRange, inCurrentRange, inPreviousRange } = dashboardActivityRanges(dashboardTimeRange)
 
     const activeEmployees = employees.filter((e) => e.isActive)
     const payslipExportQueue = payslipsToExport.length

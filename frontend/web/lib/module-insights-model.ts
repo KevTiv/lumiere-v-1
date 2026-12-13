@@ -1,5 +1,5 @@
 import { createHistoryBuckets, previousHistoryPeriod, resolveHistoryPeriod, type HistoryBounds, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { insightId, insightPanel } from "./insight-panel"
 import { normalizedTag } from "@lumiere/erp-workflows"
 import { MODULE_HISTORY_FIELDS, moduleHistoryDateValue, moduleHistoryTimestampMs } from "@lumiere/ui/lib/module-history-filter"
 import { mergeModuleStates, type ModuleDataState } from "@lumiere/ui/lib/module-data-state"
@@ -25,7 +25,7 @@ export interface ModuleInsightInput {
   module: InsightModule; organizationId: string | number | bigint; companyId: string | number | bigint
   records: InsightSource; currencies: InsightSource; companyCurrencyId?: unknown; timeZone?: string
 }
-export interface InsightValue<T> { state: ModuleDataState; value: T | null }
+export { insightId, type InsightPanel as InsightValue } from "./insight-panel"
 export interface InsightCurrency { id: string; label: string; decimals: number | null }
 export interface InsightQueue { key: string; records: Array<{ id: string; name: string; status: string }> }
 
@@ -39,17 +39,9 @@ export const insightDefinitions = {
   reports: { model: "financial_report", tab: MODULE_HISTORY_FIELDS.reports.tabId, states: ["draft", "generated", "exported", "archived"], eligible: ["draft", "generated", "exported", "archived"], current: ["generated", "exported"], dateField: MODULE_HISTORY_FIELDS.reports.dateField, more: ["statements", "trial-balance", "scheduled-reports", "dashboards"] },
 } satisfies { [K in InsightModule]: { model: string; tab: string; states: string[]; eligible: string[]; current: string[]; dateField: string; more: string[] } }
 
-export function insightId(value: unknown): string {
-  const parsed = parseStrictU64(value)
-  return parsed !== undefined && parsed > 0n ? String(parsed) : ""
-}
 function requireValue<T>(value: T | null | undefined): T {
   if (value == null) throw new Error("missing insight field")
   return value
-}
-function panel<T>(state: ModuleDataState, calculate: () => T): InsightValue<T> {
-  if (state.status !== "ready") return { state, value: null }
-  try { return { state, value: calculate() } } catch { return { state: unavailable, value: null } }
 }
 function minor(value: unknown, decimals: number): bigint {
   if (typeof value !== "number" && (typeof value !== "string" || !/^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim()))) throw new Error("invalid amount")
@@ -112,7 +104,7 @@ export function buildModuleInsights(input: ModuleInsightInput, selection: Insigh
   let state = monetary ? mergeModuleStates([source.state, input.currencies.state]) : source.state
   if (state.status === "ready" && monetary && (!selectedId || source.rows.some((row) => !currencyId(row)))) state = unavailable
   const selected = monetary ? source.rows.filter((row) => currencyId(row) === selectedId) : source.rows
-  const classified = panel(state, () => selected.map((row) => {
+  const classified = insightPanel(state, () => selected.map((row) => {
     const status = recordState(row, input.module)
     if (!(definition.states as readonly string[]).includes(status)) throw new Error("unavailable state")
     return { row, status }
@@ -129,16 +121,16 @@ export function buildModuleInsights(input: ModuleInsightInput, selection: Insigh
   const previousStartMs = previousBounds?.startMs ?? null
   const todayStart = resolveHistoryPeriod("today", { now, timeZone }).startMs!
   const current = classified.value?.filter((item) => (definition.current as readonly string[]).includes(item.status)) ?? []
-  const totals = panel(moneyState, () => ({ amount: monetary ? major(current.reduce((total, item) => total + minor(amountOf(item.row), requireValue(decimals)), 0n), requireValue(decimals)) : current.length }))
-  const counts = panel(classified.state, () => ({ current: input.module === "reports" ? classified.value!.filter((item) => item.status === "draft").length : current.length, total: selected.length, states: definition.states.map((status) => ({ status, count: classified.value!.filter((item) => item.status === status).length })) }))
-  const activity = panel(classified.state, () => {
+  const totals = insightPanel(moneyState, () => ({ amount: monetary ? major(current.reduce((total, item) => total + minor(amountOf(item.row), requireValue(decimals)), 0n), requireValue(decimals)) : current.length }))
+  const counts = insightPanel(classified.state, () => ({ current: input.module === "reports" ? classified.value!.filter((item) => item.status === "draft").length : current.length, total: selected.length, states: definition.states.map((status) => ({ status, count: classified.value!.filter((item) => item.status === status).length })) }))
+  const activity = insightPanel(classified.state, () => {
     const eligible = classified.value!.filter((item) => (definition.eligible as readonly string[]).includes(item.status)).map((item) => ({ ...item, time: dateOf(item.row) }))
     const currentPeriod = eligible.filter((item) => item.time >= startMs && item.time < endMs)
     const previous = previousBounds?.startMs == null || previousBounds.endMs == null ? []
       : eligible.filter((item) => item.time >= previousBounds.startMs! && item.time < previousBounds.endMs!)
     return { current: currentPeriod, previous }
   })
-  const period = panel(mergeModuleStates([moneyState, activity.state]), () => {
+  const period = insightPanel(mergeModuleStates([moneyState, activity.state]), () => {
     const sum = (items: NonNullable<typeof activity.value>["current"]) => monetary ? major(items.reduce((total, item) => total + minor(amountOf(item.row), requireValue(decimals)), 0n), requireValue(decimals)) : items.length
     const items = activity.value!.current
     const currentValue = sum(items), previousValue = previousBounds ? sum(activity.value!.previous) : null
@@ -154,11 +146,11 @@ export function buildModuleInsights(input: ModuleInsightInput, selection: Insigh
     })
     return { current: currentValue, previous: previousValue, percent: previousValue == null || previousValue === 0 ? null : (currentValue - previousValue) / Math.abs(previousValue) * 100, months }
   })
-  const periodCounts = panel(activity.state, () => {
+  const periodCounts = insightPanel(activity.state, () => {
     const count = (items: NonNullable<typeof activity.value>["current"]) => input.module === "reports" ? items.filter((item) => ["generated", "exported"].includes(item.status)).length : items.length
     return { current: count(activity.value!.current), previous: previousBounds ? count(activity.value!.previous) : null }
   })
-  const queues = panel(classified.state, (): InsightQueue[] => {
+  const queues = insightPanel(classified.state, (): InsightQueue[] => {
     const items = classified.value!
     const queue = (key: string, matches: typeof items): InsightQueue => ({ key, records: matches.map((item) => ({ id: insightId(item.row.id), name: typeof item.row.name === "string" && item.row.name.trim() ? item.row.name : `#${insightId(item.row.id)}`, status: item.status })).sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1) })
     const stateQueue = (status: string) => queue(status, items.filter((item) => item.status === status))
@@ -183,6 +175,6 @@ export function buildModuleInsights(input: ModuleInsightInput, selection: Insigh
     })
     return [stateQueue("draft"), stateQueue("toapprove"), queue("late", late)]
   })
-  const recent = panel(classified.state, () => classified.value!.map((item) => ({ id: insightId(item.row.id), name: typeof item.row.name === "string" && item.row.name.trim() ? item.row.name : `#${insightId(item.row.id)}`, status: item.status, time: dateOf(item.row) })).filter((item) => item.time <= now.getTime()).sort((a, b) => b.time - a.time || a.id.localeCompare(b.id)).slice(0, 5))
+  const recent = insightPanel(classified.state, () => classified.value!.map((item) => ({ id: insightId(item.row.id), name: typeof item.row.name === "string" && item.row.name.trim() ? item.row.name : `#${insightId(item.row.id)}`, status: item.status, time: dateOf(item.row) })).filter((item) => item.time <= now.getTime()).sort((a, b) => b.time - a.time || a.id.localeCompare(b.id)).slice(0, 5))
   return { module: input.module, definition, monetary, currency, currencies, selectedId, selectedPeriod, timeZone, bounds, previousBounds, startMs, endMs, previousStartMs, asOfMs: now.getTime(), totals, counts, period, periodCounts, queues, recent }
 }

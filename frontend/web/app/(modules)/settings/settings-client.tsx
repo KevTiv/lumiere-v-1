@@ -1,5 +1,6 @@
 "use client"
 
+import { commaSeparatedList as csvList } from "@lumiere/erp-shared/form-coercion"
 import { useWorkOsAuthMode } from "@/lib/auth-mode-context"
 
 import { useMemo, useState } from "react"
@@ -475,13 +476,6 @@ function toBigIntId(value: unknown, label: string): bigint {
 function optionalText(value: unknown): string | null {
   const raw = String(value ?? "").trim()
   return raw ? raw : null
-}
-
-function csvList(value: unknown): string[] {
-  return String(value ?? "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean)
 }
 
 function optionalTimestamp(value: unknown): { microsSinceUnixEpoch: bigint } | null {

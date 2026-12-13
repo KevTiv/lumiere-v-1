@@ -189,10 +189,8 @@ import {
   useIdentityLabelMap,
   buildModuleTabHref,
   type TimeRangeValue,
-  isTimestampInRange,
+  dashboardActivityRanges,
   percentChange,
-  previousPeriodMs,
-  timeRangeToMs,
 } from "@lumiere/ui"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
@@ -292,14 +290,6 @@ function leadStateRaw(row: Record<string, unknown>): string {
 
 function oppIsClosed(row: Record<string, unknown>): boolean {
   return crmOpportunityClosed(row)
-}
-
-function recordTimestampMs(row: Record<string, unknown>): number {
-  const raw = row.writeDate ?? row.write_date ?? row.createDate ?? row.create_date
-  if (raw == null) return 0
-  const n = Number(raw)
-  if (!Number.isFinite(n) || n <= 0) return 0
-  return n > 1e15 ? n / 1000 : n
 }
 
 function rowCompanyId(row: Record<string, unknown>, fallback: bigint): bigint {
@@ -2059,13 +2049,7 @@ function CrmClientLoaded({
 
   // Live KPI overrides
   const liveSections = useMemo(() => {
-    const { startMs, endMs } = timeRangeToMs(dashboardTimeRange)
-    const previousRange = previousPeriodMs(dashboardTimeRange)
-
-    const inCurrentRange = (row: Record<string, unknown>) =>
-      isTimestampInRange(recordTimestampMs(row), startMs, endMs)
-    const inPreviousRange = (row: Record<string, unknown>) =>
-      previousRange != null && isTimestampInRange(recordTimestampMs(row), previousRange.startMs, previousRange.endMs)
+    const { startMs, endMs, previousRange, inCurrentRange, inPreviousRange } = dashboardActivityRanges(dashboardTimeRange)
 
     const isActiveLead = (row: Record<string, unknown>) => {
       const s = leadStateRaw(row)

@@ -25,7 +25,7 @@ import {
   invalidateInventoryQueries,
   inventoryListQueryOptions,
 } from "./shared"
-import { mergeReducerParams } from "../reducer-params"
+import { mergeReducerParams } from "../params-merge-utils"
 
 
 import type {
@@ -290,7 +290,7 @@ export function useCreateProductCategory(
   const qc = useQueryClient();
   return useMutation<void, Error, CreateProductCategoryParams>({
     mutationFn: async (params) => {
-      const base = companyId != null ? { companyId: Number(companyId) } : {};
+      const base = companyId != null ? { companyId } : {};
       const merged = mergeReducerParams(base, params);
       const { urlPath, init } = stdbBffCommandPost('create_product_category', {
         params: stdbParamsToJson(

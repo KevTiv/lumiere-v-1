@@ -1,3 +1,4 @@
+import { record } from "./harness-values"
 import type { JsonObject } from '@lumiere/api-client/json-object'
 
 export interface ContinuationView {
@@ -75,12 +76,6 @@ export function lifecycleRunHref(companyId: number, runId: number) {
 
 const MAX_TEXT = 2_000
 const MAX_ITEMS = 100
-
-function record(value: unknown): JsonObject | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as JsonObject
-    : null
-}
 
 function positiveInteger(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null

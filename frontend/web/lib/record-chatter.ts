@@ -1,3 +1,4 @@
+import type { EntityRow } from "@lumiere/ui/lib/entity-view-types"
 import { recordIdFromRow } from "@lumiere/erp-shared/u64"
 import {
   contactPrimaryLabel,
@@ -33,15 +34,15 @@ const MODULE_TAB_RES_MODEL: Record<string, Record<string, string>> = {
 }
 
 /** Reject an invalid selection before a mutation can report a successful edit. */
-export function requireRecordId(row: Record<string, unknown> | undefined): bigint {
+export function requireRecordId(row: EntityRow | undefined): bigint {
   const id = row && recordIdFromRow(row)
   if (!id) throw new RangeError("Invalid record ID")
   return id
 }
 
 /** Bind record sheet content only when the row identifies a real target. */
-export function withRecordId<T>(render: (id: bigint, row: Record<string, unknown>) => T) {
-  return (row: Record<string, unknown>): T | null => {
+export function withRecordId<T>(render: (id: bigint, row: EntityRow) => T) {
+  return (row: EntityRow): T | null => {
     const id = recordIdFromRow(row)
     return id === undefined ? null : render(id, row)
   }
@@ -51,7 +52,7 @@ export function moduleTabToResModel(moduleId: string, tabId: string): string | n
   return MODULE_TAB_RES_MODEL[moduleId]?.[tabId] ?? null
 }
 
-function accountMovePrimaryLabel(row: Record<string, unknown>): string {
+function accountMovePrimaryLabel(row: EntityRow): string {
   const candidates = [row.name, row.ref, row.number, row.invoiceNumber, row.invoice_number]
   for (const c of candidates) {
     const t = String(c ?? "").trim()
@@ -61,7 +62,7 @@ function accountMovePrimaryLabel(row: Record<string, unknown>): string {
   return id ? `Entry #${id}` : "Journal entry"
 }
 
-function accountPaymentPrimaryLabel(row: Record<string, unknown>): string {
+function accountPaymentPrimaryLabel(row: EntityRow): string {
   const candidates = [row.name, row.ref, row.paymentReference, row.payment_reference]
   for (const c of candidates) {
     const t = String(c ?? "").trim()
@@ -74,7 +75,7 @@ function accountPaymentPrimaryLabel(row: Record<string, unknown>): string {
 export function rowChatterLabel(
   moduleId: string,
   tabId: string,
-  row: Record<string, unknown>,
+  row: EntityRow,
 ): string {
   if (moduleId === "crm") {
     const id = String(row.id ?? "")
@@ -124,7 +125,7 @@ export function rowChatterLabel(
 export function chatterTargetFromRow(
   moduleId: string,
   tabId: string,
-  row: Record<string, unknown>,
+  row: EntityRow,
 ): ChatterTarget | null {
   const resModel = moduleTabToResModel(moduleId, tabId)
   const resId = recordIdFromRow(row)

@@ -189,7 +189,7 @@ import {
   toCreateAmortizationScheduleParamsFromForm,
 } from "@/lib/accounting-create-params"
 import type { ClearablePatch } from "@/lib/accounting-create-params"
-import { optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
+import { optionalBigIntU64, optionalTrimmedString as optionalText } from "@lumiere/erp-shared/form-coercion"
 import {
   ACCOUNT_MOVE_BUNDLE_COLUMNS,
   ACCOUNT_MOVE_IMPORT_BUNDLE,
@@ -534,12 +534,6 @@ function dateInputToStdbTimestamp(value: unknown, fallback = new Date()) {
     if (!Number.isNaN(d.getTime())) return stbTimestampFromDate(d)
   }
   return stbTimestampFromDate(fallback)
-}
-
-function optionalText(value: unknown): string | undefined {
-  if (value == null) return undefined
-  const text = String(value).trim()
-  return text === "" ? undefined : text
 }
 
 function toUpdateBudgetParams(

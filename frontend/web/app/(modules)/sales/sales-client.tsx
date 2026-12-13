@@ -85,10 +85,8 @@ import {
   RecordChatterDialog,
   buildModuleTabHref,
   type TimeRangeValue,
-  isTimestampInRange,
+  dashboardActivityRanges,
   percentChange,
-  previousPeriodMs,
-  timeRangeToMs,
   formNumber,
   formText,
   recordOptions,
@@ -267,14 +265,6 @@ function saleOrderState(row: Record<string, unknown>): string {
   if (v != null && typeof v === 'object' && 'tag' in v)
     return String((v as { tag: string }).tag);
   return String(v ?? '');
-}
-
-function recordTimestampMs(row: Record<string, unknown>): number {
-  const raw = row.writeDate ?? row.write_date ?? row.createDate ?? row.create_date;
-  if (raw == null) return 0;
-  const n = Number(raw);
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  return n > 1e15 ? n / 1000 : n;
 }
 
 function deliveryBatchState(row: Record<string, unknown>): string {
@@ -1865,12 +1855,7 @@ function SalesClientLoaded({
 
   // Live KPI dashboard sections override
   const liveSections = useMemo(() => {
-    const { startMs, endMs } = timeRangeToMs(dashboardTimeRange);
-    const previousRange = previousPeriodMs(dashboardTimeRange);
-    const inCurrentRange = (row: Record<string, unknown>) =>
-      isTimestampInRange(recordTimestampMs(row), startMs, endMs);
-    const inPreviousRange = (row: Record<string, unknown>) =>
-      previousRange != null && isTimestampInRange(recordTimestampMs(row), previousRange.startMs, previousRange.endMs);
+    const { previousRange, inCurrentRange, inPreviousRange } = dashboardActivityRanges(dashboardTimeRange);
 
     const currentConfirmed = confirmedOrders.filter((o) =>
       inCurrentRange(o as Record<string, unknown>),

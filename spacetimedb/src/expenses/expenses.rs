@@ -1,9 +1,10 @@
+use crate::core::business_changes::write_business_audit;
 /// Expenses — HrExpense & HrExpenseSheet
 ///
 /// Individual expense lines (receipts) grouped into expense reports (sheets).
 /// Sheets can be submitted for approval and then posted as an AccountMove Entry
 /// (Dr expense / Cr employee payable) with optional reimbursement clearing.
-use crate::core::business_changes::write_business_audit;
+use crate::helpers::rate_effective_on;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::chart_of_accounts::account_journal;
@@ -558,22 +559,6 @@ struct TaxRecoveryLine {
     amount_company: f64,
     account_id: u64,
     label: String,
-}
-
-/// Rate is usable when active window covers `at`:
-/// `effective_from <= at` (or open) and `effective_to` is None or `>= at`.
-fn rate_effective_on(at: Timestamp, from: Option<Timestamp>, to: Option<Timestamp>) -> bool {
-    if let Some(f) = from {
-        if at.to_micros_since_unix_epoch() < f.to_micros_since_unix_epoch() {
-            return false;
-        }
-    }
-    if let Some(t) = to {
-        if at.to_micros_since_unix_epoch() > t.to_micros_since_unix_epoch() {
-            return false;
-        }
-    }
-    true
 }
 
 fn ensure_rate_effective_on(

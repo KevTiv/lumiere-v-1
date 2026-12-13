@@ -3,6 +3,7 @@ import type { AccountMove } from "../lib/accounting-types"
 import { stbEnumTag } from "../lib/accounting-move-utils"
 import {
   formatEntityReference,
+  formatTimestampLike,
   unwrapEntityValue,
 } from "../lib/entity-row-values"
 
@@ -103,4 +104,9 @@ export function accountingMovePayment(value: unknown, t: TFunction): string {
             defaultValue: "Status unavailable",
           })
   }
+}
+
+export function ledgerDate(value: unknown, format: (millis: number) => string): string {
+  const date = formatTimestampLike(value)
+  return date ? format(date.getTime()) : "—"
 }

@@ -49,9 +49,9 @@ import { TablePager, usePagedRows } from "../components/table-pager"
 import {
   entityScalarText,
   formatEntityReference,
-  formatTimestampLike,
 } from "../lib/entity-row-values"
 import {
+  ledgerDate,
   accountingMovePartner,
   accountingMovePayment,
   accountingMoveState,
@@ -118,10 +118,6 @@ export function GeneralLedgerView({
 }: GeneralLedgerViewProps) {
   const { t } = useTranslation()
   const currency = useCurrencyFormat()
-  const formatTimestamp = (value: unknown): string => {
-    const date = formatTimestampLike(value)
-    return date ? currency.date(date.getTime()) : "—"
-  }
   const formatCurrency = (
     value: number | null | undefined,
     currencyId?: unknown,
@@ -415,7 +411,7 @@ export function GeneralLedgerView({
                           {move.name || `#${move.id}`}
                         </button>
                       </TableCell>
-                      <TableCell>{formatTimestamp(move.date)}</TableCell>
+                      <TableCell>{ledgerDate(move.date, currency.date)}</TableCell>
                       <TableCell className="whitespace-normal text-muted-foreground [overflow-wrap:anywhere]">
                         {ledgerReference(move.ref, move.ref_) ?? "—"}
                       </TableCell>
@@ -466,7 +462,7 @@ export function GeneralLedgerView({
                 <dl className="grid grid-cols-1 gap-x-4 gap-y-3 @xs:grid-cols-2 @lg:grid-cols-3">
                   <LedgerDetail
                     label={t("accounting.journalEntries.date")}
-                    value={formatTimestamp(selectedMove.date)}
+                    value={ledgerDate(selectedMove.date, currency.date)}
                   />
                   <LedgerDetail
                     label={t("accounting.journalEntries.ref")}

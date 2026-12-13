@@ -1,3 +1,12 @@
+import { readFileSync } from "node:fs"
+import { numericFormId, optionalFormId, requiredFormId } from "@lumiere/erp-shared/u64"
+import {
+  toCreateInventoryAdjustmentParamsFromForm,
+  toCreateStockMoveParams,
+  toCreateStockPickingParamsFromForm,
+  toCreateStockQuantParamsFromForm,
+} from "./inventory-ext-params"
+
 import assert from "node:assert/strict"
 import test from "node:test"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
@@ -77,4 +86,46 @@ test("chatter content and mutation dispatch require the same unambiguous record 
   open(row)
   assert.equal(chatterTargetFromRow("crm", "leads", row)?.resId, BigInt(large))
   assert.deepEqual(calls, [BigInt(large)])
+})
+
+test("stock moves, pickings, adjustments and quants retain exact references until SATS conversion", () => {
+  const values = { companyId: BigInt(large), productId: large, productUom: max, locationId: max, locationDestId: 7, name: "test", quantity: 3 }
+  const move = toCreateStockMoveParams(values)
+  assert.equal(move.productId, BigInt(large))
+  assert.equal(move.productTmplId, BigInt(large))
+  assert.equal(move.locationId, BigInt(max))
+  assert.equal(move.companyId, BigInt(large))
+  assert.throws(() => stdbParamsToJson(move, "CreateStockMoveParams"), /MAX_SAFE_INTEGER/)
+  const picking = toCreateStockPickingParamsFromForm({ ...values, pickingTypeId: large })
+  assert.equal(picking?.pickingTypeId, BigInt(large))
+  assert.equal(picking?.locationId, BigInt(max))
+  const adjustment = toCreateInventoryAdjustmentParamsFromForm({ productId: large, locationId: max, bookQuantity: 3 }, 3n)
+  assert.equal(adjustment?.locationId, BigInt(max))
+  assert.equal(toCreateStockQuantParamsFromForm(values)?.productId, BigInt(large))
+  assert.equal(numericFormId("7"), 7)
+  assert.equal(optionalFormId(""), undefined)
+  assert.throws(() => numericFormId(large))
+  for (const id of invalid) {
+    assert.throws(() => optionalFormId(id))
+    assert.throws(() => requiredFormId(id))
+  }
+})
+
+test("migration guard keeps exact record IDs out of lossy numeric conversions", () => {
+  const paths = [
+    "./crm-create-params.ts", "./crm-update-params.ts", "./sales-logistics-params.ts",
+    "./purchasing-partner-bank-params.ts", "./record-chatter.ts", "./inventory-ext-params.ts",
+    "../app/(modules)/crm/crm-client.tsx", "../app/(modules)/inventory/inventory-client.tsx",
+    "../app/(modules)/inventory/production-lot-tab-actions.ts",
+    "../app/(modules)/inventory/production-serial-tab-actions.ts",
+    "../app/(modules)/inventory/stock-move-tab-actions.ts",
+    "../app/(modules)/inventory/inventory-count-tab-actions.ts",
+    "../../packages/query-hooks/src/hooks/inventory/stock-operations.ts",
+    "../../packages/query-hooks/src/hooks/inventory/products.ts",
+  ]
+  const lossyId = /\b(?:Number|formNumber|parseInt|parseFloat)\s*\(\s*(?:\w+\.)*(?:\w*Id|id|productRaw|uomRaw|locRaw|categRaw)\b/
+  for (const path of paths) {
+    const source = readFileSync(new URL(path, import.meta.url), "utf8")
+    assert.doesNotMatch(source, lossyId, path)
+  }
 })

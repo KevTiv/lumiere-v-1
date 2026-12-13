@@ -1,5 +1,6 @@
 'use client';
 
+import { numericFormId, optionalFormId, recordIdFromForm, requiredFormId } from '@lumiere/erp-shared/u64';
 import { ModuleBackfillRecords, useCanReadModuleBackfill } from '../../../components/module-backfill-records';
 import { moduleBackfillEmptyHref, moduleBackfillTabs } from '@/lib/module-backfill-navigation';
 import { savedImportIntakeHref } from "@/lib/saved-import-intake-navigation";
@@ -2205,7 +2206,7 @@ function InventoryClientLoaded({
                   const color = formText(values.color);
                   try {
                     await updateWarehouse3dZone.mutateAsync({
-                      zoneId: Number(values.zoneId),
+                      zoneId: requiredFormId(values.zoneId),
                       params: color ? { color } : {},
                     });
                   } catch (error) {
@@ -2240,7 +2241,7 @@ function InventoryClientLoaded({
                   });
                   if (!values) return;
                   try {
-                    await deleteWarehouse3dZone.mutateAsync(Number(values.zoneId));
+                    await deleteWarehouse3dZone.mutateAsync(requiredFormId(values.zoneId));
                   } catch (error) {
                     showWorkflowToast({
                       kind: 'error',
@@ -2826,7 +2827,7 @@ function InventoryClientLoaded({
                       ],
                     });
                     if (!values) return;
-                    const categoryId = formNumber(values.categoryId);
+                    const categoryId = recordIdFromForm(values.categoryId);
                     const name = formText(values.name);
                     const symbol = formText(values.symbol);
                     if (categoryId == null || name == null || symbol == null)
@@ -2893,8 +2894,8 @@ function InventoryClientLoaded({
                     await createUomConversion.mutateAsync({
                       categoryId: categoryId as ScalarId,
                       params: {
-                        from_uom_id: Number(values.fromUomId),
-                        to_uom_id: Number(values.toUomId),
+                        from_uom_id: requiredFormId(values.fromUomId),
+                        to_uom_id: requiredFormId(values.toUomId),
                         factor,
                         product_id: null,
                         is_active: true,
@@ -2933,7 +2934,7 @@ function InventoryClientLoaded({
                     });
                     if (!values) return;
                     await updateProductSupplierInfo.mutateAsync({
-                      supplierInfoId: Number(values.recordId),
+                      supplierInfoId: requiredFormId(values.recordId),
                       params: { price: formNumber(values.price), minQty: formNumber(values.minQty) },
                     });
                   },
@@ -2967,7 +2968,7 @@ function InventoryClientLoaded({
                     });
                     if (!values) return;
                     await updateProductPackaging.mutateAsync({
-                      packagingId: Number(values.recordId),
+                      packagingId: requiredFormId(values.recordId),
                       params: { name: formText(values.name) },
                     });
                   },
@@ -3337,7 +3338,7 @@ function InventoryClientLoaded({
                       ],
                     });
                     if (!values) return;
-                    await restoreProductCategory.mutateAsync(Number(values.categoryId));
+                    await restoreProductCategory.mutateAsync(requiredFormId(values.categoryId));
                   },
                 },
               ],
@@ -3821,13 +3822,8 @@ function InventoryClientLoaded({
       const productRow = products.find(
         (p) => String(p.id) === String(productRaw),
       );
-      const uomFromProduct =
-        productRow?.uomId != null
-          ? Number(productRow.uomId)
-          : productRow?.uomPoId != null
-            ? Number(productRow.uomPoId)
-            : undefined;
-      if (uomFromProduct == null || Number.isNaN(uomFromProduct)) throw new Error(t('inventory.warehouseWorkspace.requiredValues', { defaultValue: 'Complete the required fields using available records. Your entries have been retained.' }));
+      const uomFromProduct = recordIdFromForm(productRow?.uomId ?? productRow?.uomPoId);
+      if (uomFromProduct == null) throw new Error(t('inventory.warehouseWorkspace.requiredValues', { defaultValue: 'Complete the required fields using available records. Your entries have been retained.' }));
       const adjustmentParams = toCreateInventoryAdjustmentParamsFromForm(
         formData,
         uomFromProduct,
@@ -3867,13 +3863,13 @@ function InventoryClientLoaded({
       await createQualityCheck.mutateAsync({
         name: String(formData.name ?? 'Quality Check'),
         testType: String(formData.testType ?? 'measure'),
-        productId: BigInt(Number(productRaw)),
+        productId: requiredFormId(productRaw),
         productVariantId: undefined,
         pickingId: undefined,
         moveLineId: undefined,
-        controlPointId: formData.pointId ? BigInt(Number(formData.pointId)) : undefined,
-        lotId: formData.lotId ? BigInt(Number(formData.lotId)) : undefined,
-        teamId: formData.teamId ? BigInt(Number(formData.teamId)) : undefined,
+        controlPointId: optionalFormId(formData.pointId),
+        lotId: optionalFormId(formData.lotId),
+        teamId: optionalFormId(formData.teamId),
         userId: undefined,
         qtyTested: Number.isFinite(qtyTested) ? qtyTested : 0,
         toleranceMin: undefined,
@@ -3893,13 +3889,11 @@ function InventoryClientLoaded({
         '3': 'critical',
       };
       await createQualityAlert.mutateAsync({
-        teamId: Number(teamRaw),
+        teamId: requiredFormId(teamRaw),
         params: {
           title: name,
           priority: priorityByValue[priorityKey] ?? 'high',
-          productId: formData.productId
-            ? BigInt(Number(formData.productId))
-            : undefined,
+          productId: optionalFormId(formData.productId),
           productVariantId: undefined,
           lotId: undefined,
           reasonId: undefined,
@@ -3927,17 +3921,15 @@ function InventoryClientLoaded({
       const qtyMultipleRaw = Number(formData.qtyMultiple ?? 1);
       const leadDaysRaw = Math.floor(Number(formData.leadDays ?? 0));
       await createReplenishmentRule.mutateAsync({
-        productId: Number(productRaw),
-        locationId: Number(locRaw),
-        warehouseId: formData.warehouseId
-          ? Number(formData.warehouseId)
-          : undefined,
-        uomId: Number(uomRaw),
+        productId: requiredFormId(productRaw),
+        locationId: requiredFormId(locRaw),
+        warehouseId: optionalFormId(formData.warehouseId),
+        uomId: requiredFormId(uomRaw),
         productMinQty: Number(formData.minQty ?? 0),
         productMaxQty: Number(formData.maxQty ?? 0),
         qtyMultiple: Number.isFinite(qtyMultipleRaw) ? qtyMultipleRaw : 1,
         leadDays: Number.isFinite(leadDaysRaw) ? leadDaysRaw : 0,
-        routeId: formData.routeId ? Number(formData.routeId) : undefined,
+        routeId: optionalFormId(formData.routeId),
         trigger: String(formData.trigger ?? 'auto'),
         active: formData.active == null ? true : Boolean(formData.active),
       });
@@ -4532,14 +4524,14 @@ function InventoryClientLoaded({
           const tmplRaw = fd.productTmplId;
           const tmplOpt =
             tmplRaw !== '' && tmplRaw != null && String(tmplRaw).trim() !== ''
-              ? Number(tmplRaw)
-              : Number(supplierLineProductId);
+              ? requiredFormId(tmplRaw)
+              : requiredFormId(supplierLineProductId);
           await createProductSupplierInfo.mutateAsync({
-            partnerId: Number(partnerRaw),
+            partnerId: requiredFormId(partnerRaw),
             productTmplId: tmplOpt,
             minQty: Number(fd.minQty ?? 0),
             price: Number(fd.price ?? 0),
-            currencyId: Number(curRaw),
+            currencyId: requiredFormId(curRaw),
             delay: Math.floor(Number(fd.delay ?? 0)),
             sequence: Math.floor(Number(fd.sequence ?? 10)),
           });
@@ -4566,7 +4558,7 @@ function InventoryClientLoaded({
             params: {
               name,
               qty: Number(fd.qty ?? 1),
-              uomId: Number(uomRaw),
+              uomId: requiredFormId(uomRaw),
               barcode:
                 fd.barcode != null && String(fd.barcode).trim() !== ''
                   ? String(fd.barcode)
@@ -4600,7 +4592,7 @@ function InventoryClientLoaded({
             }
             await csvImports.importProduct.mutateAsync({
               csvData,
-              currencyId: Number(pl.currencyId),
+              currencyId: numericFormId(pl.currencyId),
             });
           }}
         />

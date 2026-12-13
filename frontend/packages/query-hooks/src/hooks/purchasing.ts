@@ -81,7 +81,7 @@ import type {
   AddLandedCostLineParams,
 } from "@lumiere/stdb/types"
 
-import { mergeReducerParams } from "./reducer-params"
+import { mergeReducerParams } from "./params-merge-utils"
 
 const CREATE_PURCHASE_REQUISITION_DEFAULTS: Record<string, unknown> = {
   multipleProduct: false,

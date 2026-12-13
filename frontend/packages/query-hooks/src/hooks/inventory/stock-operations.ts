@@ -31,7 +31,7 @@ import {
   invalidateFulfillmentQueries,
   invalidateInventoryQueries,
 } from "./shared"
-import { mergeReducerParams } from "../reducer-params"
+import { mergeReducerParams } from "../params-merge-utils"
 
 
 import type {
@@ -359,7 +359,7 @@ export function useCreateStockPicking(
     mutationFn: async (params) => {
       const base = mergeReducerParams(
         CREATE_STOCK_PICKING_DEFAULTS,
-        scopedCompanyId != null ? { companyId: Number(scopedCompanyId) } : {},
+        scopedCompanyId != null ? { companyId: scopedCompanyId } : {},
       );
       const merged = mergeReducerParams(base, params);
       const { urlPath, init } = stdbBffCommandPost('create_stock_picking', {
@@ -1224,7 +1224,7 @@ export function useCreateStockQuant(
     mutationFn: async (params) => {
       const base = mergeReducerParams(
         CREATE_STOCK_QUANT_DEFAULTS,
-        scopedCompanyId != null ? { companyId: Number(scopedCompanyId) } : {},
+        scopedCompanyId != null ? { companyId: scopedCompanyId } : {},
       );
       const merged = mergeReducerParams(base, params);
       const { urlPath, init } = stdbBffCommandPost('create_stock_quant', {
