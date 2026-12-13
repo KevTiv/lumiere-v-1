@@ -1,5 +1,6 @@
 "use client"
 
+import { accountMoveState, reportState } from "@lumiere/erp-shared/state-registry"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -125,20 +126,14 @@ function reportCoversPeriod(
   return reportFrom === dateFrom && reportTo === dateTo
 }
 
-function moveStateIsDraft(state: unknown): boolean | null {
-  const tag = stbEnumTag(state).toLowerCase()
-  if (tag === "draft") return true
-  if (["posted", "cancelled", "cancel"].includes(tag)) return false
-  return null
-}
-
 function reportTypeIsVat(row: Record<string, unknown>): boolean {
   const tag = stbEnumTag(row.reportType ?? row.report_type)
   return tag.toLowerCase().includes("vat")
 }
 
-function reportStateNormalized(row: Record<string, unknown>): string {
-  return stbEnumTag(row.state).toLowerCase()
+function hasReportEvidence(row: Record<string, unknown>): boolean {
+  const state = reportState.id(row.state)
+  return state === "Generated" || state === "Exported" || state === "Archived"
 }
 
 export type PeriodCloseSource = "fiscalYears" | "accountPeriods" | "moves" | "bankStatements" | "bankStatementLines" | "financialReports"
@@ -275,8 +270,8 @@ export function PeriodCloseChecklist({
     const records: CloseReviewRecord[] = []
     const identities = rowIdentityCounts(moves)
     for (const move of moves) {
-      const isDraft = moveStateIsDraft(move.state)
-      if (isDraft === false) continue
+      const state = accountMoveState.id(move.state)
+      if (state === "Posted" || state === "Cancelled") continue
       const moveCompanyId = rowCompanyId(move)
       if (moveCompanyId != null && moveCompanyId !== String(companyId)) continue
       const date = rowDate(move.date)
@@ -292,7 +287,7 @@ export function PeriodCloseChecklist({
         continue
       }
       const id = parseStrictU64(move.id)?.toString()
-      if (!id || identities.get(id) !== 1 || isDraft == null) {
+      if (!id || identities.get(id) !== 1 || state !== "Draft") {
         available = false
         unknownCount += 1
         continue
@@ -386,8 +381,7 @@ export function PeriodCloseChecklist({
   const vatReady = useMemo(() => {
     return periodReports.some((r) => {
       if (!reportTypeIsVat(r)) return false
-      const st = reportStateNormalized(r)
-      return st === "generated" || st === "exported" || st === "archived"
+      return hasReportEvidence(r)
     })
   }, [periodReports])
 
@@ -395,8 +389,7 @@ export function PeriodCloseChecklist({
     return periodReports.some((r) => {
       const tag = stbEnumTag(r.reportType ?? r.report_type)
       if (!tag.toLowerCase().includes("trial")) return false
-      const st = reportStateNormalized(r)
-      return st === "generated" || st === "exported" || st === "archived"
+      return hasReportEvidence(r)
     })
   }, [periodReports])
 

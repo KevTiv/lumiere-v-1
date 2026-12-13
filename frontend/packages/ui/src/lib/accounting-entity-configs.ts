@@ -1,5 +1,5 @@
 import { accountMoveState } from "@lumiere/erp-shared/state-registry"
-import { accountMoveLabels, fiscalYearLabels } from "@lumiere/i18n/state-labels"
+import { accountAssetLabels, accountMoveLabels, accountPeriodLabels, fiscalYearLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import { createElement, type ReactNode } from "react"
 import { resolveAccountingRelationLabel } from "@lumiere/stdb/read-models"
@@ -60,14 +60,12 @@ function relationFkDetailField(
 const assetStateBadges = (t: TFunction) => ({
   badgeVariants: {
     Draft: "secondary",
-    Open: "default",
+    Running: "default",
     Close: "outline",
+    Removed: "secondary",
   },
-  badgeLabels: {
-    Draft: t("accounting.entities.fixedAssets.states.Draft"),
-    Open: t("accounting.entities.fixedAssets.states.Open"),
-    Close: t("accounting.entities.fixedAssets.states.Close"),
-  },
+  badgeLabels: accountAssetLabels.badges(t),
+  searchValues: accountAssetLabels.searchValues,
 }) as const
 
 export const bankStatementStateBadges = (t: TFunction) => ({
@@ -255,11 +253,7 @@ export const fixedAssetsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("accounting.entities.fixedAssets.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("accounting.entities.fixedAssets.filters.state.options.Draft") },
-          { value: "Open", label: t("accounting.entities.fixedAssets.filters.state.options.Open") },
-          { value: "Close", label: t("accounting.entities.fixedAssets.filters.state.options.Close") },
-        ],
+        options: accountAssetLabels.options(t),
       },
     ],
     columns: [
@@ -595,11 +589,8 @@ const accountPeriodStateBadges = (t: TFunction) => ({
     Open: "default",
     Closed: "outline",
   },
-  badgeLabels: {
-    Draft: t("accounting.entities.accountPeriods.states.Draft"),
-    Open: t("accounting.entities.accountPeriods.states.Open"),
-    Closed: t("accounting.entities.accountPeriods.states.Closed"),
-  },
+  badgeLabels: accountPeriodLabels.badges(t),
+  searchValues: accountPeriodLabels.searchValues,
 }) as const
 
 export const accountPeriodsTableConfig = (t: TFunction): EntityViewConfig => ({
@@ -617,11 +608,7 @@ export const accountPeriodsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "stateLabel",
         label: t("accounting.entities.accountPeriods.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("accounting.entities.accountPeriods.filters.state.options.Draft") },
-          { value: "Open", label: t("accounting.entities.accountPeriods.filters.state.options.Open") },
-          { value: "Closed", label: t("accounting.entities.accountPeriods.filters.state.options.Closed") },
-        ],
+        options: accountPeriodLabels.options(t),
       },
     ],
     columns: [

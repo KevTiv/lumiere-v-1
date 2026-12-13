@@ -51,7 +51,7 @@ import {
   optionalBigIntU64,
   u64IdArrayFromForm,
 } from "./form-coercion"
-import { fiscalYearState, type FiscalYearStateId } from "./state-registry"
+import { accountPeriodState, fiscalYearState, type AccountPeriodStateId, type FiscalYearStateId } from "./state-registry"
 import { stbTimestampFromDate } from "./stb-timestamp"
 import { encodeTaggedUnitEnum, stdbParamsToJson } from "./stdb-params-json"
 
@@ -1199,16 +1199,13 @@ export function toUpdateFiscalYearParams(formData: Record<string, unknown>): Rec
 
 // ── Account periods (fiscal sub-periods) ────────────────────────────────────
 
-export function accountPeriodStateTag(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === 'object' && 'tag' in v) return String((v as { tag: string }).tag)
-  // SATS sum JSON from /api/query, e.g. `{ open: [] }` → "Open".
-  if (v != null && typeof v === 'object' && !Array.isArray(v)) {
-    const keys = Object.keys(v)
-    const key = keys.length === 1 ? keys[0] : undefined
-    if (key) return key.charAt(0).toUpperCase() + key.slice(1)
-  }
-  return String(v ?? '')
+export function accountPeriodStateTag(row: { state?: unknown }): AccountPeriodStateId | "" {
+  return accountPeriodState.id(row.state) ?? ""
+}
+
+export function canEditAccountPeriod(row: { state?: unknown }): boolean {
+  const state = accountPeriodState.id(row.state)
+  return state === "Draft" || state === "Open"
 }
 
 export function accountPeriodRowToFormDefaults(row: Record<string, unknown>): Record<string, unknown> {

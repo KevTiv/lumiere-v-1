@@ -108,6 +108,20 @@ describe("PeriodCloseChecklist", () => {
     expect(stepStatus("close-period")).toBe("blocked")
   })
 
+  it.each([
+    [{ Draft: [] }, "pending"],
+    [{ tag: "Draft" }, "pending"],
+    [{ tag: "Posted" }, "done"],
+    [{ tag: "Posted", Draft: [] }, "blocked"],
+    [{ Draft: [1] }, "blocked"],
+    [undefined, "blocked"],
+  ] as const)("checks in-period move state %j", (state, expected) => {
+    render(<PeriodCloseChecklist {...props({ moves: [
+      { id: 90n, companyId: 1n, date: timestamp("2026-01-15"), state },
+    ] })} />)
+    expect(stepStatus("draft-moves")).toBe(expected)
+  })
+
   it("counts draft bills from HTTP sum-enum projections as unfinished work", () => {
     render(<PeriodCloseChecklist {...props({ moves: [{ id: 90n, companyId: 1n, date: timestamp("2026-01-15"), state: { draft: [] }, moveType: { in_invoice: [] } }] })} />)
     selectTargetPeriod()

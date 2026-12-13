@@ -1,5 +1,6 @@
 "use client"
 
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { MoreHorizontal } from "lucide-react"
@@ -37,7 +38,6 @@ import { accountingListStatusBadgeClass } from "../lib/theme-colors"
 import {
   moveStateIsDraft,
   moveTypeIsInvoiceOrRefund,
-  stbEnumTag,
 } from "../lib/accounting-move-utils"
 import {
   accountingListReturnHref,
@@ -359,7 +359,7 @@ function AccountingWorklistTable({
     if (
       effective.queue === "open" &&
       !(
-        stbEnumTag(move.state).toLowerCase() === "posted" &&
+        accountMoveState.id(move.state) === "Posted" &&
         typeof move.amountResidual === "number" &&
         move.amountResidual > 0
       )
@@ -702,7 +702,7 @@ function AccountingWorklistTable({
                       isBill &&
                       onPay &&
                       row.status !== "unavailable" &&
-                      stbEnumTag(move.state).toLowerCase() === "posted" &&
+                      accountMoveState.id(move.state) === "Posted" &&
                       typeof move.amountResidual === "number" &&
                       Number.isFinite(move.amountResidual) &&
                       move.amountResidual > 0

@@ -1,5 +1,6 @@
 "use client"
 
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -208,6 +209,10 @@ export function GeneralLedgerView({
     )
     const row = m as unknown as RowValueMap
     const matchesUrlFilters = activeUrlFilters.every(([key, value]) => {
+      if (key === "state") {
+        const expected = accountMoveState.id(value)
+        return expected !== undefined && expected === accountMoveState.id(m.state)
+      }
       const field = getRowField(row, key)
       const actual = stbEnumTag(field) || entityScalarText(field)
       return (
@@ -243,18 +248,17 @@ export function GeneralLedgerView({
 
   const stats = {
     total: filtered.length,
-    posted: filtered.filter((m) => stbEnumTag(m.state) === "Posted").length,
-    pending: filtered.filter((m) => stbEnumTag(m.state) === "Draft").length,
+    posted: filtered.filter((m) => accountMoveState.id(m.state) === "Posted").length,
+    pending: filtered.filter((m) => moveStateIsDraft(m.state)).length,
   }
 
   const movesPager = usePagedRows(filtered)
+  const draft = moveStateIsDraft(selectedMove?.state)
   const selected = selectedMove && {
     state: accountingMoveState(selectedMove.state, t),
     type: accountingMoveType(selectedMove.moveType, t),
-    draft: moveStateIsDraft(selectedMove.state),
-    cancellable:
-      ["Draft", "Posted"].includes(stbEnumTag(selectedMove.state)) &&
-      Boolean(onCancelMove),
+    draft,
+    cancellable: draft && Boolean(onCancelMove),
     paymentApplies: moveTypeIsInvoiceOrRefund(selectedMove.moveType),
     partner: accountingMovePartner(selectedMove, t, partnerLabels),
     lines:

@@ -2,7 +2,9 @@ import { i18n } from "@lumiere/i18n/config"
 import { describe, expect, it } from "vitest"
 import { fleetInspectionsTableConfig, fleetVehiclesTableConfig } from "./fleet-entity-configs"
 import { contractsTableConfig, leaveRequestsTableConfig, payslipsTableConfig } from "./hr-entity-configs"
-import { manufacturingOrdersTableConfig } from "./manufacturing-entity-configs"
+import { accountPeriodsTableConfig, fixedAssetsTableConfig } from "./accounting-entity-configs"
+import { helpdeskTicketsTableConfig } from "./helpdesk-entity-configs"
+import { manufacturingOrdersTableConfig, workordersTableConfig } from "./manufacturing-entity-configs"
 import { manufacturingOrderRowActionForm } from "./manufacturing-row-action-forms"
 import { posOrdersTableConfig } from "./pos-entity-configs"
 import { financialReportsTableConfig } from "./reports-entity-configs"
@@ -53,6 +55,25 @@ describe("localized states preserve each module's values", () => {
       expect(filter?.options).toContainEqual({ value, label })
       expect(column?.badgeLabels?.[value]).toBe(label)
       expect(column?.searchValues?.(label)).toEqual([value])
+    }
+  })
+
+  it("keeps workorder, ledger and ticket filters aligned with their row projections", () => {
+    for (const [create, key, value] of [
+      [workordersTableConfig, "state", "Ready"],
+      [accountPeriodsTableConfig, "stateLabel", "Open"],
+      [fixedAssetsTableConfig, "state", "Running"],
+      [fixedAssetsTableConfig, "state", "Removed"],
+      [helpdeskTicketsTableConfig, "state", "OnHold"],
+      [helpdeskTicketsTableConfig, "priority", "high"],
+    ] as const) {
+      const { view } = create(t)
+      if (view.mode !== "table") throw new Error("expected table view")
+      const column = view.columns.find((item) => item.key === key)
+      const option = view.filters?.find((item) => item.key === key)?.options?.find((item) => item.value === value)
+      if (!option) throw new Error("expected a registered filter option")
+      expect(column?.badgeLabels?.[value]).toBe(option.label)
+      expect(column?.searchValues?.(option.label)).toContain(value)
     }
   })
 

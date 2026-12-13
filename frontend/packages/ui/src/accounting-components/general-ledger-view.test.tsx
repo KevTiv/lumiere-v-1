@@ -335,6 +335,16 @@ describe("GeneralLedgerView enum display", () => {
     },
   )
 
+  it.each(["Posted", { tag: "Draft", Posted: [] }, { Draft: [1] }])(
+    "does not allow cancellation for %j",
+    (state) => {
+      const move = { id: 7, name: "Restricted entry", state, moveType: "Entry" }
+      render(<GeneralLedgerView moves={[move]} onCancelMove={vi.fn()} />)
+      fireEvent.click(screen.getByRole("button", { name: "Restricted entry" }))
+      expect(screen.queryByRole("button", { name: "Cancel entry" })).toBeNull()
+    },
+  )
+
   it("distinguishes dismissing the dialog from cancelling the selected entry", () => {
     const move = {
       id: 7,

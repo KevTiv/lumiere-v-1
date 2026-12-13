@@ -1,5 +1,6 @@
 "use client"
 
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { ErpModalBody, ErpModalContent, ErpModalHeader, ModalSection, ModalSplit, ModalStack } from "@lumiere/ui/components/erp-modal"
 import { Button } from "@/components/ui/button"
@@ -53,7 +54,7 @@ export function InvoiceDetailModal({ invoice, open, onClose, currencyCode, curre
   const { t } = useTranslation()
   if (!invoice) return null
   const partner = accountingMovePartner(invoice, t, partnerLabels)
-  const state = stbEnumTag(invoice.state)
+  const state = accountMoveState.id(invoice.state)
   const paymentState = stbEnumTag(invoice.paymentState)
   const isDraft = state === "Draft"
   const isPosted = state === "Posted"
@@ -79,7 +80,9 @@ export function InvoiceDetailModal({ invoice, open, onClose, currencyCode, curre
   return <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
     <ErpModalContent size="review" data-testid="invoice-detail-modal">
       <ErpModalHeader>
-        <div className="flex flex-wrap items-center gap-3"><DialogTitle className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">{invoice.name || (isBill ? "Vendor bill" : "Invoice")}</DialogTitle><Badge className={invoiceStatusBadgeClass[status]}>{t(`accounting.states.${status}`)}</Badge></div>
+        <div className="flex flex-wrap items-center gap-3"><DialogTitle className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">{invoice.name || (isBill ? "Vendor bill" : "Invoice")}</DialogTitle>{state === undefined ? (
+            <Badge variant="outline">{t("accounting.journalEntries.statusUnavailable", { defaultValue: "Status unavailable" })}</Badge>
+          ) : <Badge className={invoiceStatusBadgeClass[status]}>{t(`accounting.states.${status}`)}</Badge>}</div>
         <DialogDescription className="[overflow-wrap:anywhere]">{partner}</DialogDescription>
       </ErpModalHeader>
       <ErpModalBody>

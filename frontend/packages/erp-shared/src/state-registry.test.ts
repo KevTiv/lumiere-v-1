@@ -1,51 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { defineStateDomain } from "./state-decoder"
-import {
-  accountMoveState,
-  expenseSheetState,
-  expenseState,
-  fiscalYearState,
-  fleetInspectionOutcome,
-  fleetVehicleStatus,
-  hrContractState,
-  hrLeaveState,
-  hrPayslipState,
-  manufacturingOrderState,
-  posOrderState,
-  projectTaskState,
-  purchaseInvoiceStatus,
-  purchaseOrderLineState,
-  purchaseOrderState,
-  purchaseRequisitionState,
-  reportState,
-  saleOrderState,
-  workflowInstanceState,
-  workflowVersionStatus,
-} from "./state-registry"
+import * as registry from "./state-registry"
 
-const domains = [
-  accountMoveState,
-  expenseSheetState,
-  expenseState,
-  fiscalYearState,
-  fleetInspectionOutcome,
-  fleetVehicleStatus,
-  hrContractState,
-  hrLeaveState,
-  hrPayslipState,
-  manufacturingOrderState,
-  posOrderState,
-  projectTaskState,
-  purchaseInvoiceStatus,
-  purchaseOrderLineState,
-  purchaseOrderState,
-  purchaseRequisitionState,
-  reportState,
-  saleOrderState,
-  workflowInstanceState,
-  workflowVersionStatus,
-]
+const { saleOrderState, purchaseOrderState, workflowInstanceState, workflowVersionStatus, fiscalYearState } = registry
+const domains = Object.values(registry).filter((value) => typeof value !== "number")
 
 test("all registered IDs round-trip through SDK tags and HTTP SATS unit variants", () => {
   assert.equal(new Set(domains.map((domain) => domain.field)).size, domains.length)

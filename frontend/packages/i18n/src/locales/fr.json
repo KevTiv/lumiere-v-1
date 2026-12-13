@@ -1931,18 +1931,14 @@
         },
         "filters": {
           "state": {
-            "label": "Statut",
-            "options": {
-              "Draft": "Brouillon",
-              "Open": "En cours",
-              "Close": "Clôturé"
-            }
+            "label": "Statut"
           }
         },
         "states": {
           "Draft": "Brouillon",
-          "Open": "En cours",
-          "Close": "Clôturé"
+          "Running": "En cours",
+          "Close": "Clôturé",
+          "Removed": "Retiré"
         },
         "actions": {
           "deleteSelected": "Supprimer la sélection"
@@ -2143,12 +2139,7 @@
         },
         "filters": {
           "state": {
-            "label": "Statut",
-            "options": {
-              "Draft": "Brouillon",
-              "Open": "Ouvert",
-              "Closed": "Clôturé"
-            }
+            "label": "Statut"
           }
         },
         "states": {
@@ -2167,7 +2158,9 @@
       "operationalPaymentAccount": {
         "provider": "Prestataire",
         "currency": "Devise",
-        "bank": "Banque"
+        "providers": {
+          "Bank": "Banque"
+        }
       },
       "operationalPaymentTransaction": {
         "customer": "Client",

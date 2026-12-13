@@ -4,6 +4,144 @@ import { defineStateDomain } from "./state-decoder"
 
 export const STATE_REGISTRY_VERSION = 1
 
+export const accountPeriodState = defineStateDomain({
+  field: "account_period.state",
+  ids: ["Draft", "Open", "Closed"],
+})
+export type AccountPeriodStateId = (typeof accountPeriodState.ids)[number]
+
+export const accountBudgetState = defineStateDomain({
+  field: "crossovered_budget.state",
+  ids: ["Draft", "Confirm", "Validate", "Done", "Cancel"],
+})
+export type AccountBudgetStateId = (typeof accountBudgetState.ids)[number]
+
+export const accountAssetState = defineStateDomain({
+  field: "account_asset.state",
+  ids: ["Draft", "Running", "Close", "Removed"],
+})
+export type AccountAssetStateId = (typeof accountAssetState.ids)[number]
+
+export const accountPaymentState = defineStateDomain({
+  field: "account_payment.state",
+  ids: ["NotPaid", "Paid", "Partial", "Reversed", "InvoicingLegacy"],
+})
+export type AccountPaymentStateId = (typeof accountPaymentState.ids)[number]
+
+export const paymentTransactionStatus = defineStateDomain({
+  field: "payment_transaction.status",
+  ids: ["Draft", "Posted", "Reversed", "Voided"],
+})
+export type PaymentTransactionStatusId = (typeof paymentTransactionStatus.ids)[number]
+
+export const paymentDirection = defineStateDomain({
+  field: "payment_transaction.direction",
+  ids: ["Inbound", "Outbound"],
+})
+export type PaymentDirectionId = (typeof paymentDirection.ids)[number]
+
+export const paymentProviderCode = defineStateDomain({
+  field: "payment_account.provider_code",
+  ids: ["Mtn", "Orange", "Airtel", "Mpesa", "Moov", "Wave", "Cash", "Bank", "Other"],
+})
+export type PaymentProviderCodeId = (typeof paymentProviderCode.ids)[number]
+
+export const accountMoveType = defineStateDomain({
+  field: "account_move.move_type",
+  ids: ["Entry", "OutInvoice", "OutRefund", "InInvoice", "InRefund", "InternalTransfer"],
+})
+export type AccountMoveTypeId = (typeof accountMoveType.ids)[number]
+
+export const landedCostState = defineStateDomain({
+  field: "stock_landed_cost.state",
+  ids: ["Draft", "Posted", "Cancelled"],
+})
+export type LandedCostStateId = (typeof landedCostState.ids)[number]
+
+export const supplierIntakeState = defineStateDomain({
+  field: "supplier_intake_request.state",
+  ids: ["Draft", "Submitted", "UnderReview", "Approved", "Rejected", "OnHold", "Onboarded"],
+})
+export type SupplierIntakeStateId = (typeof supplierIntakeState.ids)[number]
+
+export const manufacturingWorkorderState = defineStateDomain({
+  field: "mrp_workorder.state",
+  ids: ["Pending", "Ready", "Progress", "Done", "Cancel"],
+})
+export type ManufacturingWorkorderStateId = (typeof manufacturingWorkorderState.ids)[number]
+
+export const humanTaskStatus = defineStateDomain({
+  field: "workflow_human_task.status",
+  ids: ["Open", "Claimed", "Approved", "Rejected", "Completed", "Invalidated", "Cancelled"],
+})
+export type HumanTaskStatusId = (typeof humanTaskStatus.ids)[number]
+
+export const humanTaskAssignment = defineStateDomain({
+  field: "workflow_human_task.assignment",
+  ids: ["AnyCandidate", "SingleCandidate", "AllCandidates"],
+})
+export type HumanTaskAssignmentId = (typeof humanTaskAssignment.ids)[number]
+
+export const humanTaskDecision = defineStateDomain({
+  field: "workflow_human_task.decision",
+  ids: ["Approve", "Reject", "Complete"],
+})
+export type HumanTaskDecisionId = (typeof humanTaskDecision.ids)[number]
+
+export const messageBatchStatus = defineStateDomain({
+  field: "message_batch.status",
+  ids: ["Draft", "PendingApproval", "Approved", "Rejected", "Partial", "Completed", "Cancelled"],
+})
+export type MessageBatchStatusId = (typeof messageBatchStatus.ids)[number]
+
+export const messageBatchChannel = defineStateDomain({
+  field: "message_batch.channel",
+  ids: ["Sms", "WhatsApp", "Email", "InApp"],
+})
+export type MessageBatchChannelId = (typeof messageBatchChannel.ids)[number]
+
+export const operationalMessageStatus = defineStateDomain({
+  field: "operational_message.status",
+  ids: ["Draft", "Copied", "Queued", "Sent", "Delivered", "Failed", "Cancelled"],
+})
+export type OperationalMessageStatusId = (typeof operationalMessageStatus.ids)[number]
+
+export const operationalMessageChannel = defineStateDomain({
+  field: "operational_message.channel",
+  ids: ["Sms", "WhatsApp", "Email", "InApp"],
+})
+export type OperationalMessageChannelId = (typeof operationalMessageChannel.ids)[number]
+
+export const contactIdentityKind = defineStateDomain({
+  field: "contact_phone_identity.kind",
+  ids: ["Primary", "WhatsApp", "MobileMoney"],
+})
+export type ContactIdentityKindId = (typeof contactIdentityKind.ids)[number]
+
+export const contactVerificationState = defineStateDomain({
+  field: "contact_phone_identity.verification_state",
+  ids: ["Unverified", "Pending", "Verified", "Failed", "OptedOut"],
+})
+export type ContactVerificationStateId = (typeof contactVerificationState.ids)[number]
+
+export const crmConversationChannel = defineStateDomain({
+  field: "crm_conversation.channel",
+  ids: ["Sms", "WhatsApp", "Email", "InApp"],
+})
+export type CrmConversationChannelId = (typeof crmConversationChannel.ids)[number]
+
+export const helpdeskTicketState = defineStateDomain({
+  field: "helpdesk_ticket.state",
+  ids: ["New", "InProgress", "OnHold", "Closed", "Cancelled"],
+})
+export type HelpdeskTicketStateId = (typeof helpdeskTicketState.ids)[number]
+
+export const ticketPriority = defineStateDomain({
+  field: "helpdesk_ticket.priority",
+  ids: ["Low", "Normal", "High", "Urgent"],
+})
+export type TicketPriorityId = (typeof ticketPriority.ids)[number]
+
 export const saleOrderState = defineStateDomain({
   field: "sale_order.state",
   ids: ["Draft", "Sent", "Sale", "Done", "Cancelled", "ToApprove"],

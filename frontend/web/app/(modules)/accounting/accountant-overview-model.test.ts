@@ -199,3 +199,11 @@ test("bills due queue contains only open company bills overdue or due through th
   const redacted = buildAccountantOverview(data({ moves: read([bill(10, "2026-10-15", { amountResidual: undefined })]) }), NOW)
   assert.equal(redacted.queues["bills-due"].state.status, "partial")
 })
+
+test("unknown move states cannot turn incomplete invoice coverage into a zero balance", () => {
+  for (const state of ["Future", { tag: "Posted", Draft: [] }, { Posted: [1] }]) {
+    const result = buildAccountantOverview(data({ moves: read([move(1, { state })]) }), NOW)
+    assert.equal(result.receivables.state.status, "partial")
+    assert.equal(result.receivables.rows.length, 0)
+  }
+})

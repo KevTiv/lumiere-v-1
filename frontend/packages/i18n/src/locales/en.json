@@ -2498,6 +2498,13 @@
         "lineFormTitle": "Budget line",
         "lineFormDescription": "Add or edit a budget line for this analytic account.",
         "newLine": "New line"
+      },
+      "states": {
+        "Draft": "Draft",
+        "Confirm": "Confirmed",
+        "Validate": "Validated",
+        "Done": "Done",
+        "Cancel": "Cancelled"
       }
     },
     "fxRevaluation": {
@@ -2941,18 +2948,14 @@
         },
         "filters": {
           "state": {
-            "label": "Status",
-            "options": {
-              "Draft": "Draft",
-              "Open": "Running",
-              "Close": "Closed"
-            }
+            "label": "Status"
           }
         },
         "states": {
           "Draft": "Draft",
-          "Open": "Running",
-          "Close": "Closed"
+          "Running": "Running",
+          "Close": "Closed",
+          "Removed": "Removed"
         },
         "actions": {
           "confirmSelected": "Confirm Selected",
@@ -3263,12 +3266,7 @@
         },
         "filters": {
           "state": {
-            "label": "Status",
-            "options": {
-              "Draft": "Draft",
-              "Open": "Open",
-              "Closed": "Closed"
-            }
+            "label": "Status"
           }
         },
         "states": {
@@ -3296,8 +3294,17 @@
         "currency": "Currency",
         "journal": "Accounting journal",
         "primary": "Primary account",
-        "cash": "Cash",
-        "bank": "Bank"
+        "providers": {
+          "Mtn": "MTN Mobile Money",
+          "Orange": "Orange Money",
+          "Airtel": "Airtel Money",
+          "Mpesa": "M-Pesa",
+          "Moov": "Moov Money",
+          "Wave": "Wave",
+          "Cash": "Cash",
+          "Bank": "Bank",
+          "Other": "Other"
+        }
       },
       "operationalPaymentTransaction": {
         "title": "Record payment transaction",
@@ -3306,8 +3313,6 @@
         "submit": "Record transaction",
         "account": "Payment account",
         "direction": "Direction",
-        "inbound": "Money received",
-        "outbound": "Money paid",
         "partnerType": "Partner type",
         "customer": "Customer",
         "supplier": "Supplier",
@@ -3317,7 +3322,17 @@
         "gross": "Gross external amount",
         "settlement": "Settlement amount",
         "net": "Net account amount",
-        "currency": "Currency"
+        "currency": "Currency",
+        "directions": {
+          "Inbound": "Money received",
+          "Outbound": "Money paid"
+        },
+        "status": {
+          "Draft": "Draft",
+          "Posted": "Posted",
+          "Reversed": "Reversed",
+          "Voided": "Voided"
+        }
       },
       "allocateOperationalPayment": {
         "title": "Allocate payment",
@@ -8261,6 +8276,11 @@
         "state": "Status",
         "amountTotal": "Total",
         "vendorBillId": "Vendor Bill"
+      },
+      "states": {
+        "Draft": "Draft",
+        "Posted": "Posted",
+        "Cancelled": "Cancelled"
       }
     },
     "supplierIntakes": {
@@ -8276,6 +8296,15 @@
         "companyName": "Company",
         "contactName": "Contact",
         "email": "Email"
+      },
+      "states": {
+        "Draft": "Draft",
+        "Submitted": "Submitted",
+        "UnderReview": "Under review",
+        "Approved": "Approved",
+        "Rejected": "Rejected",
+        "OnHold": "On hold",
+        "Onboarded": "Onboarded"
       }
     },
     "tabs": {
@@ -10326,14 +10355,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Pending": "Pending",
-            "Ready": "Ready",
-            "Progress": "In Progress",
-            "Done": "Done",
-            "Cancel": "Cancelled"
-          }
+          "label": "Status"
         }
       },
       "states": {
@@ -12156,23 +12178,10 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "New": "New",
-            "InProgress": "In progress",
-            "OnHold": "On hold",
-            "Closed": "Closed",
-            "Cancelled": "Cancelled"
-          }
+          "label": "Status"
         },
         "priority": {
-          "label": "Priority",
-          "options": {
-            "low": "Low",
-            "normal": "Normal",
-            "high": "High",
-            "urgent": "Urgent"
-          }
+          "label": "Priority"
         }
       },
       "states": {
@@ -14325,6 +14334,30 @@
         "contact_unavailable": "The customer contact is unavailable."
       },
       "failureUnavailable": "The provider failure reason is unavailable."
+    },
+    "batchStatus": {
+      "Draft": "Draft",
+      "PendingApproval": "Pending approval",
+      "Approved": "Approved",
+      "Rejected": "Rejected",
+      "Partial": "Partial",
+      "Completed": "Completed",
+      "Cancelled": "Cancelled"
+    },
+    "deliveryStatus": {
+      "Draft": "Draft",
+      "Copied": "Copied",
+      "Queued": "Queued",
+      "Sent": "Sent",
+      "Delivered": "Delivered",
+      "Failed": "Failed",
+      "Cancelled": "Cancelled"
+    },
+    "channels": {
+      "Sms": "SMS",
+      "WhatsApp": "WhatsApp",
+      "Email": "Email",
+      "InApp": "In app"
     }
   },
   "pos": {
@@ -20668,7 +20701,17 @@
       "department": "Department #{{id}}"
     },
     "assigned": "Assigned",
-    "moduleAssignment": "{{module}} assignment"
+    "moduleAssignment": "{{module}} assignment",
+    "assignments": {
+      "AnyCandidate": "Any candidate",
+      "SingleCandidate": "Single candidate",
+      "AllCandidates": "All candidates"
+    },
+    "decisions": {
+      "Approve": "Approval",
+      "Reject": "Rejection",
+      "Complete": "Completion"
+    }
   },
   "approvals": {
     "errors": {

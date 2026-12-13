@@ -1,3 +1,4 @@
+import { accountMoveState, accountMoveType, accountPeriodState } from "@lumiere/erp-shared/state-registry"
 import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import { kpiDate } from "@lumiere/ui/lib/kpi-tiles"
 import { normalizedTag } from "@lumiere/erp-workflows"
@@ -130,9 +131,9 @@ function bucket(source: OverviewCollection, matches: (row: OverviewRow) => boole
 /** Derive operating queues only from successful, company-scoped reads. */
 export function buildAccountantOverview(data: AccountantOverviewData, now = new Date(), historyPeriod: HistoryPeriod = "all") {
   const moves = scoped(data.moves, data)
-  const moveFields = (row: OverviewRow) => overviewTag(row.state) !== "" && overviewTag(cell(row, "moveType", "move_type")) !== ""
+  const moveFields = (row: OverviewRow) => accountMoveState.id(row.state) !== undefined && accountMoveType.id(cell(row, "moveType", "move_type")) !== undefined
   const isType = (row: OverviewRow, type: string) => overviewTag(cell(row, "moveType", "move_type")) === type
-  const posted = bucket(moves, (row) => overviewTag(row.state) === "posted", moveFields)
+  const posted = bucket(moves, (row) => accountMoveState.id(row.state) === "Posted", moveFields)
   const invoices = bucket(posted, (row) => isType(row, "outinvoice"))
   const bills = bucket(posted, (row) => isType(row, "ininvoice"))
   const residualKnown = (row: OverviewRow) => overviewResidual(row) != null && id(cell(row, "currencyId", "currency_id")) !== ""
@@ -180,9 +181,9 @@ export function buildAccountantOverview(data: AccountantOverviewData, now = new 
     const due = overviewDueDate(row)
     return !["completed", "waived"].includes(status) && due != null && due.getTime() <= now.getTime() + 30 * 86_400_000
   }, (row) => overviewTag(row.status) !== "" && overviewDueDate(row) != null)
-  const openPeriods = bucket(scoped(data.periods, data), (row) => overviewTag(row.state) === "open", (row) => overviewTag(row.state) !== "")
-  const draftInvoices = bucket(moves, (row) => overviewTag(row.state) === "draft" && isType(row, "outinvoice"), moveFields)
-  const draftBills = bucket(moves, (row) => overviewTag(row.state) === "draft" && isType(row, "ininvoice"), moveFields)
+  const openPeriods = bucket(scoped(data.periods, data), (row) => accountPeriodState.id(row.state) === "Open", (row) => accountPeriodState.id(row.state) !== undefined)
+  const draftInvoices = bucket(moves, (row) => accountMoveState.id(row.state) === "Draft" && isType(row, "outinvoice"), moveFields)
+  const draftBills = bucket(moves, (row) => accountMoveState.id(row.state) === "Draft" && isType(row, "ininvoice"), moveFields)
   const recent = bucket(moves, (row) => ["outinvoice", "ininvoice", "outrefund", "inrefund"].includes(overviewTag(cell(row, "moveType", "move_type"))), moveFields)
   const timeZone = accountingTimeZone(data)
   const postingDate = (row: OverviewRow) => accountingDate(row.invoiceDate ?? row.invoice_date ?? row.date, timeZone)

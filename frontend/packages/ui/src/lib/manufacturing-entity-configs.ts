@@ -1,4 +1,4 @@
-import { manufacturingOrderLabels } from "@lumiere/i18n/state-labels"
+import { manufacturingOrderLabels, manufacturingWorkorderLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import type { EntityViewConfig } from "./entity-view-types"
 import { withReadOnlyStateBoard } from "./entity-state-board"
@@ -26,13 +26,8 @@ const workorderStateBadges = (t: TFunction) => ({
     Done: "default",
     Cancel: "destructive",
   },
-  badgeLabels: {
-    Pending: t("manufacturing.workOrders.states.Pending"),
-    Ready: t("manufacturing.workOrders.states.Ready"),
-    Progress: t("manufacturing.workOrders.states.Progress"),
-    Done: t("manufacturing.workOrders.states.Done"),
-    Cancel: t("manufacturing.workOrders.states.Cancel"),
-  },
+  badgeLabels: manufacturingWorkorderLabels.badges(t),
+  searchValues: manufacturingWorkorderLabels.searchValues,
 })
 
 const bomTypeBadges = (t: TFunction) => ({
@@ -186,13 +181,7 @@ export const workordersTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("manufacturing.workOrders.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Pending", label: t("manufacturing.workOrders.filters.state.options.Pending") },
-          { value: "Ready", label: t("manufacturing.workOrders.filters.state.options.Ready") },
-          { value: "Progress", label: t("manufacturing.workOrders.filters.state.options.Progress") },
-          { value: "Done", label: t("manufacturing.workOrders.filters.state.options.Done") },
-          { value: "Cancel", label: t("manufacturing.workOrders.filters.state.options.Cancel") },
-        ],
+        options: manufacturingWorkorderLabels.options(t),
       },
     ],
     columns: [

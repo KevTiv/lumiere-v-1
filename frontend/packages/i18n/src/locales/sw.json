@@ -1530,18 +1530,14 @@
         },
         "filters": {
           "state": {
-            "label": "Hali",
-            "options": {
-              "Draft": "Rasimu",
-              "Open": "Inaendelea",
-              "Close": "Imefungwa"
-            }
+            "label": "Hali"
           }
         },
         "states": {
           "Draft": "Rasimu",
-          "Open": "Inaendelea",
-          "Close": "Imefungwa"
+          "Running": "Inaendelea",
+          "Close": "Imefungwa",
+          "Removed": "Imeondolewa"
         },
         "actions": {
           "deleteSelected": "Futa zilizochaguliwa"
@@ -1742,12 +1738,7 @@
         },
         "filters": {
           "state": {
-            "label": "Hali",
-            "options": {
-              "Draft": "Rasimu",
-              "Open": "Wazi",
-              "Closed": "Imefungwa"
-            }
+            "label": "Hali"
           }
         },
         "states": {
@@ -1766,7 +1757,9 @@
       "operationalPaymentAccount": {
         "provider": "Mtoa huduma",
         "currency": "Sarafu",
-        "bank": "Benki"
+        "providers": {
+          "Bank": "Benki"
+        }
       },
       "operationalPaymentTransaction": {
         "customer": "Mteja",

@@ -112,16 +112,6 @@ export function toCreateFinancialReportParams(
   }
 }
 
-/** Normalize API row state (sum type or string) to a lowercase tag for filters and KPIs. */
-export function reportStateTag(state: unknown): string {
-  if (state == null) return ''
-  if (typeof state === 'object' && !Array.isArray(state)) {
-    const keys = Object.keys(state as object)
-    if (keys.length === 1) return keys[0]?.toLowerCase()
-  }
-  return String(state).toLowerCase()
-}
-
 function num(v: unknown, fallback = 0): number {
   const n = Number(v)
   return Number.isFinite(n) ? n : fallback

@@ -1,6 +1,862 @@
 {
   "version": 1,
   "domains": {
+    "accountPeriodState": {
+      "field": "account_period.state",
+      "revision": "f1d09d1005513bc7f6a7e0d2d5ed3a653024330f4767b4d7e0b466ff358eddbc",
+      "labels": {
+        "Draft": {
+          "key": "accounting.entities.accountPeriods.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Open": {
+          "key": "accounting.entities.accountPeriods.states.Open",
+          "translations": {
+            "en": "Open",
+            "fr": "Ouvert",
+            "rw": "Birafunguye",
+            "sw": "Wazi"
+          }
+        },
+        "Closed": {
+          "key": "accounting.entities.accountPeriods.states.Closed",
+          "translations": {
+            "en": "Closed",
+            "fr": "Clôturé",
+            "rw": "Byafunzwe",
+            "sw": "Imefungwa"
+          }
+        }
+      }
+    },
+    "accountBudgetState": {
+      "field": "crossovered_budget.state",
+      "revision": "628e6e744a92fb661c0d41785b153f08f71da671a8bc63436e8a8a5e13a865a7",
+      "labels": {
+        "Draft": {
+          "key": "accounting.budgets.states.Draft",
+          "translations": {
+            "en": "Draft"
+          }
+        },
+        "Confirm": {
+          "key": "accounting.budgets.states.Confirm",
+          "translations": {
+            "en": "Confirmed"
+          }
+        },
+        "Validate": {
+          "key": "accounting.budgets.states.Validate",
+          "translations": {
+            "en": "Validated"
+          }
+        },
+        "Done": {
+          "key": "accounting.budgets.states.Done",
+          "translations": {
+            "en": "Done"
+          }
+        },
+        "Cancel": {
+          "key": "accounting.budgets.states.Cancel",
+          "translations": {
+            "en": "Cancelled"
+          }
+        }
+      }
+    },
+    "accountAssetState": {
+      "field": "account_asset.state",
+      "revision": "f71ec0aadb49ceafac1ce7b35058417a532ef75616e784cc2d38a04e6e003eee",
+      "labels": {
+        "Draft": {
+          "key": "accounting.entities.fixedAssets.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Running": {
+          "key": "accounting.entities.fixedAssets.states.Running",
+          "translations": {
+            "en": "Running",
+            "fr": "En cours",
+            "rw": "Birimo gukorwa",
+            "sw": "Inaendelea"
+          }
+        },
+        "Close": {
+          "key": "accounting.entities.fixedAssets.states.Close",
+          "translations": {
+            "en": "Closed",
+            "fr": "Clôturé",
+            "rw": "Byafunzwe",
+            "sw": "Imefungwa"
+          }
+        },
+        "Removed": {
+          "key": "accounting.entities.fixedAssets.states.Removed",
+          "translations": {
+            "en": "Removed",
+            "fr": "Retiré",
+            "rw": "Cyakuweho",
+            "sw": "Imeondolewa"
+          }
+        }
+      }
+    },
+    "accountPaymentState": {
+      "field": "account_payment.state",
+      "revision": "6b20d13eafb1499eeffae40375bb238653bdfdc9d461adbc24a69f8fcce91b0c",
+      "labels": {
+        "NotPaid": {
+          "key": "accounting.invoices.paymentStates.notPaid",
+          "translations": {
+            "en": "Not paid"
+          }
+        },
+        "Paid": {
+          "key": "accounting.invoices.paymentStates.paid",
+          "translations": {
+            "en": "Paid",
+            "fr": "Payé",
+            "rw": "Byishyuwe",
+            "sw": "Imelipwa"
+          }
+        },
+        "Partial": {
+          "key": "accounting.invoices.paymentStates.partial",
+          "translations": {
+            "en": "Partial",
+            "fr": "Partiel",
+            "rw": "Igice",
+            "sw": "Sehemu"
+          }
+        },
+        "Reversed": {
+          "key": "accounting.invoices.paymentStates.reversed",
+          "translations": {
+            "en": "Reversed"
+          }
+        },
+        "InvoicingLegacy": {
+          "key": "accounting.invoices.paymentStates.invoicingLegacy",
+          "translations": {
+            "en": "Legacy invoicing"
+          }
+        }
+      }
+    },
+    "paymentTransactionStatus": {
+      "field": "payment_transaction.status",
+      "revision": "75205714cb378b8008423bbde57dfabb53d1962e6cce679eb6a4e099d58923e2",
+      "labels": {
+        "Draft": {
+          "key": "accounting.forms.operationalPaymentTransaction.status.Draft",
+          "translations": {
+            "en": "Draft"
+          }
+        },
+        "Posted": {
+          "key": "accounting.forms.operationalPaymentTransaction.status.Posted",
+          "translations": {
+            "en": "Posted"
+          }
+        },
+        "Reversed": {
+          "key": "accounting.forms.operationalPaymentTransaction.status.Reversed",
+          "translations": {
+            "en": "Reversed"
+          }
+        },
+        "Voided": {
+          "key": "accounting.forms.operationalPaymentTransaction.status.Voided",
+          "translations": {
+            "en": "Voided"
+          }
+        }
+      }
+    },
+    "paymentDirection": {
+      "field": "payment_transaction.direction",
+      "revision": "457973988d15088a20ccb170e329806835b31a187a1cc82b7d02e04b14d31c7a",
+      "labels": {
+        "Inbound": {
+          "key": "accounting.forms.operationalPaymentTransaction.directions.Inbound",
+          "translations": {
+            "en": "Money received"
+          }
+        },
+        "Outbound": {
+          "key": "accounting.forms.operationalPaymentTransaction.directions.Outbound",
+          "translations": {
+            "en": "Money paid"
+          }
+        }
+      }
+    },
+    "paymentProviderCode": {
+      "field": "payment_account.provider_code",
+      "revision": "ceca04a5e034cdf803dd04a018d410fbacc266d418ebe414ee531efbb767f0be",
+      "labels": {
+        "Mtn": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Mtn",
+          "translations": {
+            "en": "MTN Mobile Money"
+          }
+        },
+        "Orange": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Orange",
+          "translations": {
+            "en": "Orange Money"
+          }
+        },
+        "Airtel": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Airtel",
+          "translations": {
+            "en": "Airtel Money"
+          }
+        },
+        "Mpesa": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Mpesa",
+          "translations": {
+            "en": "M-Pesa"
+          }
+        },
+        "Moov": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Moov",
+          "translations": {
+            "en": "Moov Money"
+          }
+        },
+        "Wave": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Wave",
+          "translations": {
+            "en": "Wave"
+          }
+        },
+        "Cash": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Cash",
+          "translations": {
+            "en": "Cash"
+          }
+        },
+        "Bank": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Bank",
+          "translations": {
+            "en": "Bank",
+            "fr": "Banque",
+            "rw": "Banki",
+            "sw": "Benki"
+          }
+        },
+        "Other": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Other",
+          "translations": {
+            "en": "Other"
+          }
+        }
+      }
+    },
+    "accountMoveType": {
+      "field": "account_move.move_type",
+      "revision": "6b8e7290c39d4caeccaeeab6c1df8601f007c3a09e79c055a9fbf1c2cc4c2452",
+      "labels": {
+        "Entry": {
+          "key": "accounting.journalEntries.types.entry",
+          "translations": {
+            "en": "Journal Entry",
+            "fr": "Écriture comptable",
+            "rw": "Inyandiko y’ibaruramari",
+            "sw": "Ingizo la uhasibu"
+          }
+        },
+        "InInvoice": {
+          "key": "accounting.journalEntries.types.inInvoice",
+          "translations": {
+            "en": "Vendor Bill",
+            "fr": "Facture fournisseur",
+            "rw": "Fagitire y’utanga ibicuruzwa",
+            "rw-x-en": "Invoice y’utanga ibicuruzwa",
+            "sw": "Ankara ya msambazaji"
+          }
+        },
+        "InRefund": {
+          "key": "accounting.journalEntries.types.inRefund",
+          "translations": {
+            "en": "Vendor Credit"
+          }
+        },
+        "OutInvoice": {
+          "key": "accounting.journalEntries.types.outInvoice",
+          "translations": {
+            "en": "Customer Invoice"
+          }
+        },
+        "OutRefund": {
+          "key": "accounting.journalEntries.types.outRefund",
+          "translations": {
+            "en": "Credit Note",
+            "fr": "Avoir",
+            "rw": "Inyandiko igabanya ideni",
+            "sw": "Hati ya mkopo"
+          }
+        },
+        "InternalTransfer": {
+          "key": "accounting.journalEntries.types.internalTransfer",
+          "translations": {
+            "en": "Internal transfer"
+          }
+        }
+      }
+    },
+    "landedCostState": {
+      "field": "stock_landed_cost.state",
+      "revision": "28d0524131316740e6fed4fee02c0196522903415cb9b8ba42bd53c1b955bab0",
+      "labels": {
+        "Draft": {
+          "key": "purchasing.landedCosts.states.Draft",
+          "translations": {
+            "en": "Draft"
+          }
+        },
+        "Posted": {
+          "key": "purchasing.landedCosts.states.Posted",
+          "translations": {
+            "en": "Posted"
+          }
+        },
+        "Cancelled": {
+          "key": "purchasing.landedCosts.states.Cancelled",
+          "translations": {
+            "en": "Cancelled"
+          }
+        }
+      }
+    },
+    "supplierIntakeState": {
+      "field": "supplier_intake_request.state",
+      "revision": "65e948876fa66d4122af3197f0a5e3f171406241a230cc8a1bb75578ac7dc52e",
+      "labels": {
+        "Draft": {
+          "key": "purchasing.supplierIntakes.states.Draft",
+          "translations": {
+            "en": "Draft"
+          }
+        },
+        "Submitted": {
+          "key": "purchasing.supplierIntakes.states.Submitted",
+          "translations": {
+            "en": "Submitted"
+          }
+        },
+        "UnderReview": {
+          "key": "purchasing.supplierIntakes.states.UnderReview",
+          "translations": {
+            "en": "Under review"
+          }
+        },
+        "Approved": {
+          "key": "purchasing.supplierIntakes.states.Approved",
+          "translations": {
+            "en": "Approved"
+          }
+        },
+        "Rejected": {
+          "key": "purchasing.supplierIntakes.states.Rejected",
+          "translations": {
+            "en": "Rejected"
+          }
+        },
+        "OnHold": {
+          "key": "purchasing.supplierIntakes.states.OnHold",
+          "translations": {
+            "en": "On hold"
+          }
+        },
+        "Onboarded": {
+          "key": "purchasing.supplierIntakes.states.Onboarded",
+          "translations": {
+            "en": "Onboarded"
+          }
+        }
+      }
+    },
+    "manufacturingWorkorderState": {
+      "field": "mrp_workorder.state",
+      "revision": "8975b7983a8d3c76c9e159983a7aafa082a5ec0d81621552c73ced6ed8e4afd2",
+      "labels": {
+        "Pending": {
+          "key": "manufacturing.workOrders.states.Pending",
+          "translations": {
+            "en": "Pending"
+          }
+        },
+        "Ready": {
+          "key": "manufacturing.workOrders.states.Ready",
+          "translations": {
+            "en": "Ready"
+          }
+        },
+        "Progress": {
+          "key": "manufacturing.workOrders.states.Progress",
+          "translations": {
+            "en": "In Progress"
+          }
+        },
+        "Done": {
+          "key": "manufacturing.workOrders.states.Done",
+          "translations": {
+            "en": "Done"
+          }
+        },
+        "Cancel": {
+          "key": "manufacturing.workOrders.states.Cancel",
+          "translations": {
+            "en": "Cancelled"
+          }
+        }
+      }
+    },
+    "humanTaskStatus": {
+      "field": "workflow_human_task.status",
+      "revision": "0f86807e1a800652a50bac39c3ede4d95babca401db93b36d0fbfad5e730b2f0",
+      "labels": {
+        "Open": {
+          "key": "workBoard.status.Open",
+          "translations": {
+            "en": "Open",
+            "fr": "Ouvert",
+            "rw": "Birafunguye",
+            "sw": "Wazi"
+          }
+        },
+        "Claimed": {
+          "key": "workBoard.status.Claimed",
+          "translations": {
+            "en": "Claimed",
+            "fr": "Pris en charge",
+            "rw": "Byafashwe n’umukozi",
+            "sw": "Imechukuliwa"
+          }
+        },
+        "Approved": {
+          "key": "workBoard.status.Approved",
+          "translations": {
+            "en": "Approved",
+            "fr": "Approuvé",
+            "rw": "Byemejwe",
+            "sw": "Imeidhinishwa"
+          }
+        },
+        "Completed": {
+          "key": "workBoard.status.Completed",
+          "translations": {
+            "en": "Completed",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Rejected": {
+          "key": "workBoard.status.Rejected",
+          "translations": {
+            "en": "Rejected",
+            "fr": "Rejeté",
+            "rw": "Byanzwe",
+            "sw": "Imekataliwa"
+          }
+        },
+        "Invalidated": {
+          "key": "workBoard.status.Invalidated",
+          "translations": {
+            "en": "Invalidated",
+            "fr": "Invalidé",
+            "rw": "Byateshejwe agaciro",
+            "sw": "Imebatilishwa"
+          }
+        },
+        "Cancelled": {
+          "key": "workBoard.status.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "humanTaskAssignment": {
+      "field": "workflow_human_task.assignment",
+      "revision": "ae716c83b5e081b33eb2aef43cbe5f70cc33ecc8e3bdca75222209364d20ad5f",
+      "labels": {
+        "AnyCandidate": {
+          "key": "workBoard.assignments.AnyCandidate",
+          "translations": {
+            "en": "Any candidate"
+          }
+        },
+        "SingleCandidate": {
+          "key": "workBoard.assignments.SingleCandidate",
+          "translations": {
+            "en": "Single candidate"
+          }
+        },
+        "AllCandidates": {
+          "key": "workBoard.assignments.AllCandidates",
+          "translations": {
+            "en": "All candidates"
+          }
+        }
+      }
+    },
+    "humanTaskDecision": {
+      "field": "workflow_human_task.decision",
+      "revision": "bdc47fae848dfd8889f3ec6bd17023bc39d7601cf9760b05a03a4c2545d6eb85",
+      "labels": {
+        "Approve": {
+          "key": "workBoard.decisions.Approve",
+          "translations": {
+            "en": "Approval"
+          }
+        },
+        "Reject": {
+          "key": "workBoard.decisions.Reject",
+          "translations": {
+            "en": "Rejection"
+          }
+        },
+        "Complete": {
+          "key": "workBoard.decisions.Complete",
+          "translations": {
+            "en": "Completion"
+          }
+        }
+      }
+    },
+    "messageBatchStatus": {
+      "field": "message_batch.status",
+      "revision": "33f715955976d5623809dff98f6062deec64b1291a0aabe50a0f70181b00a33d",
+      "labels": {
+        "Draft": {
+          "key": "messages.batchStatus.Draft",
+          "translations": {
+            "en": "Draft"
+          }
+        },
+        "PendingApproval": {
+          "key": "messages.batchStatus.PendingApproval",
+          "translations": {
+            "en": "Pending approval"
+          }
+        },
+        "Approved": {
+          "key": "messages.batchStatus.Approved",
+          "translations": {
+            "en": "Approved"
+          }
+        },
+        "Rejected": {
+          "key": "messages.batchStatus.Rejected",
+          "translations": {
+            "en": "Rejected"
+          }
+        },
+        "Partial": {
+          "key": "messages.batchStatus.Partial",
+          "translations": {
+            "en": "Partial"
+          }
+        },
+        "Completed": {
+          "key": "messages.batchStatus.Completed",
+          "translations": {
+            "en": "Completed"
+          }
+        },
+        "Cancelled": {
+          "key": "messages.batchStatus.Cancelled",
+          "translations": {
+            "en": "Cancelled"
+          }
+        }
+      }
+    },
+    "messageBatchChannel": {
+      "field": "message_batch.channel",
+      "revision": "0b7b822e79432f53ea5c75d202c24d68073733e705dc01e48522cf494c130757",
+      "labels": {
+        "Sms": {
+          "key": "messages.channels.Sms",
+          "translations": {
+            "en": "SMS"
+          }
+        },
+        "WhatsApp": {
+          "key": "messages.channels.WhatsApp",
+          "translations": {
+            "en": "WhatsApp"
+          }
+        },
+        "Email": {
+          "key": "messages.channels.Email",
+          "translations": {
+            "en": "Email"
+          }
+        },
+        "InApp": {
+          "key": "messages.channels.InApp",
+          "translations": {
+            "en": "In app"
+          }
+        }
+      }
+    },
+    "operationalMessageStatus": {
+      "field": "operational_message.status",
+      "revision": "6006cae3224de159fb6a36111e1f27c58c7749d8fdaef091cf7de3afc1824da3",
+      "labels": {
+        "Draft": {
+          "key": "messages.deliveryStatus.Draft",
+          "translations": {
+            "en": "Draft"
+          }
+        },
+        "Copied": {
+          "key": "messages.deliveryStatus.Copied",
+          "translations": {
+            "en": "Copied"
+          }
+        },
+        "Queued": {
+          "key": "messages.deliveryStatus.Queued",
+          "translations": {
+            "en": "Queued"
+          }
+        },
+        "Sent": {
+          "key": "messages.deliveryStatus.Sent",
+          "translations": {
+            "en": "Sent"
+          }
+        },
+        "Delivered": {
+          "key": "messages.deliveryStatus.Delivered",
+          "translations": {
+            "en": "Delivered"
+          }
+        },
+        "Failed": {
+          "key": "messages.deliveryStatus.Failed",
+          "translations": {
+            "en": "Failed"
+          }
+        },
+        "Cancelled": {
+          "key": "messages.deliveryStatus.Cancelled",
+          "translations": {
+            "en": "Cancelled"
+          }
+        }
+      }
+    },
+    "operationalMessageChannel": {
+      "field": "operational_message.channel",
+      "revision": "82f16b9bce1a8bcac7252f399322bc078aa7cc3d12c15ab1e7f401a7badb5105",
+      "labels": {
+        "Sms": {
+          "key": "messages.channels.Sms",
+          "translations": {
+            "en": "SMS"
+          }
+        },
+        "WhatsApp": {
+          "key": "messages.channels.WhatsApp",
+          "translations": {
+            "en": "WhatsApp"
+          }
+        },
+        "Email": {
+          "key": "messages.channels.Email",
+          "translations": {
+            "en": "Email"
+          }
+        },
+        "InApp": {
+          "key": "messages.channels.InApp",
+          "translations": {
+            "en": "In app"
+          }
+        }
+      }
+    },
+    "contactIdentityKind": {
+      "field": "contact_phone_identity.kind",
+      "revision": "5c2da035a9f920a2c388eec6be9e5798aed95f8abeaac8973650f3bbbeb52065",
+      "labels": {
+        "Primary": {
+          "key": "crm.forms.contactIdentity.kinds.primary",
+          "translations": {
+            "en": "Primary phone"
+          }
+        },
+        "WhatsApp": {
+          "key": "crm.forms.contactIdentity.kinds.whatsApp",
+          "translations": {
+            "en": "WhatsApp"
+          }
+        },
+        "MobileMoney": {
+          "key": "crm.forms.contactIdentity.kinds.mobileMoney",
+          "translations": {
+            "en": "Mobile money"
+          }
+        }
+      }
+    },
+    "contactVerificationState": {
+      "field": "contact_phone_identity.verification_state",
+      "revision": "66175a71baa6d77480dd0da5df4b97bc8132c8329a4ed006ab7d198a4727435e",
+      "labels": {
+        "Unverified": {
+          "key": "crm.forms.contactIdentity.states.unverified",
+          "translations": {
+            "en": "Unverified"
+          }
+        },
+        "Pending": {
+          "key": "crm.forms.contactIdentity.states.pending",
+          "translations": {
+            "en": "Pending",
+            "fr": "En attente",
+            "rw": "Birategereje",
+            "sw": "Inasubiri"
+          }
+        },
+        "Verified": {
+          "key": "crm.forms.contactIdentity.states.verified",
+          "translations": {
+            "en": "Verified"
+          }
+        },
+        "Failed": {
+          "key": "crm.forms.contactIdentity.states.failed",
+          "translations": {
+            "en": "Failed"
+          }
+        },
+        "OptedOut": {
+          "key": "crm.forms.contactIdentity.states.optedOut",
+          "translations": {
+            "en": "Opted out"
+          }
+        }
+      }
+    },
+    "crmConversationChannel": {
+      "field": "crm_conversation.channel",
+      "revision": "5358142836f6a57fe67a4aab45d38082f1063f8f8a498dabdac1c0f0f1ef5877",
+      "labels": {
+        "Sms": {
+          "key": "messages.channels.Sms",
+          "translations": {
+            "en": "SMS"
+          }
+        },
+        "WhatsApp": {
+          "key": "messages.channels.WhatsApp",
+          "translations": {
+            "en": "WhatsApp"
+          }
+        },
+        "Email": {
+          "key": "messages.channels.Email",
+          "translations": {
+            "en": "Email"
+          }
+        },
+        "InApp": {
+          "key": "messages.channels.InApp",
+          "translations": {
+            "en": "In app"
+          }
+        }
+      }
+    },
+    "helpdeskTicketState": {
+      "field": "helpdesk_ticket.state",
+      "revision": "d0b791d3de215699fc5861e7ca0ad46b1400fd143fdf1cda8408e7c3a5e55705",
+      "labels": {
+        "New": {
+          "key": "helpdesk.tickets.states.New",
+          "translations": {
+            "en": "New"
+          }
+        },
+        "InProgress": {
+          "key": "helpdesk.tickets.states.InProgress",
+          "translations": {
+            "en": "In progress"
+          }
+        },
+        "OnHold": {
+          "key": "helpdesk.tickets.states.OnHold",
+          "translations": {
+            "en": "On hold"
+          }
+        },
+        "Closed": {
+          "key": "helpdesk.tickets.states.Closed",
+          "translations": {
+            "en": "Closed"
+          }
+        },
+        "Cancelled": {
+          "key": "helpdesk.tickets.states.Cancelled",
+          "translations": {
+            "en": "Cancelled"
+          }
+        }
+      }
+    },
+    "ticketPriority": {
+      "field": "helpdesk_ticket.priority",
+      "revision": "2abeec8171ec008228a55f4fdc9039a798a570afb9a46abbe5ce67302826e53b",
+      "labels": {
+        "Low": {
+          "key": "helpdesk.tickets.priority.low",
+          "translations": {
+            "en": "Low"
+          }
+        },
+        "Normal": {
+          "key": "helpdesk.tickets.priority.normal",
+          "translations": {
+            "en": "Normal"
+          }
+        },
+        "High": {
+          "key": "helpdesk.tickets.priority.high",
+          "translations": {
+            "en": "High"
+          }
+        },
+        "Urgent": {
+          "key": "helpdesk.tickets.priority.urgent",
+          "translations": {
+            "en": "Urgent"
+          }
+        }
+      }
+    },
     "saleOrderState": {
       "field": "sale_order.state",
       "revision": "8e7bfdcd916113104052bcf79495e1992b63bf7c3f445eb51030d1e513966ad5",

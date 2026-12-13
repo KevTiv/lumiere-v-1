@@ -1,3 +1,4 @@
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import type { TFunction } from "i18next"
 import type { AccountMove } from "../lib/accounting-types"
 import { stbEnumTag } from "../lib/accounting-move-utils"
@@ -23,7 +24,7 @@ export function accountingMovePartner(
 }
 
 export function accountingMoveState(value: unknown, t: TFunction) {
-  switch (stbEnumTag(value)) {
+  switch (accountMoveState.id(value)) {
     case "Draft":
       return {
         label: t("accounting.states.draft"),

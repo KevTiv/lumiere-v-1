@@ -1,5 +1,6 @@
 "use client"
 
+import { reportState } from "@lumiere/erp-shared/state-registry"
 
 import { decodeOperationDispatch } from "@lumiere/api-client"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
@@ -293,11 +294,11 @@ export function useExportFinancialReport(organizationId: bigint, companyId?: big
       const matches = rows.filter((row) => parseStrictU64(row.id) === id)
       const report = matches.length === 1 ? matches[0] : null
       if (!report || parseStrictU64(report.organizationId ?? report.organization_id) !== organizationId || parseStrictU64(report.companyId ?? report.company_id) !== company) throw new Error("This report is unavailable in the selected company")
-      const state = financialReportState(report.state)
-      if (state !== "generated" && state !== "exported") throw new Error("Generate this report before downloading it")
+      const state = reportState.id(report.state)
+      if (state !== "Generated" && state !== "Exported") throw new Error("Generate this report before downloading it")
       // Export registration is a lifecycle operation. Already-exported reports
       // download through the existing read endpoint without replaying that write.
-      if (state === "generated") {
+      if (state === "Generated") {
         const { urlPath, init } = stdbBffCommandPost("export_financial_report", {
           companyId: company,
           reportId,
@@ -329,18 +330,6 @@ export interface FinancialReportArchiveProjection {
   readonly state?: unknown
 }
 
-function financialReportState(value: unknown): string {
-  if (typeof value === "string") return value.toLowerCase()
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    if ("tag" in value) {
-      return String((value as { tag?: unknown }).tag ?? "").toLowerCase()
-    }
-    const keys = Object.keys(value)
-    if (keys.length === 1) return keys[0]!.toLowerCase()
-  }
-  return ""
-}
-
 /** COV-08e: resolve only the same scoped report after Exported → Archived. */
 export function resolveArchivedFinancialReportEffect(
   rows: readonly FinancialReportArchiveProjection[],
@@ -360,7 +349,7 @@ export function resolveArchivedFinancialReportEffect(
     !row ||
     parseStrictU64(row.organizationId ?? row.organization_id) !== organizationId ||
     parseStrictU64(row.companyId ?? row.company_id) !== companyId ||
-    financialReportState(row.state) !== "archived"
+    reportState.id(row.state) !== "Archived"
   ) {
     return null
   }

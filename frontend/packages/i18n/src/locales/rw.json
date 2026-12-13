@@ -1622,18 +1622,14 @@
         },
         "filters": {
           "state": {
-            "label": "Uko bihagaze",
-            "options": {
-              "Draft": "Umushinga",
-              "Open": "Birimo gukorwa",
-              "Close": "Byafunzwe"
-            }
+            "label": "Uko bihagaze"
           }
         },
         "states": {
           "Draft": "Umushinga",
-          "Open": "Birimo gukorwa",
-          "Close": "Byafunzwe"
+          "Running": "Birimo gukorwa",
+          "Close": "Byafunzwe",
+          "Removed": "Cyakuweho"
         },
         "actions": {
           "deleteSelected": "Siba ibyatoranyijwe"
@@ -1834,12 +1830,7 @@
         },
         "filters": {
           "state": {
-            "label": "Uko bihagaze",
-            "options": {
-              "Draft": "Umushinga",
-              "Open": "Birafunguye",
-              "Closed": "Byafunzwe"
-            }
+            "label": "Uko bihagaze"
           }
         },
         "states": {
@@ -1858,7 +1849,9 @@
       "operationalPaymentAccount": {
         "provider": "Utanga serivisi",
         "currency": "Ifaranga",
-        "bank": "Banki"
+        "providers": {
+          "Bank": "Banki"
+        }
       },
       "operationalPaymentTransaction": {
         "customer": "Umukiriya",
