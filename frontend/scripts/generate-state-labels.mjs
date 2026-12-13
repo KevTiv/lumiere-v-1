@@ -12,12 +12,16 @@ const version = 1
 export const namespaces = {
   saleOrderState: { namespace: "sales.salesOrders" },
   fiscalYearState: { namespace: "accounting.entities.fiscalYears" },
+  posOrderState: { namespace: "pos.orders" },
+  accountMoveState: { namespace: "accounting.journalEntries", camelCase: true },
   purchaseOrderState: { namespace: "purchasing.purchaseOrders" },
   purchaseInvoiceStatus: { namespace: "purchasing.purchaseOrders", property: "invoiceStatus" },
   purchaseOrderLineState: { namespace: "purchasing.orderLines" },
   purchaseRequisitionState: { namespace: "purchasing.purchaseAgreements" },
   expenseState: { namespace: "expenses.expenses" },
   expenseSheetState: { namespace: "expenses.expenseReports" },
+  reportState: { namespace: "reports.financialReports", camelCase: true },
+  manufacturingOrderState: { namespace: "manufacturing.manufacturingOrders" },
   fleetVehicleStatus: { namespace: "fleet.workspace", property: "status", camelCase: true },
   fleetInspectionOutcome: { namespace: "fleet.lifecycle", property: "outcome", labelKey: "outcomes", camelCase: true },
   hrLeaveState: { namespace: "hr.leaveRequests", additional: { Cancelled: "hr.leaveCancellation.cancelled" } },
@@ -25,6 +29,12 @@ export const namespaces = {
   hrPayslipState: { namespace: "hr.payslips" },
   // Changes was a legacy translation key. Only ChangesRequested is a task state.
   projectTaskState: { namespace: "projects.tasks", ignoredKeys: ["Changes"] },
+  workflowInstanceState: {
+    namespace: "workflows.instances",
+    searchAliases: ["Complete", "Exception"],
+    ignoredKeys: ["Running", "Error"],
+  },
+  workflowVersionStatus: { namespace: "workflows.versions", property: "status", labelKey: "states" },
 }
 
 function term(key, packs) {
@@ -40,8 +50,8 @@ function term(key, packs) {
   return { key, translations }
 }
 
-export function collectLabels(namespace, { field, aliases, ids }, packs, config = {}) {
-  const { property = "state", camelCase = false, additional = {}, ignoredKeys = [] } = config
+export function collectLabels(namespace, { field, aliases = {}, ids }, packs, config = {}) {
+  const { property = "state", camelCase = false, additional = {}, ignoredKeys = [], searchAliases = [] } = config
   const labelKey = config.labelKey ?? (property === "state" ? "states" : property)
   const choiceKey = `${property}Choices`
   const entity = namespace.split(".").reduce((object, part) => object?.[part], packs.en)
@@ -54,7 +64,7 @@ export function collectLabels(namespace, { field, aliases, ids }, packs, config 
   }
   // Keep the presentation order in the English source, independent of enum order.
   for (const name of Object.keys(entity[labelKey])) {
-    if (ignoredKeys.includes(name)) continue
+    if (ignoredKeys.includes(name) || searchAliases.includes(name)) continue
     const id = camelCase ? name[0].toUpperCase() + name.slice(1) : aliases[name] ?? name
     add(id, `${namespace}.${labelKey}.${name}`)
     if (Object.hasOwn(entity[choiceKey] ?? {}, name)) {
@@ -65,12 +75,24 @@ export function collectLabels(namespace, { field, aliases, ids }, packs, config 
   for (const id of ids) {
     if (!Object.hasOwn(labels, id)) throw new Error(`Missing state label ${field}.${id}`)
   }
+  // Legacy labels are searchable only when the field registry confirms their target.
+  for (const name of searchAliases) {
+    const id = aliases[name]
+    if (!Object.hasOwn(aliases, name) || !Object.hasOwn(labels, id)) {
+      throw new Error(`Unregistered search alias ${field}.${name}`)
+    }
+    const terms = (labels[id].searchTerms ??= [])
+    terms.push(term(`${namespace}.${labelKey}.${name}`, packs))
+  }
   const revision = createHash("sha256").update(JSON.stringify({ version, field, labels })).digest("hex")
   return { field, revision, labels }
 }
 
 export function generateStateLabels({ check = false } = {}) {
   const { domains } = readStateRegistry()
+  for (const name of Object.keys(domains)) {
+    if (!Object.hasOwn(namespaces, name)) throw new Error(`Missing label namespace for ${name}`)
+  }
   // Read actual translations before i18next fills gaps with English.
   const packs = {}
   for (const file of ["en", "fr", "rw", "rw-x-en", "sw", "pt-BR-templates"]) {
@@ -81,10 +103,12 @@ export function generateStateLabels({ check = false } = {}) {
   const keys = new Set()
   const index = { version, domains: {} }
   for (const [name, config] of Object.entries(namespaces)) {
+    if (!Object.hasOwn(domains, name)) throw new Error(`Unknown label domain ${name}`)
     index.domains[name] = collectLabels(config.namespace, domains[name], packs, config)
     for (const label of Object.values(index.domains[name].labels)) {
       keys.add(label.key)
       if (label.choice) keys.add(label.choice.key)
+      for (const entry of label.searchTerms ?? []) keys.add(entry.key)
     }
   }
   const contents = JSON.stringify(index, null, 2) + "\n"

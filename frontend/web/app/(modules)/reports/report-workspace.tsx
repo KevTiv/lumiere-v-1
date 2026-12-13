@@ -6,6 +6,8 @@ import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
+import { reportState } from "@lumiere/erp-shared/state-registry"
+import { reportLabels } from "@lumiere/i18n/state-labels"
 import { reportBasisKey, reportPeriod, reportTag, reportDisplayName, type ReportRow } from "./report-workspace-model"
 
 export const REPORT_CHOICES = ["trialBalance", "profitAndLoss", "balanceSheet", "cashFlow", "generalLedger"] as const
@@ -58,6 +60,7 @@ export function ReportResult({ report, sourceState, companyLabel, currencyLabel,
   children?: ReactNode
 }) {
   const { t, i18n } = useTranslation()
+  const state = reportState.id(report?.state)
   return <section className="space-y-5" data-testid="report-result">
     <Button variant="outline" onClick={onBack}>{t("reports.workspace.back")}</Button>
     <ModuleDataNotice state={sourceState} />
@@ -65,7 +68,7 @@ export function ReportResult({ report, sourceState, companyLabel, currencyLabel,
     {sourceState.status === "ready" && !report ? <p role="status">{t("reports.workspace.unavailable")}</p> : null}
     {sourceState.status === "ready" && report ? <>
       <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
-        <div className="min-w-0"><h2 className="text-xl font-semibold [overflow-wrap:anywhere]">{reportDisplayName(report, t("reports.workspace.unknown"))}</h2><p className="mt-1 text-sm text-muted-foreground">{t(`reports.financialReports.states.${reportTag(report.state)}`, { defaultValue: t("reports.workspace.unknown") })}</p></div>
+        <div className="min-w-0"><h2 className="text-xl font-semibold [overflow-wrap:anywhere]">{reportDisplayName(report, t("reports.workspace.unknown"))}</h2><p className="mt-1 text-sm text-muted-foreground">{state ? reportLabels.label(state, t) : t("reports.workspace.unknown")}</p></div>
         <div className="flex flex-wrap gap-2 print:hidden">{actions}</div>
       </div>
       <dl className="grid gap-4 border-b pb-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -78,7 +81,7 @@ export function ReportResult({ report, sourceState, companyLabel, currencyLabel,
         ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-muted-foreground">{label}</dt><dd className="mt-1 break-words font-medium">{value}</dd></div>)}
       </dl>
       {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
-      {reportTag(report.state) === "draft" ? <p role="status" className="text-sm text-muted-foreground">{t("reports.workspace.draft")}</p> : children}
+      {state === "Draft" ? <p role="status" className="text-sm text-muted-foreground">{t("reports.workspace.draft")}</p> : children}
     </> : null}
   </section>
 }

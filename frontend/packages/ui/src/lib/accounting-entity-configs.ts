@@ -1,4 +1,5 @@
-import { fiscalYearLabels } from "@lumiere/i18n/state-labels"
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
+import { accountMoveLabels, fiscalYearLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import { createElement, type ReactNode } from "react"
 import { resolveAccountingRelationLabel } from "@lumiere/stdb/read-models"
@@ -853,9 +854,7 @@ export const accountMoveLinesTableConfig = (
 
 // ── Journal entries (account moves) ───────────────────────────────────────────
 const moveStateBadges = (t: TFunction) => {
-  const draft = t("accounting.journalEntries.states.draft", { defaultValue: "Draft" })
-  const posted = t("accounting.journalEntries.states.posted", { defaultValue: "Posted" })
-  const cancelled = t("accounting.journalEntries.states.cancelled", { defaultValue: "Cancelled" })
+  const labels = accountMoveLabels.badges(t)
   return {
     badgeVariants: {
       Draft: "secondary",
@@ -866,12 +865,10 @@ const moveStateBadges = (t: TFunction) => {
       cancel: "destructive",
     },
     badgeLabels: {
-      Draft: draft,
-      Posted: posted,
-      Cancelled: cancelled,
-      draft,
-      posted,
-      cancel: cancelled,
+      ...labels,
+      draft: labels.Draft,
+      posted: labels.Posted,
+      cancel: labels.Cancelled,
     },
   } as const
 }
@@ -971,11 +968,7 @@ export const accountingJournalEntriesTableConfig = (
         key: "state",
         label: t("accounting.journalEntries.state"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("accounting.journalEntries.states.draft", { defaultValue: "Draft" }) },
-          { value: "Posted", label: t("accounting.journalEntries.states.posted", { defaultValue: "Posted" }) },
-          { value: "Cancelled", label: t("accounting.journalEntries.states.cancelled", { defaultValue: "Cancelled" }) },
-        ],
+        options: accountMoveState.ids.map((value) => ({ value, label: accountMoveLabels.label(value, t) })),
       },
       {
         key: "moveType",
@@ -1019,6 +1012,10 @@ export const accountingJournalEntriesTableConfig = (
         type: "status",
         sortable: true,
         ...moveStateBadges(t),
+        // The journal table can still contain legacy lowercase projections.
+        searchValues: (query) => accountMoveLabels.searchValues(query).flatMap((id) => [
+          id, id === "Cancelled" ? "cancel" : id.toLowerCase(),
+        ]),
       },
       {
         key: "paymentState",

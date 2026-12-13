@@ -113,6 +113,8 @@ test('accept a receipt only for the matching paid order and tender set in the se
     { sessionId: '91' },
     { userId: 'other' },
     { state: 'Draft' },
+    { state: { tag: 'Paid', Draft: [] } },
+    { state: { paid: [1] } },
     { statement_ids: ['23'] },
     { statement_ids: ['23', '23'] },
     { pos_reference: 'wrong' },

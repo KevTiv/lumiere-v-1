@@ -176,7 +176,8 @@ import { EntityView } from "@lumiere/ui/entity-views/entity-view"
 import type { EntityRow } from "@lumiere/ui/lib/entity-view-types"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { ReportStart, ReportResult } from "./report-workspace"
-import { reportWorkspaceHref, scopedReports, selectedReport, reportCanDownload, reportTag } from "./report-workspace-model"
+import { reportState } from "@lumiere/erp-shared/state-registry"
+import { reportWorkspaceHref, scopedReports, selectedReport, reportCanDownload, reportCanChange, reportStateValue } from "./report-workspace-model"
 import { statementKindForReportType } from "@lumiere/query-hooks/hooks/read-ui-rows"
 import { formatStatementAmount } from "./statement-tree"
 import { dashboardRecordIdInCompany, dashboardUsesWidget } from "@/lib/dashboard-record-scope"
@@ -327,7 +328,7 @@ function ReportsClientLoaded({
     () =>
       scopedReports(reportsRaw, orgId, operatingCompanyId).filter((report) => !periodRequested || Boolean(validPeriodContext && reportMatchesPeriodContext(report, validPeriodContext))).map((r) => ({
         ...r,
-        state: reportTag(r.state),
+        state: reportStateValue(r.state),
       })),
     [reportsRaw, periodRequested, validPeriodContext, orgId, operatingCompanyId],
   )
@@ -721,11 +722,11 @@ function ReportsClientLoaded({
             icon: RefreshCw,
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => String(row.state) === "draft"),
+            isApplicable: (rows) => rows.some((row) => reportState.id(row.state) === "Draft"),
             successMessage: t("common.actionCompleted", { action: t("reports.actions.regenerate") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (String(r.state) === "draft") {
+                if (reportState.id(r.state) === "Draft") {
                   await generateFinancialReport.mutateAsync(r.id as string | number | bigint)
                 }
               }
@@ -737,11 +738,11 @@ function ReportsClientLoaded({
             icon: Archive,
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => String(row.state) === "exported"),
+            isApplicable: (rows) => rows.some((row) => reportState.id(row.state) === "Exported"),
             successMessage: t("common.actionCompleted", { action: t("reports.actions.archive") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (reportTag(r.state) === "exported") {
+                if (reportState.id(r.state) === "Exported") {
                   await archiveFinancialReport.mutateAsync(r.id as string | number | bigint)
                 }
               }
@@ -754,12 +755,11 @@ function ReportsClientLoaded({
             requiresSelection: true,
             selection: "multiple",
             variant: "destructive",
-            isApplicable: (rows) => rows.some((row) => String(row.state) !== "archived"),
+            isApplicable: (rows) => rows.some(reportCanChange),
             successMessage: t("common.actionCompleted", { action: t("reports.actions.delete") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                const st = String(r.state)
-                if (st !== "archived") {
+                if (reportCanChange(r)) {
                   await deleteFinancialReport.mutateAsync(r.id as string | number | bigint)
                 }
               }
@@ -1023,8 +1023,8 @@ function ReportsClientLoaded({
     } : column) } }
   }, [t, locale, currencies, currenciesQuery])
   const liveSections = useMemo(() => {
-    const generated = reports.filter((r) => reportTag(r.state) === "generated").length
-    const exported = reports.filter((r) => reportTag(r.state) === "exported").length
+    const generated = reports.filter((r) => reportState.id(r.state) === "Generated").length
+    const exported = reports.filter((r) => reportState.id(r.state) === "Exported").length
 
     const now = new Date()
     const chartSourceState = mergeModuleStates([moduleQueryState(accountAccountsQuery), moduleQueryState(accountMovesQuery), moduleQueryState(accountMoveLinesQuery), moduleQueryState(currenciesQuery)])
@@ -1170,7 +1170,7 @@ function ReportsClientLoaded({
             onBack={() => router.push(reportWorkspaceHref(searchParams?.toString() ?? ""), { scroll: false })}
             actions={openedReport && checkPermission("financial_report", "write").allowed ? <>
               {reportCanDownload(openedReport) && (["pdf", "xlsx", "csv"] as const).map((format) => <Button key={format} variant="outline" disabled={exportFinancialReport.isPending || generateFinancialReport.isPending} onClick={() => { setReportActionError(null); void exportFinancialReport.mutateAsync({ reportId: String(openedReport.id), exportFormat: format }).catch((error: unknown) => setReportActionError(error instanceof Error ? error.message : t("reports.workspace.actionFailed"))) }}>{t(`reports.actions.${format === "pdf" ? "exportPdf" : format === "xlsx" ? "exportXlsx" : "exportCsv"}`)}</Button>)}
-              {reportTag(openedReport.state) !== "archived" && <Button variant="outline" disabled={exportFinancialReport.isPending || generateFinancialReport.isPending} onClick={() => { setReportActionError(null); void generateFinancialReport.mutateAsync(String(openedReport.id)).catch((error: unknown) => setReportActionError(error instanceof Error ? error.message : t("reports.workspace.actionFailed"))) }}>{t("reports.actions.regenerate")}</Button>}
+              {reportCanChange(openedReport) && <Button variant="outline" disabled={exportFinancialReport.isPending || generateFinancialReport.isPending} onClick={() => { setReportActionError(null); void generateFinancialReport.mutateAsync(String(openedReport.id)).catch((error: unknown) => setReportActionError(error instanceof Error ? error.message : t("reports.workspace.actionFailed"))) }}>{t("reports.actions.regenerate")}</Button>}
             </> : null}>
             {openedReport && statementKindForReportType(openedReport.reportType)
               ? <StatementsPanel key={String(openedReport.id)} organizationId={orgId} financialReports={[openedReport]} hideSelector currencyCode={moduleQueryState(currenciesQuery).status === "ready" ? currencyCodeMap(currencies).get(String(openedReport.resultCurrencyId ?? openedReport.currencyId)) : undefined} />

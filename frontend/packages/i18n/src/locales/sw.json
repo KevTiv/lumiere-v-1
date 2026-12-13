@@ -5220,13 +5220,7 @@
       },
       "filters": {
         "state": {
-          "label": "Hali",
-          "options": {
-            "draft": "Rasimu",
-            "generated": "Imetengenezwa",
-            "exported": "Imehamishwa",
-            "archived": "Imehifadhiwa kwenye kumbukumbu"
-          }
+          "label": "Hali"
         }
       },
       "states": {

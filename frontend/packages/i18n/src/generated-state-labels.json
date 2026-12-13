@@ -121,6 +121,75 @@
         }
       }
     },
+    "posOrderState": {
+      "field": "pos_order.state",
+      "revision": "5daff9d9c7b2b76063fe09a6a9de6695b77c68891d6f27a1c150a132e1c53d6b",
+      "labels": {
+        "Draft": {
+          "key": "pos.orders.states.Draft",
+          "translations": {
+            "en": "Draft"
+          }
+        },
+        "Paid": {
+          "key": "pos.orders.states.Paid",
+          "translations": {
+            "en": "Paid"
+          }
+        },
+        "Done": {
+          "key": "pos.orders.states.Done",
+          "translations": {
+            "en": "Done"
+          }
+        },
+        "Invoiced": {
+          "key": "pos.orders.states.Invoiced",
+          "translations": {
+            "en": "Invoiced"
+          }
+        },
+        "Cancelled": {
+          "key": "pos.orders.states.Cancelled",
+          "translations": {
+            "en": "Cancelled"
+          }
+        }
+      }
+    },
+    "accountMoveState": {
+      "field": "account_move.state",
+      "revision": "687bc7e9402338a0cb88f1481619c1bbe37b9ba279f5fd21e22c6fc7c00dc7bf",
+      "labels": {
+        "Cancelled": {
+          "key": "accounting.journalEntries.states.cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        },
+        "Draft": {
+          "key": "accounting.journalEntries.states.draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Posted": {
+          "key": "accounting.journalEntries.states.posted",
+          "translations": {
+            "en": "Posted",
+            "fr": "Comptabilisé",
+            "rw": "Byanditswe mu ibaruramari",
+            "sw": "Imepostiwa"
+          }
+        }
+      }
+    },
     "purchaseOrderState": {
       "field": "purchase_order.state",
       "revision": "5767818e03a93553708cc143418fae2bf636523aaaf0390b502b7646a1b3a936",
@@ -428,6 +497,96 @@
         }
       }
     },
+    "reportState": {
+      "field": "financial_report.state",
+      "revision": "44c07465a90e1a29f53650742fb9534d5a4a56edc3f0b3c92bd774dbae0f716c",
+      "labels": {
+        "Draft": {
+          "key": "reports.financialReports.states.draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Generated": {
+          "key": "reports.financialReports.states.generated",
+          "translations": {
+            "en": "Generated",
+            "fr": "Généré",
+            "rw": "Byakozwe",
+            "sw": "Imetengenezwa"
+          }
+        },
+        "Exported": {
+          "key": "reports.financialReports.states.exported",
+          "translations": {
+            "en": "Exported",
+            "fr": "Exporté",
+            "rw": "Byasohowe",
+            "sw": "Imehamishwa"
+          }
+        },
+        "Archived": {
+          "key": "reports.financialReports.states.archived",
+          "translations": {
+            "en": "Archived",
+            "fr": "Archivé",
+            "rw": "Byabitswe mu bubiko",
+            "sw": "Imehifadhiwa kwenye kumbukumbu"
+          }
+        }
+      }
+    },
+    "manufacturingOrderState": {
+      "field": "mrp_production.state",
+      "revision": "2496365c6961308eafe67df3f99cc6842e99056c98ce0db38aab5e66ca047ba5",
+      "labels": {
+        "Draft": {
+          "key": "manufacturing.manufacturingOrders.states.Draft",
+          "translations": {
+            "en": "Draft"
+          }
+        },
+        "Confirmed": {
+          "key": "manufacturing.manufacturingOrders.states.Confirmed",
+          "translations": {
+            "en": "Confirmed"
+          }
+        },
+        "Planned": {
+          "key": "manufacturing.manufacturingOrders.states.Planned",
+          "translations": {
+            "en": "Planned"
+          }
+        },
+        "Progress": {
+          "key": "manufacturing.manufacturingOrders.states.Progress",
+          "translations": {
+            "en": "In Progress"
+          }
+        },
+        "ToClose": {
+          "key": "manufacturing.manufacturingOrders.states.ToClose",
+          "translations": {
+            "en": "To Close"
+          }
+        },
+        "Done": {
+          "key": "manufacturing.manufacturingOrders.states.Done",
+          "translations": {
+            "en": "Done"
+          }
+        },
+        "Cancelled": {
+          "key": "manufacturing.manufacturingOrders.states.Cancelled",
+          "translations": {
+            "en": "Cancelled"
+          }
+        }
+      }
+    },
     "fleetVehicleStatus": {
       "field": "fleet_vehicle.status",
       "revision": "8ed825b7f9fcc59258fc4f15037f5b09ccd14bc6db3f7e8ea3cb81b51e6d5abe",
@@ -628,6 +787,76 @@
           "key": "projects.tasks.states.ChangesRequested",
           "translations": {
             "en": "Changes requested"
+          }
+        }
+      }
+    },
+    "workflowInstanceState": {
+      "field": "workflow_instance.state",
+      "revision": "eb8236891725b45d0721b048e1d3d8d1fdaaf36b6c3fec9d4264b0dd8fbb244b",
+      "labels": {
+        "Active": {
+          "key": "workflows.instances.states.Active",
+          "translations": {
+            "en": "Active"
+          }
+        },
+        "Completed": {
+          "key": "workflows.instances.states.Completed",
+          "translations": {
+            "en": "Completed"
+          },
+          "searchTerms": [
+            {
+              "key": "workflows.instances.states.Complete",
+              "translations": {
+                "en": "Complete"
+              }
+            }
+          ]
+        },
+        "Cancelled": {
+          "key": "workflows.instances.states.Cancelled",
+          "translations": {
+            "en": "Cancelled"
+          }
+        },
+        "Failed": {
+          "key": "workflows.instances.states.Failed",
+          "translations": {
+            "en": "Failed"
+          },
+          "searchTerms": [
+            {
+              "key": "workflows.instances.states.Exception",
+              "translations": {
+                "en": "Exception"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "workflowVersionStatus": {
+      "field": "workflow_version.status",
+      "revision": "414e511e30e389855c802a30eeca309ba7c6a6ccfa43ae0aa9f2dde24609975f",
+      "labels": {
+        "Draft": {
+          "key": "workflows.versions.states.Draft",
+          "translations": {
+            "en": "Draft"
+          }
+        },
+        "Published": {
+          "key": "workflows.versions.states.Published",
+          "translations": {
+            "en": "Published"
+          }
+        },
+        "Retired": {
+          "key": "workflows.versions.states.Retired",
+          "translations": {
+            "en": "Retired"
           }
         }
       }

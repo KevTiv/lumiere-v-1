@@ -5466,13 +5466,7 @@
       },
       "filters": {
         "state": {
-          "label": "Uko bihagaze",
-          "options": {
-            "draft": "Umushinga",
-            "generated": "Byakozwe",
-            "exported": "Byasohowe",
-            "archived": "Byabitswe mu bubiko"
-          }
+          "label": "Uko bihagaze"
         }
       },
       "states": {

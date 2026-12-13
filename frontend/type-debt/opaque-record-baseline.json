@@ -262,7 +262,7 @@
   "web/app/(modules)/iot/iot-client.tsx": 26,
   "web/app/(modules)/manufacturing/manufacturing-client.tsx": 18,
   "web/app/(modules)/manufacturing/manufacturing-order-actions.ts": 1,
-  "web/app/(modules)/manufacturing/manufacturing-order.ts": 2,
+  "web/app/(modules)/manufacturing/manufacturing-order.ts": 1,
   "web/app/(modules)/manufacturing/manufacturing-row-dialog.tsx": 4,
   "web/app/(modules)/manufacturing/orders/[id]/order-page-client.tsx": 1,
   "web/app/(modules)/map/map-client.tsx": 3,

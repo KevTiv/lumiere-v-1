@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { collectLabels, namespaces } from "./generate-state-labels.mjs"
 import { auditCatalog, checkSource } from "./check-state-usage.mjs"
 
 const audit = (text) => checkSource(text, "fixture.tsx")
@@ -82,24 +83,25 @@ test("do not flag presentation, stable IDs, missing-key tests, text search, comm
   assert.deepEqual(audit(text), [])
 })
 
-test("purchasing and expense fields retire duplicate filters and label-based decisions", () => {
-  for (const [namespace, helper] of [
-    ["purchasing.purchaseOrders", "purchaseOrderLabels"],
-    ["purchasing.orderLines", "purchaseOrderLineLabels"],
-    ["purchasing.purchaseAgreements", "purchaseRequisitionLabels"],
-    ["expenses.expenses", "expenseLabels"],
-    ["expenses.expenseReports", "expenseSheetLabels"],
-  ]) {
-    assert.equal(audit(`t("${namespace}.filters.state.options.Draft")`).length, 1)
+test("the compiler rejects missing IDs, competing aliases and interpolated labels", () => {
+  const domain = { field: "order.state", ids: ["Cancelled"], aliases: { Cancel: "Cancelled" } }
+  const compile = (states) =>
+    collectLabels("order", domain, { en: { order: { states } } })
+  assert.throws(() => compile({}), /Missing state label/)
+  assert.throws(() => compile({ Cancel: "Cancelled", Cancelled: "Cancelled" }), /duplicate state label/)
+  assert.throws(() => compile({ Cancel: "Cancelled by {{name}}" }), /Invalid state label/)
+  assert.throws(
+    () => collectLabels("order", domain, { en: { order: { states: { Cancelled: "Cancelled" } } } }, { searchAliases: ["Closed"] }),
+    /Unregistered search alias/,
+  )
+  assert.notEqual(compile({ Cancel: "Cancelled" }).revision, compile({ Cancel: "Canceled" }).revision)
+})
+
+test("all registered label helpers remain presentation only and duplicate filter menus cannot return", () => {
+  for (const [domain, { namespace, property = "state" }] of Object.entries(namespaces)) {
+    const helper = domain.replace(/(State|Status|Outcome)$/, "Labels")
+    assert.equal(audit(`t("${namespace}.filters.${property}.options.Draft")`).length, 1)
     assert.equal(audit(`if (${helper}.label(id, t) === selected) approve()`).length, 1)
     assert.equal(audit(`const label = ${helper}.label(id, t)`).length, 0)
   }
-})
-
-test("Fleet, HR and task labels remain presentation only", () => {
-  for (const helper of ["fleetVehicle", "fleetInspection", "hrContract", "hrLeave", "hrPayslip", "projectTask"]) {
-    assert.equal(audit(`if (${helper}Labels.label(id, t) === selected) approve()`).length, 1)
-  }
-  assert.equal(audit('t("hr.leaveRequests.filters.state.options.Validated")').length, 1)
-  assert.equal(audit('t("fleet.lifecycle.filters.outcome.options.passed")').length, 1)
 })

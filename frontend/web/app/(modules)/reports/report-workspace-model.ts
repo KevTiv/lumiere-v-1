@@ -1,3 +1,4 @@
+import { reportState } from "@lumiere/erp-shared/state-registry"
 import {
   entityEnumTag,
   entityScalarText,
@@ -133,8 +134,19 @@ export function reportPeriod(report: ReportContextProjection, locale: string): s
   return start || end ? `${start ?? "—"} – ${end ?? "—"}` : null
 }
 
+/** Keep lowercase keys for saved filters and period-close URLs. */
+export function reportStateValue(value: unknown) {
+  return reportState.id(value)?.toLowerCase() ?? ""
+}
+
 export function reportCanDownload(row: ReportRow): boolean {
-  return ["generated", "exported"].includes(reportTag(row.state))
+  const state = reportState.id(row.state)
+  return state === "Generated" || state === "Exported"
+}
+
+export function reportCanChange(row: ReportRow): boolean {
+  const state = reportState.id(row.state)
+  return state !== undefined && state !== "Archived"
 }
 
 /** A readable name or exact record identifier; malformed values remain unavailable. */

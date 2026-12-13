@@ -5899,13 +5899,7 @@
       },
       "filters": {
         "state": {
-          "label": "État",
-          "options": {
-            "draft": "Brouillon",
-            "generated": "Généré",
-            "exported": "Exporté",
-            "archived": "Archivé"
-          }
+          "label": "État"
         }
       },
       "states": {

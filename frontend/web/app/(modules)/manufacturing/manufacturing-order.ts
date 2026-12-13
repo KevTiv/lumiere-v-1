@@ -1,8 +1,9 @@
+import { manufacturingOrderLabels } from '@lumiere/i18n/state-labels';
+import type { TFunction } from 'i18next';
 import { manufacturingOrderState } from '@lumiere/erp-shared/state-registry';
 import { compatNumberToDate, isoToDate, stdbTimestampToDate } from '@lumiere/erp-shared/timestamp-values';
 
 type Row = Record<string, unknown>;
-type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 /** Only released, non-terminal orders contribute to material or workcenter plans. */
 export function productionPlanningState(value: unknown) {
@@ -32,23 +33,16 @@ export function manufacturingOrderHref(order: Row): string | undefined {
  */
 export function manufacturingOrderStatusBar(
   order: Row,
-  t: Translate,
+  t: TFunction,
 ): { steps: Array<{ id: string; label: string }>; current: string; terminal?: { label: string } } {
-  const decoded = manufacturingOrderState.decode(order.state);
-  const state = decoded.kind === 'known' ? decoded.id : '';
-  const label = (key: string, fallback: string) => t(`manufacturing.manufacturingOrders.states.${key}`, { defaultValue: fallback });
-  const steps = [
-    { id: 'Draft', label: label('Draft', 'Draft') },
-    { id: 'Confirmed', label: label('Confirmed', 'Confirmed') },
-    ...(state === 'Planned' ? [{ id: 'Planned', label: label('Planned', 'Planned') }] : []),
-    { id: 'Progress', label: label('Progress', 'In progress') },
-    { id: 'ToClose', label: label('ToClose', 'To close') },
-    { id: 'Done', label: label('Done', 'Done') },
-  ];
+  const state = manufacturingOrderState.id(order.state);
+  const steps = manufacturingOrderState.ids
+    .filter((id) => id !== 'Cancelled' && (id !== 'Planned' || state === 'Planned'))
+    .map((id) => ({ id, label: manufacturingOrderLabels.label(id, t) }));
   if (state === 'Cancelled') {
-    return { steps, current: '', terminal: { label: label('Cancelled', 'Cancelled') } };
+    return { steps, current: '', terminal: { label: manufacturingOrderLabels.label(state, t) } };
   }
-  return { steps, current: state };
+  return { steps, current: state ?? '' };
 }
 
 /** Share of the planned quantity already produced, 0 to 100, or null when nothing is planned. */

@@ -6,6 +6,10 @@ interface Term {
   key: string
   translations: Partial<Record<SupportedLanguage, string>>
 }
+export interface GeneratedStateLabel extends Term {
+  choice?: Term
+  searchTerms?: Term[]
+}
 interface Evidence {
   key: string
   locale: SupportedLanguage
@@ -42,7 +46,7 @@ function defineLabels<Id extends string>({
 }: {
   field: string
   revision: string
-  labels: Record<Id, Term & { choice?: Term }>
+  labels: Record<Id, GeneratedStateLabel>
 }) {
   const ids = Object.keys(labels) as Id[]
   const indexes = new Map<SupportedLanguage, Map<string, (Evidence & { id: Id })[]>>()
@@ -53,7 +57,8 @@ function defineLabels<Id extends string>({
     const index = new Map<string, (Evidence & { id: Id })[]>()
     const chain = localeChain(language)
     for (const id of ids) {
-      for (const term of [labels[id], labels[id].choice]) {
+      const label = labels[id]
+      for (const term of [label, label.choice, ...(label.searchTerms ?? [])]) {
         if (!term) continue
         for (const locale of chain) {
           const text = term.translations[locale]
@@ -110,15 +115,21 @@ function defineLabels<Id extends string>({
 
 export const saleOrderLabels = defineLabels(index.domains.saleOrderState)
 export const fiscalYearLabels = defineLabels(index.domains.fiscalYearState)
+export const posOrderLabels = defineLabels(index.domains.posOrderState)
+export const accountMoveLabels = defineLabels(index.domains.accountMoveState)
 export const purchaseOrderLabels = defineLabels(index.domains.purchaseOrderState)
 export const purchaseInvoiceLabels = defineLabels(index.domains.purchaseInvoiceStatus)
 export const purchaseOrderLineLabels = defineLabels(index.domains.purchaseOrderLineState)
 export const purchaseRequisitionLabels = defineLabels(index.domains.purchaseRequisitionState)
 export const expenseLabels = defineLabels(index.domains.expenseState)
 export const expenseSheetLabels = defineLabels(index.domains.expenseSheetState)
+export const reportLabels = defineLabels(index.domains.reportState)
+export const manufacturingOrderLabels = defineLabels(index.domains.manufacturingOrderState)
 export const fleetVehicleLabels = defineLabels(index.domains.fleetVehicleStatus)
 export const fleetInspectionLabels = defineLabels(index.domains.fleetInspectionOutcome)
 export const hrLeaveLabels = defineLabels(index.domains.hrLeaveState)
 export const hrContractLabels = defineLabels(index.domains.hrContractState)
 export const hrPayslipLabels = defineLabels(index.domains.hrPayslipState)
 export const projectTaskLabels = defineLabels(index.domains.projectTaskState)
+export const workflowInstanceLabels = defineLabels(index.domains.workflowInstanceState)
+export const workflowVersionLabels = defineLabels(index.domains.workflowVersionStatus)

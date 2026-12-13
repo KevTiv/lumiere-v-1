@@ -32,3 +32,9 @@ test('reference falls back to pos reference, uid, then id; no partner is blank',
   assert.equal(posOrderDisplayRow({ id: 1 }).reference, '#1');
   assert.equal(posOrderDisplayRow({ id: 1, partnerId: null }).partner, '');
 });
+
+test('ticket states retain canonical filter values and leave uncertain payments unavailable', () => {
+  assert.equal(posOrderDisplayRow({ state: { paid: [] } }).state, 'Paid');
+  assert.equal(posOrderDisplayRow({ state: 'Cancel' }).state, 'Cancelled');
+  assert.equal(posOrderDisplayRow({ state: { tag: 'Paid', Draft: [] } }).state, '');
+});

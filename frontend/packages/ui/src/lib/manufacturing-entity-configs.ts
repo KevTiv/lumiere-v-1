@@ -1,3 +1,4 @@
+import { manufacturingOrderLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import type { EntityViewConfig } from "./entity-view-types"
 import { withReadOnlyStateBoard } from "./entity-state-board"
@@ -7,19 +8,14 @@ const moStateBadges = (t: TFunction) => ({
   badgeVariants: {
     Draft: "secondary",
     Confirmed: "outline",
+    Planned: "outline",
     Progress: "default",
     ToClose: "outline",
     Done: "default",
     Cancelled: "destructive",
   },
-  badgeLabels: {
-    Draft: t("manufacturing.manufacturingOrders.states.Draft"),
-    Confirmed: t("manufacturing.manufacturingOrders.states.Confirmed"),
-    Progress: t("manufacturing.manufacturingOrders.states.Progress"),
-    ToClose: t("manufacturing.manufacturingOrders.states.ToClose"),
-    Done: t("manufacturing.manufacturingOrders.states.Done"),
-    Cancelled: t("manufacturing.manufacturingOrders.states.Cancelled"),
-  },
+  badgeLabels: manufacturingOrderLabels.badges(t),
+  searchValues: manufacturingOrderLabels.searchValues,
 })
 
 const workorderStateBadges = (t: TFunction) => ({
@@ -70,14 +66,7 @@ export const manufacturingOrdersTableConfig = (t: TFunction): EntityViewConfig =
         key: "state",
         label: t("manufacturing.manufacturingOrders.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("manufacturing.manufacturingOrders.filters.state.options.Draft") },
-          { value: "Confirmed", label: t("manufacturing.manufacturingOrders.filters.state.options.Confirmed") },
-          { value: "Progress", label: t("manufacturing.manufacturingOrders.filters.state.options.Progress") },
-          { value: "ToClose", label: t("manufacturing.manufacturingOrders.filters.state.options.ToClose") },
-          { value: "Done", label: t("manufacturing.manufacturingOrders.filters.state.options.Done") },
-          { value: "Cancelled", label: t("manufacturing.manufacturingOrders.filters.state.options.Cancelled") },
-        ],
+        options: manufacturingOrderLabels.options(t),
       },
     ],
     columns: [

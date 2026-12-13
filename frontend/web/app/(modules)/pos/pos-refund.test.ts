@@ -166,3 +166,10 @@ test('an order matching a recovery key cannot clear a pending return without mat
   assert.equal(resolvePosReceipt([{ ...row, accountMove: undefined }], input), null);
   assert.equal(resolvePosReceipt([row], { ...input, posting: { originalId: 12n } }), null);
 });
+
+test('malformed payment states cannot authorize a refund', () => {
+  for (const state of ['Pa-id', { tag: 'Paid', Draft: [] }, { paid: [1] }]) {
+    assert.equal(refundSource({ ...sale, state }, [sale], scope, now), null);
+    assert.equal(refundSource(sale, [{ ...refund, state }, sale], scope, now), null);
+  }
+});
