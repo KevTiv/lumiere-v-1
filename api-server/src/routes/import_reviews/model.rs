@@ -63,6 +63,8 @@ pub(super) struct ReviewItem {
     pub proposed: BTreeMap<String, Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub business_date: Option<super::history_period::BusinessDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product_vocabulary: Option<super::product_vocabulary::Evidence>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

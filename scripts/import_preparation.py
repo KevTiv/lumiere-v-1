@@ -88,6 +88,73 @@ def normalized_header(value: str) -> str:
     return re.sub(r"[\W_]+", " ", plain).strip()
 
 
+def product_term(value: str) -> str:
+    """Keep punctuation, accents and qualifiers significant for exact product aliases."""
+    return " ".join(normalize("NFC", value).lower().split())
+
+
+@dataclass(frozen=True)
+class ProductTarget:
+    product_id: str
+    label: str
+    sku: str | None
+    barcode: str | None
+
+
+@dataclass(frozen=True)
+class ProductVocabulary:
+    revision: int
+    terms: dict[str, tuple[str, ProductTarget] | None]
+
+
+def parse_product_vocabulary(value: Any) -> ProductVocabulary:
+    """Parse a single API-authorized snapshot. It is never a user recipe option."""
+    keys = {"version", "organizationId", "companyId", "revision", "entries"}
+    snapshot = object_keys(value, keys, keys, "Product vocabulary")
+    positive_int(snapshot["version"], 1, "Product vocabulary version")
+    revision = positive_int(snapshot["revision"], 2_147_483_647, "Product vocabulary revision")
+    entries = snapshot["entries"]
+    if not isinstance(entries, list) or len(entries) > 100:
+        raise PreparationError("Product vocabulary exceeds the 100-entry limit.")
+
+    def identifier(raw: Any) -> str:
+        if (not isinstance(raw, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", raw)
+                or int(raw) > 2**64 - 1):
+            raise PreparationError("Product vocabulary contains an invalid identifier.")
+        return raw
+
+    def text(raw: Any) -> str:
+        result = bounded_text(raw, 160, "Product vocabulary value")
+        if result.strip().lower() in {"", "unknown"} or any(127 <= ord(c) <= 159 for c in result):
+            raise PreparationError("Product vocabulary contains an unsupported value.")
+        return result.strip()
+
+    identifier(snapshot["organizationId"])
+    identifier(snapshot["companyId"])
+    terms: dict[str, tuple[str, ProductTarget] | None] = {}
+    labels: dict[str, set[ProductTarget]] = defaultdict(set)
+    required = {"term", "productId", "label"}
+    for entry in entries:
+        object_keys(entry, required | {"sku", "barcode"}, required, "Product vocabulary entry")
+        target = ProductTarget(identifier(entry["productId"]), text(entry["label"]),
+                               text(entry["sku"]) if "sku" in entry else None,
+                               text(entry["barcode"]) if "barcode" in entry else None)
+        term = text(entry["term"])
+        key = product_term(term)
+        terms[key] = (term, target) if key not in terms else None
+        labels[product_term(target.label)].add(target)
+    # Treat a term shadowing another product or a non-unique target label as
+    # ambiguous. Never use entry order to break a tie or chain aliases.
+    for key, match in terms.items():
+        if match is not None:
+            _, target = match
+            label = product_term(target.label)
+            chained = label in terms and (terms[label] is None or terms[label][1] != target)
+            if chained or len(labels[label]) > 1 or labels.get(key, {target}) != {target}:
+                terms[key] = None
+    return ProductVocabulary(revision, terms)
+
+
 SHOP_SALE_HEADER_ALIASES = {
     "shop": {"shop name", "boutique", "magasin", "iduka"},
     "sale_date": {"date", "date of sale", "date de vente", "itariki", "itariki yo kugurisha"},

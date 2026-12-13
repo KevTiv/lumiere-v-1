@@ -402,7 +402,7 @@ fn same_facts(left: &Value, right: &Value) -> bool {
 
 /// Overlap decisions must observe other writes for this company even if
 /// they use a different original hash and therefore a different unique key.
-pub(super) async fn lock_shop_sales(
+pub(in crate::routes::import_reviews) async fn lock_shop_sales(
     tx: &Transaction<'_>,
     organization: &str,
     company: &str,

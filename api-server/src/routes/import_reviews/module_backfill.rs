@@ -22,7 +22,9 @@ mod reconciliation;
 
 pub(super) use durable::{execute_chunk, validate_durable_group};
 #[cfg(test)]
-pub(super) use durable_postgres_tests::exercise_shop_sales_volume;
+pub(super) use durable_postgres_tests::{
+    exercise_revoked_product_term, exercise_shop_sales_volume,
+};
 
 #[cfg(test)]
 pub(super) use reconciliation::exercise_persistence;
@@ -41,8 +43,9 @@ use crate::{
     trusted_context::TrustedOperationContext,
     web_session::OrgSession,
 };
-use catalog::Catalog;
+pub(super) use catalog::Catalog;
 use duplicate_review::DuplicateApproval;
+pub(super) use reconciliation::lock_shop_sales;
 use reconciliation::{BackfillRow, Existing};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -756,6 +759,7 @@ async fn apply_reviewed_rows(
             "selected rows are outside this source review".into(),
         ));
     }
+    let mut vocabulary = None;
     let mut results = Vec::with_capacity(items.len());
     for item in items {
         let id: i64 = item.get("id");
@@ -814,6 +818,19 @@ async fn apply_reviewed_rows(
         let start = start.to_string();
         let end = end.to_string();
         let facts = serde_json::to_value(facts).map_err(ApiError::internal)?;
+        if let (Module::ShopSales, Some(evidence)) = (body.module, &original.product_vocabulary) {
+            let review = match &vocabulary {
+                Some(review) => review,
+                None => vocabulary
+                    .insert(super::product_vocabulary::Review::load(tx, scope, batch).await?),
+            };
+            if !review.matches(evidence, &lookups.catalog, &facts) {
+                catalog_hold = Some(catalog::Hold {
+                    reason: "The company wording or product changed. Prepare the source again before saving this sale.",
+                    candidates: Vec::new(),
+                });
+            }
+        }
         let digest = preview_digest(
             (id, revision, &start, &end, &facts),
             selection.duplicate_approval.as_ref(),

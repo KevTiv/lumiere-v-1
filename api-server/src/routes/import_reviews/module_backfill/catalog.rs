@@ -1,5 +1,6 @@
 //! Resolve Shop Sales product evidence against the actor's native catalog.
-use std::collections::BTreeMap;
+use super::super::product_vocabulary::{self, term_key, valid_text};
+use std::{collections::BTreeMap, sync::OnceLock};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -37,9 +38,10 @@ struct Entry {
 }
 
 #[derive(Default)]
-pub(super) struct Catalog {
+pub(in crate::routes::import_reviews) struct Catalog {
     pub(super) available: bool,
     entries: BTreeMap<Key, Entry>,
+    vocabulary_keys: OnceLock<BTreeMap<String, Option<u64>>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -258,6 +260,15 @@ fn source_identifier<'a>(
     Ok(None)
 }
 
+impl Entry {
+    fn vocabulary_keys(&self) -> impl Iterator<Item = String> + '_ {
+        std::iter::once(&self.name)
+            .chain(&self.sku)
+            .chain(&self.barcode)
+            .map(|value| term_key(value))
+    }
+}
+
 fn row_entry(row: &Value, active: bool) -> Option<Entry> {
     let name = row["name"].as_str()?.trim();
     if name.is_empty() {
@@ -282,7 +293,7 @@ fn row_entry(row: &Value, active: bool) -> Option<Entry> {
 }
 
 impl Catalog {
-    pub(super) async fn load(
+    pub(in crate::routes::import_reviews) async fn load(
         context: &TrustedOperationContext,
         company: u64,
     ) -> Result<Self, ApiError> {
@@ -320,7 +331,11 @@ impl Catalog {
         Ok(Self::from_rows(org, &products, &variants))
     }
 
-    pub(super) fn from_rows(organization: u64, products: &[Value], variants: &[Value]) -> Self {
+    pub(in crate::routes::import_reviews) fn from_rows(
+        organization: u64,
+        products: &[Value],
+        variants: &[Value],
+    ) -> Self {
         let mut entries = BTreeMap::new();
         let scoped_id = |row: &Value| {
             if row_u64(row, "organizationId", "organization_id") != Ok(Some(organization)) {
@@ -366,7 +381,54 @@ impl Catalog {
         Self {
             available: true,
             entries,
+            vocabulary_keys: OnceLock::new(),
         }
+    }
+
+    /// The dictionary only names whole products. Never shadow an existing
+    /// catalog name, SKU or barcode, even if another variant shares it.
+    pub(in crate::routes::import_reviews) fn vocabulary_entry(
+        &self,
+        term: &str,
+        product_id: &str,
+    ) -> Option<product_vocabulary::Entry> {
+        let product = parse_id(product_id)?;
+        let target = self.entries.get(&Key {
+            product,
+            variant: None,
+        })?;
+        if !target.active || !valid_text(&target.name) {
+            return None;
+        }
+        let keys = self.vocabulary_keys.get_or_init(|| {
+            let mut keys = BTreeMap::new();
+            for (key, entry) in &self.entries {
+                for value in entry.vocabulary_keys() {
+                    keys.entry(value)
+                        .and_modify(|id| {
+                            if *id != Some(key.product) {
+                                *id = None;
+                            }
+                        })
+                        .or_insert(Some(key.product));
+                }
+            }
+            keys
+        });
+        if keys.contains_key(&term_key(term))
+            || target
+                .vocabulary_keys()
+                .any(|key| keys.get(&key) != Some(&Some(product)))
+        {
+            return None;
+        }
+        Some(product_vocabulary::Entry {
+            term: term.to_owned(),
+            product_id: product_id.to_owned(),
+            label: target.name.clone(),
+            sku: target.sku.clone(),
+            barcode: target.barcode.clone(),
+        })
     }
 
     pub(super) fn resolve(
