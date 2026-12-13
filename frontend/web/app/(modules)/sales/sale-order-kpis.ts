@@ -1,6 +1,6 @@
 import { firstNonNullKey, type RowValueMap } from '@lumiere/erp-shared/row-values';
 import { parseStrictU64 } from '@lumiere/erp-shared/u64';
-import { isSaleOrderConfirmed, isSaleOrderInvoiceable, normalizedTag } from '@lumiere/erp-workflows';
+import { isSaleOrderConfirmed, isSaleOrderInvoiceable, isSaleOrderConfirmable } from '@lumiere/erp-workflows';
 import {
   currencyCodeOfRow,
   formatKpiMoney,
@@ -55,10 +55,7 @@ function deliveryRiskKpi(rows: readonly Row[], ctx: KpiContext, risk?: DeliveryR
 }
 
 /** Quotations still being drawn up or waiting on the customer. */
-export function isQuotation(row: Row): boolean {
-  const state = normalizedTag(row.state);
-  return state === 'draft' || state === 'sent';
-}
+export const isQuotation = isSaleOrderConfirmable;
 
 /** A confirmed order placed in the month of `now`. */
 export function isConfirmedOrderThisMonth(row: Row, now: Date): boolean {

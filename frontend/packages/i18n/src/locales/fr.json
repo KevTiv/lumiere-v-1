@@ -2117,13 +2117,7 @@
         },
         "filters": {
           "state": {
-            "label": "Statut",
-            "options": {
-              "Draft": "Brouillon",
-              "Running": "En cours",
-              "Closed": "Clôturé",
-              "Locked": "Verrouillé"
-            }
+            "label": "Statut"
           }
         },
         "states": {
@@ -2131,6 +2125,10 @@
           "Running": "En cours",
           "Closed": "Clôturé",
           "Locked": "Verrouillé"
+        },
+        "stateChoices": {
+          "Closed": "Exercice clôturé",
+          "Locked": "Modifications verrouillées"
         }
       },
       "accountPeriods": {
@@ -3779,15 +3777,7 @@
       },
       "filters": {
         "state": {
-          "label": "Statut",
-          "options": {
-            "Draft": "Brouillon",
-            "Sent": "Envoyé",
-            "ToApprove": "À approuver",
-            "Sale": "Confirmé",
-            "Done": "Terminé",
-            "Cancel": "Annulé"
-          }
+          "label": "Statut"
         }
       },
       "states": {

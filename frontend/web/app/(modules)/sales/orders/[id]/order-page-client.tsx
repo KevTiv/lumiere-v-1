@@ -55,7 +55,7 @@ import {
   isSaleOrderConfirmed,
   isSaleOrderLocked,
   presentableActions,
-  saleOrderState,
+  isSaleOrderEditable,
   withAvailableOrderCashSummary,
   type AnyWorkflowAction,
   type RowValueMap,
@@ -404,14 +404,13 @@ function SaleOrderPageLoaded({
   }
 
   const record = order as RowValueMap;
-  const state = saleOrderState(record);
   const label = saleOrderPrimaryLabel(order as never) || String(order.reference ?? `#${orderId}`);
   const partnerId = order.partnerId ?? order.partner_id;
   const customer =
     String(order.partnerName ?? order.partner_name ?? '').trim() ||
     (partnerId != null ? (partnerLabelById.get(String(partnerId)) ?? '') : '');
   const status = saleOrderStatusBar(order, t);
-  const editable = (state === 'Draft' || state === 'Sent') && !isSaleOrderLocked(record) && linesQuery.isSuccess;
+  const editable = isSaleOrderEditable(record) && linesQuery.isSuccess;
   const rate = parseCommissionRatePercent(order);
   const createReturnLabel = t('sales.order.createReturn', { defaultValue: 'Create return' });
   const createReturn = async () => {
@@ -536,7 +535,7 @@ function SaleOrderPageLoaded({
     {
       id: 'accrue-commission',
       label: t('sales.actions.accrueCommission', { defaultValue: 'Accrue commission' }),
-      show: (state === 'Sale' || state === 'Done') && rate > 0,
+      show: isSaleOrderConfirmed(record) && rate > 0,
       run: async () => {
         await accrueSaleCommission.mutateAsync({
           orderId: order.id as string | number | bigint,

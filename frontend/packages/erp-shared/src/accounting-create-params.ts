@@ -51,6 +51,7 @@ import {
   optionalBigIntU64,
   u64IdArrayFromForm,
 } from "./form-coercion"
+import { fiscalYearState, type FiscalYearStateId } from "./state-registry"
 import { stbTimestampFromDate } from "./stb-timestamp"
 import { encodeTaggedUnitEnum, stdbParamsToJson } from "./stdb-params-json"
 
@@ -1146,10 +1147,9 @@ export function fiscalYearTimestampToDatetimeLocal(v: unknown): string {
   return ''
 }
 
-export function fiscalYearStateTag(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === 'object' && 'tag' in v) return String((v as { tag: string }).tag)
-  return String(v ?? '')
+export function fiscalYearStateTag(row: { state?: unknown }): FiscalYearStateId | "" {
+  const state = fiscalYearState.decode(row.state)
+  return state.kind === "known" ? state.id : ""
 }
 
 export function fiscalYearRowToFormDefaults(row: Record<string, unknown>): Record<string, unknown> {

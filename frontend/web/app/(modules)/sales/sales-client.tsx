@@ -1,6 +1,9 @@
 'use client';
 
 import { createPageContentSection } from '@lumiere/ui/lib/page-composition';
+import type { SaleOrderStateId } from '@lumiere/erp-shared/state-registry';
+import { legacyOrderFilterHref } from './sale-order-navigation';
+import { saleOrderStateChart } from './sale-order-state-chart';
 import { CustomerActivityPanel } from './customer-activity-panel';
 import { customerActivity } from './customer-activity';
 import { useOperationalDay } from '../../../components/operational-followups';
@@ -132,6 +135,12 @@ import {
   type SaleOrderLinkRow,
 } from '@lumiere/erp-shared/csv-import-bundles';
 import {
+  isSaleOrderSent,
+  isSaleOrderConfirmed,
+  isSaleOrderEditable,
+  isSaleOrderQuotation,
+  isSaleOrderSendable,
+  saleOrderState,
   planPartialDelivery,
   withAvailableOrderCashSummary,
   type TransitionNotice,
@@ -262,13 +271,6 @@ import {
 import { enumTag } from '@/lib/accounting-post-draft';
 import { saleOrderLineCanBeDeleted } from './sale-order-line-gates';
 
-function saleOrderState(row: Record<string, unknown>): string {
-  const v = row.state;
-  if (v != null && typeof v === 'object' && 'tag' in v)
-    return String((v as { tag: string }).tag);
-  return String(v ?? '');
-}
-
 function recordTimestampMs(row: Record<string, unknown>): number {
   const raw = row.writeDate ?? row.write_date ?? row.createDate ?? row.create_date;
   if (raw == null) return 0;
@@ -366,15 +368,6 @@ function returnOrderRowId(row: Record<string, unknown>): string | null {
   return id == null ? null : String(id);
 }
 
-const SALE_ORDER_STATE_COLORS: Record<string, string> = {
-  Draft: '#94a3b8',
-  Sent: '#6366f1',
-  ToApprove: '#f59e0b',
-  Sale: '#22c55e',
-  Done: '#8b5cf6',
-  Cancel: '#ef4444',
-};
-
 function SalesClientLoaded({
   initialOrders,
   initialOrderLines,
@@ -398,7 +391,12 @@ function SalesClientLoaded({
   const router = useRouter();
   const searchParams = useSearchParams();
   const ordersHref = buildModuleTabHref('sales', 'orders');
-  const ordersReturnHref = listRouteFromQuery(ordersHref, searchParams.toString());
+  const orderQuery = searchParams.toString();
+  useEffect(() => {
+    const destination = legacyOrderFilterHref(orderQuery);
+    if (destination) router.replace(destination, { scroll: false });
+  }, [orderQuery, router]);
+  const ordersReturnHref = listRouteFromQuery(ordersHref, orderQuery);
   const orderHref = useCallback((order: Parameters<typeof saleOrderRecordHref>[0]) => {
     const href = saleOrderRecordHref(order);
     return href && recordHrefWithListRoute(href, ordersReturnHref === ordersHref ? undefined : ordersReturnHref);
@@ -923,7 +921,7 @@ function SalesClientLoaded({
     : undefined;
 
   const navigateToOrdersByState = useCallback(
-    (state: string) => {
+    (state: SaleOrderStateId) => {
       router.push(buildModuleTabHref('sales', 'orders', { state }));
     },
     [router],
@@ -1093,9 +1091,7 @@ function SalesClientLoaded({
   );
 
   const draftSaleOrderOptions = useMemo(() => {
-    const draft = (orders as Record<string, unknown>[]).filter(
-      (o) => saleOrderState(o) === 'Draft',
-    );
+    const draft = orders.filter(isSaleOrderSendable);
     const fromApi = saleOrderRowsToSelectOptions(draft);
     if (fromApi.length > 0) return fromApi;
     return [
@@ -1108,10 +1104,7 @@ function SalesClientLoaded({
   }, [orders, t]);
 
   const returnSourceSaleOrderOptions = useMemo(() => {
-    const eligible = (orders as Record<string, unknown>[]).filter((o) => {
-      const st = saleOrderState(o);
-      return st === 'Sale' || st === 'Done';
-    });
+    const eligible = orders.filter(isSaleOrderConfirmed);
     const fromApi = saleOrderRowsToSelectOptions(eligible);
     if (fromApi.length > 0) return fromApi;
     return [
@@ -1150,7 +1143,7 @@ function SalesClientLoaded({
   const editSaleOrderLineOptions = useMemo(() => {
     const draftOrderIds = new Set(
       (orders as Record<string, unknown>[])
-        .filter((o) => saleOrderState(o) === 'Draft' || saleOrderState(o) === 'Sent')
+        .filter(isSaleOrderEditable)
         .map((o) => String(o.id)),
     );
     return (orderLines as Record<string, unknown>[])
@@ -1609,13 +1602,13 @@ function SalesClientLoaded({
             requiresSelection: true,
             selection: 'single' as const,
             isApplicable: (rows: EntityRow[]) => rows.length === 1 &&
-              ['Draft', 'Sent', 'ToApprove'].includes(saleOrderState(rows[0]!)) &&
+              isSaleOrderQuotation(rows[0]!) &&
               String(getRowField(rows[0]!, 'companyId')) === String(documentSession.activeCompanyId),
             onClick: (rows: EntityRow[]) => {
               const row = rows[0];
               const companyId = documentSession.activeCompanyId;
               const identity = documentSession.identity;
-              if (rows.length !== 1 || !row || !identity || typeof companyId !== 'number' ||
+              if (rows.length !== 1 || !row || !isSaleOrderQuotation(row) || !identity || typeof companyId !== 'number' ||
                 String(getRowField(row, 'companyId')) !== String(companyId) ||
                 !/^[1-9]\d*$/.test(String(row.id))) return;
               setQuotationDocument({ orderId: String(row.id), companyId, identity });
@@ -1633,15 +1626,10 @@ function SalesClientLoaded({
             label: t('sales.actions.applyOptions', { defaultValue: 'Apply CPQ options' }),
             requiresSelection: true,
             selection: 'multiple',
-            isApplicable: (rows) =>
-              rows.some((r) => {
-                const st = saleOrderState(r);
-                return st === 'Draft' || st === 'Sent';
-              }),
+            isApplicable: (rows) => rows.some(isSaleOrderEditable),
             onClick: (rows) => {
               for (const r of rows) {
-                const st = saleOrderState(r);
-                if (st !== 'Draft' && st !== 'Sent') continue;
+                if (!isSaleOrderEditable(r)) continue;
                 void applySaleOrderOptions
                   .mutateAsync(r.id as string | number | bigint)
                   .catch((e: unknown) => {
@@ -1663,19 +1651,13 @@ function SalesClientLoaded({
             }),
             requiresSelection: true,
             selection: 'multiple',
-            isApplicable: (rows) =>
-              rows.some((r) => {
-                const st = saleOrderState(r);
-                return st === 'Sale' || st === 'Done';
-              }),
+            isApplicable: (rows) => rows.some(isSaleOrderConfirmed),
             successMessage: t('common.actionCompleted', {
               action: t('sales.actions.accrueCommission', { defaultValue: 'Accrue commission' }),
             }),
             onClick: async (rows) => {
-              for (const r of rows) {
-                const row = r as Record<string, unknown>;
-                const st = saleOrderState(row);
-                if (st !== 'Sale' && st !== 'Done') continue;
+              for (const row of rows) {
+                if (!isSaleOrderConfirmed(row)) continue;
                 const rate = parseCommissionRatePercent(row);
                 if (rate <= 0) continue;
                 await accrueSaleCommission.mutateAsync({
@@ -1854,14 +1836,7 @@ function SalesClientLoaded({
     };
   }, [t, startPickingBatch, completePickingBatch, cancelPickingBatch]);
 
-  // Confirmed orders (state = "Sale" or "Done")
-  const confirmedOrders = useMemo(
-    () =>
-      orders.filter(
-        (o) => String(o.state) === 'Sale' || String(o.state) === 'Done',
-      ),
-    [orders],
-  );
+  const confirmedOrders = useMemo(() => orders.filter(isSaleOrderConfirmed), [orders]);
 
   // Live KPI dashboard sections override
   const liveSections = useMemo(() => {
@@ -1901,9 +1876,7 @@ function SalesClientLoaded({
         if (w.type === 'stat-cards') {
           if (w.id === 'sales-exception-queue-cards') {
             const awaitingApproval = saleOrdersToApprove.length;
-            const sentQuotes = orders.filter(
-              (o) => saleOrderState(o as Record<string, unknown>) === 'Sent',
-            ).length;
+            const sentQuotes = orders.filter(isSaleOrderSent).length;
             const creditHolds = partnerCreditHolds.length;
             const returnsToReceive = returnOrders.filter((r) => {
               const st = String(
@@ -1979,9 +1952,7 @@ function SalesClientLoaded({
                       defaultValue: 'To accrue',
                     }),
                     value: String(
-                      orders.filter((o) => {
-                        const st = saleOrderState(o as Record<string, unknown>);
-                        if (st !== 'Sale' && st !== 'Done') return false;
+                      confirmedOrders.filter((o) => {
                         const rate = parseCommissionRatePercent(
                           o as Record<string, unknown>,
                         );
@@ -2175,33 +2146,11 @@ function SalesClientLoaded({
             },
           };
         }
-        if (w.id === 'sales-orders-by-state') {
-          const byState = groupBy(orders, (o) => saleOrderState(o as Record<string, unknown>));
-          const segments = Object.entries(byState)
-            .filter(([state]) => state !== '')
-            .map(([state, stateOrders]) => ({
-              name:
-                t(`sales.salesOrders.states.${state}`, {
-                  defaultValue: state,
-                }) ?? state,
-              value: stateOrders.length,
-              color: SALE_ORDER_STATE_COLORS[state] ?? '#6366f1',
-            }))
-            .sort((a, b) => b.value - a.value);
+        if (w.type === 'donut-chart' && w.id === 'sales-orders-by-state') {
           return {
             ...w,
             title: t('sales.dashboard.ordersByState'),
-            data: {
-              segments,
-              onSegmentClick: (name: string) => {
-                const match = Object.keys(byState).find(
-                  (state) =>
-                    t(`sales.salesOrders.states.${state}`, { defaultValue: state }) === name ||
-                    state === name,
-                );
-                if (match) navigateToOrdersByState(match);
-              },
-            },
+            data: saleOrderStateChart(orders, t, navigateToOrdersByState),
           };
         }
         return w;
@@ -2609,6 +2558,7 @@ function SalesClientLoaded({
         pickings: stockPickingsRead.state.status === 'ready' ? stockPickings as unknown as EntityRow[] : undefined,
       }).map((row) => ({
         ...row,
+        state: saleOrderState(row),
         partnerName: partnerNameById.get(String(getRowField(row, 'partnerId'))) ?? '',
         sheetTitle: saleOrderPrimaryLabel(row) || String(row.reference ?? row.id ?? ''),
       })) as unknown as Record<string, unknown>[],
@@ -2655,7 +2605,6 @@ function SalesClientLoaded({
   );
 
   const { locale } = useCurrencyFormat()
-  const orderQuery = searchParams.toString();
   const selectedOrderKpi = saleOrderKpiSelection(orderQuery, orgId, operatingCompanyId);
   const kpiStrips = useMemo(() => ({
     orders: {

@@ -6,6 +6,8 @@ import { toast } from 'sonner'
 import type { ModuleDataState } from '@lumiere/ui/lib/module-data-state'
 import { useErpSession } from '@lumiere/erp-session'
 import { useTranslation } from '@lumiere/i18n'
+import { saleOrderLabels } from '@lumiere/i18n/state-labels'
+import { isSaleOrderSent, isSaleOrderConfirmed, saleOrderState } from '@lumiere/erp-workflows'
 import {
   useApprovalInbox,
   useApproveApprovalRequest,
@@ -48,14 +50,6 @@ const COMMISSION_ROW_QUEUES: SalesOpsQueueId[] = [
 
 function rowId(row: { id?: unknown }): string {
   return String(row.id ?? '')
-}
-
-function saleOrderState(row: Record<string, unknown>): string {
-  const raw = row.state
-  if (raw && typeof raw === 'object' && 'tag' in (raw as object)) {
-    return String((raw as { tag: string }).tag)
-  }
-  return String(raw ?? '')
 }
 
 /** Normalize identity hex for SoD requester vs current user comparison. */
@@ -204,6 +198,10 @@ export function SalesOpsPanel({
   onOpenReturns,
 }: SalesOpsPanelProps) {
   const { t } = useTranslation()
+  const orderStateLabel = (order: Record<string, unknown>) => {
+    const id = saleOrderState(order)
+    return id ? saleOrderLabels.label(id, t) : t('sales.workspace.amountUnavailable')
+  }
   const router = useRouter()
   const { organizationId, identity } = useErpSession()
   const orgId =
@@ -261,7 +259,7 @@ export function SalesOpsPanel({
           orders.filter((o) => saleOrderState(o) === 'ToApprove')
         )
       case 'sent_quotes':
-        return orders.filter((o) => saleOrderState(o) === 'Sent')
+        return orders.filter(isSaleOrderSent)
       case 'credit_holds':
         return (
           creditHolds ??
@@ -282,8 +280,7 @@ export function SalesOpsPanel({
         })
       case 'commissions_to_accrue':
         return orders.filter((o) => {
-          const st = saleOrderState(o)
-          if (st !== 'Sale' && st !== 'Done') return false
+          if (!isSaleOrderConfirmed(o)) return false
           const rate = parseCommissionRatePercent(o)
           if (rate <= 0) return false
           return !orderIdsWithActiveCommission.has(rowId(o))
@@ -574,7 +571,9 @@ export function SalesOpsPanel({
                             )}
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {String(row.state ?? '')}
+                      {activeQueue === 'to_approve' || activeQueue === 'sent_quotes' || isAccrueQueue
+                        ? orderStateLabel(row)
+                        : String(row.state ?? '')}
                     </span>
                   </button>
                 </li>
@@ -886,7 +885,7 @@ export function SalesOpsPanel({
                       selectedOrderId,
                   )}
                 </span>{' '}
-                · {saleOrderState(selectedOrder)} · total{' '}
+                · {orderStateLabel(selectedOrder)} · total{' '}
                 {String(
                   selectedOrder.amountTotal ?? selectedOrder.amount_total ?? '',
                 )}

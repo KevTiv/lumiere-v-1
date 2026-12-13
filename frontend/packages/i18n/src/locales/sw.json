@@ -1716,13 +1716,7 @@
         },
         "filters": {
           "state": {
-            "label": "Hali",
-            "options": {
-              "Draft": "Rasimu",
-              "Running": "Inaendelea",
-              "Closed": "Imefungwa",
-              "Locked": "Imefungwa"
-            }
+            "label": "Hali"
           }
         },
         "states": {
@@ -1730,6 +1724,10 @@
           "Running": "Inaendelea",
           "Closed": "Imefungwa",
           "Locked": "Imefungwa"
+        },
+        "stateChoices": {
+          "Closed": "Mwaka wa fedha umefungwa",
+          "Locked": "Mabadiliko yamezuiwa"
         }
       },
       "accountPeriods": {
@@ -3318,15 +3316,7 @@
       },
       "filters": {
         "state": {
-          "label": "Hali",
-          "options": {
-            "Draft": "Rasimu",
-            "Sent": "Imetumwa",
-            "ToApprove": "Inasubiri kuidhinishwa",
-            "Sale": "Imethibitishwa",
-            "Done": "Imekamilika",
-            "Cancel": "Imeghairiwa"
-          }
+          "label": "Hali"
         }
       },
       "states": {

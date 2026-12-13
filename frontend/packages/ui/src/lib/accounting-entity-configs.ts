@@ -1,3 +1,4 @@
+import { fiscalYearLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import { createElement, type ReactNode } from "react"
 import { resolveAccountingRelationLabel } from "@lumiere/stdb/read-models"
@@ -542,12 +543,7 @@ const fiscalYearStateBadges = (t: TFunction) => ({
     Closed: "outline",
     Locked: "destructive",
   },
-  badgeLabels: {
-    Draft: t("accounting.entities.fiscalYears.states.Draft"),
-    Running: t("accounting.entities.fiscalYears.states.Running"),
-    Closed: t("accounting.entities.fiscalYears.states.Closed"),
-    Locked: t("accounting.entities.fiscalYears.states.Locked"),
-  },
+  badgeLabels: fiscalYearLabels.badges(t),
 }) as const
 
 export const fiscalYearsTableConfig = (t: TFunction): EntityViewConfig => ({
@@ -565,12 +561,7 @@ export const fiscalYearsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "stateLabel",
         label: t("accounting.entities.fiscalYears.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("accounting.entities.fiscalYears.filters.state.options.Draft") },
-          { value: "Running", label: t("accounting.entities.fiscalYears.filters.state.options.Running") },
-          { value: "Closed", label: t("accounting.entities.fiscalYears.filters.state.options.Closed") },
-          { value: "Locked", label: t("accounting.entities.fiscalYears.filters.state.options.Locked") },
-        ],
+        options: fiscalYearLabels.options(t),
       },
     ],
     columns: [
@@ -581,6 +572,7 @@ export const fiscalYearsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "stateLabel",
         label: t("accounting.entities.fiscalYears.columns.state"),
         type: "badge",
+        searchValues: fiscalYearLabels.searchValues,
         ...fiscalYearStateBadges(t),
       },
       { key: "type", label: t("accounting.entities.fiscalYears.columns.type"), width: "min-w-24" },
