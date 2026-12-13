@@ -11,9 +11,9 @@ use std::collections::BTreeMap;
 use sha2::{Digest, Sha256};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use super::authorization::{require_workflow_company_access, require_workflow_subject_read};
 use crate::accounting::journal_entries::{account_move, AccountMove};
 use crate::accounting::payments::{account_payment, AccountPayment};
-use crate::core::organization::require_company_in_organization;
 use crate::core::reference::{require_currency_by_id, Currency};
 use crate::helpers::check_permission;
 use crate::inventory::stock::{stock_picking, StockPicking};
@@ -184,8 +184,8 @@ pub fn request_workflow_subject_snapshot(
 ) -> Result<(), String> {
     ensure_supported_model(&params.subject_model)?;
     require_snapshot_command_permission(ctx, organization_id)?;
-    check_permission(ctx, organization_id, &params.subject_model, "read")?;
-    require_company_in_organization(ctx, organization_id, company_id)?;
+    require_workflow_company_access(ctx, organization_id, company_id, ctx.sender())?;
+    require_workflow_subject_read(ctx, organization_id, ctx.sender(), &params.subject_model)?;
 
     let version = ctx
         .db
@@ -323,7 +323,7 @@ pub(crate) fn build_condition_snapshot(
     Ok(snapshot)
 }
 
-fn ensure_supported_model(model: &str) -> Result<(), String> {
+pub(super) fn ensure_supported_model(model: &str) -> Result<(), String> {
     match model {
         "sale_order" | "purchase_order" | "account_move" | "account_payment" | "stock_picking" => {
             Ok(())
@@ -344,7 +344,7 @@ fn require_snapshot_command_permission(
     })
 }
 
-fn load_subject_row(
+pub(super) fn load_subject_row(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
@@ -436,7 +436,7 @@ fn load_subject_row(
     }
 }
 
-fn require_row_scope(
+pub(super) fn require_row_scope(
     label: &str,
     row_organization_id: u64,
     row_company_id: u64,

@@ -142,15 +142,25 @@ pub fn simulate_workflow(
     if version.organization_id != organization_id {
         return Err("workflow version does not belong to this organization".to_string());
     }
+    // Simulations can use synthetic inputs, but must still satisfy current
+    // source read and company membership policy before recording a trace.
+    if let Some(company_id) = version.company_id {
+        require_workflow_company_access(ctx, organization_id, company_id, ctx.sender())?;
+    }
+    super::authorization::require_workflow_subject_read(
+        ctx,
+        organization_id,
+        ctx.sender(),
+        &params.snapshot.subject_model,
+    )?;
     let mut snapshot = params.snapshot;
     let mut simulation_key = params.simulation_key;
     let is_draft = version.status == WorkflowVersionStatus::Draft;
     let is_generated_draft = is_draft && find_generation(ctx, workflow_version_id).is_some();
     if is_generated_draft {
-        let company_id = version
+        version
             .company_id
             .ok_or("generated workflow company is missing")?;
-        require_workflow_company_access(ctx, organization_id, company_id, ctx.sender())?;
         validate_condition_snapshot(&version.snapshot_fields, &snapshot)
             .map_err(|error| error.to_string())?;
         snapshot.subject_revision_hash =

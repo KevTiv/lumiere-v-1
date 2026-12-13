@@ -1,8 +1,7 @@
 //! Bounded workflow delivery worker: timers always, external outbox optional.
 //!
 //! Cycle: heartbeat → reclaim expired leases → fire due timers → (if enabled)
-//! claim `workflow-external` jobs → adapter → `record_workflow_outbox_result` →
-//! `complete_queue_job`.
+//! claim `workflow-external` jobs → adapter → atomic queue and outbox receipt.
 //!
 //! External dispatch defaults **off** (`LUMIERE_WORKFLOW_EXTERNAL_DISPATCH_ENABLED`).
 //! When on, optional company/action allowlists and `LUMIERE_WORKFLOW_EXTERNAL_WEBHOOK_URL`
@@ -18,7 +17,7 @@ use self::{outbox::dispatch_external_jobs, timers::fire_due_timers};
 use crate::{config::Config, integration_worker::ScheduledService, state::AppState};
 use axum::{http::StatusCode, routing::get, Router};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::{
     collections::BTreeSet,
     net::SocketAddr,
@@ -39,7 +38,7 @@ struct WorkerRow {
 }
 
 #[derive(Debug, Deserialize)]
-struct TimerOrganizationRow {
+struct WorkOrganizationRow {
     #[serde(alias = "organizationId")]
     organization_id: u64,
     status: String,
@@ -131,9 +130,11 @@ async fn process_cycle(
             crate::service_identity::WORKFLOW_WORKER_SERVICE,
         )
         .await?;
-        let worker_id = ensure_worker_registration(state, &service).await?;
         fire_due_timers(source_stdb, &service).await?;
-        if state.config.workflow_external_dispatch_enabled {
+        if state.config.workflow_external_dispatch_enabled
+            && state.config.workflow_external_webhook_url.is_some()
+        {
+            let worker_id = ensure_worker_registration(state, &service).await?;
             dispatch_external_jobs(state, source_stdb, &service, worker_id, shutting_down).await?;
         }
     }
@@ -147,19 +148,43 @@ async fn resolve_org_ids(
     if !state.config.workflow_worker_org_ids.is_empty() {
         return Ok(state.config.workflow_worker_org_ids.clone());
     }
-    let rows = source_stdb
+    let timers = source_stdb
         .query_sql("SELECT organization_id, status FROM workflow_timer")
         .await?;
-    let timers = rows
-        .into_iter()
-        .map(serde_json::from_value::<TimerOrganizationRow>)
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(pending_organization_ids(timers))
+    let outboxes = if state.config.workflow_external_dispatch_enabled
+        && state.config.workflow_external_webhook_url.is_some()
+    {
+        source_stdb
+            .query_sql("SELECT organization_id, status FROM workflow_outbox")
+            .await?
+    } else {
+        Vec::new()
+    };
+    let decode = |row| serde_json::from_value::<WorkOrganizationRow>(row);
+    Ok(pending_organization_ids(
+        timers
+            .into_iter()
+            .map(decode)
+            .collect::<Result<Vec<_>, _>>()?,
+        outboxes
+            .into_iter()
+            .map(decode)
+            .collect::<Result<Vec<_>, _>>()?,
+    ))
 }
 
-fn pending_organization_ids(rows: Vec<TimerOrganizationRow>) -> Vec<u64> {
-    rows.into_iter()
+fn pending_organization_ids(
+    timers: Vec<WorkOrganizationRow>,
+    outboxes: Vec<WorkOrganizationRow>,
+) -> Vec<u64> {
+    timers
+        .into_iter()
         .filter(|row| row.status == "Pending")
+        .chain(
+            outboxes
+                .into_iter()
+                .filter(|row| row.status == "AwaitingDelivery"),
+        )
         .map(|row| row.organization_id)
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -221,10 +246,4 @@ fn now_micros() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_micros() as u64
-}
-
-fn u64_field(row: &Value, camel: &str, snake: &str) -> Option<u64> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(|v| v.as_u64())
 }

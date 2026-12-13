@@ -1195,6 +1195,7 @@ pub fn canonical_definition_hash(
     validate_workflow_graph(&version.snapshot_fields, nodes, edges)
         .map_err(|errors| format!("cannot hash invalid workflow graph: {}", errors.join("; ")))?;
 
+    super::runtime::automatic::validate(&workflow.model, version, nodes, edges)?;
     let mut bytes = Vec::with_capacity(1024);
     put_string(&mut bytes, "lumiere.workflow-definition");
     put_u32(&mut bytes, version.schema_version);
@@ -1544,6 +1545,12 @@ fn validate_node_configuration(
 
 fn validate_action(action: &WorkflowActionReference) -> Result<(), String> {
     validate_stable_key("action key", &action.action_key)?;
+    if action.action_key == super::runtime::automatic::NOTIFY_STARTER {
+        if action.input_schema_version != 1 || !action.input.is_empty() {
+            return Err("workflow.notify_starter v1 accepts no arguments".into());
+        }
+        return Ok(());
+    }
     super::action_registry::resolve_guarded_action(
         &action.action_key,
         action.input_schema_version,
