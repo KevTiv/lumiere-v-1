@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 
 async function openOrder(page: Page, kind: "sale" | "purchase", url = "/order-flow?kind=" + kind) {
   const buying = kind === "purchase"
@@ -55,6 +55,18 @@ async function waitForOrderGraph(page: Page) {
   await expect(page.getByTestId("record-graph")).toBeVisible({ timeout: 30_000 })
 }
 
+async function closeInspector(page: Page, inspector: Locator, via: "click" | "tap" | "Escape" = "click") {
+  const order = new URL(page.url())
+  expect(order.searchParams.has("relatedRecord")).toBe(true)
+  order.searchParams.delete("relatedRecord")
+  if (via === "Escape") await page.keyboard.press("Escape")
+  else await inspector.getByRole("button", { name: "Close inspector" })[via]()
+
+  // The inspector is controlled by the order URL. Wait for router.replace before checking the graph.
+  await expect(page).toHaveURL(order.href, { timeout: 30_000 })
+  await expect(inspector).toHaveCount(0)
+}
+
 test("Sales opens a linked invoice from the order, then supports pointer and keyboard navigation", async ({
   page,
 }) => {
@@ -67,11 +79,11 @@ test("Sales opens a linked invoice from the order, then supports pointer and key
   await waitForOrderGraph(page)
   await expect(inspector).toContainText("48,500")
   await expect.poll(() => new URL(page.url()).searchParams.get("relatedRecord")).toBe("invoice:31")
-  await inspector.getByRole("button", { name: "Close inspector" }).click()
+  await closeInspector(page, inspector)
   const backorder = page.locator(".react-flow__node button").filter({ hasText: "WH/OUT/0043" })
   await backorder.click()
   await expect(inspector).toContainText("WH/OUT/0043")
-  await inspector.getByRole("button", { name: "Close inspector" }).click()
+  await closeInspector(page, inspector)
   await expect(backorder).toBeFocused()
   await backorder.press("Enter")
   await expect(inspector).toContainText("WH/OUT/0043")
@@ -79,7 +91,7 @@ test("Sales opens a linked invoice from the order, then supports pointer and key
   await graph.getByRole("button", { name: "List", exact: true }).click()
   const listed = graph.getByRole("button", { name: /WH\/OUT\/0043/ })
   await expect(listed).toHaveAttribute("aria-pressed", "true")
-  await inspector.getByRole("button", { name: "Close inspector" }).click()
+  await closeInspector(page, inspector)
   await expect(listed).toBeFocused()
   await listed.press("Space")
   await expect(inspector).toContainText("WH/OUT/0043")
@@ -115,8 +127,7 @@ test("A delivery-risk order retains the invoice branch, list view and queue afte
   await waitForOrderGraph(page)
   await expect(inspector).toContainText("48,500")
   await expect(view).toHaveAttribute("aria-pressed", "true")
-  await page.keyboard.press("Escape")
-  await expect(inspector).toHaveCount(0)
+  await closeInspector(page, inspector, "Escape")
   await expect(graph.getByRole("button", { name: /INV\/2026\/0103/ })).toBeFocused()
   await expect(page.locator('a[href="' + list + '"]').first()).toBeVisible()
 })
@@ -140,7 +151,7 @@ test.describe("Touch order flow", () => {
     await page.reload()
     await waitForOrderGraph(page)
     await expect(inspector).toContainText("WH/IN/0042")
-    await inspector.getByRole("button", { name: "Close inspector" }).tap()
+    await closeInspector(page, inspector, "tap")
     await expect(graph.getByRole("button", { name: "Diagram", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
