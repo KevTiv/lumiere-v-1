@@ -77,7 +77,7 @@ import { chatAgentOptions } from "@/lib/chat-agent-options"
 import { ErpAiRouteContextProvider, ErpAiChatControllerProvider, useErpAiRouteContext, useErpAiErrorQuestion, useAssistantDiscountComparison } from "@/lib/erp-ai-context"
 import { AssistantDiscountComparison } from "../../components/assistant-discount-comparison"
 import { isAssistantErrorQuestion } from "@/lib/assistant-error-help"
-import { AI_WORKSPACE_SCOPES, aiWorkspaceScopesForProfile, resolveAiWorkspaceScope } from "@/lib/ai-workspace-scope"
+import { AI_WORKSPACE_SCOPES, aiWorkspaceScopesForProfile, assistantThreadTopic, resolveAiWorkspaceScope } from "@/lib/ai-workspace-scope"
 import { useFarmOperationsEnabled } from "@/lib/use-farm-operations-enabled"
 import { parseFarmComparisonRequest, readAssistantFarmMetrics } from "@/lib/assistant-farm-metrics"
 import { AssistantWorkbookPicker } from "./documents/workbooks/assistant-workbook-picker"
@@ -95,7 +95,7 @@ import { discoverRunners, followRunnerTurn, startRunnerTurn } from "@/lib/local-
 import { localRunnerOptions, LocalRunnerControls, type RunnerView } from "@/lib/local-runner-controls"
 import { initialRunnerActivity, readRunnerReceipt, type RunnerReceipt } from "@/lib/local-runner-state"
 import { readChatAttachments, readStoredChatAttachmentNames } from "@/lib/ai-chat-attachments"
-import { assistantHistoryScope, saveAssistantHistory } from "@/lib/assistant-history"
+import { MAX_ASSISTANT_PINS, assistantHistoryScope, assistantSessionDate, saveAssistantHistory } from "@/lib/assistant-history"
 import { assistantHistoryLink, useAssistantChatHistory } from "@/lib/use-assistant-chat-history"
 import { useAssistantHistoryReferences } from "@/lib/use-assistant-history-references"
 import { useChatImportTasks } from "@/lib/chat-import-tasks"
@@ -398,13 +398,11 @@ function ErpAiChatPanel({
   const chatContext = useMemo(
     (): ChatContext => ({
       activeView: workspaceScope.usesCurrentPage ? (module ? historyModuleLabel(module) : workspaceScope.label) : workspaceScope.label,
-      route: workspaceScope.pathname,
-      module: workspaceScope.usesCurrentPage ? module ?? undefined : undefined,
-      activeTab: workspaceScope.usesCurrentPage ? activeTab ?? undefined : undefined,
+      ...assistantThreadTopic(workspaceScope, module, activeTab),
       companyId: operatingCompanyId ?? undefined,
       selectedData: workspaceScope.selection ?? undefined,
     }),
-    [activeTab, operatingCompanyId, module, route, workspaceScope],
+    [activeTab, operatingCompanyId, module, workspaceScope],
   )
 
   const initialMessages = useMemo((): ChatMessage[] => {
@@ -464,11 +462,11 @@ function ErpAiChatPanel({
     await createSession.mutateAsync({
         session_key: sessionKey,
         title: question?.trim().replace(/\s+/g, " ").slice(0, 80) || "Lumière Assistant",
-        route,
-        module: module ?? null,
-        active_tab: activeTab ?? null,
+        route: chatContext.route,
+        module: chatContext.module ?? "ai-assistant",
+        active_tab: chatContext.activeTab ?? null,
     })
-  }, [activeTab, createSession, history.archived, history.session.data, availableHistory, operatingCompanyId, module, orgReady, route, sessionKey])
+  }, [chatContext, createSession, history.archived, history.session.data, availableHistory, operatingCompanyId, orgReady, sessionKey])
 
   const persistExchange = useCallback(
     async (args: {
@@ -1197,12 +1195,12 @@ function ErpAiChatPanel({
   const historyEntries = (history.listUnavailable ? [] : history.list.data?.pages ?? []).flatMap(page => page.data).flatMap(row => {
     const key = row.sessionKey ?? row.session_key
     if (!key) return []
-    const date = row.writeDate ?? row.write_date ?? row.createDate ?? row.create_date
+    const date = assistantSessionDate(row, !history.filters.search.trim() && history.filters.sort === "created")
     return [{
       key,
       title: row.title?.trim() || i18n.t("aiChat.history.untitled", { defaultValue: "Untitled conversation" }),
       moduleLabel: row.module ? historyModuleLabel(row.module) : undefined,
-      timestamp: date != null ? dateFromStored(date).toLocaleDateString(i18n.language, { month: "short", day: "numeric" }) : undefined,
+      timestamp: date?.toLocaleDateString(i18n.language, { month: "short", day: "numeric" }),
       excerpt: row.searchSnippet ?? undefined,
       messageId: row.searchMessageId ?? undefined,
     }]
@@ -1277,7 +1275,16 @@ function ErpAiChatPanel({
           archived={history.filters.archived}
           onArchivedChange={archived => history.updateFilters({ archived })}
           search={history.filters.search}
-          onSearchChange={search => history.updateFilters({ search })}
+          onSearchChange={search => history.updateFilters({ search, pinned: false })}
+          sort={history.filters.sort}
+          onSortChange={sort => history.updateFilters({ sort })}
+          pins={{
+            keys: history.filters.pins,
+            only: history.filters.pinned,
+            limit: MAX_ASSISTANT_PINS,
+            onFilter: pinned => history.updateFilters({ pinned }),
+            onToggle: history.togglePin,
+          }}
           module={history.filters.module}
           modules={historyModules}
           onModuleChange={module => history.updateFilters({ module })}

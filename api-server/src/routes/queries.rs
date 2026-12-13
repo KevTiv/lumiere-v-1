@@ -55,6 +55,10 @@ pub(crate) struct OrgQuery {
     chat_archived: Option<bool>,
     #[serde(rename = "module")]
     chat_module: Option<String>,
+    #[serde(rename = "chatSort")]
+    chat_sort: Option<stdb_client::ChatSessionOrder>,
+    #[serde(rename = "pinnedKeys")]
+    chat_pins: Option<String>,
     #[serde(rename = "operationKey", alias = "operation_key")]
     operation_key: Option<String>,
     limit: Option<u32>,
