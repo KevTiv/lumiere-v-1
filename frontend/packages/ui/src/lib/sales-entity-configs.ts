@@ -5,7 +5,7 @@ import type { TFunction } from "i18next"
 import { withReadOnlyStateBoard } from "./entity-state-board"
 import Link from "next/link"
 import { createElement } from "react"
-import type { EntityDetailConfig, EntityViewConfig, EntityTableConfig } from "./entity-view-types"
+import type { BadgeVariant, EntityDetailConfig, EntityViewConfig, EntityTableConfig } from "./entity-view-types"
 import { transfersTableConfig } from "./inventory-entity-configs"
 
 /** Legacy create-form names mapped to this list's canonical read projection. */
@@ -28,7 +28,7 @@ const saleStateBadges = (t: TFunction) => ({
     Sale: "default",
     Done: "default",
     Cancelled: "destructive",
-  } satisfies Record<SaleOrderStateId, string>,
+  } satisfies Record<SaleOrderStateId, BadgeVariant>,
   badgeLabels: saleOrderLabels.badges(t),
 }) as const
 
