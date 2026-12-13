@@ -1,4 +1,23 @@
 {
+  "productVocabulary": {
+    "title": "Msamiati",
+    "description": "Linganisha majina kamili ya bidhaa utakapoingiza mauzo ya dukani tena. Ukaguzi na mauzo ya awali hayatabadilika.",
+    "evidence": "Toleo la {{revision}} la msamiati limependekeza bidhaa #{{product}}.",
+    "remember": "Hifadhi kwa kampuni hii",
+    "scope": "Kampuni #{{company}} · Toleo la {{revision}} · Maneno {{used}}/100",
+    "term": "Jina kamili katika chanzo",
+    "product": "Bidhaa kwenye orodha",
+    "choose": "Chagua bidhaa inayotumika",
+    "reason": "Sababu ya mabadiliko",
+    "publish": "Hifadhi neno la kampuni",
+    "revoke": "Ondoa neno la kampuni",
+    "search": "Tafuta neno au bidhaa",
+    "saved": "Msamiati umesasishwa.",
+    "conflict": "Neno au bidhaa inakinzana na taarifa zilizopo. Kagua data ya sasa kabla ya kujaribu tena.",
+    "unverified": "Haikuwezekana kuthibitisha mabadiliko. Kagua msamiati wa sasa kabla ya kujaribu tena.",
+    "unavailable": "Msamiati au bidhaa za kampuni hazipatikani.",
+    "refresh": "Pakia msamiati upya"
+  },
   "farmOperations": {
     "settingTitle": "Shughuli za ufugaji",
     "checking": "Inakagua shughuli za ufugaji…",

@@ -1,4 +1,23 @@
 {
+  "productVocabulary": {
+    "title": "Inkoranyamagambo",
+    "description": "Huza amazina nyayo y’ibicuruzwa mu makuru y’ibyagurishijwe mu iduka uzinjiza ubutaha. Ibyagenzuwe n’ibyagurishijwe mbere ntibihinduka.",
+    "evidence": "Inkoranyamagambo ya {{revision}} yatanze igitekerezo cy’igicuruzwa #{{product}}.",
+    "remember": "Bika iri zina kuri iyi sosiyete",
+    "scope": "Sosiyete #{{company}} · Verisiyo {{revision}} · Amagambo {{used}}/100",
+    "term": "Izina uko ryanditse mu nkomoko",
+    "product": "Igicuruzwa kiri ku rutonde",
+    "choose": "Hitamo igicuruzwa kigikoreshwa",
+    "reason": "Impamvu y’iri hinduka",
+    "publish": "Bika ijambo rya sosiyete",
+    "revoke": "Kuraho ijambo rya sosiyete",
+    "search": "Shakisha ijambo cyangwa igicuruzwa",
+    "saved": "Inkoranyamagambo yavuguruwe.",
+    "conflict": "Ijambo cyangwa igicuruzwa ntibihuye n’amakuru ariho. Banza ugenzure ibibitswe wongere ugerageze.",
+    "unverified": "Ntibyashobotse kwemeza ihinduka. Reba inkoranyamagambo iriho wongere ugerageze.",
+    "unavailable": "Inkoranyamagambo cyangwa ibicuruzwa bya sosiyete ntibiboneka.",
+    "refresh": "Ongera ufungure inkoranyamagambo"
+  },
   "workbookDrive": {
     "automation": {
       "title": "Gutegura impinduka zo gusuzuma mu buryo bwikora",

@@ -27,6 +27,7 @@ export type ReviewSource = {
     rowBasis?: "source_line" | "import_row"
   }
   issue: string
+  productVocabulary?: { productId: string; revision: number; terms: string[] }
   businessDate?: ReviewBusinessDate
   fields: ReviewField[]
   proposed: Record<string, string | null>
