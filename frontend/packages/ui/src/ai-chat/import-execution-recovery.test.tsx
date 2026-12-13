@@ -187,6 +187,7 @@ function mount({
   const mounted = render(element())
   return {
     ...mounted,
+    client,
     setView: (next: "preview" | "results") => mounted.rerender(element(next)),
   }
 }
@@ -459,6 +460,24 @@ it.each([false, true])(
     expect(actions).toEqual(["prepare", "approve", "execute"])
   },
 )
+
+it("refuses a stale resume click before sending any import command", async () => {
+  controls.fetch.mockImplementation(async () => Response.json(workflow()))
+  const { client } = mount()
+  const resume = await screen.findByRole("button", {
+    name: "settings.importWorkflow.resume",
+  })
+  await waitFor(() => expect(resume).toHaveProperty("disabled", false))
+  await client.invalidateQueries({
+    queryKey: ["import-workflow"],
+    refetchType: "none",
+  })
+  fireEvent.click(resume)
+  await screen.findByText("settings.importWorkflow.reviewUnavailable")
+  expect(
+    controls.fetch.mock.calls.some(([, options]) => options?.method === "POST"),
+  ).toBe(false)
+})
 
 it("approved blocked execution can check and resume the exact saved proposal", async () => {
   const saved = proposal()

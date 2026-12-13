@@ -31,12 +31,14 @@ import { operatingCompanyCurrencyCode } from "./operating-company-currency"
 import type { ReviewDetail } from "./import-review-model"
 import {
   enqueueJournalProposal,
+  importProposalStep,
   readNativeReceiptPage,
   transitionImportProposal,
   type DistinctExpenseDecision,
   type ImportCapability,
   type ImportNativeResult,
   type ImportProposal,
+  type ImportProposalAction,
   type ImportWorkflow,
   type WorkflowScope,
 } from "./import-workflow"
@@ -273,10 +275,28 @@ function ExecutionPanel({
       action,
     }: {
       proposal: ImportProposal
-      action: "approve" | "execute" | "verify"
-    }) => action === "execute"
-      ? enqueueJournalProposal(apiFetch, scope, current)
-      : transitionImportProposal(apiFetch, scope, current, action),
+      action: ImportProposalAction
+    }) => {
+      // A refetch can replace the selected proposal between rendering and dispatch.
+      const query = queryClient.getQueryState<ImportWorkflow>(queryKey)
+      const latest = query?.data?.proposals.find((item) => item.id === current.id)
+      if (
+        query?.status !== "success" ||
+        query.fetchStatus !== "idle" ||
+        query.isInvalidated ||
+        !latest ||
+        latest.revision !== current.revision ||
+        latest.digest !== current.digest ||
+        latest.requestKey !== current.requestKey ||
+        latest.status !== current.status ||
+        latest.execution.phase !== current.execution.phase
+      ) {
+        throw new Error(t("settings.importWorkflow.reviewUnavailable"))
+      }
+      return action === "execute"
+        ? enqueueJournalProposal(apiFetch, scope, latest)
+        : transitionImportProposal(apiFetch, scope, latest, action)
+    },
     onSuccess: (result) => {
       if (!("adapter" in result)) {
         accept(result)
@@ -673,7 +693,7 @@ function ExecutionPanel({
                 choice.value === proposal.configuration.creditAccountId,
             )?.label
           }
-          busy={busy || preparationLocked}
+          busy={busy || preparationLocked || workflow.fetchStatus !== "idle"}
           action={(action) => transition.mutate({ proposal, action })}
           onReviewSource={onReviewSource}
           onResolve={(decisions) => {
@@ -928,12 +948,13 @@ function ProposalDetails({
   debit?: string
   credit?: string
   busy: boolean
-  action: (action: "approve" | "execute" | "verify") => void
+  action: (action: ImportProposalAction) => void
   onResolve: (decisions: DistinctExpenseDecision[]) => void
   onReviewSource?: (reviewId: string) => void
 }) {
   const { t } = useTranslation()
   const { summary, result } = proposal
+  const step = importProposalStep(proposal)
   const [overlapDecisions, setOverlapDecisions] = useState<
     Record<string, { selected: boolean; reason: string }>
   >({})
@@ -1241,7 +1262,7 @@ function ProposalDetails({
           </TableBody>
         </Table>
       </details>
-      {proposal.status === "prepared" && (
+      {step === "approve" && (
         <Button
           disabled={busy || !summary.recordCount}
           onClick={() => action("approve")}
@@ -1249,13 +1270,12 @@ function ProposalDetails({
           {t("settings.importWorkflow.approve")}
         </Button>
       )}
-      {proposal.status === "approved" && (
+      {step === "execute" && (
         <Button disabled={busy} onClick={() => action("execute")}>
           {t("settings.importWorkflow.execute")}
         </Button>
       )}
-      {(proposal.status === "executing" ||
-        (proposal.status === "blocked" && proposal.approvedAt)) && (
+      {step === "resume" && (
         <div className="space-y-2">
           <p role="status">{t("settings.importWorkflow.pendingExplanation")}</p>
           {proposal.status === "blocked" && (

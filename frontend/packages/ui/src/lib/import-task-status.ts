@@ -1,14 +1,21 @@
+import type {
+  ImportExecutionPhase,
+  ImportJobStatus,
+  ImportPreparationStatus,
+  ImportProposalStatus,
+  ImportReceiptState,
+} from "@lumiere/erp-shared/import-workflow-states"
 import type { SavedNativeEntity } from "@lumiere/query-hooks/hooks/csv-import-request"
 
 /** Native job counts are evidence of a saved request, not domain-record readback. */
 export interface ChatImportNativeResult {
   requestId: string
   entity: SavedNativeEntity
-  state: "awaiting_receipt" | "receipt_available"
+  state: ImportReceiptState
   verification: "native_receipt_only"
   receipt: {
     jobId: string
-    status: "pending" | "success" | "partial" | "failed" | "rolled_back"
+    status: ImportJobStatus
     totalRows: number
     rowsImported: number
     errorRows: number
@@ -47,19 +54,14 @@ export interface ChatImportTaskStatus {
   companyId: string
   organizationId: string
   readAt: string
-  preparationStatus:
-    | "awaiting_decision"
-    | "saved"
-    | "needs_review"
-    | "inspection_ready"
-    | "failed"
+  preparationStatus: ImportPreparationStatus
   fileNames?: string[]
   sourceRows: { total: number; ready: number; held: number; excluded: number }
   proposalCount: number
   proposals: Array<{
     id: string
-    status: "prepared" | "approved" | "executing" | "verified" | "blocked"
-    phase: "not_started" | "headers" | "lines" | "verification" | "complete"
+    status: ImportProposalStatus
+    phase: ImportExecutionPhase
     expectedRecords: number
     heldRecords?: number
     verifiedResult: {

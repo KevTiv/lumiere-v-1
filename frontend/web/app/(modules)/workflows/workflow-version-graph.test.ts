@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { instanceStateTag, versionStatusTag } from "../../../lib/workflow-enum"
 import { readSimulation, saveSimulation, simulationScope } from "./workflow-simulation-bookmark"
 
 import {
+  currentWorkflowChoice,
   workflowSimulationPath,
   workflowVersionGraph,
   workflowVersionSignals,
@@ -117,4 +119,28 @@ test("the simulation bookmark is isolated by actor, organization, company and ve
     if (original) Object.defineProperty(globalThis, "sessionStorage", original)
     else Reflect.deleteProperty(globalThis, "sessionStorage")
   }
+})
+
+test("workflow actions recognize only registered wire states and their own legacy aliases", () => {
+  assert.equal(instanceStateTag({ tag: "Active" }), "Active")
+  assert.equal(instanceStateTag({ Complete: [] }), "Completed")
+  assert.equal(instanceStateTag("Exception"), "Failed")
+  assert.equal(instanceStateTag("Published"), "")
+  assert.equal(instanceStateTag({ Active: [], Completed: [] }), "")
+  assert.equal(instanceStateTag("Actif"), "")
+  assert.equal(versionStatusTag({ draft: [] }), "Draft")
+  assert.equal(versionStatusTag({ tag: "Published" }), "Published")
+  assert.equal(versionStatusTag({ Published: [], Draft: [] }), "")
+  assert.equal(versionStatusTag("Complete"), "")
+})
+
+test("a workflow choice is pinned to the current graph, instance revision and live options", () => {
+  const selection = { value: "approve", versionId: 7n, revision: 3n }
+  const options = ["approve", "reject"]
+  assert.equal(currentWorkflowChoice(selection, 7n, 3n, options), "approve")
+  assert.equal(currentWorkflowChoice(selection, 7n, 4n, options), "")
+  assert.equal(currentWorkflowChoice(selection, 8n, 3n, options), "")
+  assert.equal(currentWorkflowChoice(selection, 7n, 3n, ["reject"]), "")
+  assert.equal(currentWorkflowChoice(null, 7n, 3n, options), "")
+  assert.equal(currentWorkflowChoice(selection, 7n, undefined, options), "")
 })

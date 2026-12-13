@@ -8,6 +8,7 @@ import {
   readImportProposalAttempt,
   ImportWorkflowRequestError,
   importCapabilitySchema,
+  importProposalStep,
   parseImportProposal,
   prepareImportProposal,
   readImportWorkflow,
@@ -283,6 +284,7 @@ test("lost preparation response retries the same immutable request, while change
 
 test("approval and resume carry the exact approved identity and never substitute a fresh native request", async () => {
   const proposal = proposalFixture()
+  const approved: ImportProposal = { ...proposal, status: "approved", approvedAt: "2026-11-07T01:00:00Z" }
   const result = await transitionImportProposal(
     async (url, options) => {
       assert.equal(
@@ -295,7 +297,7 @@ test("approval and resume carry the exact approved identity and never substitute
         expectedDigest: proposal.digest,
       })
       return Response.json({
-        ...proposal,
+        ...approved,
         status: "executing",
         execution: {
           ...proposal.execution,
@@ -305,7 +307,7 @@ test("approval and resume carry the exact approved identity and never substitute
       })
     },
     scope,
-    proposal,
+    approved,
     "execute",
   )
   assert.equal(result.status, "executing")
@@ -630,7 +632,7 @@ test("later source rows carry destinations only when the evidence is verified", 
 })
 
 test("durable journal execution reuses approval and excludes held source rows", async () => {
-  const proposal = { ...proposalFixture(), approvedAt: "2026-11-07T12:01:00Z" }
+  const proposal: ImportProposal = { ...proposalFixture(), status: "approved", approvedAt: "2026-11-07T12:01:00Z" }
   const run = {
     id: "d".repeat(64),
     taskId: scope.taskId,
@@ -664,4 +666,55 @@ test("durable journal execution reuses approval and excludes held source rows", 
     enqueueJournalProposal(async () => Response.json({ ...run, status: "verified" }), scope, proposal),
     /does not match/,
   )
+})
+
+test("approval, execution and recovery require the corresponding phase and evidence", async () => {
+  const draft = proposalFixture()
+  const approved: ImportProposal = { ...draft, status: "approved", approvedAt: "2026-11-07T01:00:00Z" }
+  const blocked: ImportProposal = { ...approved, status: "blocked" }
+  assert.equal(importProposalStep(draft), "approve")
+  assert.equal(importProposalStep(approved), "execute")
+  assert.equal(importProposalStep(blocked), "resume")
+  assert.equal(importProposalStep({ ...blocked, approvedAt: null }), null)
+  assert.equal(importProposalStep({ ...approved, status: "executing" }), "resume")
+  assert.equal(importProposalStep(verifiedFixture()), null)
+  const inconsistent: ImportProposal[] = [
+    { ...draft, execution: { ...draft.execution, phase: "lines" } },
+    { ...approved, execution: { ...approved.execution, phase: "verification" } },
+    { ...approved, approvedAt: null },
+    { ...approved, status: "prepared" },
+    { ...blocked, approvedAt: null, execution: { ...blocked.execution, phase: "headers" } },
+    { ...blocked, execution: { ...blocked.execution, phase: "complete" } },
+  ]
+  let dispatched = 0
+  const fetcher = async () => {
+    dispatched++
+    return Response.json(approved)
+  }
+  for (const proposal of inconsistent) {
+    assert.throws(() => parseImportProposal(proposal, 3), /incomplete/)
+    assert.equal(importProposalStep(proposal), null)
+    await assert.rejects(enqueueJournalProposal(fetcher, scope, proposal), /unavailable/)
+  }
+  for (const phase of ["verified", "Verified", "terminé", "done"]) {
+    assert.throws(() => parseImportProposal({ ...blocked, execution: { ...blocked.execution, phase } }, 3))
+  }
+  await assert.rejects(transitionImportProposal(fetcher, scope, draft, "execute"), /unavailable/)
+  await assert.rejects(transitionImportProposal(fetcher, scope, approved, "approve"), /unavailable/)
+  await assert.rejects(transitionImportProposal(fetcher, scope, verifiedFixture(), "verify"), /unavailable/)
+  await assert.rejects(enqueueJournalProposal(fetcher, scope, draft), /unavailable/)
+  assert.equal(dispatched, 0)
+})
+
+test("a stale approval response cannot advance an import", async () => {
+  const draft = proposalFixture()
+  for (const response of [
+    draft,
+    { ...draft, requestKey: "c".repeat(32), status: "approved", approvedAt: "2026-11-07T01:00:00Z" },
+  ]) {
+    await assert.rejects(
+      transitionImportProposal(async () => Response.json(response), scope, draft, "approve"),
+      /does not match the approved preview/,
+    )
+  }
 })

@@ -42,7 +42,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { WorkflowVersionDiagram } from "./workflow-version-diagram"
-import { workflowVersionSignals } from "./workflow-version-graph"
+import {
+  currentWorkflowChoice,
+  workflowVersionSignals,
+  type WorkflowStepSelection,
+} from "./workflow-version-graph"
 import type { WorkflowSimulationReference } from "./workflow-simulation-trace"
 import { readSimulation, saveSimulation } from "./workflow-simulation-bookmark"
 
@@ -60,14 +64,6 @@ function newKey(prefix: string): string {
 
 function workflowRuntimeKey(): string {
   return crypto.randomUUID()
-}
-
-function num(row: Record<string, unknown>, ...keys: string[]): number {
-  for (const k of keys) {
-    const v = row[k]
-    if (v != null && v !== "") return Number(v)
-  }
-  return 0
 }
 
 function isJsonObject(value: unknown): value is JsonObject {
@@ -172,11 +168,11 @@ export function WorkflowsRowDialog({
   operatingCompanyId,
   traceScope = null,
 }: WorkflowsRowDialogProps) {
-  const [migratePlanId, setMigratePlanId] = useState("")
+  const [migrationSelection, setMigrationSelection] = useState<WorkflowStepSelection | null>(null)
   const [migrateReason, setMigrateReason] = useState("Operator cutover")
   const [startSubjectId, setStartSubjectId] = useState("")
   const [singletonTriggerKey, setSingletonTriggerKey] = useState("")
-  const [signalKey, setSignalKey] = useState("")
+  const [signalSelection, setSignalSelection] = useState<WorkflowStepSelection | null>(null)
   const [sampleInputs, setSampleInputs] = useState("")
   const [testSignals, setTestSignals] = useState("")
   const [testCompleted, setTestCompleted] = useState(false)
@@ -203,18 +199,38 @@ export function WorkflowsRowDialog({
     ? rawDescription.some
     : rawDescription
   const draftRevision = parseStrictU64(row.draftRevision ?? row.draft_revision)?.toString()
-  const companyId = num(row, "companyId", "company_id")
+  const companyId = parseStrictU64(row.companyId ?? row.company_id)
   const workflowId = parseStrictU64(row.workflowId ?? row.workflow_id)
   const workflowVersionId =
     parseStrictU64(tabId === "versions" ? row.id : row.workflowVersionId ?? row.workflow_version_id)
   const subjectModel = String(row.subjectModel ?? row.subject_model ?? row.model ?? "").trim()
   const subjectId = parseStrictU64(row.subjectId ?? row.subject_id)
-  const isDraft = versionStatusTag(row.status) === "Draft" || row.statusTag === "Draft"
-  const isPublished =
-    versionStatusTag(row.status) === "Published" || row.statusTag === "Published"
-  const isRetired = versionStatusTag(row.status) === "Retired" || row.statusTag === "Retired"
-  const isActive = instanceStateTag(row.state) === "Active" || row.stateTag === "Active"
-  const signalKeys = workflowVersionSignals(workflowVersionId, workflowEdges)
+  const versionStatus = versionStatusTag(row.status)
+  const instanceState = instanceStateTag(row.state)
+  const isDraft = versionStatus === "Draft"
+  const isPublished = versionStatus === "Published"
+  const isRetired = versionStatus === "Retired"
+  const expectedDraftRevision = Number(draftRevision)
+  const canEditVersion =
+    canEditWorkflows && Number.isSafeInteger(expectedDraftRevision) && expectedDraftRevision > 0
+  const revision = parseStrictU64(row.revision)
+  const instanceRevision = parseStrictU64(row.instanceRevision ?? row.instance_revision)
+  const isActive = instanceState === "Active" && !!revision && !!companyId
+  const signalKeys = diagramState.status === "ready"
+    ? workflowVersionSignals(workflowVersionId, workflowEdges)
+    : []
+  const signalKey = currentWorkflowChoice(signalSelection, workflowVersionId, revision, signalKeys)
+  const migrationPlans = activePlans.filter((plan) =>
+    !!parseStrictU64(plan.id) &&
+    parseStrictU64(plan.companyId ?? plan.company_id) === companyId &&
+    parseStrictU64(plan.sourceWorkflowVersionId ?? plan.source_workflow_version_id) === workflowVersionId,
+  )
+  const migratePlanId = currentWorkflowChoice(
+    migrationSelection,
+    workflowVersionId,
+    revision,
+    migrationPlans.map((plan) => String(plan.id)),
+  )
   const instanceEvents = decisionEvents
     .filter((e) => String(e.instanceId ?? e.instance_id) === id)
     .slice(0, 12)
@@ -324,7 +340,7 @@ export function WorkflowsRowDialog({
                 <dt className="text-muted-foreground">Name</dt>
                 <dd>{String(row.name ?? "—")}</dd>
                 <dt className="text-muted-foreground">Status</dt>
-                <dd>{versionStatusTag(row.status) || String(row.statusTag ?? "—")}</dd>
+                <dd>{versionStatus || "—"}</dd>
                 <dt className="text-muted-foreground">Version</dt>
                 <dd>{String(row.version ?? "—")}</dd>
                 <dt className="text-muted-foreground">Draft revision</dt>
@@ -452,7 +468,7 @@ export function WorkflowsRowDialog({
               ) : null}
               {testCompleted ? <p role="status">{isDraft ? "Draft test completed." : "Simulation completed."}</p> : null}
               <div className="flex flex-wrap gap-2 pt-2">
-                {isDraft && canEditWorkflows ? (
+                {isDraft && canEditVersion ? (
                   <Button
                     size="sm"
                     data-testid="workflow-version-publish"
@@ -460,9 +476,7 @@ export function WorkflowsRowDialog({
                       void run(() =>
                         mutations.publishVersion.mutateAsync({
                           workflowVersionId: id,
-                          expectedDraftRevision: Number(
-                            row.draftRevision ?? row.draft_revision ?? 1,
-                          ),
+                          expectedDraftRevision,
                         }),
                       )
                     }
@@ -471,7 +485,7 @@ export function WorkflowsRowDialog({
                     Publish
                   </Button>
                 ) : null}
-                {(isPublished || isRetired) && canEditWorkflows ? <Button
+                {(isPublished || isRetired) && canEditVersion ? <Button
                   size="sm"
                   variant="outline"
                   data-testid="workflow-version-clone"
@@ -479,9 +493,7 @@ export function WorkflowsRowDialog({
                     void run(() =>
                       mutations.cloneVersion.mutateAsync({
                         workflowVersionId: id,
-                        expectedDraftRevision: Number(
-                          row.draftRevision ?? row.draft_revision ?? 1,
-                        ),
+                        expectedDraftRevision,
                       }),
                     )
                   }
@@ -489,7 +501,7 @@ export function WorkflowsRowDialog({
                 >
                   Clone to draft
                 </Button> : null}
-                {canReadWorkflows ? <Button
+                {versionStatus && canReadWorkflows ? <Button
                   size="sm"
                   variant="outline"
                   data-testid="workflow-version-simulate"
@@ -498,7 +510,7 @@ export function WorkflowsRowDialog({
                 >
                   {isDraft ? "Test draft" : "Simulate"}
                 </Button> : null}
-                {isPublished && canEditWorkflows ? (
+                {isPublished && canEditVersion ? (
                   <Button
                     size="sm"
                     variant="destructive"
@@ -507,9 +519,7 @@ export function WorkflowsRowDialog({
                       void run(() =>
                         mutations.retireVersion.mutateAsync({
                           workflowVersionId: id,
-                          expectedDraftRevision: Number(
-                            row.draftRevision ?? row.draft_revision ?? 1,
-                          ),
+                          expectedDraftRevision,
                         }),
                       )
                     }
@@ -531,7 +541,7 @@ export function WorkflowsRowDialog({
                   {String(row.subjectId ?? row.subject_id ?? "—")}
                 </dd>
                 <dt className="text-muted-foreground">State</dt>
-                <dd>{instanceStateTag(row.state) || String(row.stateTag ?? "—")}</dd>
+                <dd>{instanceState || "—"}</dd>
                 <dt className="text-muted-foreground">Version</dt>
                 <dd>
                   {workflowVersionId && canReadWorkflows ? (
@@ -553,7 +563,10 @@ export function WorkflowsRowDialog({
                   <p className="font-medium">Signal instance</p>
                   <div className="space-y-2">
                     <Label htmlFor="workflow-instance-signal-key">Signal</Label>
-                    <Select value={signalKey} onValueChange={setSignalKey}>
+                    <Select
+                      value={signalKey}
+                      onValueChange={(value) => setSignalSelection({ value, versionId: workflowVersionId, revision })}
+                    >
                       <SelectTrigger id="workflow-instance-signal-key" data-testid="workflow-instance-signal-key">
                         <SelectValue placeholder="Select signal…" />
                       </SelectTrigger>
@@ -578,7 +591,7 @@ export function WorkflowsRowDialog({
                           workflowVersionId,
                           subjectModel,
                           subjectId,
-                          expectedRevision: num(row, "revision"),
+                          expectedRevision: revision,
                           signalKey,
                           idempotencyKey: workflowRuntimeKey(),
                           correlationId: workflowRuntimeKey(),
@@ -591,17 +604,20 @@ export function WorkflowsRowDialog({
                 </div>
               ) : null}
 
-              {isActive && canEditWorkflows ? (
+              {isActive && canEditWorkflows && workflowVersionId ? (
                 <div className="space-y-3 rounded border p-3">
                   <p className="font-medium">Migrate instance</p>
                   <div className="space-y-2">
                     <Label htmlFor="mig-plan">Active plan id</Label>
-                    <Select value={migratePlanId} onValueChange={setMigratePlanId}>
+                    <Select
+                      value={migratePlanId}
+                      onValueChange={(value) => setMigrationSelection({ value, versionId: workflowVersionId, revision })}
+                    >
                       <SelectTrigger id="mig-plan" data-testid="workflow-instance-migrate-plan">
                         <SelectValue placeholder="Select plan…" />
                       </SelectTrigger>
                       <SelectContent>
-                        {activePlans.map((p) => (
+                        {migrationPlans.map((p) => (
                           <SelectItem key={String(p.id)} value={String(p.id)}>
                             #{String(p.id)} · wf {String(p.workflowId ?? p.workflow_id)} ·{" "}
                             {String(p.sourceWorkflowVersionId ?? p.source_workflow_version_id)} →{" "}
@@ -629,9 +645,9 @@ export function WorkflowsRowDialog({
                       onClick={() =>
                         void run(() =>
                           mutations.preflightMigration.mutateAsync({
-                            companyId: BigInt(companyId),
-                            planId: BigInt(Number(migratePlanId)),
-                            instanceId: BigInt(Number(id)),
+                            companyId,
+                            planId: BigInt(migratePlanId),
+                            instanceId: BigInt(id),
                           }),
                         )
                       }
@@ -647,10 +663,10 @@ export function WorkflowsRowDialog({
                       onClick={() =>
                         void run(() =>
                           mutations.migrateInstance.mutateAsync({
-                            companyId: BigInt(companyId),
-                            planId: BigInt(Number(migratePlanId)),
-                            instanceId: BigInt(Number(id)),
-                            expectedInstanceRevision: BigInt(Number(row.revision ?? 0)),
+                            companyId,
+                            planId: BigInt(migratePlanId),
+                            instanceId: BigInt(id),
+                            expectedInstanceRevision: revision,
                             reason: migrateReason.trim(),
                             idempotencyKey: newKey("migrate"),
                             correlationId: newKey("corr"),
@@ -673,9 +689,9 @@ export function WorkflowsRowDialog({
                   onClick={() =>
                     void run(() =>
                       mutations.cancelWorkflow.mutateAsync({
-                        companyId: BigInt(companyId),
+                        companyId,
                         instanceId: BigInt(id),
-                        expectedRevision: BigInt(Number(row.revision ?? 0)),
+                        expectedRevision: revision,
                         reason: "Cancelled from workflows UI",
                         idempotencyKey: newKey("cancel"),
                         correlationId: newKey("corr"),
@@ -719,20 +735,18 @@ export function WorkflowsRowDialog({
             </>
           ) : null}
 
-          {tabId === "operations" && can("workflow_timer", "write") ? (
+          {tabId === "operations" && companyId && revision !== undefined && can("workflow_timer", "write") ? (
             <div className="flex flex-wrap gap-2">
-              <Button
+              {instanceRevision ? <Button
                 size="sm"
                 data-testid="workflow-timer-fire"
                 onClick={() =>
                   void run(() =>
                     mutations.fireTimer.mutateAsync({
-                      companyId: BigInt(companyId),
-                      timerId: BigInt(Number(id)),
-                      expectedTimerRevision: BigInt(Number(row.revision ?? 0)),
-                      expectedInstanceRevision: BigInt(
-                        Number(row.instanceRevision ?? row.instance_revision ?? 0),
-                      ),
+                      companyId,
+                      timerId: BigInt(id),
+                      expectedTimerRevision: revision,
+                      expectedInstanceRevision: instanceRevision,
                       idempotencyKey: newKey("timer-fire"),
                       correlationId: newKey("corr"),
                       causationId: undefined,
@@ -742,7 +756,7 @@ export function WorkflowsRowDialog({
                 disabled={mutations.fireTimer.isPending}
               >
                 Fire timer
-              </Button>
+              </Button> : null}
               <Button
                 size="sm"
                 variant="outline"
@@ -750,9 +764,9 @@ export function WorkflowsRowDialog({
                 onClick={() =>
                   void run(() =>
                     mutations.cancelTimer.mutateAsync({
-                      companyId: BigInt(companyId),
-                      timerId: BigInt(Number(id)),
-                      expectedTimerRevision: BigInt(Number(row.revision ?? 0)),
+                      companyId,
+                      timerId: BigInt(id),
+                      expectedTimerRevision: revision,
                       reason: "Cancelled from operations UI",
                       idempotencyKey: newKey("timer-cancel"),
                     }),
@@ -773,16 +787,16 @@ export function WorkflowsRowDialog({
                 <dt className="text-muted-foreground">Error</dt>
                 <dd>{String(row.errorSummary ?? row.error_summary ?? "—")}</dd>
               </dl>
-              {can("workflow_outbox", "write") ? <Button
+              {companyId && revision !== undefined && can("workflow_outbox", "write") ? <Button
                 size="sm"
                 variant="destructive"
                 data-testid="workflow-outbox-cancel"
                 onClick={() =>
                   void run(() =>
                     mutations.cancelOutbox.mutateAsync({
-                      companyId: BigInt(companyId),
-                      outboxId: BigInt(Number(id)),
-                      expectedOutboxRevision: BigInt(Number(row.revision ?? 0)),
+                      companyId,
+                      outboxId: BigInt(id),
+                      expectedOutboxRevision: revision,
                       expectedQueueRevision: BigInt(0),
                       reason: "Cancelled from dead-letter UI",
                       idempotencyKey: newKey("outbox-cancel"),
