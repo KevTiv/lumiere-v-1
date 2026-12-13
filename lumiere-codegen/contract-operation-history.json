@@ -4910,6 +4910,10 @@
       "name": "save_proposal_version",
       "shape_fingerprint": "sha256:e2aacebd7ff15e0b03dc04ba6ad1ee5bb271179b605a2cb3123a406943dcd399"
     },
+    "erp.save_workflow_builder_draft": {
+      "name": "save_workflow_builder_draft",
+      "shape_fingerprint": "sha256:e5e250138cfde1246ea5b0a07fdb48957bd785682f1f286bb69988bb7141ef12"
+    },
     "erp.schedule_document_retention_purge": {
       "name": "schedule_document_retention_purge",
       "shape_fingerprint": "sha256:3bd288a0e0dde38c23cee9fe1eb35c290641e61fb3e4ec3e7ea3b2dba42fc0ad"
@@ -6652,6 +6656,14 @@
       "current_operations_fingerprint": "sha256:6bbc71e1ffc6fa11bbb0b79a29e60521648d832ed3eb6f7b8e1d66d2de3e5e80",
       "operation_count": 1545,
       "reason": "Add reviewed stock drafts and versioned dashboard publication."
+    },
+    {
+      "previous_release": "v0.3.192",
+      "previous_ir_sha256": "sha256:46d5731ef075814ca18a2459314cc7ee33934a72857c794ad28944ce2fcd7f08",
+      "previous_operations_fingerprint": "sha256:6bbc71e1ffc6fa11bbb0b79a29e60521648d832ed3eb6f7b8e1d66d2de3e5e80",
+      "current_operations_fingerprint": "sha256:25d76638dfecbd755a357c28f13d6ea1261f09bc5feb5e46ea27e02a7a621797",
+      "operation_count": 1546,
+      "reason": "release on top of v0.3.192: add save_workflow_builder_draft; change the shape of none"
     }
   ]
 }
