@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
+import { dispatchNamedOperation } from "../../operation-dispatch"
 import { apiFetch, fetchQueryList, coalesceQueryInitialData, type QueryRows, rqBigIntKey } from "../../http"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { workflowErrorFromResponse } from "@lumiere/erp-workflows"
@@ -255,11 +256,11 @@ export function usePauseCountRotation(organizationId: bigint, companyId: bigint)
   return useMutation({
     mutationFn: async ({ cycleCountId, paused }: { cycleCountId: bigint; paused: boolean }) => {
       if (companyId <= 0n || cycleCountId <= 0n) throw new Error('Invalid cycle count scope');
-      const { urlPath, init } = stdbBffCommandPost('set_cycle_count_rotation_paused', {
-        companyId, cycleCountId, paused,
-      });
-      const response = await apiFetch(urlPath, init);
-      if (!response.ok) throw workflowErrorFromResponse(response.status, await response.text().catch(() => ''), 'Could not change rotation');
+      await dispatchNamedOperation(
+        'set_cycle_count_rotation_paused',
+        { companyId, cycleCountId, paused },
+        'Could not change rotation',
+      );
     },
     onSettled: () => qc.invalidateQueries({
       queryKey: ['stock-cycle-counts', rqBigIntKey(organizationId)],
