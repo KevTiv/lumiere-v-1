@@ -23,6 +23,7 @@ pub mod pack_locale;
 pub mod presence;
 pub mod regional;
 pub mod templates;
+mod version_recovery;
 
 pub use documents::*;
 pub use drive_sync::*;

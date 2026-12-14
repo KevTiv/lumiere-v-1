@@ -77,3 +77,18 @@ export function externalRefRows(rows: readonly Row[]): Row[] {
     lastSyncAt: row.lastSyncAt ?? row.last_sync_at,
   }));
 }
+
+/** Only link a recorded pair when both exact revisions are presently visible on this file. */
+export function documentHistoryComparison(
+  documentId: string,
+  entry: { changedResource: string; changedRecordId: string },
+  change: { field: string; before: string | null; after: string | null },
+  versions: readonly Row[],
+) {
+  if (!['document', 'documents'].includes(entry.changedResource) || entry.changedRecordId !== documentId ||
+      change.field !== 'current_version_id' || !change.before || !change.after || change.before === change.after) return null;
+  const visible = (id: string) => !!parseStrictU64(id) && versions.filter((row) =>
+    String(row.documentId ?? row.document_id) === documentId && String(row.id) === id).length === 1;
+  if (!visible(change.before) || !visible(change.after)) return null;
+  return { beforeVersionId: change.before, afterVersionId: change.after };
+}

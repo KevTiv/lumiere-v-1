@@ -14,9 +14,88 @@ Authorized HTTP projections serve document, folder, and version collections. The
 
 Office previews use the same checksum-pinned byte delivery path as other managed files. The server checks the selected document and version before and after parsing. The isolated worker returns literal data for up to 24 visible worksheets, with up to 100 rows and 20 columns per worksheet. DOCX previews show body paragraphs and simple tables, up to 200 blocks. The viewer indicates when it clips content. The package limit is 5 MB. Active features, external relationships, hidden sheets and dimensions, and workbook formulas require a supported static copy. Multi-sheet XLSX and DOCX are retained for manual use. The existing values-only single-sheet XLSX import and AI checks still apply.
 
+## Backup and recovery of a local document volume
+
+The runtime's `document-blob-migrate` command now supports a complete recovery point independent of the source volume. Each point includes all managed objects, the supplied database references and a final manifest. It preserves current and historical binaries, mutable metadata at capture time, import originals and receipt sidecars. It does not change application storage or restore database tables.
+
+### Routine protection
+
+- Check the production API service's mounted volume in Railway. Confirm that daily backups are enabled for the **API document volume** and that a recent backup exists. Record the volume identity, capture time, expiry and recovery owner. A successful database backup alone cannot restore these files.
+- A Railway volume snapshot protects against losing the volume. Rehearse a separate, consistent recovery point using the procedure below, especially before migration, purge or storage maintenance. Record the corresponding SpacetimeDB snapshot ID and Postgres recovery position in the recovery log.
+- Use a private, independently administered destination with encryption at rest, restricted read/write credentials, an approved region and retention policy. The CLI writes original bytes and metadata, including private drafts. It does not perform client-side encryption or configure provider immutability. Keep backup and audit access out of the application reader's credentials.
+
+### Capture and check
+
+In an isolated maintenance job configure [the document S3 settings](document-storage-access.md) for the **backup destination**. Keep the running API's environment unchanged. Check conditional creation against the chosen S3-compatible endpoint. The job needs HEAD, GET, and conditional PUT access. S3 must report missing keys as 404. For a local rehearsal instead, append `--local-backup /mnt/private-backups` to each command. That directory must already exist and production copies must live on independent storage.
+
+Fence all document, receipt, import, indexing and cleanup writers, or use a consistent read-only clone made under that fence. Create the [database reference export](#1-establish-the-complete-reference-inventory) at the same recovery point. Use a unique ID shared with the snapshot log. The flag is the operator's assertion of the fence. It cannot stop writers. The following example assumes a pre-existing, private audit directory outside both stores.
+
+```sh
+set -eu
+umask 077
+set -C
+id=eu-20261214T130000Z
+document-blob-migrate backup /data/document-blobs /audit/references.json "$id" \
+  --writers-fenced > "/audit/$id.capture.json"
+pin="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["snapshotSha256"])' < "/audit/$id.capture.json")"
+document-blob-migrate check-backup "$id" "$pin" > "/audit/$id.check.json"
+```
+
+The backup requires a nonempty export. Reconcile exported counts across companies including retained deleted records. The command can validate every supplied reference but cannot detect missing rows in the export. An incomplete upload, an unsupported source entry, a checksum mismatch or a conflicting destination fails the operation. Preserve exceptions for investigation, including uploads abandoned before completion. Do not remove pending files to force acceptance. Resolve them under the owning service's policy, then retry with a new recovery ID.
+
+The backup verifies source and destination bytes before writing `manifest.json` last under `<prefix>/backups/<id>/` on S3 or `<local-backup>/<id>/` locally. Keep the successful capture report and its `snapshotSha256` in a separately protected log. The nested `verification.manifestSha256` identifies just the object inventory. The outer pin binds the recovery ID, capture time and inventory together. A directory without a matching trusted pin is ineligible for restore. Compare object, reference and byte totals and the inventory hash across capture, check and restore reports. S3 verification checks the named objects only.
+
+### Isolated restore drill
+
+On a clean host with read-only backup credentials and the original trusted pin, restore to a fresh directory under an existing, private parent. A pre-existing target is refused. Leave traffic disconnected.
+
+```sh
+document-blob-migrate restore-backup "/recovery/$id" "$id" "$pin" \
+  > "/audit/$id.restore.json"
+```
+
+An unsuccessful restore may leave an incomplete target. Keep it offline and choose a new directory for the next drill. After a successful restore, verify matching inventory hashes and totals. Bring up the corresponding database snapshots and restored files together in isolation. Apply any subsequent purge and access revocation records before opening access. Run the [application recovery checks](#4-rehearse-application-access-and-recovery), including a denied historical download, and record elapsed time and results. The command never points a running application at the recovered directory. Expire complete backups, interrupted copies and drill volumes under the approved retention and legal-hold policy.
+
+## Verified cleanup after retention purge
+
+The retention reducer checks policy and removes eligible rows. A separate privileged, offline maintenance process can verify and remove their managed **local** binary and metadata pairs. This is the only destructive mode of `document-blob-migrate`. Keep the operators, private exports and reports under administrative access controls. Never use a user-supplied payload or an export filtered by one person's access.
+
+1. Reconcile the durable projection with the committed retention run and fence **all** writers, including reference creation, restoration, grants, holds, import and indexing. Maintain that fence from the inventory export through verification. If the fence breaks, discard the preview and start again.
+2. Read committed private `business_change` or `organization_business_change` rows for this organization with resource `document_version` and operation `purge_expired_documents`, `purge_reviewed_expired_documents` or `run_document_retention_purge`. From each row's `changes_json` select the `purge_intent` field, decode the JSON in `before`, and match the organization, company and version IDs to the source journal row. Write the decoded objects as a JSON array to `intents.json`. Preserve full-width integers. Missing evidence, missing checksum, duplicate object use or inconsistent provenance requires manual reconciliation. Never construct intents from filenames.
+3. Independently export the **current** state into `scope.json`. Supply every retained document ID, including soft-deleted records, every actively held document ID, and the complete set of retained file keys for that organization. Include all retained versions, published copies, submissions, linked assets, receipts, pending imports and other shared references. Keys are logical `org-<id>/<residency>/<object-id>.bin` or `.meta.json` paths. Include both types as applicable. A positive `referencesComplete` declaration is the privileged exporter's attestation. The CLI cannot independently prove database completeness, verify the origin of the exports or establish the fence. Set UTC microsecond timestamps for the export and the end of the maintenance window. Example shape with illustrative IDs and times follows.
+
+```json
+{
+  "organizationId": "7",
+  "exportedAtMicros": 1797242400000000,
+  "expiresAtMicros": 1797243300000000,
+  "referencesComplete": true,
+  "retainedDocumentIds": ["101"],
+  "activeHoldDocumentIds": ["102"],
+  "retainedObjectKeys": ["org-7/eu/11111111111111111111111111111111.bin"]
+}
+```
+
+4. Run the read-only preview. Match the root, organization, exact document and version IDs, object paths, hashes and presence flags to the authorized batch. Keep the report in an independent audit log.
+
+```sh
+document-blob-migrate preview-purge /data/document-blobs /audit/intents.json /audit/scope.json
+```
+
+5. Only after explicit authorization to permanently remove these files, provide the reviewed `planSha256`. The command recomputes the plan under the same fence. The digest covers both input files, the canonical directory, all selected binary and metadata digests and their presence. A changed plan or expired scope fails before the first removal.
+
+```sh
+document-blob-migrate apply-purge /data/document-blobs /audit/intents.json /audit/scope.json \
+  "${REVIEWED_PLAN_SHA256:?supply the authorized review pin}" --writers-fenced --confirm-delete
+```
+
+The process removes the selected binary first, then its sidecar. Retain the output and require `verifiedAbsent: true`. Failures may leave a partially processed batch. Repeat the export and preview under a new fence before resuming. Missing binaries with intact matching metadata can finish cleanup. A binary without trusted metadata blocks the batch.
+
+The report covers the selected local paths only. Manage remote copies, derived indexes, exported archives, database journals and backup expiry separately. Replay deletion evidence during disaster recovery. An application purge alone cannot certify permanent erasure.
+
 ## Storage migration preparation
 
-`document-blob-migrate` is included in the API runtime image. It can prepare a local inventory, copy immutable objects, verify them, and copy a reviewed S3 manifest back to a recovery directory. It never selects the application's storage backend, rewrites database URLs, removes source files, or changes bucket settings.
+`document-blob-migrate` is included in the API runtime image. Its migration commands can prepare a local inventory, copy immutable objects, verify them, and copy a reviewed S3 manifest back to a recovery directory. These commands preserve source files and leave storage selection, database URLs and bucket settings unchanged.
 
 The existing [storage configuration and access contract](./document-storage-access.md) still applies. S3 settings use `LUMIERE_DOCUMENT_S3_*`; preparing a migration does not require changing `LUMIERE_DOCUMENT_BLOB_BACKEND` from `local`. Credentials are read from server configuration and are excluded from manifests and verification reports.
 
@@ -99,4 +178,4 @@ Do not use successful byte-copy tests as a substitute for this application rehea
 
 Accept the migration only when the authoritative reference inventory reconciles, every object passes checksum readback, conditional creation works at the actual endpoint, and the access/recovery rehearsals pass. Record the accepted manifest hash and evidence with the normal release review. Then select the same backend/bucket/prefix for every reader and writer, deploy, verify old/current/new downloads, and release the fence.
 
-Retain the original source and database snapshot through acceptance. If S3 receives new writes after cutover, the old manifest and local directory are no longer a complete rollback. Fence again, inventory and verify those additional objects and references, and reconcile them before switching back. The recovery command copies only the reviewed manifest; it does not discover post-cutover data automatically. No source cleanup, live migration, or backend activation is part of this PR.
+Retain the original source and database snapshot through acceptance. If S3 receives new writes after cutover, the old manifest and local directory are no longer a complete rollback. Fence again, inventory and verify those additional objects and references, and reconcile them before switching back. The recovery command copies only the reviewed manifest. It does not discover post-cutover data automatically.

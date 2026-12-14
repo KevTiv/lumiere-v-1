@@ -571,6 +571,35 @@
   ],
   "dynamic_commit_helpers": [
     {
+      "source": "spacetimedb/src/documents/regional.rs",
+      "function": "record_document_purge",
+      "operation_id_parameter": "operation_id",
+      "snapshot_type": "DocumentPurge",
+      "method": "record_document_purge",
+      "change_constructors": ["delete"],
+      "change_helpers": [],
+      "callers": [
+        {
+          "source": "spacetimedb/src/documents/regional.rs",
+          "function": "purge_expired_documents",
+          "argument": "\"erp.purge_expired_documents\"",
+          "operations": {"purge_expired_documents": "erp.purge_expired_documents"}
+        },
+        {
+          "source": "spacetimedb/src/documents/regional.rs",
+          "function": "purge_reviewed_expired_documents",
+          "argument": "\"erp.purge_reviewed_expired_documents\"",
+          "operations": {"purge_reviewed_expired_documents": "erp.purge_reviewed_expired_documents"}
+        },
+        {
+          "source": "spacetimedb/src/documents/regional.rs",
+          "function": "run_document_retention_purge",
+          "argument": "\"erp.run_document_retention_purge\"",
+          "operations": {"run_document_retention_purge": "erp.run_document_retention_purge"}
+        }
+      ]
+    },
+    {
       "source": "spacetimedb/src/documents/folder_operations.rs",
       "function": "record_folder_commit",
       "operation_id_parameter": "operation_id",

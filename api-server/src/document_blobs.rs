@@ -57,6 +57,12 @@ mod route_tests;
 
 const MAX_UPLOAD_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB pilot cap
 
+#[path = "document_archive.rs"]
+mod archive;
+
+#[path = "document_publications.rs"]
+mod publications;
+
 #[path = "document_upload_receipts.rs"]
 pub(crate) mod upload_receipts;
 pub(crate) use upload_receipts::record_indexing_receipt;
@@ -181,6 +187,8 @@ enum BlobReadSelection {
 
 pub fn blob_router() -> Router<Arc<AppState>> {
     Router::new()
+        .merge(publications::router())
+        .route("/documents/archive", get(archive::download))
         .route("/documents/blobs/presign", post(presign))
         .route("/documents/blobs/receipt", get(receipt))
         .route(

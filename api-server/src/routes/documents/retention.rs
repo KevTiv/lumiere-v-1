@@ -1,5 +1,5 @@
 //! A complete, read-only preview of the existing organization-wide purge owner.
-//! Document names retain the live owner-only ACL; hidden candidates block the UI.
+//! Only the current administrative discard projection admits names. Hidden candidates block the UI.
 
 use std::{collections::BTreeSet, sync::Arc};
 
@@ -30,10 +30,9 @@ pub(super) struct PreviewQuery {
     delay_seconds: u64,
 }
 
-fn require_preview_access(access: &FieldAccessContext, delay: u64) -> Result<(), ApiError> {
-    let action = if delay == 0 { "delete" } else { "admin" };
+fn require_preview_access(access: &FieldAccessContext, _delay: u64) -> Result<(), ApiError> {
     if !has_resource_read_permission(Some(access), "documents")
-        || !permission_allowed(access, "document", action)
+        || !permission_allowed(access, "document", "admin")
     {
         return Err(ApiError::Forbidden(
             "Document retention preview permission denied".into(),
@@ -83,6 +82,7 @@ fn expiry(value: &Value) -> Result<Option<i64>, ApiError> {
 }
 
 fn preview_rows(
+    visible: &BTreeSet<u64>,
     documents: &[Value],
     holds: &[Value],
     organization: u64,
@@ -104,7 +104,6 @@ fn preview_rows(
                 .ok_or_else(|| ApiError::BadRequest("Retention delay is too large".into()))?,
         )
         .ok_or_else(|| ApiError::BadRequest("Retention delay is too large".into()))?;
-    let actor = identity_sql_literal(&access.identity_hex).map_err(ApiError::Internal)?;
     let mut held = BTreeSet::new();
     for row in holds {
         if exact_id(field(row, "organizationId", "organization_id")?)? != organization {
@@ -167,7 +166,7 @@ fn preview_rows(
             held_count += 1;
             continue;
         }
-        if !readable_fields || identity_sql_literal(owner).map_err(ApiError::Internal)? != actor {
+        if !readable_fields || !visible.contains(&id) {
             hidden += 1;
             continue;
         }
@@ -228,7 +227,23 @@ async fn reauthorized_preview(
             "Retention preview actor context changed".into(),
         ));
     }
-    preview_rows(&documents, &holds, org, &current, now, delay)
+    require_preview_access(&current, delay)?;
+    // The global candidate set is independent of the administrator's company
+    // and folder scope. Only disclose names also present in their discard view.
+    let allowed = crate::query_exec::execute_resource_query_for_company(
+        source_client,
+        "documents-deleted",
+        org,
+        actor,
+        Some(&current),
+        None,
+    )
+    .await?;
+    let visible = allowed
+        .iter()
+        .map(|row| exact_id(field(row, "id", "id")?))
+        .collect::<Result<BTreeSet<_>, _>>()?;
+    preview_rows(&visible, &documents, &holds, org, &current, now, delay)
 }
 
 #[cfg(test)]
@@ -240,7 +255,15 @@ async fn read_preview(
     now: i64,
 ) -> Result<Value, ApiError> {
     let (documents, holds) = read_preview_sources(client, org, access, delay).await?;
-    preview_rows(&documents, &holds, org, access, now, delay)
+    preview_rows(
+        &BTreeSet::new(),
+        &documents,
+        &holds,
+        org,
+        access,
+        now,
+        delay,
+    )
 }
 
 pub(super) async fn preview(
@@ -294,7 +317,7 @@ mod tests {
         }
     }
     fn document(id: u64, owner: &str, expiry: i64) -> Value {
-        json!({"id":id,"organization_id":7,"company_id":12,"owner_id":owner,"name":"Saved file","is_deleted":true,"purge_after":{"microsSinceUnixEpoch":expiry}})
+        json!({"folder_id":null,"id":id,"organization_id":7,"company_id":12,"owner_id":owner,"name":"Saved file","is_deleted":true,"purge_after":{"microsSinceUnixEpoch":expiry}})
     }
 
     fn sql_rows(rows: &[Value]) -> Value {
@@ -338,7 +361,8 @@ mod tests {
                 let mode=mode.load(Ordering::SeqCst);
                 if mode==3 && sql.contains("FROM user_profile ") {return(StatusCode::SERVICE_UNAVAILABLE,Json(json!({"error":"authority unavailable"})));}
                 let rows=if sql.contains("FROM document WHERE") {records.lock().expect("documents").clone()}
-                    else if sql.contains("FROM document_legal_hold ") {vec![]}
+                    else if sql.contains("FROM document_legal_hold ") || sql.contains("FROM doc_folder ") {vec![]}
+                    else if sql.contains("FROM company ") { vec![json!({"id":12,"organization_id":7,"deleted_at":null,"is_parent":true})] }
                     else if sql.contains("FROM user_profile ") {vec![json!({"identity":ACTOR,"organization_id":7,"is_active":true,"is_superuser":false,"metadata":null})]}
                     else if sql.contains("FROM user_organization ") {vec![json!({"organization_id":7,"user_identity":ACTOR,"role_id":1,"company_id":12,"is_active":true})]}
                     else if sql.contains("FROM role ") {vec![json!({"id":1,"organization_id":7,"is_active":true,"name":"Reviewer","permissions":if mode==1 {Vec::<String>::new()} else {vec!["document:*".to_owned()]}})]}
@@ -379,10 +403,11 @@ mod tests {
         mode.store(0, Ordering::SeqCst);
         let mut hidden = document(2, OTHER, 100);
         hidden["name"] = json!("Hidden filename");
+        hidden["company_id"] = json!(13);
         records.lock().expect("documents").push(hidden);
         let redacted = reauthorized_preview(&client, &client, 7, ACTOR, &old_access, 0, 100)
             .await
-            .expect("hidden owner");
+            .expect("hidden company");
         assert_eq!(redacted["documents"].as_array().expect("rows").len(), 1);
         assert_eq!(redacted["unreviewableCount"], 1);
         assert_eq!(redacted["canProceed"], false);
@@ -403,13 +428,31 @@ mod tests {
     fn complete_preview_excludes_legal_holds_and_includes_delayed_expiry() {
         let docs = vec![
             document(1, ACTOR, 100),
-            document(2, ACTOR, 1_000_100),
+            document(2, OTHER, 1_000_100),
             document(3, ACTOR, 100),
         ];
         let holds = vec![json!({"organization_id":7,"document_id":3,"is_active":true})];
-        let immediate = preview_rows(&docs, &holds, 7, &access(), 100, 0).expect("preview");
+        let immediate = preview_rows(
+            &BTreeSet::from([1, 2, 3]),
+            &docs,
+            &holds,
+            7,
+            &access(),
+            100,
+            0,
+        )
+        .expect("preview");
         assert_eq!(immediate["documents"].as_array().expect("rows").len(), 1);
-        let delayed = preview_rows(&docs, &holds, 7, &access(), 100, 1).expect("preview");
+        let delayed = preview_rows(
+            &BTreeSet::from([1, 2, 3]),
+            &docs,
+            &holds,
+            7,
+            &access(),
+            100,
+            1,
+        )
+        .expect("preview");
         assert_eq!(delayed["documents"].as_array().expect("rows").len(), 2);
         assert_eq!(delayed["heldCount"], 1);
         assert_eq!(delayed["canProceed"], true);
@@ -422,6 +465,7 @@ mod tests {
             100,
         );
         let result = preview_rows(
+            &BTreeSet::from([1]),
             &[document(1, ACTOR, 100), hidden],
             &[],
             7,
@@ -437,24 +481,48 @@ mod tests {
     #[test]
     fn malformed_foreign_or_unauthorized_sources_fail_closed() {
         let mut no_delete = access();
-        no_delete.role_permissions = vec!["document:read".into()];
-        assert!(preview_rows(&[], &[], 7, &no_delete, 100, 0).is_err());
+        no_delete.role_permissions = vec!["document:read".into(), "document:delete".into()];
+        assert!(preview_rows(&BTreeSet::new(), &[], &[], 7, &no_delete, 100, 0).is_err());
         let mut foreign = document(1, ACTOR, 100);
         foreign["organization_id"] = json!(8);
-        assert!(preview_rows(&[foreign], &[], 7, &access(), 100, 0).is_err());
+        assert!(preview_rows(&BTreeSet::new(), &[foreign], &[], 7, &access(), 100, 0).is_err());
         let mut malformed = document(1, ACTOR, 100);
         malformed["purge_after"] = json!("bad");
-        assert!(preview_rows(&[malformed], &[], 7, &access(), 100, 0).is_err());
-        assert!(preview_rows(&[], &[], 7, &access(), 100, u64::MAX).is_err());
+        assert!(preview_rows(&BTreeSet::new(), &[malformed], &[], 7, &access(), 100, 0).is_err());
+        assert!(preview_rows(&BTreeSet::new(), &[], &[], 7, &access(), 100, u64::MAX).is_err());
     }
     #[test]
     fn fingerprint_changes_with_affected_scope_and_not_read_time() {
-        let a =
-            preview_rows(&[document(1, ACTOR, 100)], &[], 7, &access(), 100, 0).expect("preview");
-        let b =
-            preview_rows(&[document(1, ACTOR, 100)], &[], 7, &access(), 200, 0).expect("preview");
-        let c =
-            preview_rows(&[document(2, ACTOR, 100)], &[], 7, &access(), 100, 0).expect("preview");
+        let a = preview_rows(
+            &BTreeSet::from([1, 2]),
+            &[document(1, ACTOR, 100)],
+            &[],
+            7,
+            &access(),
+            100,
+            0,
+        )
+        .expect("preview");
+        let b = preview_rows(
+            &BTreeSet::from([1, 2]),
+            &[document(1, ACTOR, 100)],
+            &[],
+            7,
+            &access(),
+            200,
+            0,
+        )
+        .expect("preview");
+        let c = preview_rows(
+            &BTreeSet::from([1, 2]),
+            &[document(2, ACTOR, 100)],
+            &[],
+            7,
+            &access(),
+            100,
+            0,
+        )
+        .expect("preview");
         assert_eq!(a["fingerprint"], b["fingerprint"]);
         assert_ne!(a["fingerprint"], c["fingerprint"]);
     }

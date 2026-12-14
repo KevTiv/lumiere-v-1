@@ -558,6 +558,13 @@ pub const MIGRATIONS: &[Migration] = &[
         phase: MigrationPhase::Expand,
         sql: include_str!("chat_session_activity_expand.sql"),
     },
+    Migration {
+        version: 64,
+        name: "document_publications",
+        change_set: 53,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("document_publications_expand.sql"),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.

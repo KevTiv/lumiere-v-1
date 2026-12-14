@@ -190,14 +190,15 @@ export function useDocumentExternalRefs(organizationId: bigint, initialData?: Qu
   })
 }
 
-export function useDeletedDocuments(organizationId: bigint, initialData?: QueryRows) {
+export function useDeletedDocuments(organizationId: bigint, enabled: boolean, scopeKey: string) {
   return useQuery<QueryRows>({
-    queryKey: ['documents-deleted', rqBigIntKey(organizationId)],
+    enabled,
+    queryKey: ['documents-deleted', rqBigIntKey(organizationId), enabled ? scopeKey : null],
+    gcTime: 0,
     queryFn: () =>
       fetchQueryList('/api/query/documents-deleted', 'Failed to fetch deleted documents'),
     ...documentReadRefresh,
-    staleTime: 30_000,
-    initialData,
+    staleTime: 0,
   })
 }
 

@@ -192,6 +192,8 @@ pub fn sync_external_file_to_document(
                 organization_id,
                 doc.id,
                 crate::documents::documents::AddDocumentVersionParams {
+                    restore_from_version_id: None,
+                    restore_base_version_id: None,
                     file_name: params.file_name.clone(),
                     file_size: params.file_size,
                     mimetype: params.mimetype.clone(),

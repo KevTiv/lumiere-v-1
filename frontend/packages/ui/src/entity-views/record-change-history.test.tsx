@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import en from "../../../i18n/src/locales/en.json";
 import type { AccountMoveHistoryEntry } from "@lumiere/query-hooks/hooks/account-move-history-model";
 import { HistoryFieldDiff } from "./history-field-diff";
+import type { BusinessHistoryEntry } from "@lumiere/query-hooks/hooks/business-history-model";
 import { RecordChangeHistory } from "./record-change-history";
 
 vi.mock("@lumiere/i18n", () => ({
@@ -36,6 +37,81 @@ const entry: AccountMoveHistoryEntry = {
 const values = (side: "before" | "after") => screen.getAllByTestId(`record-change-${side}`).map((node) => node.textContent);
 
 describe("record changes", () => {
+  it.each(["record", "activity"] as const)("labels changes to visible fields for %s readers without relying on color", (variant) => {
+    const saved = { ...entry, changedResource: "purchase-orders", operation: "update_purchase_order", changes: [
+      { field: "supplier_id", before: null, after: "18446744073709551615" },
+      { field: "deliveryNote", before: "", after: null },
+      { field: "price_unit", before: "9.90", after: "0" },
+      { field: "name", before: "Draft", after: "" },
+    ] };
+    render(<RecordChangeHistory state="ready" variant={variant} entries={[saved]} />);
+    expect(screen.getByTestId("record-change-summary").textContent).toBe("4 fields changed");
+    expect(screen.getByText("Purchase orders · 9007199254740993")).toBeTruthy();
+    const fields = [...document.querySelectorAll("dt")];
+    expect(fields.map((field) => field.textContent)).toEqual(["Supplier ID", "Delivery note", "Unit price", "Name"]);
+    expect(fields.map((field) => field.nextElementSibling?.textContent)).toEqual(["Added", "Removed", "Changed", "Changed"]);
+    expect(values("before")).toEqual(["No value", "Empty text", "9.90", "Draft"]);
+    expect(values("after")).toEqual(["18446744073709551615", "No value", "0", "Empty text"]);
+  });
+
+  it("highlights a changed phrase and preserves literal text, spacing and line breaks", () => {
+    const before = "Dock 2\nDeliver  <Friday> by noon.";
+    const after = "Dock 2\nDeliver  <Monday> by noon.";
+    render(<RecordChangeHistory state="ready" entries={[{ ...entry, changes: [{ field: "name", before, after }] }]} />);
+    expect(values("before")).toEqual([before]);
+    expect(values("after")).toEqual([after]);
+    expect(screen.getByTestId("record-change-before").querySelector("del")?.textContent).toBe("<Friday>");
+    expect(screen.getByTestId("record-change-after").querySelector("ins")?.textContent).toBe("<Monday>");
+  });
+
+  it("preserves the full value on a word insertion and an oversized edit", () => {
+    const text = "Delivered ".repeat(600);
+    render(<RecordChangeHistory state="ready" entries={[{ ...entry, changes: [
+      { field: "name", before: "Dock 2", after: "Dock 2 West" },
+      { field: "debit", before: "0", after: text },
+    ] }]} />);
+    expect(values("before")).toEqual(["Dock 2", "0"]);
+    expect(values("after")).toEqual(["Dock 2 West", text]);
+    expect(document.querySelectorAll("ins")).toHaveLength(1);
+    expect(document.querySelector("ins")?.textContent).toBe(" West");
+  });
+
+  it("pairs visible version numbers with an action on the exact authorized IDs, then clears both on denial", () => {
+    const change = { field: "current_version_id", before: "9007199254740995", after: "18446744073709551615" };
+    const saved: BusinessHistoryEntry = { ...entry, changedResource: "documents", operation: "add_document_version", changes: [
+      { field: "version_count", before: "2", after: "3" }, change,
+    ] };
+    const renderAction = vi.fn((_entry: BusinessHistoryEntry, field: typeof saved.changes[number]) =>
+      field.field === "current_version_id" ? <button>Compare these versions</button> : null);
+    const view = render(<RecordChangeHistory state="ready" variant="record" entries={[saved]} renderChangeAction={renderAction} />);
+    fireEvent.click(screen.getByText("New document version saved"));
+    expect(screen.getByText("File version")).toBeTruthy();
+    expect(values("before")).toEqual(["2"]);
+    expect(values("after")).toEqual(["3"]);
+    expect(renderAction).toHaveBeenCalledWith(saved, change);
+    expect(screen.getByRole("button", { name: "Compare these versions" })).toBeTruthy();
+    expect(document.body.textContent).not.toContain(change.before);
+    expect(document.body.textContent).not.toContain(change.after);
+    renderAction.mockClear();
+    view.rerender(<RecordChangeHistory state="denied" variant="record" entries={[saved]} renderChangeAction={renderAction} />);
+    expect(screen.queryByText("Compare these versions")).toBeNull();
+    expect(renderAction).not.toHaveBeenCalled();
+  });
+
+  it("does not invent version numbers, IDs or actions for partial or summary-only version evidence", () => {
+    const saved = { ...entry, changedResource: "documents", operation: "add_document_version" };
+    const action = vi.fn(() => null);
+    render(<RecordChangeHistory state="ready" variant="activity" entries={[
+      { ...saved, id: "1", changes: [{ field: "current_version_id", before: "10", after: "12" }] },
+      { ...saved, id: "2", changes: [{ field: "version_count", before: "4", after: "5" }] },
+      { ...saved, id: "3", changes: [] },
+    ]} renderChangeAction={action} />);
+    expect(values("before")).toEqual(["Previous version", "4"]);
+    expect(values("after")).toEqual(["New version", "5"]);
+    expect(action).toHaveBeenCalledTimes(2);
+    expect(within(screen.getByTestId("record-change-3")).queryByTestId("record-change-after")).toBeNull();
+  });
+
   it("identifies an explicit journal-line addition using only its projected values", () => {
     render(<RecordChangeHistory state="ready" entries={[{ ...entry, operation: "add_account_move_line", changes: [
       { field: "account_id", before: null, after: "18446744073709551615" },

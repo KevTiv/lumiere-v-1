@@ -71,9 +71,37 @@ Contract releases are automatic: pushing the registry or reducer change runs `.g
   proof beyond the entry point, recycle-bin/purge proof, blob lifecycle, linked-record
   navigation. These remain COV-18 follow-ups.
 
+## Slice 3 — restore a historical file as a new version
+
+The **Versions** tab offers **Restore as new version** on historical rows in
+the current operating company. The owner reviews the source and current
+versions and supplies a reason. The browser refreshes both authorized
+references, retrieves and checks the exact source bytes, then checks in a
+fresh immutable copy through the existing upload and receipt flow. The source
+and current versions must share a supported storage residency. The action
+does not release locks, change linked ERP data or publish the copy.
+
+The upload receipt retains both revision IDs. The reducer checks ownership,
+read and write permissions, creator, document membership, source checksum,
+size, file type and name. It rejects a new restore if the current version
+has advanced. Replaying a successful submission returns its original outcome.
+The version row stores the exact source and base IDs as decimal strings in
+metadata. The operator and reason are recorded on the new version.
+
+The native `test_historical_document_version_retry` scenario exercises stale
+and conflicting restores. `lib/document-version-restore.test.ts` covers
+authorization, checksum verification, receipt retries and incomplete evidence.
+The third COV-18 Playwright test uploads two managed files and restores the
+earlier one, checking the byte content and preservation of both originals.
+Integrated runtime acceptance is pending.
+
 ## Prerequisites / decisions
 
-Contract release pin for the new `documents` projection columns (automatic on push).
+Release and pin the updated contracts before deploying these changes.
+The `documents` and `document-versions` projections and the two optional
+`AddDocumentVersionParams` fields (`restore_from_version_id` and
+`restore_base_version_id`) must match the generated browser serialization
+and module schema. Ordinary uploads leave both fields absent.
 
 ## D/A/O/E proof checklist
 

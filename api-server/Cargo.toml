@@ -88,6 +88,7 @@ tower-cookies = "0.10"
 tower-http.workspace = true
 printpdf = "0.7"
 rust_xlsxwriter = "0.79"
+zip = { version = "2.4", default-features = false, features = ["deflate"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 unicode-normalization = "0.1"

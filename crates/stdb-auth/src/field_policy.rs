@@ -478,12 +478,15 @@ static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy:
         ["metadata"].into_iter().map(String::from).collect(),
     );
     // Generated documents retain their source snapshot on the document and
-    // its immutable initial version. These exceptions only preserve metadata
-    // selected by the normal field policy and owner/creator-scoped readers.
-    for resource in ["documents", "document-versions"] {
+    // its immutable initial version. Preserve each table's actual timestamp
+    // only when selected by the normal field policy and scoped readers.
+    for (resource, timestamp) in [
+        ("documents", "create_date"),
+        ("document-versions", "created_at"),
+    ] {
         m.insert(
             resource.to_string(),
-            ["metadata", "create_date"]
+            ["metadata", timestamp]
                 .into_iter()
                 .map(String::from)
                 .collect(),
@@ -2643,8 +2646,31 @@ mod tests {
                     "country_code",
                 ][..],
             ),
-            ("documents", "Document", &["metadata"][..]),
-            ("document-versions", "DocumentVersion", &["metadata"][..]),
+            (
+                "documents",
+                "Document",
+                &[
+                    "metadata",
+                    "description",
+                    "is_deleted",
+                    "current_version_id",
+                ][..],
+            ),
+            (
+                "documents-deleted",
+                "Document",
+                &["is_deleted", "version_count"][..],
+            ),
+            (
+                "document-versions",
+                "DocumentVersion",
+                &[
+                    "metadata",
+                    "changes_description",
+                    "created_by",
+                    "created_at",
+                ][..],
+            ),
             (
                 "document-templates",
                 "DocumentTemplate",
@@ -2698,11 +2724,27 @@ mod tests {
                 "description",
                 &["street", "street_2", "city", "zip", "country_code"][..],
             ),
-            ("documents", "metadata", &["name", "url"][..]),
+            (
+                "documents",
+                "metadata",
+                &[
+                    "name",
+                    "url",
+                    "description",
+                    "is_deleted",
+                    "current_version_id",
+                ][..],
+            ),
             (
                 "document-versions",
                 "metadata",
-                &["version_number", "url"][..],
+                &[
+                    "version_number",
+                    "url",
+                    "created_by",
+                    "created_at",
+                    "changes_description",
+                ][..],
             ),
             (
                 "document-templates",

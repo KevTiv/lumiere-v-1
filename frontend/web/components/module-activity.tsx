@@ -2,7 +2,9 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
-import { useState, type ReactNode } from "react"
+import { lazy, Suspense, useState, type ReactNode } from "react"
+import type { RecordChangeHistoryProps } from "@lumiere/ui/entity-views/record-change-history"
+import { validHistoryId } from "@lumiere/query-hooks/hooks/account-move-history-model"
 import { History } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
@@ -12,6 +14,26 @@ import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { ModuleBusinessHistory, RecordBusinessHistory } from "@lumiere/ui/entity-views/record-business-history"
 import { historyActivityHref, historyActivityModule, historyActivitySelection } from "../lib/history-activity-navigation"
 import { historyRecordHref } from "../lib/history-record-href"
+
+const FileComparison = lazy(async () => ({
+  default: (await import("./document-version-comparison")).DocumentVersionComparison,
+}))
+
+/** The history response has already checked both version IDs. The dialog
+ * independently resolves the exact pair and rechecks access before delivery. */
+function CompareRecordedVersions({ documentId, before, after, organizationId }: {
+  documentId: string; before: string; after: string; organizationId: bigint
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const label = t("documents.page.compare", { defaultValue: "Compare versions" })
+  return <>
+    <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{label}</Button>
+    {open && <Suspense fallback={<span role="status">{t("common.loading", { defaultValue: "Loading…" })}</span>}>
+      <FileComparison documentId={documentId} organizationId={organizationId} beforeVersionId={before} afterVersionId={after} onOpenChange={setOpen} />
+    </Suspense>}
+  </>
+}
 
 /** A URL-backed activity drawer uses the existing route's admission and history's own read authority. */
 export function ModuleActivity({ auditAction }: { auditAction?: ReactNode }) {
@@ -33,6 +55,15 @@ export function ModuleActivity({ auditAction }: { auditAction?: ReactNode }) {
     const href = historyActivityHref(pathname, search.toString(), next)
     if (next) router.push(href, { scroll: false })
     else router.replace(href, { scroll: false })
+  }
+  const renderChangeAction: RecordChangeHistoryProps["renderChangeAction"] = (entry, change) => {
+    if (entry.operation !== "add_document_version" || !["document", "documents"].includes(entry.changedResource) ||
+        change.field !== "current_version_id" || !validHistoryId(entry.changedRecordId) ||
+        !validHistoryId(change.before) || !validHistoryId(change.after) || change.before === change.after ||
+        !session.organizationId || !checkPermission("document", "read").allowed ||
+        !checkPermission("document_version", "read").allowed) return null
+    return <CompareRecordedVersions documentId={entry.changedRecordId} before={change.before} after={change.after}
+      organizationId={BigInt(session.organizationId)} />
   }
   const title = t("businessHistory.activity", { defaultValue: "Activity" })
   const description = () => {
@@ -71,6 +102,7 @@ export function ModuleActivity({ auditAction }: { auditAction?: ReactNode }) {
             href={historyActivityHref(pathname, search.toString(), true, { eventId: entry.id, companyId })}
             scroll={false}
           >{t("businessHistory.openChange")}</Link>}
+          renderChangeAction={renderChangeAction}
           renderRecordLink={(entry) => {
             const href = historyRecordHref(entry.resource, entry.recordId)
             return <div className="flex flex-wrap items-center gap-3">
@@ -92,7 +124,7 @@ export function ModuleActivity({ auditAction }: { auditAction?: ReactNode }) {
           <SheetDescription>{t("businessHistory.activityDescription", { defaultValue: "Inspect recorded changes and follow their business records." })}</SheetDescription>
         </SheetHeader>
         {open && selected?.scopeKey === scopeKey ? <SheetBody className="pb-6">
-          <RecordBusinessHistory key={`${scopeKey}:${selected.resource}:${selected.recordId}`} tableName={selected.resource} recordId={selected.recordId} />
+          <RecordBusinessHistory key={`${scopeKey}:${selected.resource}:${selected.recordId}`} tableName={selected.resource} recordId={selected.recordId} renderChangeAction={renderChangeAction} />
         </SheetBody> : null}
       </SheetContent>
     </Sheet>

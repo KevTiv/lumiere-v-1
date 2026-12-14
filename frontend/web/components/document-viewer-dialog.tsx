@@ -63,20 +63,15 @@ export type DocumentViewerDialogProps = {
   onOpenChange(open: boolean): void
 }
 
-/** One file viewer for Documents and ERP attachment entry points. */
-export function DocumentViewerDialog({
-  organizationId,
-  documentId,
-  documentCompanyId,
-  versionId,
-  recordHref,
-  onOpenChange,
-}: DocumentViewerDialogProps) {
+/** Bind each preview or comparison to the workspace where it was opened. */
+export function useDocumentViewerAccess(
+  organizationId: bigint,
+  documentId: string | null,
+  target: string,
+  documentCompanyId?: bigint | null,
+) {
   const session = useErpSession()
   const { currentUser, checkPermission, permissionsReady } = useRBAC()
-  const { t } = useTranslation()
-  const [fullscreenTarget, setFullscreenTarget] = useState<string | null>(null)
-  const titleRef = useRef<HTMLHeadingElement>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const opening = useRef<{ target: string; scope: string } | null>(null)
   const permissionRevision = useRef({ checkPermission, revision: 0 })
@@ -102,8 +97,6 @@ export function DocumentViewerDialog({
     activeCompany,
     companyId?.toString() ?? null,
   ])
-  const target = JSON.stringify([documentId, versionId])
-  const fullscreen = documentId !== null && fullscreenTarget === target
   if (documentId === null) opening.current = null
   else if (opening.current?.target !== target) {
     if (opening.current === null)
@@ -140,6 +133,35 @@ export function DocumentViewerDialog({
     checkPermission("document", "read").allowed
   const includeVersions = checkPermission("document_version", "read").allowed
 
+  return {
+    currentScope,
+    ready: scopeReady && permissionReady,
+    canRead,
+    includeVersions,
+    scope: { organizationId, companyId },
+    allowSelectionActions: companyId === null || companyId === activeCompanyId,
+    viewerKey: `${scopeKey}:${target}:${permissionRevision.current.revision}:${includeVersions}`,
+    finalFocus: (): HTMLElement | true => returnFocusRef.current?.isConnected ? returnFocusRef.current : true,
+  }
+}
+
+/** One file viewer for Documents and ERP attachment entry points. */
+export function DocumentViewerDialog({
+  organizationId,
+  documentId,
+  documentCompanyId,
+  versionId,
+  recordHref,
+  onOpenChange,
+}: DocumentViewerDialogProps) {
+  const { t } = useTranslation()
+  const [fullscreenTarget, setFullscreenTarget] = useState<string | null>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const target = JSON.stringify([documentId, versionId])
+  const fullscreen = documentId !== null && fullscreenTarget === target
+  const { currentScope, ready, canRead, includeVersions, scope, viewerKey, finalFocus, allowSelectionActions } =
+    useDocumentViewerAccess(organizationId, documentId, target, documentCompanyId)
+
   return (
     <Dialog
       open={documentId !== null}
@@ -158,9 +180,7 @@ export function DocumentViewerDialog({
         viewport={fullscreen ? "fullscreen" : undefined}
         className={fullscreen ? undefined : "h-[min(90dvh,56rem)]"}
         initialFocus={titleRef}
-        finalFocus={() =>
-          returnFocusRef.current?.isConnected ? returnFocusRef.current : true
-        }
+        finalFocus={finalFocus}
       >
         <ErpModalHeader>
           <DialogTitle ref={titleRef} tabIndex={-1}>
@@ -180,7 +200,7 @@ export function DocumentViewerDialog({
                   "Your workspace changed. Close this preview and reopen the file.",
               })}
             </p>
-          ) : !scopeReady || !permissionReady ? (
+          ) : !ready ? (
             <DialogSkeleton variant="document" className="min-h-0 overflow-hidden" />
           ) : !canRead ? (
             <p role="alert">
@@ -190,13 +210,11 @@ export function DocumentViewerDialog({
             </p>
           ) : documentId ? (
             <DocumentViewerBody
-              key={`${scopeKey}:${target}:${permissionRevision.current.revision}:${includeVersions}`}
+              key={viewerKey}
               documentId={documentId}
               initialVersionId={versionId}
               includeVersions={includeVersions}
-              allowSelectionActions={
-                companyId === null || companyId === activeCompanyId
-              }
+              allowSelectionActions={allowSelectionActions}
               fullscreen={fullscreen}
               onSelectionComplete={() => {
                 setFullscreenTarget(null)
@@ -206,7 +224,7 @@ export function DocumentViewerDialog({
                 setFullscreenTarget(next ? target : null)
               }
               recordHref={recordHref}
-              scope={{ organizationId, companyId }}
+              scope={scope}
             />
           ) : null}
         </ErpModalBody>
@@ -1059,7 +1077,7 @@ function CsvPreview({
   )
 }
 
-function FilePreview({
+export function FilePreview({
   preview,
   objectUrl,
   fileName,

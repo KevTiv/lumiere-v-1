@@ -253,8 +253,8 @@ export const documentAiInsightsTableConfig = (t: TFunction): EntityViewConfig =>
 
 export const documentsRecycleBinTableConfig = (t: TFunction): EntityViewConfig => ({
   id: "documents-recycle-bin-table",
-  title: "Recycle bin",
-  description: "Soft-deleted documents that can be restored.",
+  title: t("documents.archive.discarded"),
+  description: t("documents.archive.discardHint"),
   view: {
     mode: "table",
     // Deleted document names and filenames remain confidential.
@@ -270,7 +270,7 @@ export const documentsRecycleBinTableConfig = (t: TFunction): EntityViewConfig =
       { key: "deletedAt", label: "Deleted at", type: "date" },
       { key: "versionCount", label: t("documents.documents.columns.versionCount"), type: "number", align: "right" },
     ],
-    emptyMessage: "Recycle bin is empty",
+    emptyMessage: t("documents.archive.empty"),
   },
 })
 

@@ -34,7 +34,7 @@
     },
     {
       "path": "lumiere-codegen/c2-commit-coverage.json",
-      "sha256": "00eee0e6ead155a8480d41db089f4385243576606d78e1a3e125915f21130add"
+      "sha256": "b40d43f70863fb0701b352179f51e09928430f5ff93ea7d3dc8a2b96726cf89f"
     },
     {
       "path": "docs/evidence/cov-00a-operation-census.json",

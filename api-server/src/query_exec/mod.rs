@@ -56,8 +56,8 @@ pub use company_scope::{
 };
 use crm::filter_crm_company_rows;
 pub(crate) use documents::{
-    read_authoritative_document_metadata, read_document_versions, read_documents,
-    read_spreadsheet_document_rows, DocumentReadProjection,
+    publication_folders, read_authoritative_document_metadata, read_document_versions,
+    read_documents, read_spreadsheet_document_rows, DocumentReadProjection,
 };
 use documents::{read_document_templates, read_mail_templates};
 use hr::{maybe_log_hr_pii_read, read_direct_reports, read_employees, read_my_employee};

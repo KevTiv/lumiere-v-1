@@ -19,6 +19,10 @@ import {
   vi,
 } from "vitest"
 import { DocumentViewerDialog } from "../../../../web/components/document-viewer-dialog"
+import { DocumentVersionComparison } from "../../../../web/components/document-version-comparison"
+import { DocumentVersionRestore } from "../../../../web/components/document-version-restore"
+import type { DocumentRegistration, DocumentUploadReceipt } from "../../../../web/lib/document-upload-receipts"
+import { changedLines } from "../../../../web/lib/document-version-comparison"
 import { DocumentSelectionActionsContext } from "../../../../web/lib/document-selection-actions"
 
 type DocumentRow = {
@@ -740,5 +744,332 @@ describe("shared saved-file viewer", () => {
     await screen.findByRole("grid")
     fireEvent.click(screen.getByRole("button", { name: "Close" }))
     await waitFor(() => expect(document.activeElement).toBe(trigger))
+  })
+})
+
+describe("document version comparison", () => {
+  it("compares changed lines without shifting equal lines, including repeats and blank lines", () => {
+    expect(changedLines("One\r\nTwo\r\nOne", "One\n\nTwo\nOne")).toEqual([
+      { kind: "added", line: 2, text: "" },
+    ])
+    expect(changedLines("One\nTwo\nThree", "One\nOther\nThree")).toEqual([
+      { kind: "removed", line: 2, text: "Two" },
+      { kind: "added", line: 2, text: "Other" },
+    ])
+    expect(changedLines("One\nTwo", "One")).toEqual([
+      { kind: "removed", line: 2, text: "Two" },
+    ])
+    expect(changedLines("One\n", "One\r\n")).toEqual([])
+    expect(changedLines("line\n".repeat(1_000), "line")).toBeNull()
+    expect(changedLines("x".repeat(200_000), "line")).toBeNull()
+  })
+
+  it("requires both permissions before querying the two versions", async () => {
+    fixture.versionsAllowed = false
+    const { rerender } = render(<DocumentVersionComparison {...props} />)
+    expect(await screen.findByRole("alert")).toBeTruthy()
+    fixture.allowed = false
+    fixture.versionsAllowed = true
+    rerender(<DocumentVersionComparison {...props} />)
+    expect(screen.getByRole("alert")).toBeTruthy()
+    expect(fixture.fetcher).not.toHaveBeenCalled()
+  })
+
+  it("shows only changed CSV lines and uses fresh pinned reads for both versions", async () => {
+    Object.assign(fixture.versions[0]!, {
+      changes_description: "Updated order",
+      createdBy: "Maya",
+      createdAt: { __timestamp_micros_since_unix_epoch__: "1700000000000000" },
+    })
+    render(<DocumentVersionComparison {...props} />)
+    await screen.findByText("File contents changed.")
+    expect(screen.getByText("Updated order")).toBeTruthy()
+    expect(screen.getByText("Uploaded by Maya")).toBeTruthy()
+    expect(document.querySelector("time")?.dateTime).toBe(
+      "2023-11-14T22:13:20.000000Z",
+    )
+    expect(screen.getByText("Removed · line 2")).toBeTruthy()
+    expect(screen.getByText("Added · line 2")).toBeTruthy()
+    expect(screen.getByText("Tea,300")).toBeTruthy()
+    expect(screen.getByText("Coffee,1200")).toBeTruthy()
+    expect(screen.queryByText("Name,Amount")).toBeNull()
+    for (const version of fixture.versions) {
+      expect(screen.getByText(version.checksum)).toBeTruthy()
+      expect(fixture.fetcher).toHaveBeenCalledWith(
+        `${version.url}?sha256=${version.checksum}`,
+        expect.objectContaining({ cache: "no-store", credentials: "include" }),
+      )
+    }
+    expect(fixture.fetcher).toHaveBeenCalledTimes(4)
+  })
+
+  it("selects arbitrary permitted pairs and pins both IDs on revalidation", async () => {
+    const old = file("Name,Amount\nJuice,40\n")
+    const url = olderUrl + "-first"
+    fixture.files.set(url, { bytes: old.bytes, mime: old.mimetype })
+    fixture.versions[0]!.versionNumber = 3
+    fixture.versions[1]!.versionNumber = 2
+    fixture.versions.push({
+      ...fixture.versions[1]!,
+      ...old,
+      id: "9",
+      versionNumber: 1,
+      url,
+    })
+    render(<DocumentVersionComparison {...props} />)
+    await screen.findByText("Tea,300")
+    fireEvent.click(screen.getByRole("combobox", { name: "Earlier version" }))
+    fireEvent.click(await screen.findByRole("option", { name: "Version 1" }))
+    await screen.findByText("Juice,40")
+    expect(screen.queryByText("Tea,300")).toBeNull()
+    fireEvent.click(screen.getByRole("combobox", { name: "Later version" }))
+    fireEvent.click(await screen.findByRole("option", { name: "Version 2" }))
+    await screen.findByText("Tea,300")
+    expect(screen.queryByText("Coffee,1200")).toBeNull()
+    fixture.versions.pop()
+    fireEvent.focus(window)
+    await screen.findByRole("alert")
+    expect(screen.queryByText("Juice,40")).toBeNull()
+    expect(screen.queryByText("Tea,300")).toBeNull()
+    expect(blobRequests()).toHaveLength(6)
+  })
+
+  it("rejects unavailable, reversed, repeated and ambiguous versions before either byte read", async () => {
+    const { rerender } = render(
+      <DocumentVersionComparison {...props} beforeVersionId="404" />,
+    )
+    await screen.findByRole("alert")
+    rerender(
+      <DocumentVersionComparison
+        {...props}
+        beforeVersionId="11"
+        afterVersionId="10"
+      />,
+    )
+    await screen.findByRole("alert")
+    rerender(
+      <DocumentVersionComparison
+        {...props}
+        beforeVersionId="11"
+        afterVersionId="11"
+      />,
+    )
+    await screen.findByRole("alert")
+    fixture.versions[1]!.versionNumber = 2
+    rerender(<DocumentVersionComparison {...props} />)
+    await screen.findByRole("alert")
+    expect(blobRequests()).toHaveLength(0)
+  })
+
+  it("never substitutes a historical version when the requested current version is hidden", async () => {
+    fixture.versions.shift()
+    fixture.versions.push({
+      ...fixture.versions[0]!,
+      id: "12",
+      versionNumber: 2,
+    })
+    render(<DocumentVersionComparison {...props} beforeVersionId="10" />)
+    await screen.findByRole("alert")
+    expect(blobRequests()).toHaveLength(0)
+  })
+
+  it("clears both sides on workspace change and aborts their requests", async () => {
+    const { rerender } = render(<DocumentVersionComparison {...props} />)
+    await screen.findByText("Tea,300")
+    fixture.session.activeCompanyId = 4
+    rerender(<DocumentVersionComparison {...props} />)
+    expect(screen.getByRole("alert").textContent).toContain("workspace changed")
+    expect(screen.queryByText("Tea,300")).toBeNull()
+    expect(screen.queryByText("Coffee,1200")).toBeNull()
+    expect(blobRequests().every(([, options]) => options.signal.aborted)).toBe(
+      true,
+    )
+  })
+
+  it("hides both sides when one blob fails verification and retries with fresh access", async () => {
+    const stored = fixture.files.get(olderUrl)!
+    fixture.files.set(olderUrl, {
+      ...stored,
+      bytes: new Uint8Array(stored.bytes.length),
+    })
+    render(<DocumentVersionComparison {...props} />)
+    await screen.findByRole("alert")
+    expect(screen.queryByText(/Coffee/)).toBeNull()
+    fixture.files.set(olderUrl, stored)
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+    await screen.findByText("Coffee,1200")
+    fixture.fetcher.mockImplementation(async (url: string) =>
+      url.startsWith(olderUrl)
+        ? new Response("", { status: 403 })
+        : responseFor(url),
+    )
+    fireEvent.focus(window)
+    await screen.findByRole("alert")
+    expect(screen.queryByText("Coffee,1200")).toBeNull()
+    expect(blobRequests()).toHaveLength(6)
+  })
+
+  it("compares plain text literally and keeps identical content distinct from a renamed file", async () => {
+    setupFile("<b>Fee</b>\n500", "terms.txt", "text/plain")
+    const previous = file("<b>Fee</b>\n100", "terms-draft.txt", "text/plain")
+    fixture.versions.push({
+      ...fixture.versions[0]!,
+      ...previous,
+      id: "10",
+      versionNumber: 1,
+      isCurrent: false,
+      url: olderUrl,
+    })
+    fixture.files.set(olderUrl, {
+      bytes: previous.bytes,
+      mime: previous.mimetype,
+    })
+    render(<DocumentVersionComparison {...props} />)
+    await screen.findByText("File contents changed.")
+    expect(screen.getByText("100")).toBeTruthy()
+    expect(screen.getByText("500")).toBeTruthy()
+    expect(document.querySelector("b")).toBeNull()
+    fixture.versions[1]!.checksum = fixture.versions[0]!.checksum
+    fixture.files.set(olderUrl, fixture.files.get(currentUrl)!)
+    fireEvent.focus(window)
+    await screen.findByText("File contents are identical.")
+    expect(screen.queryByText("Added · line 2")).toBeNull()
+  })
+
+  it("renders two checksum-bound PDF previews and revokes both URLs when access is lost", async () => {
+    setupFile("new", "invoice.pdf", "application/pdf")
+    const previous = file("old", "old-invoice.pdf", "application/pdf")
+    fixture.versions.push({
+      ...fixture.versions[0]!,
+      ...previous,
+      id: "10",
+      versionNumber: 1,
+      isCurrent: false,
+      url: olderUrl,
+    })
+    fixture.files.set(olderUrl, {
+      bytes: previous.bytes,
+      mime: previous.mimetype,
+    })
+    const { rerender } = render(<DocumentVersionComparison {...props} />)
+    await waitFor(() =>
+      expect(screen.getAllByTestId("document-viewer-pdf")).toHaveLength(2),
+    )
+    fixture.versionsAllowed = false
+    rerender(<DocumentVersionComparison {...props} />)
+    expect(screen.queryByTestId("document-viewer-pdf")).toBeNull()
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2)
+  })
+
+  it("uses inspected Office previews pinned to each version and shows clipping notices", async () => {
+    const mime =
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    setupFile("new", "terms.docx", mime)
+    const previous = file("old", "old.docx", mime)
+    fixture.versions.push({
+      ...fixture.versions[0]!,
+      ...previous,
+      id: "10",
+      versionNumber: 1,
+      isCurrent: false,
+      url: olderUrl,
+    })
+    fixture.fetcher.mockImplementation(async (url: string) => {
+      if (!url.includes("preview=true")) return responseFor(url)
+      const version = fixture.versions.find((item) => url.startsWith(item.url))!
+      const params = new URL(url, "https://localhost").searchParams
+      expect(params.get("sha256")).toBe(version.checksum)
+      expect(params.get("versionId")).toBe(version.id)
+      expect(params.get("companyId")).toBe("3")
+      expect(params.get("documentId")).toBe("1")
+      return Response.json({
+        sourceSha256: version.checksum,
+        sourceSize: version.fileSize,
+        preview: {
+          kind: "docx",
+          blocks: [
+            {
+              kind: "paragraph",
+              text: version.isCurrent
+                ? "Payment in 60 days"
+                : "Payment in 30 days",
+            },
+          ],
+          truncated: !version.isCurrent,
+        },
+      })
+    })
+    render(<DocumentVersionComparison {...props} />)
+    await screen.findByText("Payment in 30 days")
+    expect(screen.getByText("Payment in 60 days")).toBeTruthy()
+    expect(screen.getByText(/Some content is omitted/)).toBeTruthy()
+    expect(blobRequests()).toHaveLength(2)
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
+})
+
+describe("restoring an earlier document", () => {
+  function restoreProps() {
+    const submit = vi.fn(async (file: File, registration: DocumentRegistration): Promise<DocumentUploadReceipt> => ({
+      submissionId: "a".repeat(32),
+      objectKey: "org-7/default/" + "b".repeat(32),
+      url: "/api/documents/blobs/object/7/default/" + "b".repeat(32),
+      fileName: file.name,
+      fileSize: String(file.size),
+      mimetype: file.type,
+      checksum: fixture.versions[1]!.checksum,
+      fileSaved: true,
+      bytesUploaded: true,
+      registration,
+      registrationState: "registered",
+      documentId: "1",
+      versionId: "12",
+      indexing: "queued",
+    }))
+    return {
+      organizationId: 7n,
+      companyId: 3n,
+      documentId: "1",
+      versionId: "10",
+      uploads: { canVersion: true, pending: false, assertCurrent: vi.fn(), submit },
+    }
+  }
+
+  it("asks for a reason before reading the file and submitting a fresh version", async () => {
+    const input = restoreProps()
+    render(<DocumentVersionRestore {...input} />)
+    fireEvent.click(screen.getByRole("button", { name: "Restore as new version" }))
+    const reason = await screen.findByLabelText("Reason for restoring")
+    expect(screen.getByText(/Copy older.csv from version 1/)).toBeTruthy()
+    const save = screen.getByRole("button", { name: "Save new version" })
+    expect(save.hasAttribute("disabled")).toBe(true)
+    expect(blobRequests()).toHaveLength(0)
+    fireEvent.change(reason, { target: { value: "Approved by purchasing" } })
+    fireEvent.click(save)
+    await screen.findByText("The earlier file was saved as a new version.")
+    expect(blobRequests()[0]?.[0]).toBe(olderUrl + "?sha256=" + fixture.versions[1]!.checksum)
+    expect(input.uploads.submit).toHaveBeenCalledTimes(1)
+    expect(input.uploads.submit).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "older.csv", type: "text/csv" }),
+      expect.objectContaining({
+        versionDocumentId: "1",
+        restoreFromVersionId: "10",
+        restoreBaseVersionId: "11",
+        changesDescription: "Restored version 1 — Approved by purchasing",
+      }),
+      "default",
+    )
+  })
+
+  it("removes the confirmation and its contents when version access is revoked", async () => {
+    const input = restoreProps()
+    const view = render(<DocumentVersionRestore {...input} />)
+    fireEvent.click(screen.getByRole("button", { name: "Restore as new version" }))
+    await screen.findByLabelText("Reason for restoring")
+    fixture.versionsAllowed = false
+    view.rerender(<DocumentVersionRestore {...input} />)
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(screen.queryByText("Restore as new version")).toBeNull()
+    expect(input.uploads.submit).not.toHaveBeenCalled()
   })
 })

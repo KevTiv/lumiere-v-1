@@ -1,4 +1,5 @@
 import { decodeQueryListResponse } from "@lumiere/api-client"
+import { stbTimestampToExactIso } from "@lumiere/erp-shared/stb-timestamp"
 import { CSV_IMPORT_LIMITS } from "@lumiere/erp-shared/csv-import-safety"
 import {
   DOCX_DOCUMENT_MIME,
@@ -72,6 +73,9 @@ export type DocumentViewerSource = {
   documentId: string
   versionId?: string
   versionNumber?: number
+  createdBy?: string
+  createdAt?: string
+  changesDescription?: string
   fileName: string
   mimeType: string
   size: number
@@ -270,7 +274,15 @@ export function resolveDocumentViewerManifest(options: {
     ) {
       throw new DocumentViewerError("integrity")
     }
-    choices.push({ ...bytes, versionId: version, versionNumber, isCurrent })
+    choices.push({
+      ...bytes,
+      versionId: version,
+      versionNumber,
+      isCurrent,
+      createdBy: text(field(row, "createdBy", "created_by")),
+      createdAt: stbTimestampToExactIso(field(row, "createdAt", "created_at")) ?? undefined,
+      changesDescription: text(field(row, "changesDescription", "changes_description")),
+    })
   }
   choices.sort((a, b) => (b.versionNumber ?? 0) - (a.versionNumber ?? 0))
   const selected =
@@ -690,7 +702,7 @@ export function parseDocumentCsv(value: string): {
   return scanDocumentCsv(value.replace(/^\uFEFF/, ""), ",")
 }
 
-function decodeDocumentCsv(
+export function decodeDocumentCsv(
   bytes: Uint8Array,
   selected?: DocumentCsvOptions["encoding"],
 ) {
