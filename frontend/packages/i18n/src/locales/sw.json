@@ -255,7 +255,8 @@
       "lines": "Safu za oda",
       "trial-balance": "Mizania ya majaribio",
       "scheduled-reports": "Ripoti zilizopangwa"
-    }
+    },
+    "basisLabel": "Msingi wa hesabu"
   },
   "commandPalette": {
     "recent": {
@@ -305,7 +306,10 @@
     "closeNavigation": "Funga urambazaji",
     "expandNavigation": "Panua urambazaji",
     "collapseNavigation": "Bana urambazaji",
-    "search": "Tafuta moduli na rekodi"
+    "search": "Tafuta moduli na rekodi",
+    "nextRecord": "Rekodi inayofuata",
+    "previousRecord": "Rekodi iliyotangulia",
+    "recordPager": "Kurasa za rekodi"
   },
   "common": {
     "clearSearch": "Futa utafutaji",
@@ -562,7 +566,9 @@
       },
       "groupBy": "Panga kwa makundi kwa",
       "records": "Rekodi",
-      "showFullValue": "Onyesha thamani kamili"
+      "showFullValue": "Onyesha thamani kamili",
+      "bulkActions": "Vitendo vya pamoja",
+      "clearAll": "Futa zote"
     },
     "retry": "Jaribu tena",
     "recordsDenied": "Huna ruhusa ya kufikia rekodi hizi.",
@@ -677,7 +683,19 @@
       "last30Days": "Siku 30 zilizopita",
       "last90Days": "Siku 90 zilizopita",
       "last180Days": "Siku 180 zilizopita",
-      "yearToDate": "Kuanzia mwanzo wa mwaka hadi leo"
+      "yearToDate": "Kuanzia mwanzo wa mwaka hadi leo",
+      "calendarGroup": "Kalenda",
+      "compare": "Linganisha",
+      "compareHint": "Linganisha na kipindi kilichopita",
+      "compareUnavailable": "Chagua kipindi chenye tarehe za kuanza na kumalizika ili kulinganisha",
+      "emptyPeriodDescription": "Kuna rekodi {{count}} nje ya kipindi cha {{from}} hadi {{through}}.",
+      "emptyPeriodTitle": "Hakuna rekodi katika kipindi hiki",
+      "historicalIndicator": "Unaangalia kipindi kilichopita",
+      "nextWindow": "Kipindi kinachofuata (])",
+      "previousPeriod": "Kipindi kilichopita",
+      "previousWindow": "Kipindi kilichopita ([)",
+      "rollingGroup": "Vipindi vinavyosogea",
+      "showAllTime": "Onyesha vipindi vyote"
     },
     "assistantForm": {
       "title": "Andaa kwa AI",
@@ -688,10 +706,19 @@
       "apply": "Tumia mapendekezo"
     },
     "listToolbar": {
-      "viewSettings": "Mipangilio ya mwonekano"
+      "viewSettings": "Mipangilio ya mwonekano",
+      "scrollLeft": "Sogeza vichujio kushoto",
+      "scrollRight": "Sogeza vichujio kulia"
     },
     "restore": "Rejesha",
-    "previous": "Iliyotangulia"
+    "previous": "Iliyotangulia",
+    "all": "Zote",
+    "related": "Vinavyohusiana",
+    "currency": "Sarafu",
+    "open": "Fungua",
+    "status": "Hali",
+    "summary": "Muhtasari",
+    "viewAll": "Tazama zote"
   },
   "navigation": {
     "overview": "Muhtasari",
@@ -963,7 +990,8 @@
         "paid": "Imelipwa",
         "partial": "Sehemu",
         "unpaid": "Haijalipwa"
-      }
+      },
+      "summary": "Muhtasari wa hati"
     },
     "bills": {
       "title": "Ankara za wasambazaji (madeni)",
@@ -3005,7 +3033,8 @@
         "rfq": "Ombi la bei",
         "toApprove": "Inasubiri kuidhinishwa"
       },
-      "moreActions": "Zaidi"
+      "moreActions": "Zaidi",
+      "summary": "Muhtasari wa agizo"
     },
     "requisition": {
       "addLine": {
@@ -3110,7 +3139,8 @@
         "product": "Bidhaa",
         "quantity": "Kiasi",
         "subtotal": "Jumla ndogo"
-      }
+      },
+      "summary": "Muhtasari wa agizo"
     },
     "dashboard": {
       "widgets": {
@@ -3144,7 +3174,9 @@
         "deliveryCount": "Uwasilishaji",
         "deliverySummary": "Uwasilishaji",
         "paymentSummary": "Malipo",
-        "partnerName": "Mteja"
+        "partnerName": "Mteja",
+        "commitmentDate": "Tarehe ya uwasilishaji",
+        "validityDate": "Halali hadi"
       },
       "cashSummary": {
         "invoice": {
@@ -3553,7 +3585,9 @@
       "delete": "Futa",
       "closeAria": "Funga",
       "open": "Wazi",
-      "moreActions": "Zaidi"
+      "moreActions": "Zaidi",
+      "summary": "Muhtasari wa tukio",
+      "timezone": "Saa za eneo"
     },
     "page": {
       "discussion": "Majadiliano"
@@ -3732,7 +3766,9 @@
       "refSystem": "Mfumo",
       "signatureCompleted": "Imekamilika",
       "signatureStatus": "Hali",
-      "signatureProvider": "Mtoa huduma"
+      "signatureProvider": "Mtoa huduma",
+      "size": "Ukubwa",
+      "summary": "Maelezo ya faili"
     },
     "knowledgeActions": {
       "done": "{{action}} imekamilika",
@@ -4138,7 +4174,9 @@
     "page": {
       "attachments": "Viambatisho",
       "discussion": "Majadiliano",
-      "moreActions": "Zaidi"
+      "moreActions": "Zaidi",
+      "summary": "Muhtasari wa usajili",
+      "unpaidInvoices": "Ankara ambazo hazijalipwa"
     },
     "paymentIntent": {
       "amount": "Kiasi cha fedha",
@@ -4414,7 +4452,8 @@
     },
     "operationsTab": "Shughuli",
     "page": {
-      "discussion": "Majadiliano"
+      "discussion": "Majadiliano",
+      "summary": "Muhtasari wa ripoti"
     }
   },
   "messages": {
@@ -4477,7 +4516,10 @@
       "title": "Arifa zangu"
     },
     "page": {
-      "openReply": "Wazi"
+      "openReply": "Wazi",
+      "author": "Mwandishi",
+      "summary": "Maelezo ya ujumbe",
+      "type": "Aina"
     }
   },
   "tasks": {
@@ -5490,6 +5532,9 @@
     },
     "byRecord": {
       "invalidVariantId": "Weka kitambulisho halali cha aina ya bidhaa."
+    },
+    "transfers": {
+      "summary": "Muhtasari wa uhamisho"
     }
   },
   "farmBatches": {
@@ -5712,6 +5757,41 @@
         "idle": "Halitumiki kwa sasa",
         "maintenance": "Linafanyiwa matengenezo",
         "offline": "Nje ya mtandao"
+      }
+    },
+    "page": {
+      "summary": "Muhtasari wa gari"
+    }
+  },
+  "manufacturing": {
+    "manufacturingOrders": {
+      "columns": {
+        "product": "Bidhaa"
+      }
+    },
+    "page": {
+      "deadline": "Tarehe ya mwisho",
+      "origin": "Chanzo",
+      "plannedQty": "Kiasi kilichopangwa",
+      "remainingQty": "Iliyobaki",
+      "scheduledStart": "Mwanzo uliopangwa"
+    }
+  },
+  "projects": {
+    "page": {
+      "allocatedHours": "Saa zilizotengwa",
+      "allProjects": "Miradi yote",
+      "archivedBadge": "Imehifadhiwa",
+      "billType": "Utozaji",
+      "endDate": "Tarehe ya mwisho",
+      "hoursLogged": "Saa zilizorekodiwa",
+      "startDate": "Tarehe ya kuanza",
+      "state": "Hali"
+    },
+    "projects": {
+      "columns": {
+        "partner": "Mteja",
+        "pricelist": "Orodha ya bei"
       }
     }
   }

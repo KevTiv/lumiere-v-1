@@ -267,7 +267,8 @@
       "lines": "Imirongo ya komande",
       "trial-balance": "Igereranya ry’imibare ya konti",
       "scheduled-reports": "Raporo zateganyijwe"
-    }
+    },
+    "basisLabel": "Ishingiro ry’ibarura"
   },
   "commandPalette": {
     "recent": {
@@ -317,7 +318,10 @@
     "closeNavigation": "Funga inzira",
     "expandNavigation": "Agura inzira",
     "collapseNavigation": "Gabanya inzira",
-    "search": "Shakisha ibice n’inyandiko"
+    "search": "Shakisha ibice n’inyandiko",
+    "nextRecord": "Inyandiko ikurikira",
+    "previousRecord": "Inyandiko ibanza",
+    "recordPager": "Guhinduranya impapuro z’inyandiko"
   },
   "common": {
     "clearSearch": "Siba ibyo washakishije",
@@ -574,7 +578,9 @@
       },
       "groupBy": "Gushyira mu matsinda hakurikijwe",
       "records": "Ibyanditswe",
-      "showFullValue": "Erekana agaciro kose"
+      "showFullValue": "Erekana agaciro kose",
+      "bulkActions": "Ibikorwa rusange",
+      "clearAll": "Siba byose"
     },
     "retry": "Ongera ugerageze",
     "recordsDenied": "Ntiwemerewe kureba izi nyandiko.",
@@ -689,7 +695,19 @@
       "last30Days": "Iminsi 30 iheruka",
       "last90Days": "Iminsi 90 iheruka",
       "last180Days": "Iminsi 180 iheruka",
-      "yearToDate": "Kuva umwaka utangiye kugeza uyu munsi"
+      "yearToDate": "Kuva umwaka utangiye kugeza uyu munsi",
+      "calendarGroup": "Kalendari",
+      "compare": "Gereranya",
+      "compareHint": "Gereranya n’igihe cyabanje",
+      "compareUnavailable": "Hitamo igihe gifite itariki yo gutangira n’iyo kurangira kugira ngo ugereranye",
+      "emptyPeriodDescription": "Hari inyandiko {{count}} zitari mu gihe kuva ku wa {{from}} kugeza ku wa {{through}}.",
+      "emptyPeriodTitle": "Nta nyandiko ziri muri iki gihe",
+      "historicalIndicator": "Urareba igihe cyabanje",
+      "nextWindow": "Igihe gikurikira (])",
+      "previousPeriod": "Igihe cyabanje",
+      "previousWindow": "Igihe cyabanje ([)",
+      "rollingGroup": "Ibihe bihinduka",
+      "showAllTime": "Erekana ibihe byose"
     },
     "assistantForm": {
       "title": "Tegura ukoresheje AI",
@@ -700,10 +718,19 @@
       "apply": "Koresha ibyifuzo"
     },
     "listToolbar": {
-      "viewSettings": "Igenamiterere ry’uko bigaragara"
+      "viewSettings": "Igenamiterere ry’uko bigaragara",
+      "scrollLeft": "Hindurira muyunguruzi ibumoso",
+      "scrollRight": "Hindurira muyunguruzi iburyo"
     },
     "restore": "Garura",
-    "previous": "Ibanje"
+    "previous": "Ibanje",
+    "all": "Byose",
+    "related": "Ibifitanye isano",
+    "currency": "Ifaranga",
+    "open": "Fungura",
+    "status": "Imimerere",
+    "summary": "Incamake",
+    "viewAll": "Reba byose"
   },
   "navigation": {
     "overview": "Incamake",
@@ -975,7 +1002,8 @@
         "paid": "Byishyuwe",
         "partial": "Igice",
         "unpaid": "Ntibyishyuwe"
-      }
+      },
+      "summary": "Incamake y’inyandiko"
     },
     "bills": {
       "title": "Fagitire z’abatanga ibicuruzwa (amadeni)",
@@ -3017,7 +3045,8 @@
         "rfq": "Gusaba ibiciro",
         "toApprove": "Bitegereje kwemezwa"
       },
-      "moreActions": "Ibindi"
+      "moreActions": "Ibindi",
+      "summary": "Incamake ya komande"
     },
     "requisition": {
       "addLine": {
@@ -3122,7 +3151,8 @@
         "product": "Igicuruzwa",
         "quantity": "Ingano",
         "subtotal": "Igiteranyo gito"
-      }
+      },
+      "summary": "Incamake ya komande"
     },
     "dashboard": {
       "widgets": {
@@ -3156,7 +3186,9 @@
         "deliveryCount": "Ibyagejejwe ku bakiriya",
         "deliverySummary": "Kugeza ku mukiriya",
         "paymentSummary": "Ubwishyu",
-        "partnerName": "Umukiriya"
+        "partnerName": "Umukiriya",
+        "commitmentDate": "Itariki yo kugeza ibicuruzwa",
+        "validityDate": "Bifite agaciro kugeza ku wa"
       },
       "cashSummary": {
         "invoice": {
@@ -3565,7 +3597,9 @@
       "delete": "Siba",
       "closeAria": "Funga",
       "open": "Birafunguye",
-      "moreActions": "Ibindi"
+      "moreActions": "Ibindi",
+      "summary": "Incamake y’igikorwa",
+      "timezone": "Akarere k’igihe"
     },
     "page": {
       "discussion": "Ikiganiro"
@@ -3744,7 +3778,9 @@
       "refSystem": "Sisitemu",
       "signatureCompleted": "Byarangiye",
       "signatureStatus": "Uko bihagaze",
-      "signatureProvider": "Utanga serivisi"
+      "signatureProvider": "Utanga serivisi",
+      "size": "Ingano",
+      "summary": "Ibisobanuro bya dosiye"
     },
     "knowledgeActions": {
       "done": "{{action}} byarangiye",
@@ -4150,7 +4186,9 @@
     "page": {
       "attachments": "Inyandiko zometseho",
       "discussion": "Ikiganiro",
-      "moreActions": "Ibindi"
+      "moreActions": "Ibindi",
+      "summary": "Incamake y’ifatabuguzi",
+      "unpaidInvoices": "Fagitire zitarishyurwa"
     },
     "paymentIntent": {
       "amount": "Amafaranga",
@@ -4426,7 +4464,8 @@
     },
     "operationsTab": "Ibikorwa",
     "page": {
-      "discussion": "Ikiganiro"
+      "discussion": "Ikiganiro",
+      "summary": "Incamake ya raporo"
     }
   },
   "messages": {
@@ -4489,7 +4528,10 @@
       "title": "Imenyesha ryanjye"
     },
     "page": {
-      "openReply": "Birafunguye"
+      "openReply": "Birafunguye",
+      "author": "Umwanditsi",
+      "summary": "Ibisobanuro by’ubutumwa",
+      "type": "Ubwoko"
     }
   },
   "tasks": {
@@ -5605,6 +5647,9 @@
     },
     "byRecord": {
       "invalidVariantId": "Andika ikiranga ubwoko bw’igicuruzwa cyemewe."
+    },
+    "transfers": {
+      "summary": "Incamake y’ihererekanya"
     }
   },
   "farmBatches": {
@@ -5827,6 +5872,41 @@
         "idle": "Gihagaze",
         "maintenance": "Kiri gusanwa",
         "offline": "Nta murandasi"
+      }
+    },
+    "page": {
+      "summary": "Incamake y’ikinyabiziga"
+    }
+  },
+  "manufacturing": {
+    "manufacturingOrders": {
+      "columns": {
+        "product": "Igicuruzwa"
+      }
+    },
+    "page": {
+      "deadline": "Igihe ntarengwa",
+      "origin": "Inkomoko",
+      "plannedQty": "Ingano iteganyijwe",
+      "remainingQty": "Ibisigaye",
+      "scheduledStart": "Intangiriro iteganyijwe"
+    }
+  },
+  "projects": {
+    "page": {
+      "allocatedHours": "Amasaha yagenewe",
+      "allProjects": "Imishinga yose",
+      "archivedBadge": "Byashyizwe mu bubiko",
+      "billType": "Kwishyuza",
+      "endDate": "Itariki yo kurangiza",
+      "hoursLogged": "Amasaha yanditswe",
+      "startDate": "Itariki yo gutangira",
+      "state": "Imimerere"
+    },
+    "projects": {
+      "columns": {
+        "partner": "Umukiriya",
+        "pricelist": "Urutonde rw’ibiciro"
       }
     }
   }

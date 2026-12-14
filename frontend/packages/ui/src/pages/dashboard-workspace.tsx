@@ -82,6 +82,16 @@ function MobileCompanySwitcher() {
   return isMobile && !openMobile ? <div className="max-w-32 min-w-0"><CompanySwitcher className="h-8 max-w-full py-1" /></div> : null
 }
 
+function MobileAccountMenu() {
+  const { isMobile } = useSidebar()
+  const account = useWorkspaceAccount()
+  return isMobile && account ? (
+    <div className="w-11 shrink-0">
+      <WorkspaceAccountMenu {...account} collapsed />
+    </div>
+  ) : null
+}
+
 export interface DashboardAccountProps {
   userProfile?: { name?: string | null; firstName?: string | null; lastName?: string | null; email?: string | null }
   onSignOut?: () => void | Promise<void>
@@ -114,7 +124,7 @@ export function WorkspaceAccountMenu({
 }) {
   const { theme, setTheme, density, setDensity } = useTheme()
   const { t } = useTranslation()
-  const { open, setOpen, setOpenMobile } = useSidebar()
+  const { open, setOpen, setOpenMobile, isMobile } = useSidebar()
   const { currentUser, roles, checkPermission } = useRBAC()
   const [signingOut, setSigningOut] = useState(false)
   const userLabel = accountUserLabel(userProfile) || currentUser?.name?.trim() || t("nav.signedIn")
@@ -144,7 +154,7 @@ export function WorkspaceAccountMenu({
             title={collapsed ? userLabel : undefined}
             className={cn(
               "flex w-full items-center gap-2.5 rounded-md px-1 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted",
-              collapsed ? "h-10 justify-center px-0" : "h-11",
+              collapsed ? "h-10 justify-center px-0 pointer-coarse:h-11" : "h-11",
             )}
           />
         }
@@ -166,7 +176,7 @@ export function WorkspaceAccountMenu({
           </>
         ) : null}
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" sideOffset={6} className="w-[268px] gap-0 p-1">
+      <PopoverContent side={isMobile ? "bottom" : "top"} align={isMobile ? "end" : "start"} sideOffset={6} className="w-[268px] gap-0 p-1">
         <div className="flex min-w-0 items-center gap-2.5 px-2 py-2" data-testid="workspace-user">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
             {accountUserInitials(userLabel)}
@@ -397,8 +407,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
     <DashboardWorkspaceContext value={true}>
       <WorkspaceAccountContext value={{ userProfile, onSignOut, contentWidth: width, onContentWidthChange: handleWidthChange }}>
       <SidebarProvider ref={shell} resizable open={collapseNavigation ? false : sidebarOpen} onOpenChange={setSidebarOpen}
-        className="h-svh min-h-0 overflow-hidden bg-sidebar text-foreground"
-        style={{ "--sidebar-width-icon": "3.75rem" } as React.CSSProperties}>
+        className="h-svh min-h-0 overflow-hidden bg-sidebar text-foreground">
         <div data-testid="erp-workspace-stack" className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden bg-sidebar [&_[data-slot=sidebar-container]]:absolute [&_[data-slot=sidebar-container]]:h-full">
           {typeof sidebar === "function" ? sidebar(collapseNavigation) : sidebar}
           <SidebarInset className="group/workspace min-h-0 min-w-0 overflow-auto scroll-smooth bg-background [--workspace-header-height:3.25rem] md:border-l md:border-divider">
@@ -418,6 +427,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
                 </Button>
                 {headerTools}
                 {notifications}
+                <MobileAccountMenu />
               </div>
             </header>
             <HeaderTrailingProvider value={null}>
