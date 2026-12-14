@@ -278,6 +278,24 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
         &["is_outdated", "product_variant_id"],
     ),
     ("stock-locations", "StockLocation", &["scrap_location"]),
+    // Match the request marker and exact scope before advancing the count wizard.
+    (
+        "stock-cycle-counts",
+        "StockCycleCount",
+        &[
+            "product_ids",
+            "product_category_ids",
+            "count_by",
+            "frequency",
+            "last_count_date",
+            "next_count_date",
+            "tolerance_percentage",
+            "tolerance_value",
+            "user_id",
+            "team_id",
+            "metadata",
+        ],
+    ),
     (
         "stock-pickings",
         "StockPicking",
@@ -1558,6 +1576,25 @@ mod tests {
         for (resource, required) in [
             ("warehouses", &["wh_qc_stock_loc_id", "resupply_wh_ids"][..]),
             ("stock-locations", &["usage", "scrap_location", "active"]),
+            (
+                "stock-cycle-counts",
+                &[
+                    "name",
+                    "state",
+                    "location_id",
+                    "product_ids",
+                    "product_category_ids",
+                    "count_by",
+                    "frequency",
+                    "last_count_date",
+                    "next_count_date",
+                    "tolerance_percentage",
+                    "tolerance_value",
+                    "user_id",
+                    "team_id",
+                    "metadata",
+                ],
+            ),
             (
                 "stock-quants",
                 &[
