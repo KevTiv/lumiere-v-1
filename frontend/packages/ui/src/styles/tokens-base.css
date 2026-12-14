@@ -80,7 +80,7 @@
 
 @media screen {
   :root:where([data-density="compact"]) {
-    --control-height: 1.75rem;
+    --control-height: 2rem;
     --control-height-sm: 1.75rem;
     --control-radius: 0.375rem;
     --control-padding-y: 0.25rem;
