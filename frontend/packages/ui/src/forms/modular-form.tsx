@@ -492,7 +492,6 @@ export function ModularForm({
         toast.warning(t("common.formSubmit.noHandler"))
       }
     } catch (error) {
-      console.error("Form submission error:", error)
       const message =
         error instanceof Error && error.message.trim() !== ""
           ? error.message

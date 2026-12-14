@@ -42,7 +42,7 @@ interface DashboardSidebarProps {
 export function DashboardSidebar(props: DashboardSidebarProps) {
   const inWorkspace = useContext(DashboardWorkspaceContext)
   return inWorkspace ? <DashboardSidebarContent {...props} /> : (
-    <SidebarProvider resizable defaultOpen={!props.forceCollapsed} style={{ "--sidebar-width-icon": "3.75rem" } as React.CSSProperties}><DashboardSidebarContent {...props} /></SidebarProvider>
+    <SidebarProvider resizable defaultOpen={!props.forceCollapsed}><DashboardSidebarContent {...props} /></SidebarProvider>
   )
 }
 
@@ -281,7 +281,7 @@ function DashboardSidebarContent({
           </button>
         )}
 
-        {account ? (
+        {account && !isMobile ? (
           <WorkspaceAccountMenu
             userProfile={account.userProfile}
             onSignOut={account.onSignOut}

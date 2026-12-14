@@ -2479,7 +2479,7 @@ function PurchasingClientLoaded({
           t,
           now: new Date(),
           locale: financialLocale,
-          currencyCodeById: currencyCodeMap(currencies as Record<string, unknown>[]),
+          currencyCodeById: currencyCodeMap(currencies),
         }),
         loading: ordersLoading,
       },

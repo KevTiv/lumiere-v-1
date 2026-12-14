@@ -126,13 +126,19 @@ export function ListToolbarFields({
     <div className="@container/list-fields min-w-0">
       <div
         data-slot="list-toolbar-fields"
-        className="flex min-w-0 flex-wrap items-center gap-2 @min-[40rem]/list-fields:flex-nowrap"
+        className={cn(
+          "grid min-w-0 items-center gap-2 @min-[40rem]/list-fields:flex",
+          filterCount ? "grid-cols-2" : "grid-cols-[minmax(0,1fr)_auto]",
+        )}
       >
-        {leading ? <ListToolbarScrollStrip>{leading}</ListToolbarScrollStrip> : null}
+        {leading ? <ListToolbarScrollStrip className="col-span-full">{leading}</ListToolbarScrollStrip> : null}
         {search ? (
           <div
             data-slot="list-toolbar-search"
-            className="min-w-[11rem] flex-1 basis-48 @min-[40rem]/list-fields:min-w-[9rem] @min-[40rem]/list-fields:max-w-[14rem] @min-[54rem]/list-fields:max-w-xs"
+            className={cn(
+              "min-w-0 flex-1 basis-48 @min-[40rem]/list-fields:min-w-[9rem] @min-[40rem]/list-fields:max-w-[14rem] @min-[54rem]/list-fields:max-w-xs",
+              (filterCount > 0 || !settings) && "col-span-full",
+            )}
           >
             {search}
           </div>
@@ -140,12 +146,12 @@ export function ListToolbarFields({
         {filterCount > 0 ? (
           <div
             data-slot="list-toolbar-filters"
-            className="flex min-w-0 flex-1 flex-wrap items-center gap-2 @min-[40rem]/list-fields:flex-nowrap @min-[40rem]/list-fields:overflow-x-auto ui-no-scrollbar"
+            className="contents min-w-0 flex-1 items-center gap-2 @min-[40rem]/list-fields:flex @min-[40rem]/list-fields:overflow-x-auto ui-no-scrollbar"
           >
             {children}
           </div>
         ) : null}
-        {settings ? <div className="ml-auto shrink-0">{settings}</div> : null}
+        {settings ? <div className="col-start-2 ml-auto shrink-0">{settings}</div> : null}
       </div>
     </div>
   )
