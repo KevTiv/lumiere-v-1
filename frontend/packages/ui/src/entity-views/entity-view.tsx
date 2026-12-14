@@ -585,7 +585,7 @@ export function EntityView({
     const description = sameTitle && config.description === moduleHeading?.description ? undefined : config.description
     return (
       <div className={cn("space-y-(--section-gap)", className)}>
-        {title || description || headerAction ? (
+        {title || description || headerControls ? (
           <div className="flex flex-wrap items-end justify-between gap-2">
             {title || description ? (
               <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
@@ -593,7 +593,7 @@ export function EntityView({
                 {description && <p className="text-sm text-muted-foreground">{description}</p>}
               </div>
             ) : null}
-            {headerAction ? <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">{headerAction}</div> : null}
+            {headerControls}
           </div>
         ) : null}
         {content}
