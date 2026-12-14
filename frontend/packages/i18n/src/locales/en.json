@@ -20237,6 +20237,18 @@
       "lateDeliveries": {
         "label": "Late deliveries",
         "aliases": "late deliveries|overdue dispatches"
+      },
+      "reviewApproval": {
+        "label": "Review approval",
+        "aliases": "review approval|approval request"
+      },
+      "importJob": {
+        "label": "Open import job",
+        "aliases": "import job|open import job"
+      },
+      "reviewProposal": {
+        "label": "Review proposal",
+        "aliases": "review proposal|open proposal"
       }
     },
     "recent": {
@@ -20263,7 +20275,37 @@
     "placeholder": "Search modules, actions and records...",
     "records": {
       "loading": "Searching records...",
-      "failed": "Some records could not be searched. Try again."
+      "failed": "Some records could not be searched. Try again.",
+      "actions": {
+        "service": {
+          "label": "Service history",
+          "aliases": "service|vehicle service|service history"
+        },
+        "inspect": {
+          "label": "Inspections",
+          "aliases": "inspect|vehicle inspections"
+        },
+        "timeEntries": {
+          "label": "Time entries",
+          "aliases": "time entries|project timesheets"
+        },
+        "quality": {
+          "label": "Manufacturing quality",
+          "aliases": "quality check|check quality"
+        },
+        "closeSession": {
+          "label": "Session review",
+          "aliases": "close|close session|close register"
+        },
+        "reschedule": {
+          "label": "Review event",
+          "aliases": "reschedule|reschedule event"
+        },
+        "versions": {
+          "label": "Version history",
+          "aliases": "versions|document versions"
+        }
+      }
     },
     "workspaces": {
       "heading": "Go to workspace",
@@ -20278,6 +20320,24 @@
       "productCategories": "Product categories",
       "subscriptionBilling": "Subscription billing",
       "documentTemplates": "Document templates"
+    },
+    "addons": {
+      "weighIn": {
+        "label": "Record weigh-in",
+        "aliases": "weigh flock|weigh batch|weigh-in|weigh in"
+      },
+      "flockCosts": {
+        "label": "Open flock costs",
+        "aliases": "flock costs|batch costs"
+      },
+      "creditHold": {
+        "label": "Review credit hold",
+        "aliases": "credit hold|credit block"
+      },
+      "delivery": {
+        "label": "Review delivery exception",
+        "aliases": "delivery exception|delivery issue"
+      }
     }
   },
   "recordHeader": {

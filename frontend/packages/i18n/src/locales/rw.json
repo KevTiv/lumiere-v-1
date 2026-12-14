@@ -647,6 +647,18 @@
       "lateDeliveries": {
         "label": "Ibicuruzwa byatinze kugera",
         "aliases": "ibicuruzwa byatinze kugera|imizigo yatinze koherezwa"
+      },
+      "reviewApproval": {
+        "label": "Suzuma ubusabe bwo kwemeza",
+        "aliases": "suzuma ubusabe|ubusabe bwo kwemeza"
+      },
+      "importJob": {
+        "label": "Fungura igikorwa cyo kwinjiza amakuru",
+        "aliases": "igikorwa cyo kwinjiza amakuru|fungura igikorwa cyo kwinjiza amakuru"
+      },
+      "reviewProposal": {
+        "label": "Suzuma icyifuzo",
+        "aliases": "suzuma icyifuzo|fungura icyifuzo"
       }
     },
     "recent": {
@@ -669,6 +681,56 @@
       "darkMode": "Hindura ujye ku mwijima",
       "comfortableDensity": "Erekana imirongo isanzuye",
       "compactDensity": "Erekana imirongo yegeranye"
+    },
+    "records": {
+      "actions": {
+        "service": {
+          "label": "Amateka y’isana",
+          "aliases": "isana|isana ry’imodoka|amateka y’isana|sana"
+        },
+        "inspect": {
+          "label": "Igenzura",
+          "aliases": "genzura|igenzura ry’ibinyabiziga"
+        },
+        "timeEntries": {
+          "label": "Amasaha yanditswe",
+          "aliases": "amasaha yanditswe|amasaha y’umushinga"
+        },
+        "quality": {
+          "label": "Ubuziranenge bw’umusaruro",
+          "aliases": "igenzura ry’ubuziranenge|genzura ubuziranenge"
+        },
+        "closeSession": {
+          "label": "Isuzuma ry’igihe cy’akazi ku isanduku",
+          "aliases": "funga|soza igihe cy’akazi|funga isanduku"
+        },
+        "reschedule": {
+          "label": "Suzuma igikorwa",
+          "aliases": "hindura igihe|hindura igihe cy’igikorwa"
+        },
+        "versions": {
+          "label": "Amateka ya verisiyo",
+          "aliases": "verisiyo|verisiyo z’inyandiko"
+        }
+      }
+    },
+    "addons": {
+      "weighIn": {
+        "label": "Andika uburemere",
+        "aliases": "pima amatungo|pima itsinda|gupima uburemere|pima uburemere"
+      },
+      "flockCosts": {
+        "label": "Reba ikiguzi cy’itsinda ry’amatungo",
+        "aliases": "ikiguzi cy’amatungo|ikiguzi cy’itsinda"
+      },
+      "creditHold": {
+        "label": "Suzuma ihagarikwa ry’inguzanyo",
+        "aliases": "inguzanyo yahagaritswe|ihagarikwa ry’inguzanyo"
+      },
+      "delivery": {
+        "label": "Suzuma ikibazo cyo kugeza ibicuruzwa",
+        "aliases": "ikibazo cyo kugeza ibicuruzwa|ikibazo cy’itangwa ry’ibicuruzwa"
+      }
     }
   },
   "workspaceShell": {

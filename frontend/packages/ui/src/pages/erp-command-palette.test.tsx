@@ -66,7 +66,7 @@ vi.mock("../lib/navigation-catalog", () => ({
         { surfaceId: "inventory", label: "Inventory", href: "/inventory", icon: () => null, resource: "module:inventory" },
         { surfaceId: "fleet", label: "Fleet", href: "/fleet", icon: () => null, resource: "module:fleet" },
         { surfaceId: "purchasing", label: "Purchasing", href: "/purchasing", icon: () => null, resource: "module:purchasing" },
-        ...["workflows", "manufacturing", "distributor", "pos", "projects", "hr", "proposals"].map((id) => ({
+        ...["workflows", "manufacturing", "distributor", "pos", "projects", "hr", "proposals", "documents", "calendar"].map((id) => ({
           surfaceId: id, label: id, href: `/${id}`, icon: () => null,
           resource: id === "distributor" ? "module:inventory" : `module:${id}`,
         })),
@@ -87,7 +87,10 @@ vi.mock("@lumiere/query-hooks/hooks/subscriptions", () => ({ useSubscriptions: r
 vi.mock("@lumiere/query-hooks/hooks/documents", () => ({ useDocuments: rowsHook("document") }))
 vi.mock("@lumiere/query-hooks/hooks/fleet", () => ({ useFleetVehicles: rowsHook("fleet_vehicle") }))
 vi.mock("@lumiere/query-hooks/hooks/calendar", () => ({ useCalendarEvents: rowsHook("calendar_event") }))
-vi.mock("@lumiere/query-hooks/hooks/pos", () => ({ usePosSessions: rowsHook("pos_session") }))
+vi.mock("@lumiere/query-hooks/hooks/pos", () => ({
+  usePosSessions: rowsHook("pos_session"),
+  usePosConfigs: rowsHook("pos_config"),
+}))
 vi.mock("@lumiere/query-hooks/hooks/manufacturing", () => ({ useMrpProductions: rowsHook("mrp_production") }))
 vi.mock("@lumiere/query-hooks/hooks/expenses", () => ({ useExpenseSheets: rowsHook("hr_expense_sheet") }))
 vi.mock("@lumiere/query-hooks/hooks/projects", () => ({ useProjects: rowsHook("project_project") }))
@@ -451,5 +454,97 @@ describe("ErpCommandPalette Quick Create", () => {
     rbac.ready = false
     openPalette()
     expect(screen.queryByRole("option", { name: "New expense" })).toBeNull()
+  })
+})
+
+describe("ErpCommandPalette record commands", () => {
+  it("allows a web-only command to own its lookup without falling back to other record sources", () => {
+    render(<ErpCommandPalette open renderWorkflowResults={({ query }) =>
+      query.startsWith("review proposal ") ? <div role="status">Checking proposal</div> : null
+    } />)
+    type("review proposal P-17")
+    expect(screen.getByText("Checking proposal")).toBeTruthy()
+    expect(hookCalls.names).toEqual([])
+    type("SO001")
+    expect(screen.queryByText("Checking proposal")).toBeNull()
+    expect(screen.getByTestId("erp-command-palette-record-sale_order-1")).toBeTruthy()
+  })
+
+  it.each([
+    ["service VAN-12", "fleet_vehicle", { license_plate: "VAN-12" }, "/fleet/vehicles/42?tab=service"],
+    ["inspect VAN-12", "fleet_vehicle", { licensePlate: "VAN-12" }, "/fleet/vehicles/42?tab=inspections"],
+    ["time entries PR-24", "project_project", { name: "PR-24" }, "/projects?tab=timesheets&filter=projectId%3A42"],
+    ["quality check MO-42", "mrp_production", { origin: "Source" }, "/manufacturing/orders/42?tab=workorders"],
+    ["versions contract A", "document", { name: "Contract A" }, "/documents/42?tab=versions"],
+    ["reschedule site visit", "calendar_event", { name: "Site visit" }, "/calendar/events/42"],
+  ] as const)("opens %s using only the relevant model", (query, model, fields, href) => {
+    data.rows[model] = [{ ...fields, id: 42, organizationId, companyId: 11 }]
+    openPalette()
+    type(query)
+    expect(new Set(hookCalls.names)).toEqual(new Set([model]))
+    fireEvent.click(screen.getByTestId(`erp-command-palette-record-${model}-42`))
+    expect(push).toHaveBeenCalledWith(href)
+    expect(window.localStorage.getItem(recentCommandsStorageKey(organizationId))).toBeNull()
+  })
+
+  it("checks the active register company before offering a session review", () => {
+    data.rows.pos_config = [{ id: 1, organizationId, companyId: 11 }, { id: 2, organizationId, companyId: 22 }]
+    data.rows.pos_session = [
+      { id: 3, name: "POS-07", configId: 2, organizationId },
+      { id: 4, name: "POS-07", configId: 1, organizationId },
+    ]
+    openPalette()
+    type("close POS-07")
+    expect(new Set(hookCalls.names)).toEqual(new Set(["pos_session", "pos_config"]))
+    expect(screen.queryByTestId("erp-command-palette-record-pos_session-3")).toBeNull()
+    fireEvent.click(screen.getByTestId("erp-command-palette-record-pos_session-4"))
+    expect(push).toHaveBeenCalledWith("/pos/sessions/4")
+  })
+
+  it("ranks the exact reference first and drops rows outside the active scope", () => {
+    const project = { organizationId, companyId: 11, name: "PR-24" }
+    data.rows.project_project = [
+      { ...project, id: 1, name: "PR-240" },
+      { ...project, id: 2, companyId: 22 },
+      { ...project, id: 3, organizationId: 8 },
+      { ...project, id: 4 },
+      { ...project, id: "4" },
+    ]
+    const { rerender } = render(<ErpCommandPalette open />)
+    type("time entries PR-24")
+    expect(screen.getAllByTestId(/^erp-command-palette-record-project_project-/).map((el) => el.dataset.testid))
+      .toEqual(["erp-command-palette-record-project_project-4", "erp-command-palette-record-project_project-1"])
+    navigation.company = 22
+    rerender(<ErpCommandPalette open />)
+    expect(screen.queryByTestId("erp-command-palette-record-project_project-4")).toBeNull()
+  })
+
+  it.each([
+    ["time entries PR-24", "project_timesheet:read"],
+    ["service VAN-12", "fleet_vehicle:read"],
+    ["inspect VAN-12", "fleet_inspection:read"],
+    ["close POS-07", "pos_session:close"],
+    ["reschedule site visit", "calendar_event:write"],
+  ])("skips unauthorized %s reads", (query, permission) => {
+    rbac.denied.add(permission)
+    openPalette()
+    type(query)
+    expect(hookCalls.names).toEqual([])
+  })
+
+  it("uses the expense sheet permission for the expense report route", () => {
+    rbac.denied.add("expense_sheet:read")
+    openPalette()
+    type("travel")
+    expect(hookCalls.names).not.toContain("hr_expense_sheet")
+  })
+
+  it("rechecks the action grant before opening an existing result", () => {
+    data.rows.fleet_vehicle = [{ id: 7, organizationId, companyId: 11, licensePlate: "VAN-12" }]
+    openPalette()
+    type("service VAN-12")
+    rbac.denied.add("fleet_service_record:read")
+    fireEvent.click(screen.getByTestId("erp-command-palette-record-fleet_vehicle-7"))
+    expect(push).not.toHaveBeenCalled()
   })
 })
