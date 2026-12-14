@@ -338,7 +338,7 @@ export function HistoryPeriodSelect({
 
   return (
     <div className={cn("flex max-w-full flex-wrap items-end gap-2", className)}>
-      <ButtonGroup>
+      <ButtonGroup className="min-w-0 max-w-full">
         <Button
           type="button"
           variant="outline"
@@ -377,7 +377,7 @@ export function HistoryPeriodSelect({
           }}
         >
           <SelectTrigger
-            className="h-8 w-auto min-w-[min(9.5rem,100%)] max-w-full gap-1.5 rounded-none border-ctl-border bg-card px-2.5 text-[13px] font-medium"
+            className="h-8 w-[9.5rem] min-w-0 max-w-full gap-1.5 rounded-none border-ctl-border bg-card px-2.5 text-[13px] font-medium"
             aria-label={label ?? t("common.historyPeriod.label", { defaultValue: "Date range" })}
           >
             <Calendar className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
