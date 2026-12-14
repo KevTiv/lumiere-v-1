@@ -43,6 +43,8 @@ import { Badge } from '@lumiere/ui/components/badge';
 import { Skeleton } from '@lumiere/ui/components/skeleton';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import { canUseModuleData, moduleCollection } from '@lumiere/ui/lib/module-data-state';
+import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { useWorkspaceProfile } from '@lumiere/ui/lib/workspace-profile-context';
 import { variantTag, type AnyWorkflowAction, type RowValueMap } from '@lumiere/erp-workflows';
 import {
@@ -206,8 +208,8 @@ function TransferPageLoaded({
   );
 
   const headerActions = useMemo(
-    (): WorkflowAction[] => [workflow.confirm, workflow.assign, workflow.validate, workflow.pack, workflow.cancel],
-    [workflow.confirm, workflow.assign, workflow.validate, workflow.pack, workflow.cancel],
+    (): WorkflowAction[] => [workflow.pack, workflow.confirm, workflow.assign, workflow.validate, workflow.cancel],
+    [workflow.pack, workflow.confirm, workflow.assign, workflow.validate, workflow.cancel],
   );
 
   const runWorkflowAction = useCallback(async (action: WorkflowAction, record: RowValueMap) => {
@@ -257,9 +259,17 @@ function TransferPageLoaded({
   const status = transferStatusBar(transfer, t);
   const stateTag = variantTag(transfer.state).toLowerCase();
   const badges = transferStatusBadges(t);
+  const statusLabel = (badges.badgeLabels as Record<string, string>)[stateTag] ?? stateTag;
   const saleId = transfer.saleId ?? transfer.sale_id;
   const purchaseId = transfer.purchaseId ?? transfer.purchase_id;
   const backorderId = transfer.backorderId ?? transfer.backorder_id;
+  const sourceLocationId = transfer.locationId ?? transfer.location_id;
+  const destLocationId = transfer.locationDestId ?? transfer.location_dest_id;
+  const sourceLocationLabel = sourceLocationId == null ? '—' : (locationLabelById.get(String(sourceLocationId)) ?? `#${String(sourceLocationId)}`);
+  const destLocationLabel = destLocationId == null ? '—' : (locationLabelById.get(String(destLocationId)) ?? `#${String(destLocationId)}`);
+  const moveTypeLabel = variantTag(transfer.moveType ?? transfer.move_type) || String(transfer.moveType ?? transfer.move_type ?? '').trim() || '—';
+  const formatTransferDate = (value: unknown) =>
+    formatTimestampLike(value)?.toLocaleDateString(undefined, { dateStyle: 'medium' }) ?? '—';
 
   const locationCell = (keys: string[]) => (_value: unknown, row: Row) => {
     const id = keys.map((key) => row[key]).find((value) => value != null);
@@ -387,6 +397,123 @@ function TransferPageLoaded({
             primaryActionIds={PRIMARY_ACTION_IDS}
             pendingActionIds={workflow.isPending ? new Set(headerActions.map((action) => action.id)) : undefined}
           /> : null}
+          </>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('inventory.transfers.summary', { defaultValue: 'Transfer summary' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('inventory.transfers.summary', { defaultValue: 'Transfer summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('common.status', { defaultValue: 'Status' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{statusLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('inventory.transfers.columns.origin')}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">
+                    {String(transfer.origin ?? '').trim() || '—'}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('inventory.transfers.columns.moveType')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{moveTypeLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('inventory.transfers.detail.locationFrom')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{sourceLocationLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('inventory.transfers.detail.locationTo')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{destLocationLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('inventory.transfers.columns.scheduledDate')}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {formatTransferDate(transfer.scheduledDate ?? transfer.scheduled_date)}
+                  </dd>
+                </div>
+                {(transfer.dateDone ?? transfer.date_done) != null ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('inventory.transfers.columns.dateDone')}</dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                      {formatTransferDate(transfer.dateDone ?? transfer.date_done)}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('moves')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('inventory.stockMoves.title')}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{transferMoves.length}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('operations')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('inventory.transfers.detailedOperations', { defaultValue: 'Detailed operations' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{operationRows.length}</span>
+                </button>
+                {backorders.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('backorders')}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('inventory.transfers.backorders', { defaultValue: 'Backorders' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-foreground">{backorders.length}</span>
+                  </button>
+                ) : null}
+                {saleId != null ? (
+                  <Link
+                    href={`/sales/orders/${String(saleId)}`}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('inventory.transfers.saleOrder', { defaultValue: 'Sales order' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-primary">#{String(saleId)}</span>
+                  </Link>
+                ) : null}
+                {purchaseId != null ? (
+                  <Link
+                    href={`/purchasing/orders/${String(purchaseId)}`}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('inventory.transfers.purchaseOrder', { defaultValue: 'Purchase order' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-primary">#{String(purchaseId)}</span>
+                  </Link>
+                ) : null}
+                {backorderId != null ? (
+                  <Link
+                    href={`/inventory/transfers/${String(backorderId)}`}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('inventory.transfers.backorderOf', { defaultValue: 'Backorder of' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-primary">#{String(backorderId)}</span>
+                  </Link>
+                ) : null}
+              </div>
+            </section>
           </>
         }
         activeTab={activeTab}

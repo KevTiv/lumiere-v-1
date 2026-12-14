@@ -219,7 +219,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
           id: "approval-inbox-counts",
           title: t("approvals.review.inboxSummary", { defaultValue: "Approval inbox summary" }),
           width: "1/2",
-          content: <div className="rounded-lg border p-4">
+          content: <div className="rounded-lg border border-border p-4">
             <h3 className="font-medium">{t("approvals.review.inboxSummary", { defaultValue: "Approval inbox summary" })}</h3>
             <p className="mt-1 text-sm text-muted-foreground">{operatingCompanyId == null || inboxQuery.isPending || inboxQuery.isError
               ? t("approvals.errors.countUnavailable", { defaultValue: "Task count unavailable" })
@@ -236,8 +236,17 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                 ? t("approvals.countFiltered", { defaultValue: "{{shown}} of {{total}} open tasks", shown: visibleTasks.length, total: pendingTasks.length })
                 : t("approvals.count", { defaultValue: "{{count}} open tasks", defaultValue_one: "{{count}} open task", count: pendingTasks.length })}
             </span>
+            {operatingCompanyId != null && !read.isError ? (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                title={t("approvals.liveQueueHint", { defaultValue: "Live approval queue for the active company." })}
+              >
+                <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                {t("common.live", { defaultValue: "Live" })}
+              </span>
+            ) : null}
             {!read.isError && !loading && aiDraftCount > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs">
+              <span className="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-0.5 text-xs">
                 <Sparkles className="h-3.5 w-3.5" />
                 {aiDraftCount} AI draft{aiDraftCount === 1 ? "" : "s"}
               </span>
@@ -253,21 +262,21 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
           {actionError ? <p role="alert" className="break-words text-sm text-destructive">{actionError}</p> : null}
           {operatingCompanyId == null ? (
             <div
-              className="rounded-lg border bg-card p-6 text-sm text-muted-foreground"
+              className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground"
               data-testid="approvals-inbox-no-company"
             >
               Select an operating company to load your authorized task inbox.
             </div>
           ) : read.isError && (!exactRequested || exactScopeReady) ? (
-            <div role="alert" className="flex flex-col gap-3 rounded-lg border bg-card p-6 text-sm" data-testid="approvals-inbox-error">
+            <div role="alert" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6 text-sm" data-testid="approvals-inbox-error">
               <p>{t("approvals.errors.loadFailed", { defaultValue: "Approval tasks could not be loaded. Retry before making a decision." })}</p>
-              <Button variant="outline" className="self-start" disabled={read.isFetching || busy} onClick={() => { void read.refetch() }}>{t("common.retry", { defaultValue: "Retry" })}</Button>
+              <Button size="sm" variant="outline" className="self-start" disabled={read.isFetching || busy} onClick={() => { void read.refetch() }}>{t("common.retry", { defaultValue: "Retry" })}</Button>
             </div>
           ) : loading ? (
             <p role="status">{t("approvals.loading", { defaultValue: "Loading approval tasks…" })}</p>
           ) : visibleTasks.length === 0 ? (
             <div
-              className="rounded-lg border bg-card p-6 text-sm text-muted-foreground"
+              className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground"
               data-testid="approvals-inbox-empty"
             >
               {exactRequested
@@ -316,7 +325,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                 return (
                   <div
                     key={`${identity}:${operatingCompanyId}:${taskId}:${humanTaskRevision(row)}`}
-                    className="space-y-4 rounded-lg border bg-card p-5"
+                    className="space-y-4 rounded-lg border border-border bg-card p-5"
                     data-testid={`approval-card-${row.id}`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -324,14 +333,14 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                         <h2 className="flex flex-wrap items-center gap-2 font-medium">
                           {kindLabels[kind]} {resId > 0 ? `#${resId}` : ""}
                           {isAiDraft ? (
-                            <span className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-normal">
+                            <span className="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-0.5 text-xs font-normal">
                               <Sparkles className="h-3 w-3" />
                               AI draft
                             </span>
                           ) : null}
                         </h2>
                         <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                          <span className="rounded border px-2 py-0.5 text-xs">{t(`workBoard.status.${status}`, { defaultValue: status })}</span>
+                          <span className="rounded-sm border border-border px-2 py-0.5 text-xs">{t(`workBoard.status.${status}`, { defaultValue: status })}</span>
                           {!showActorSelection && <span>{t("approvals.review.actingAsSelf", { defaultValue: "Acting as yourself" })}</span>}
                         </p>
                       </div>
@@ -354,11 +363,11 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                       ? t("approvals.review.requestedEffect", { defaultValue: "Requested effect: {{effect}}", effect: requestedEffect })
                       : t("approvals.review.effectNotExposed", { defaultValue: "The exact requested effect is not exposed here. Review the request in its source workspace before approving; approval can execute a business action." })}</p>
 
-                    {isPending ? <details className="group rounded-lg border p-3">
+                    {isPending ? <details className="group rounded-lg border border-divider p-3">
                       <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-primary" data-testid={`approval-review-${taskId}`}>
                         {t("approvals.review.open", { defaultValue: "Review assignment" })}
                       </summary>
-                      <div className="space-y-4 border-t pt-4">
+                      <div className="space-y-4 border-t border-divider pt-4">
                         <details className="text-xs text-muted-foreground">
                           <summary className="cursor-pointer py-2">{t("approvals.review.provenance", { defaultValue: "Review provenance" })}</summary>
                           <dl className="grid gap-2 break-words sm:grid-cols-2">
@@ -393,7 +402,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                             disabled={busy}
                           >
                             <SelectTrigger
-                              className="rounded border bg-background px-2 py-1"
+                              className="rounded-md border border-ctl-border bg-background px-2 py-1"
                               data-testid={`approval-acting-for-${taskId}`}
                               aria-label={"Acting as"}
                             >
@@ -470,7 +479,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                     ) : null}
 
                     {commentingId === taskId ? (
-                      <div className="space-y-3 border-t pt-4">
+                      <div className="space-y-3 border-t border-divider pt-4">
                         <Textarea
                           aria-label={t("approvals.review.comment", { defaultValue: "Evidence comment" })}
                           placeholder="Add an evidence comment"
@@ -491,7 +500,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                     ) : null}
 
                     {rejectingId === taskId ? (
-                      <div className="space-y-3 border-t pt-4">
+                      <div className="space-y-3 border-t border-divider pt-4">
                         <Textarea
                           aria-label={t("approvals.review.rejectReason", { defaultValue: "Reason for rejection" })}
                           aria-required={requireComment}
@@ -524,7 +533,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
             </div>
           )}
 
-          {canReviewRules && <section className="space-y-2 border-t pt-4">
+          {canReviewRules && <section className="space-y-2 border-t border-divider pt-4">
             <h2 className="font-medium">{t("approvals.policy.title", { defaultValue: "Approval rules" })}</h2>
             <p className="text-sm text-muted-foreground">
               {t("approvals.policy.description", { defaultValue: "Approval rules determine which business actions need review." })}{" "}

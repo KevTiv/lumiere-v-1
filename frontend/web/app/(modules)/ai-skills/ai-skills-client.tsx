@@ -371,15 +371,20 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
       <DashboardHeader
         title={t("aiSkills.title")}
         description={t("aiSkills.description")}
-        actions={[
-          {
-            label: t("aiSkills.actions.createSkill"),
-            testId: "ai-skills-create",
-            onClick: () => {
+        primaryAction={
+          <Button
+            type="button"
+            size="sm"
+            data-testid="ai-skills-create"
+            onClick={() => {
               setSubmitError(null)
               setModal("create")
-            },
-          },
+            }}
+          >
+            {t("aiSkills.actions.createSkill")}
+          </Button>
+        }
+        actions={[
           {
             label: syncSkills.isPending
               ? t("aiSkills.actions.syncing")
@@ -390,7 +395,7 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
         ]}
       />
 
-      <section aria-labelledby="ai-feature-setup-title" className="space-y-3 rounded-xl border border-border bg-card p-4">
+      <section aria-labelledby="ai-feature-setup-title" className="space-y-3 rounded-lg border border-border bg-card p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1">
             <h2 id="ai-feature-setup-title" className="text-sm font-semibold">AI binding and catalog setup</h2>
@@ -398,6 +403,7 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
           </div>
           <Button
             type="button"
+            size="sm"
             variant="outline"
             disabled={isPending || !canProvisionSurfaces || !operatingCompanyId || !!companySetup}
             onClick={() => provisionSurfaces.mutate()}
@@ -448,24 +454,25 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
         {sortedSkills.map((skill) => (
           <div
             key={`${skill.skill_key}-${skill.id}`}
-            className="rounded-xl border border-border bg-card p-4"
+            className="rounded-lg border border-border bg-card p-4"
           >
             <div className="flex items-start justify-between gap-2">
               <p className="text-sm font-semibold">{skill.name}</p>
-              <span className="rounded bg-muted px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+              <span className="rounded-sm bg-muted px-2 py-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
                 {skillSourceLabel(t, skill)}
               </span>
             </div>
-            <p className="mt-1 font-mono text-[11px] text-muted-foreground">{skill.skill_key}</p>
+            <p className="mt-1 font-mono text-xs text-muted-foreground">{skill.skill_key}</p>
             <p className="mt-2 text-xs text-muted-foreground">
               {skill.description ?? t("aiSkills.labels.categorySkill", { category: skill.category })}
             </p>
             {skill.id > 0 ? (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button
+                <Button
                   type="button"
+                  size="sm"
+                  variant="outline"
                   data-testid="ai-skills-set-active"
-                  className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted/50"
                   disabled={setSkillActive.isPending}
                   onClick={() => {
                     setSubmitError(null)
@@ -474,10 +481,11 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
                   }}
                 >
                   {t("aiSkills.actions.setActive")}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted/50"
+                  size="sm"
+                  variant="outline"
                   onClick={() => {
                     setSubmitError(null)
                     setConfigSkill({ id: skill.id, name: skill.name })
@@ -485,7 +493,7 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
                   }}
                 >
                   {t("aiSkills.actions.configure")}
-                </button>
+                </Button>
               </div>
             ) : null}
           </div>
@@ -502,28 +510,29 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
         skills={sortedSkills.filter((skill) => !skill.is_system && !skill.execution_route)}
       />
 
-      <section className="rounded-xl border border-border bg-card" data-testid="ai-skill-assignments-panel">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4">
+      <section className="rounded-lg border border-border bg-card" data-testid="ai-skill-assignments-panel">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-divider px-4 py-4">
           <div>
             <h2 className="text-base font-semibold">{t("aiSkills.assignments.title")}</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {t("aiSkills.assignments.description")}
             </p>
           </div>
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant="outline"
             data-testid="ai-skills-assign"
             disabled={!canAssignSkill}
-            className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted/50"
             onClick={() => {
               setSubmitError(null)
               setModal("assign")
             }}
           >
             {t("aiSkills.actions.assignSkill")}
-          </button>
+          </Button>
         </div>
-        <div className="divide-y divide-border">
+        <div className="divide-y divide-divider">
           {assignmentsState.status === "loading" ? (
             <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{t("common.loading")}</p>
           ) : assignmentsState.status !== "ready" ? (
@@ -632,7 +641,7 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
         />
       ) : null}
 
-      <section className="rounded-xl border border-border bg-card p-4 space-y-3" data-testid="ai-agent-runs-panel">
+      <section className="rounded-lg border border-border bg-card p-4 space-y-3" data-testid="ai-agent-runs-panel">
         <h2 className="text-base font-semibold">{t("aiSkills.agentRuns.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("aiSkills.agentRuns.description")}</p>
         {!identity || !activeCompanyReady || agentRunsState.status === "loading" ? (
@@ -646,7 +655,7 @@ function AiSkillsLoaded({ organizationId }: { organizationId: number }) {
         ) : (
           <ul className="space-y-2">
             {agentRunsQuery.data.map((run) => (
-              <li key={run.id} className="flex items-center justify-between gap-3 rounded border px-3 py-2 text-sm">
+              <li key={run.id} className="flex items-center justify-between gap-3 rounded-md border border-divider px-3 py-2 text-sm">
                 <div>
                   <p className="font-medium">{run.runKey || t("aiSkills.labels.number", { id: run.id })}</p>
                   <p className="text-xs text-muted-foreground">

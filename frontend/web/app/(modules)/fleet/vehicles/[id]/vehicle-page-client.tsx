@@ -38,6 +38,7 @@ import { Skeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import { canUseModuleData } from '@lumiere/ui/lib/module-data-state';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { useRBAC } from '@lumiere/ui/lib/rbac-context';
 import type { FleetVehicle } from '@lumiere/stdb/types';
 import { accountAccountRowsToSelectOptions, accountJournalRowsToSelectOptions } from '@/lib/form-lookup';
@@ -157,8 +158,20 @@ function VehiclePageLoaded({
   const id = BigInt(vehicleId);
   const label = String(vehicle.name || '').trim() || `#${vehicleId}`;
   const status = fleetEnumTag(vehicle.status).toLowerCase();
-  const subtitle = [vehicle.license_plate, vehicle.vehicle_type, vehicle.driver_name]
-    .map((part) => String(part ?? '').trim())
+  const licensePlate = String(vehicle.license_plate ?? vehicle.licensePlate ?? '').trim();
+  const vehicleType = String(vehicle.vehicle_type ?? vehicle.vehicleType ?? '').trim();
+  const driverName = String(vehicle.driver_name ?? vehicle.driverName ?? '').trim();
+  const rawOdometer = vehicle.odometer_km ?? vehicle.odometerKm;
+  const odometerLabel =
+    rawOdometer != null && rawOdometer !== '' && Number.isFinite(Number(rawOdometer))
+      ? `${Number(rawOdometer).toLocaleString()} km`
+      : '—';
+  const rawFuel = vehicle.fuel_level ?? vehicle.fuelLevel;
+  const fuelLabel =
+    rawFuel != null && rawFuel !== '' && Number.isFinite(Number(rawFuel))
+      ? `${Math.round(Number(rawFuel) <= 1 ? Number(rawFuel) * 100 : Number(rawFuel))}%`
+      : '—';
+  const subtitle = [licensePlate, vehicleType, driverName]
     .filter(Boolean)
     .join(' · ');
 
@@ -237,15 +250,95 @@ function VehiclePageLoaded({
           <>
             {workspace.states.vehicles.status === 'ready' ? <AskAboutRecordButton entityType="fleet_vehicle" recordId={vehicleId} label={label} activeTab={activeTab} /> : null}
             {workspace.states.vehicles.status === 'ready' ? <RecordHeaderActions key={`${company}:${vehicleId}`} model="vehicle" record={vehicle} organizationId={orgId} companyId={company} /> : null}
-            {canWrite ? <Button size="sm" disabled={!workspace.serviceFormReady || fleetActions.isPending} data-testid="vehicle-action-service" onClick={() => setForm('service')}>
-              {t('fleet.lifecycle.service.action')}
+            {canWrite ? <Button variant="outline" size="sm" disabled={!workspace.assignmentReady || fleetActions.isPending} data-testid="vehicle-action-assign" onClick={() => setForm('assign')}>
+              {t('fleet.lifecycle.assignments.action')}
             </Button> : null}
             {canWrite ? <Button variant="outline" size="sm" disabled={!workspace.inspectionReady || fleetActions.isPending} data-testid="vehicle-action-inspection" onClick={() => setForm('inspection')}>
               {t('fleet.lifecycle.inspections.action')}
             </Button> : null}
-            {canWrite ? <Button variant="outline" size="sm" disabled={!workspace.assignmentReady || fleetActions.isPending} data-testid="vehicle-action-assign" onClick={() => setForm('assign')}>
-              {t('fleet.lifecycle.assignments.action')}
+            {canWrite ? <Button size="sm" disabled={!workspace.serviceFormReady || fleetActions.isPending} data-testid="vehicle-action-service" onClick={() => setForm('service')}>
+              {t('fleet.lifecycle.service.action')}
             </Button> : null}
+          </>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('fleet.page.summary', { defaultValue: 'Vehicle summary' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('fleet.page.summary', { defaultValue: 'Vehicle summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('fleet.table.status')}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium capitalize text-foreground">{status || '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('fleet.table.licensePlate')}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{licensePlate || '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('fleet.table.vehicleType')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{vehicleType || '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('fleet.table.driverName')}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{driverName || '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('fleet.table.odometer')}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{odometerLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('recordHeader.fuelLevel', { defaultValue: 'Fuel level' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{fuelLabel}</dd>
+                </div>
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('service')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('fleet.lifecycle.service.title')}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">
+                    {workspace.states.service.status === 'ready' ? ownService.length : '—'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('inspections')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('fleet.lifecycle.inspections.title')}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">
+                    {workspace.states.inspections.status === 'ready' ? ownInspections.length : '—'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('discussion')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('fleet.page.discussion', { defaultValue: 'Discussion' })}</span>
+                  <span className="shrink-0 font-medium text-primary">{t('common.open', { defaultValue: 'Open' })}</span>
+                </button>
+              </div>
+            </section>
           </>
         }
         activeTab={activeTab}

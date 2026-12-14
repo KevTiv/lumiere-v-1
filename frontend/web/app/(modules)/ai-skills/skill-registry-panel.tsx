@@ -310,8 +310,8 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
   }
 
   return (
-    <section className="rounded-xl border border-border bg-card">
-      <div className="border-b border-border px-4 py-4">
+    <section className="rounded-lg border border-border bg-card">
+      <div className="border-b border-divider px-4 py-4">
         <h2 className="text-base font-semibold">{t("aiSkills.registry.title")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {t("aiSkills.registry.description")}
@@ -349,7 +349,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
               })}
             </p>
           ) : (
-            <p className="text-sm text-amber-600 dark:text-amber-400">{t("aiSkills.registry.noActiveRelease")}</p>
+            <p className="text-sm text-warning">{t("aiSkills.registry.noActiveRelease")}</p>
           )}
         </div> : null}
 
@@ -397,7 +397,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
                   return (
                     <li
                       key={id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-border px-3 py-2"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-divider px-3 py-2"
                     >
                       <div>
                         <p className="font-medium">
@@ -442,7 +442,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
             )}
 
             {draftTestVersionId != null ? (
-              <div className="space-y-3 rounded-md border border-border p-3">
+              <div className="space-y-3 rounded-md border border-divider p-3">
                 <h4 className="font-medium">{t("aiSkills.registry.draftTest.examples", { defaultValue: "Test examples" })} · v{skillVersions.find((version) => versionId(version) === draftTestVersionId)?.version}</h4>
                 <p className="text-sm text-muted-foreground">{t("aiSkills.registry.draftTest.exampleHelp", { defaultValue: "Use sample data. Every saved example must pass before this skill version can be published." })}</p>
                 <label className="grid gap-1 text-sm">
@@ -495,7 +495,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
             ) : null}
 
             {publishedProjection && companyId != null ? (
-              <details className="space-y-2 rounded-md border border-border p-3">
+              <details className="space-y-2 rounded-md border border-divider p-3">
                 <summary className="cursor-pointer text-sm font-medium">
                   {t("aiSkills.registry.draftTest.runPublished", { defaultValue: "Run published skill" })}
                 </summary>
@@ -514,7 +514,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
               </details>
             ) : null}
 
-            <details className="space-y-2 border-t border-border pt-3">
+            <details className="space-y-2 border-t border-divider pt-3">
               <summary className="cursor-pointer text-sm text-muted-foreground">{t("aiSkills.registry.validation.advanced", { defaultValue: "Advanced manifest" })}</summary>
               <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {t("aiSkills.registry.sections.createVersion")}
@@ -558,7 +558,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
           {skillReleases.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("aiSkills.registry.empty.noReleases")}</p>
           ) : (
-            <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+            <ul className="divide-y divide-divider rounded-lg border border-border text-sm">
               {skillReleases.map((release) => {
                 const id = releaseId(release)
                 const isActive = release.isActive === true || release.is_active === true
@@ -637,7 +637,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
           ) : (knowledgePromotions.data ?? []).length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("aiSkills.registry.empty.noPromotions")}</p>
           ) : (
-            <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+            <ul className="divide-y divide-divider rounded-lg border border-border text-sm">
               {(knowledgePromotions.data ?? []).map((promotion) => {
                 const status = String(promotion.status ?? "unknown").toLowerCase()
                 return (

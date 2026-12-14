@@ -17,7 +17,7 @@ export function ListToolbar({ className, ...props }: Omit<ComponentProps<typeof 
   return (
     <Collapsible
       className={cn(
-        "@container/list-toolbar flex min-w-0 flex-col gap-2 [&_button]:h-8 [&_input]:h-8 [&_[data-slot=select-trigger]]:h-8 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_input]:min-h-11 pointer-coarse:[&_[data-slot=select-trigger]]:min-h-11",
+        "@container/list-toolbar flex min-w-0 flex-col gap-2 [&_button:not([data-slot=status-segment]):not([data-slot=filter-chip])]:h-8 [&_input]:h-8 [&_[data-slot=select-trigger]]:h-8 pointer-coarse:[&_button:not([data-slot=filter-chip])]:min-h-11 pointer-coarse:[&_input]:min-h-11 pointer-coarse:[&_[data-slot=select-trigger]]:min-h-11",
         className,
       )}
       {...props}
@@ -26,16 +26,18 @@ export function ListToolbar({ className, ...props }: Omit<ComponentProps<typeof 
 }
 
 export function ListToolbarFields({
+  leading,
   search,
   children,
   settings,
 }: {
+  leading?: ReactNode
   search?: ReactNode
   children?: ReactNode
   settings?: ReactNode
 }) {
-  const filterCount = Children.count(children)
-  if (!search && !filterCount && !settings) return null
+  const filterCount = Children.toArray(children).length
+  if (!leading && !search && !filterCount && !settings) return null
 
   return (
     <div className="@container/list-fields min-w-0">
@@ -43,6 +45,11 @@ export function ListToolbarFields({
         data-slot="list-toolbar-fields"
         className="flex min-w-0 flex-wrap items-center gap-2 @min-[40rem]/list-fields:flex-nowrap"
       >
+        {leading ? (
+          <div data-slot="list-toolbar-leading" className="min-w-0 max-w-full shrink overflow-x-auto ui-no-scrollbar">
+            {leading}
+          </div>
+        ) : null}
         {search ? (
           <div data-slot="list-toolbar-search" className="min-w-[11rem] flex-1 basis-48 @min-[40rem]/list-fields:max-w-xs">
             {search}

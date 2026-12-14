@@ -1050,8 +1050,8 @@ function SubscriptionsClientLoaded({
       id: "subscription-imports",
       title: t("subscriptions.workflow.imports"),
       content: <details><summary className="flex min-h-11 w-fit cursor-pointer items-center text-sm font-medium">{t("subscriptions.workflow.imports")}</summary><div className="flex flex-wrap gap-3 pt-3">
-        {checkPermission("subscription_plan", "create").allowed && <Button variant="outline" onClick={() => setQuickActionForm({ form: importPlanCsvFormConfig, action: "importPlanCsv" })}>{t("subscriptions.dashboard.importPlanCsv")}</Button>}
-        {checkPermission("subscription", "create").allowed && <Button variant="outline" onClick={() => setQuickActionForm({ form: importSubscriptionCsvFormConfig, action: "importSubscriptionCsv" })}>{t("subscriptions.dashboard.importSubscriptionCsv")}</Button>}
+        {checkPermission("subscription_plan", "create").allowed && <Button size="sm" variant="outline" onClick={() => setQuickActionForm({ form: importPlanCsvFormConfig, action: "importPlanCsv" })}>{t("subscriptions.dashboard.importPlanCsv")}</Button>}
+        {checkPermission("subscription", "create").allowed && <Button size="sm" variant="outline" onClick={() => setQuickActionForm({ form: importSubscriptionCsvFormConfig, action: "importSubscriptionCsv" })}>{t("subscriptions.dashboard.importSubscriptionCsv")}</Button>}
       </div></details>,
     }),
   ]
@@ -1090,10 +1090,10 @@ function SubscriptionsClientLoaded({
         isPending={isFormMutationPending}
         submissionDisabled={!quickActionUsable}
         formLeadingActions={planSetupMissing ? <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" render={<Link href="/accounting?tab=account-journals" target="_blank" rel="noopener noreferrer" />} nativeButton={false}>{t("subscriptions.workflow.openAccounting")}</Button>
-          <Button type="button" variant="outline" render={<Link href="/sales?tab=pricelists" target="_blank" rel="noopener noreferrer" />} nativeButton={false}>{t("subscriptions.workflow.openCatalog")}</Button>
-          <Button type="button" variant="outline" onClick={() => { void pricelistsQuery.refetch(); void productsQuery.refetch(); void journalsQuery.refetch() }}>{t("subscriptions.workflow.refreshSetup")}</Button>
-        </div> : !quickActionUsable ? <Button type="button" variant="outline" onClick={() => {
+          <Button type="button" size="sm" variant="outline" render={<Link href="/accounting?tab=account-journals" target="_blank" rel="noopener noreferrer" />} nativeButton={false}>{t("subscriptions.workflow.openAccounting")}</Button>
+          <Button type="button" size="sm" variant="outline" render={<Link href="/sales?tab=pricelists" target="_blank" rel="noopener noreferrer" />} nativeButton={false}>{t("subscriptions.workflow.openCatalog")}</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => { void pricelistsQuery.refetch(); void productsQuery.refetch(); void journalsQuery.refetch() }}>{t("subscriptions.workflow.refreshSetup")}</Button>
+        </div> : !quickActionUsable ? <Button type="button" size="sm" variant="outline" onClick={() => {
           const tab = quickActionForm ? actionTabs[quickActionForm.action] : undefined
           const state = tab ? dataState[tab] : undefined
           if (state && "onRetry" in state) state.onRetry?.()
