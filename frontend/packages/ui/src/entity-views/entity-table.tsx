@@ -1269,6 +1269,7 @@ export function EntityTable({
                     <TableSortButton
                       aria-label={col.shortLabel ? col.label : undefined}
                       className={cn(
+                        "min-h-10",
                         effectiveAlign === "right" && "justify-end text-right",
                         effectiveAlign === "center" && "justify-center text-center",
                         helpConfig && "pr-1",
