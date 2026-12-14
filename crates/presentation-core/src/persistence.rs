@@ -63,7 +63,7 @@ pub fn prepare_saved_draft(
     }
 
     let catalog = structural_catalog(&definition);
-    validate_module_draft(&definition, &catalog, &limits())
+    validate_module_draft(&definition, &catalog, &ValidationLimits::DRAFT)
         .map_err(|diagnostics| format!("invalid module definition: {diagnostics:?}"))?;
     let evidence_binding = if let Some(binding) = definition.evidence_binding.as_ref() {
         let parse_ids = |ids: &[String]| -> Result<Vec<u64>, String> {
@@ -193,21 +193,9 @@ fn structural_catalog(definition: &ModuleDraft) -> ValidationCatalog {
     }
 }
 
-fn limits() -> ValidationLimits {
-    ValidationLimits {
-        max_pages: 8,
-        max_nodes_per_page: 16,
-        max_fields_per_node: 32,
-        max_page_size: 100,
-        max_read_bindings: 16,
-        max_id_length: 64,
-        max_title_length: 160,
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::prepare_saved_draft;
+    use super::{prepare_saved_draft, structural_catalog, validate_module_draft, ValidationLimits};
     use serde_json::{json, Value};
 
     fn draft() -> Value {
@@ -225,6 +213,78 @@ mod tests {
                 {"id": "archive", "title": "Archive", "nodes": []}
             ]
         })
+    }
+
+    fn check_draft(value: &Value, preview_allowed: bool, save_allowed: bool) {
+        let definition = serde_json::from_value(value.clone()).unwrap();
+        let catalog = structural_catalog(&definition);
+        for (limits, allowed) in [
+            (ValidationLimits::PREVIEW, preview_allowed),
+            (ValidationLimits::DRAFT, save_allowed),
+        ] {
+            let result = validate_module_draft(&definition, &catalog, &limits);
+            assert_eq!(result.is_ok(), allowed, "{limits:?}: {result:?}");
+        }
+        let saved = prepare_saved_draft(&value.to_string(), None);
+        assert_eq!(saved.is_ok(), save_allowed, "{saved:?}");
+    }
+
+    #[test]
+    fn preview_and_save_share_structural_boundaries() {
+        for extra in [0, 1] {
+            let allowed = extra == 0;
+            let mut value = draft();
+            value["moduleId"] = json!("a".repeat(64 + extra));
+            check_draft(&value, allowed, allowed);
+
+            let mut value = draft();
+            value["title"] = json!("é".repeat(160 + extra));
+            check_draft(&value, allowed, allowed);
+
+            let mut value = draft();
+            value["pages"][0]["nodes"][0]["pageSize"] = json!(100 + extra);
+            check_draft(&value, allowed, allowed);
+
+            let mut value = draft();
+            value["pages"][0]["nodes"][0]["fields"] = json!((0..32 + extra)
+                .map(|id| format!("field{id}"))
+                .collect::<Vec<_>>());
+            check_draft(&value, allowed, allowed);
+
+            let mut value = draft();
+            let pages = value["pages"].as_array_mut().unwrap();
+            for id in pages.len()..8 + extra {
+                pages.push(json!({"id":format!("page{id}"), "title":"Page", "nodes":[]}));
+            }
+            check_draft(&value, allowed, allowed);
+
+            let mut value = draft();
+            let nodes = value["pages"][0]["nodes"].as_array_mut().unwrap();
+            for id in nodes.len()..16 + extra {
+                let mut detail = nodes[1].clone();
+                detail["id"] = json!(format!("detail{id}"));
+                nodes.push(detail);
+            }
+            check_draft(&value, allowed, allowed);
+        }
+    }
+
+    #[test]
+    fn only_live_preview_has_the_tighter_read_budget() {
+        for count in [4, 5, 16, 17] {
+            let mut value = draft();
+            let collection = value["pages"][0]["nodes"][0].clone();
+            value["pages"][0]["nodes"] = json!([]);
+            for id in 0..count {
+                let mut node = collection.clone();
+                node["id"] = json!(format!("collection{id}"));
+                value["pages"][id % 2]["nodes"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(node);
+            }
+            check_draft(&value, count <= 4, count <= 16);
+        }
     }
 
     #[test]

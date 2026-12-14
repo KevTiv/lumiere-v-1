@@ -75,12 +75,12 @@ export function StatCard({
           : undefined
       }
       className={cn(
-        "ui-surface group/stat min-w-[180px] flex-1 shrink-0 snap-start rounded-lg border border-border bg-card px-4 py-2.5 text-left group-data-[slot=stat-strip]/strip:rounded-none group-data-[slot=stat-strip]/strip:border-0 group-data-[slot=stat-strip]/strip:shadow-none",
+        "ui-surface group/stat min-w-0 max-w-full rounded-(--panel-radius) border border-border bg-card px-(--panel-padding) py-2.5 [overflow-wrap:anywhere] group-data-[slot=stat-strip]/strip:min-w-[180px] group-data-[slot=stat-strip]/strip:flex-1 group-data-[slot=stat-strip]/strip:shrink-0 group-data-[slot=stat-strip]/strip:snap-start text-left group-data-[slot=stat-strip]/strip:rounded-none group-data-[slot=stat-strip]/strip:border-0 group-data-[slot=stat-strip]/strip:shadow-none",
         clickable && "cursor-pointer transition-colors hover:bg-muted/40",
         className,
       )}
     >
-      <div className="mb-1 flex h-5 items-center gap-1.5 whitespace-nowrap">
+      <div className="mb-1 flex min-h-5 items-center gap-1.5">
         {Icon ? (
           <Icon className={cn("size-3.5 shrink-0", tone === "default" ? "text-muted-foreground" : toneIconClass[tone].split(" ").find((c) => c.startsWith("text-")))} aria-hidden="true" />
         ) : null}
@@ -95,13 +95,13 @@ export function StatCard({
           </span>
         ) : null}
       </div>
-      <div className="flex items-baseline gap-2 whitespace-nowrap">
+      <div className="flex flex-wrap items-baseline gap-2">
         <p className="text-lg font-semibold leading-6 tabular-nums tracking-[-0.01em] text-foreground">{value}</p>
         {change !== undefined && Number.isFinite(change) ? (
           <StatDelta change={change} label={changeLabel} invert={invertChange} />
         ) : null}
       </div>
-      {footer ? <div className="mt-0.5 text-xs text-muted-foreground whitespace-nowrap">{footer}</div> : null}
+      {footer ? <div className="mt-0.5 text-xs text-muted-foreground">{footer}</div> : null}
     </div>
   )
 }

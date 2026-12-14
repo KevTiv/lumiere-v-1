@@ -8,6 +8,7 @@ export const HR_UI_REDUCERS = [
   "complete_offboarding_item",
   "complete_onboarding_item",
   "complete_performance_review",
+  "cancel_approved_leave",
   "cancel_contract",
   "confirm_payslip",
   "create_benefit_plan",

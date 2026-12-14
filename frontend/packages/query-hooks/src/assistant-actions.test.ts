@@ -7,7 +7,9 @@ import {
   ASSISTANT_PAGE_MODULES,
   ASSISTANT_PROMPT_LIMIT,
   assistantActionHref,
+  assistantRecordQuestion,
   assistantSurfaceNavigationKey,
+  canPresentAssistantCapability,
   decodeAssistantAction,
   getAssistantCapability,
   parseAssistantWidgetKey,
@@ -169,6 +171,34 @@ test("unqualified order requests clarify instead of choosing Sales or Purchasing
   )
 })
 
+test("named workspace records and single days reach the live reader without a guessed ID", () => {
+  for (const prompt of [
+    "Open project named Kigali",
+    "Show proposal titled Supply contract",
+    'Find workflow version "Dispatch"',
+    "Show POS session REG/4",
+    "Open timesheet 2026-04-09",
+    "Show leave request on April 9, 2026",
+    "Find stock movement ST-11",
+    "Open manufacturing order MO-11",
+    "Open distributor order SO-42",
+  ]) {
+    assert.equal(request(prompt).kind, "none", prompt)
+    assert.equal(looksLikeActionDraftRequest(prompt), false, prompt)
+  }
+  assert.equal(request("Show order SO-42", "distributor").kind, "none")
+  for (const prompt of [
+    "Open project",
+    "Open proposal #42 and proposal #43",
+    "Open timesheet named Internal",
+    "Show leave request for Alice on 2026-04-09",
+    "Open POS session #wrong",
+    "Approve leave request on 2026-04-09",
+  ])
+    assert.equal(request(prompt).kind, "clarify", prompt)
+  assert.equal(action("Open project #42").recordId, "42")
+})
+
 test("record requests require exact identity and preserve u64 values", () => {
   const result = action("Open invoice 9007199254740993")
   assert.equal(result.recordId, "9007199254740993")
@@ -287,7 +317,7 @@ test("unsupported and advisory requests cannot silently reach hidden task mutati
   for (const text of [
     "Create a task",
     "@create task for tomorrow",
-    "Open projects",
+    "Create a project",
     "Create a cycle count",
   ])
     assert.equal(request(text).kind, "clarify", text)
@@ -295,7 +325,7 @@ test("unsupported and advisory requests cannot silently reach hidden task mutati
     "How do I create an invoice?",
     "What is an invoice?",
     "Créer une commande",
-    "Open manufacturing order 42",
+    "Confirm manufacturing order 42",
   ])
     assert.equal(request(text).kind === "action", false, text)
 })
@@ -368,7 +398,7 @@ test("runtime decoding rejects arbitrary parameters, mismatched kinds and malfor
   )
   assert.equal(
     decodeAssistantAction(
-      { ...result, capabilityKey: "manufacturing.order.open" },
+      { ...result, capabilityKey: "manufacturing.order.confirm" },
       scope,
     ),
     undefined,
@@ -406,16 +436,168 @@ test("catalog covers the Alpha modules without hidden family discovery", () => {
   for (const module of ALPHA_ASSISTANT_MODULES)
     assert.ok(getAssistantCapability(assistantSurfaceNavigationKey(module)))
   for (const hidden of [
-    "inventory",
-    "manufacturing",
-    "hr",
-    "projects",
+    "helpdesk",
     "messages",
     "iot",
     "map",
     "ai-harness",
   ])
     assert.equal(getAssistantCapability(`${hidden}.navigate`), undefined)
+})
+
+test("expanded workspaces share their native queues and exact record destinations", () => {
+  for (const [command, href] of [
+    ["Open inventory", "/inventory"],
+    ["Open projects", "/projects"],
+    ["Open point of sale", "/pos"],
+    ["Open human resources", "/hr"],
+    ["Open stock move 57", "/inventory?tab=stock-moves&filter=id%3A57"],
+    [
+      "Open manufacturing order 9007199254740993",
+      "/manufacturing/orders/9007199254740993",
+    ],
+    ["Open production orders", "/manufacturing?tab=orders"],
+    ["Open workflow version #14", "/workflows?tab=versions&highlight=14"],
+    ["Show workflow versions", "/workflows?tab=versions"],
+    ["Open POS session 4", "/pos/sessions/4"],
+    ["Open POS sessions", "/pos?tab=admin"],
+    ["Open project 51", "/projects/51"],
+    ["Open timesheet 51", "/projects?tab=timesheets&filter=id%3A51"],
+    ["Review timesheets", "/projects?tab=timesheet-review"],
+    ["Open leave request 45", "/hr?tab=leaves&filter=id%3A45"],
+    ["Review submitted leave", "/hr?tab=leave-review"],
+    ["Open proposal 56", "/proposals/56"],
+    ["Review pending proposals", "/proposals?tab=proposal-review"],
+    ["Show delivery exceptions", "/distributor?stage=to_deliver"],
+    ["Show delivery exception for order #99", "/distributor?exception=7%3A99"],
+  ] as const) {
+    const result = action(command)
+    assert.ok(result.kind === "navigate" || result.kind === "open_record")
+    assert.equal(assistantActionHref(result), href, command)
+    assert.equal(
+      decodeAssistantAction(result, { ...scope, companyId: "8" }),
+      undefined,
+    )
+    assert.equal(
+      resolveAssistantActionRequest(command, {
+        scope,
+        allowedModules: ["sales"],
+      }).kind,
+      "clarify",
+    )
+  }
+  for (const command of [
+    "Open POS session 0",
+    "Open manufacturing order 42 or 97",
+    "Approve leave request 42",
+    "Validate timesheet 10",
+    "Open workflow version 18446744073709551616",
+  ])
+    assert.equal(request(command).kind, "clarify", command)
+})
+
+test("workspace questions require the current company, read access and a canonical record", () => {
+  const record = { id: "9007199254740993", companyId: "7" }
+  const yes = () => true
+  for (const [key, entityType] of [
+    ["workflows.version.open", "workflow_version"],
+    ["pos.session.open", "pos_session"],
+    ["projects.project.open", "project_project"],
+    ["projects.timesheet.open", "project_timesheet"],
+    ["proposals.proposal.open", "proposal"],
+    ["hr.leave.open", "hr_leave"],
+    ["distributor.exception.open", "sale_order"],
+  ] as const) {
+    const selection = assistantRecordQuestion(key, record, 7, yes, true)
+    assert.equal(selection?.entityType, entityType)
+    assert.equal(selection?.entityId, record.id)
+    assert.equal(assistantRecordQuestion(key, record, 8, yes, true), undefined)
+    assert.equal(
+      assistantRecordQuestion(key, record, 7, () => false, true),
+      undefined,
+    )
+    assert.equal(
+      assistantRecordQuestion(
+        key,
+        { ...record, companyId: undefined },
+        7,
+        yes,
+        true,
+      ),
+      undefined,
+    )
+    assert.equal(
+      assistantRecordQuestion(
+        key,
+        { ...record, id: Number(record.id) },
+        7,
+        yes,
+        true,
+      ),
+      undefined,
+    )
+    assert.equal(
+      Boolean(
+        assistantRecordQuestion(
+          key,
+          { ...record, companyId: null },
+          7,
+          yes,
+          true,
+        ),
+      ),
+      entityType === "workflow_version",
+    )
+  }
+  assert.equal(
+    assistantRecordQuestion(
+      "distributor.exception.open",
+      record,
+      7,
+      yes,
+      false,
+    ),
+    undefined,
+  )
+})
+
+test("only exact entity selections supply an implicit record ID", () => {
+  const selection = { entityType: "mrp_production", entityId: "85" }
+  const request = (text: string) =>
+    resolveAssistantActionRequest(text, { scope, selection })
+  const selected = request("Open this manufacturing order")
+  assert.equal(
+    selected.kind === "action" && assistantActionHref(selected.action),
+    "/manufacturing/orders/85",
+  )
+  const list = request("Open manufacturing orders")
+  assert.equal(
+    list.kind === "action" && assistantActionHref(list.action),
+    "/manufacturing?tab=orders",
+  )
+  assert.equal(request("Open this project").kind, "clarify")
+})
+
+test("operational cards require parent visibility, their native permission and company setup", () => {
+  for (const [command, surface, operation] of [
+    ["Review timesheets", "module:projects:read", "project_timesheet:validate"],
+    ["Review leave", "module:hr:read", "hr_leave:approve"],
+    ["Open proposal 42", "module:proposals:read", "proposal:read"],
+    ["Open delivery exception 42", "module:inventory:read", "sale_order:read"],
+  ] as const) {
+    const capability = getAssistantCapability(action(command).capabilityKey)!
+    const allowed = (permissions: string[], distributor = true) =>
+      canPresentAssistantCapability(
+        capability,
+        (resource, verb) => permissions.includes(`${resource}:${verb}`),
+        distributor,
+      )
+    assert.equal(allowed([surface]), false)
+    assert.equal(allowed([operation]), false)
+    assert.equal(allowed([surface, operation]), true)
+    if (capability.module === "distributor")
+      assert.equal(allowed([surface, operation], false), false)
+  }
 })
 
 test("farm requests open exact scoped forms and records", () => {
@@ -463,6 +645,10 @@ test("page commands open the native editor across modules without broadening bus
   assert.equal(
     getAssistantCapability("distributor.page.edit")?.permission.resource,
     "module:inventory",
+  )
+  assert.equal(
+    getAssistantCapability("farm-batches.page.edit")?.permission.resource,
+    "farm_batch",
   )
   assert.equal(
     getAssistantCapability("trackers.page.edit")?.permission.resource,

@@ -148,7 +148,7 @@ function ScopedWorkspace({
     <div
       id="available-history"
       tabIndex={-1}
-      className="scroll-mt-6 border-t pt-6"
+      className="scroll-mt-6 border-t pt-(--group-gap)"
     >
       {sourceHistory}
     </div>
@@ -156,7 +156,7 @@ function ScopedWorkspace({
   const historyLink = history ? (
     <a
       href="#available-history"
-      className="inline-flex min-h-9 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+      className="inline-flex min-h-(--control-height) items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
     >
       {t("settings.importTask.reviewHistory", {
         defaultValue: "Review source history",
@@ -166,7 +166,7 @@ function ScopedWorkspace({
 
   if (location)
     return (
-      <div className="min-w-0 space-y-6">
+      <div className="min-w-0 space-y-(--group-gap)">
         {historyLink}
         <SavedImportWorkspace
           key={location.taskId}
@@ -215,7 +215,7 @@ function ScopedWorkspace({
     )
 
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 space-y-(--group-gap)">
       {history ? (
         <nav
           className="flex flex-wrap gap-x-5 gap-y-1 border-b pb-2"
@@ -225,7 +225,7 @@ function ScopedWorkspace({
         >
           <a
             href="#start-import"
-            className="inline-flex min-h-9 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+            className="inline-flex min-h-(--control-height) items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
           >
             {t("settings.importTask.startShortcut", {
               defaultValue: "Start import",
@@ -233,7 +233,7 @@ function ScopedWorkspace({
           </a>
           <a
             href="#continue-import"
-            className="inline-flex min-h-9 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+            className="inline-flex min-h-(--control-height) items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
           >
             {t("settings.importTask.continueShortcut", {
               defaultValue: "Continue saved import",
@@ -242,7 +242,7 @@ function ScopedWorkspace({
           {historyLink}
           <a
             href="#guided-import"
-            className="inline-flex min-h-9 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+            className="inline-flex min-h-(--control-height) items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
           >
             {t("settings.importTask.guidedShortcut", {
               defaultValue: "Guided import and review",
@@ -268,6 +268,7 @@ function ScopedWorkspace({
         <LegacyWorkspace
           organizationId={organizationId}
           initialReviewId={initialReviewId}
+          workbookSearch={syncUrl ? urlSearch : undefined}
         />
       )}
     </div>
@@ -301,23 +302,34 @@ function SavedImportEntries({
 function LegacyWorkspace({
   organizationId,
   initialReviewId,
+  workbookSearch,
 }: {
   organizationId: number
   initialReviewId?: string
+  workbookSearch?: string
 }) {
   const wizard = useRef<GuidedImportWizardHandle>(null)
   const [continuationBlock, setContinuationBlock] =
     useState<GuidedImportContinuationBlock>(null)
   const [reviewId, setReviewId] = useState<string | undefined>(initialReviewId)
+  const search = new URLSearchParams(workbookSearch)
+  const requestedWorkbook = search.get("workbookId")
+  const initialWorkbookId = requestedWorkbook && /^[a-f0-9]{32}$/.test(requestedWorkbook) ? requestedWorkbook : undefined
+  const requestedProposal = search.get("proposalId")
+  const initialWorkbookProposalId = requestedProposal && /^[a-f0-9]{32}$/.test(requestedProposal) ? requestedProposal : undefined
   return (
     <div
       id="guided-import"
       tabIndex={-1}
-      className="flex min-w-0 scroll-mt-6 flex-col gap-8"
+      className="flex min-w-0 scroll-mt-6 flex-col gap-(--group-gap)"
     >
       <GuidedImportWizard
+        key={initialWorkbookId}
         ref={wizard}
         organizationId={organizationId}
+        connectedWorkbooks
+        initialWorkbookId={initialWorkbookId}
+        initialWorkbookProposalId={initialWorkbookProposalId}
         onReviewSaved={setReviewId}
         onContinuationBlockChange={setContinuationBlock}
       />

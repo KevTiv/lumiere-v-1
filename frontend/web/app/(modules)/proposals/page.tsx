@@ -11,7 +11,7 @@ export default async function ProposalsPage() {
   const proposals = await serverFetchQueryListState(session, "proposals")
   if (proposals.status === "denied" || proposals.status === "unavailable") {
     return (
-      <main className="p-6" role="alert">
+      <main className="p-(--group-gap)" role="alert">
         Proposal data {proposals.status}: {proposals.message}
       </main>
     )

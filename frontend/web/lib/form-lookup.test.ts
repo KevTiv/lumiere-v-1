@@ -5,7 +5,11 @@ import test from "node:test"
 import {
   accountJournalRowsToSelectOptions,
   contactRowsToAccountingPartnerSelectOptions,
+  expenseSheetRowsToDraftSelectOptions,
   paymentJournalRowsToSelectOptions,
+  purchaseOrderLineRowsToEditOptions,
+  purchaseOrderLineRowsToReceiveOptions,
+  purchaseOrderRowsToSelectOptions,
   taxRowsToSelectOptions,
 } from "./form-lookup"
 import { idListTokens, parseU64IdList } from "./id-list"
@@ -102,4 +106,19 @@ test("delivery guidance accepts only active customer destinations in the order's
   assert.equal(companyCustomerDestination([{ ...destination, usage: "internal" }], 4n, 7n), "not-listed")
   assert.equal(companyCustomerDestination([{ ...destination, companyId: "8" }], 4n, 7n), "not-listed")
   assert.equal(companyCustomerDestination([{ ...destination, companyId: undefined }], 4n, 7n), "unknown")
+})
+
+test("purchase and expense lookups admit only canonical drafts and open purchase lines", () => {
+  const rows = [
+    { id: 1, state: { draft: [] }, productQty: 3 },
+    { id: 2, state: { tag: "Draft", payload: true }, productQty: 5 },
+    { id: 3, state: "Brouillon", productQty: 4 },
+    { id: 4, state: "Confirmed", product_qty: 4 },
+    { id: 5, state: "Cancelled", productQty: 7 },
+  ]
+  const ids = (options: { value: string }[]) => options.map(({ value }) => value)
+  assert.deepEqual(ids(expenseSheetRowsToDraftSelectOptions(rows)), ["1"])
+  assert.deepEqual(ids(purchaseOrderRowsToSelectOptions(rows, { draftOnly: true })), ["1"])
+  assert.deepEqual(ids(purchaseOrderLineRowsToEditOptions(rows)), ["1"])
+  assert.deepEqual(ids(purchaseOrderLineRowsToReceiveOptions(rows)), ["1", "4"])
 })

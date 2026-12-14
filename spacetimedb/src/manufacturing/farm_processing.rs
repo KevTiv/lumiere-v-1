@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use spacetimedb::ReducerContext;
 
-use crate::core::{organization::company_vertical_pack, reference::uom};
+use crate::core::{organization::require_farm_pack, reference::uom};
 use crate::helpers::check_permission;
 use crate::inventory::stock::{ensure_lot_for_product, stock_move};
 use crate::inventory::tracking::stock_production_lot;
@@ -56,19 +56,7 @@ impl FarmProcessingInput {
         check_permission(ctx, mo.organization_id, "farm_batch", "write")?;
         check_permission(ctx, mo.organization_id, "stock_move", "create")?;
         check_permission(ctx, mo.organization_id, "stock_move", "write")?;
-        let pack_enabled = ctx
-            .db
-            .company_vertical_pack()
-            .company_pack_by_company()
-            .filter(&mo.company_id)
-            .any(|pack| {
-                pack.organization_id == mo.organization_id
-                    && pack.pack_key == "farm_operations"
-                    && pack.enabled
-            });
-        if !pack_enabled {
-            return Err("Farm Operations is unavailable for this company".into());
-        }
+        require_farm_pack(ctx, mo.organization_id, mo.company_id)?;
         let output_uom = ctx
             .db
             .uom()

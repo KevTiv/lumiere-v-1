@@ -13,7 +13,8 @@ use serde_json::{json, Value};
 use tower_cookies::Cookies;
 
 use crate::error::ApiError;
-use crate::query_exec::execute_resource_query;
+use crate::query_exec::{execute_resource_query, plain_row_u64};
+use crate::routes::pagination::{list_meta, paginate_limit_offset};
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::{require_org, resolve_session};
@@ -37,26 +38,6 @@ struct RolesListQuery {
     offset: Option<u64>,
 }
 
-fn paginate_limit_offset(limit: Option<u64>, offset: Option<u64>) -> (usize, usize) {
-    let limit = limit.unwrap_or(50).min(100).max(1) as usize;
-    let offset = offset.unwrap_or(0) as usize;
-    (limit, offset)
-}
-
-fn list_meta(total: usize, offset: usize, limit: usize) -> Value {
-    json!({
-        "total": total,
-        "page": (offset / limit).saturating_add(1),
-        "limit": limit,
-    })
-}
-
-fn scalar_u64(row: &Value, camel: &str, snake: &str) -> Option<u64> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()))
-}
-
 // Must match access_lifecycle::member_access_revision in the reducer authority.
 fn member_access_revision(
     org: u64,
@@ -64,29 +45,29 @@ fn member_access_revision(
     assignments: &[Value],
     audits: &[Value],
 ) -> u64 {
-    let membership_id = scalar_u64(membership, "id", "id");
+    let membership_id = plain_row_u64(membership, "id", "id");
     let assignment_ids: std::collections::HashSet<_> = assignments
         .iter()
-        .filter_map(|a| scalar_u64(a, "id", "id"))
+        .filter_map(|a| plain_row_u64(a, "id", "id"))
         .collect();
     audits
         .iter()
         .filter(|a| {
-            scalar_u64(a, "organizationId", "organization_id") == Some(org)
+            plain_row_u64(a, "organizationId", "organization_id") == Some(org)
                 && match a
                     .get("tableName")
                     .or_else(|| a.get("table_name"))
                     .and_then(Value::as_str)
                 {
                     Some("user_organization") => {
-                        scalar_u64(a, "recordId", "record_id") == membership_id
+                        plain_row_u64(a, "recordId", "record_id") == membership_id
                     }
-                    Some("user_role_assignment") => scalar_u64(a, "recordId", "record_id")
+                    Some("user_role_assignment") => plain_row_u64(a, "recordId", "record_id")
                         .is_some_and(|id| assignment_ids.contains(&id)),
                     _ => false,
                 }
         })
-        .filter_map(|a| scalar_u64(a, "id", "id"))
+        .filter_map(|a| plain_row_u64(a, "id", "id"))
         .max()
         .unwrap_or(0)
 }

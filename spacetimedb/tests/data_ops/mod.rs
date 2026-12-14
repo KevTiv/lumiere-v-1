@@ -4,6 +4,7 @@ pub mod accounting_cleanup_test;
 pub mod commit_test;
 pub mod import_idempotency_test;
 pub mod import_source_trace_test;
+mod sales_workbook_test;
 
 use spacetimedb::ReducerContext;
 
@@ -13,6 +14,8 @@ pub fn run_data_ops_commit_test(ctx: &ReducerContext) -> Result<(), String> {
         .map_err(|e| format!("accounting_import_cleanup: {e}"))?;
     commit_test::test_analytics_import_records_one_ordered_commit(ctx)?;
     import_source_trace_test::test_location_import_retains_source_row(ctx)?;
+    import_source_trace_test::test_sales_custom_fields_share_the_tracked_order_outcome(ctx)?;
+    sales_workbook_test::revise_ready_sales_workbook(ctx)?;
     import_idempotency_test::test_payslip_import_replay_is_rejected_by_file_hash(ctx)
         .map_err(|e| format!("payslip_import_replay: {e}"))?;
     import_idempotency_test::test_contact_assistant_import_replay_is_rejected_by_file_hash(ctx)

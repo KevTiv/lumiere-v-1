@@ -120,7 +120,7 @@ pub fn output(
     if let Input::Variance(input) = core::parse_input(key, inputs)? {
         let verify = |field: &str, date: String| -> Result<_> {
             let request = crate::harness::finance_review::FinanceReviewRequest {
-                report_key: serde_json::from_value(serde_json::to_value(input.report_key)?)?,
+                report_key: input.report_key,
                 date,
                 timezone: input.timezone.clone(),
             };
@@ -141,7 +141,7 @@ pub fn output(
     }
     if let Input::Report(input) = core::parse_input(key, inputs)? {
         let request = crate::harness::finance_review::FinanceReviewRequest {
-            report_key: serde_json::from_value(serde_json::to_value(input.report_key)?)?,
+            report_key: input.report_key,
             date: input.date,
             timezone: input.timezone,
         };

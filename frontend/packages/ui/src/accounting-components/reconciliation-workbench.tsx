@@ -9,8 +9,9 @@ import { ModuleDataNotice } from "../pages/module-data-notice"
 import { workspaceStyles } from "../lib/workspace-styles"
 import { cn } from "../lib/utils"
 import { useUnsavedChangesGuard } from "../forms/use-unsaved-changes-guard"
-import { projectReconciliation, reconciliationId, reconciliationLifecycleContext, reconciliationSelection, type ReconciliationContext, type ReconciliationDocumentItem, type ReconciliationProjection, type ReconciliationRequest, type ReconciliationSource } from "./reconciliation-workbench-model"
+import { projectReconciliation, reconciliationBookedAllocations, reconciliationId, reconciliationLifecycleContext, reconciliationSelection, type ReconciliationContext, type ReconciliationDocumentItem, type ReconciliationProjection, type ReconciliationRequest, type ReconciliationSource } from "./reconciliation-workbench-model"
 import { ReconciliationExceptionReview, type ReconciliationExceptionCopy } from "./reconciliation-workbench-exception"
+import { ReconciliationAllocationBreakdown } from "./reconciliation-allocation-breakdown"
 import { DatePicker } from "../components/date-picker"
 
 export type ReconciliationOutcome = { status: "awaiting_approval"; paymentId: string } | { status: "confirmed" } | { status: "rejected"; message: string } | { status: "unknown"; message?: string } | { status: "lifecycle"; attempt: BankSettlementAttempt }
@@ -104,6 +105,11 @@ export function ReconciliationWorkbench({ source, actorKey, canReconcile, canApp
   const scopeMatches = operation === null || (reconciliationId(source.organizationId) === operation.request.organizationId && reconciliationId(source.companyId) === operation.request.companyId)
   const actorMatches = actorKey != null && actorKey !== "" && (operation === null || actorKey === operation.actorKey)
   const mayDisplayReview = source.state.status === "ready" && scopeMatches && actorMatches
+  const bookedAllocation = mayDisplayReview && operation?.status === "confirmed"
+    ? reconciliationBookedAllocations(source, operation.attempt, operation.request) : null
+  const previewDifference = operation?.status !== "confirmed" && review.selected.length > 0
+    && (review.issue === null || review.issue === "short_payment" || review.issue === "excess_payment")
+    ? review.difference : null
   const resubmitReview = recoveryAction === "resubmit" && live.status === "ready" && live.context.key === operation?.context.key
     ? reconciliationSelection(live, resubmitIds) : null
   const recoverySignature = operation && recoveryAction ? JSON.stringify([actorKey, operation.attempt, recoveryAction, recoveryReason, recoveryDate, resubmitReview?.selected]) : ""
@@ -273,6 +279,13 @@ export function ReconciliationWorkbench({ source, actorKey, canReconcile, canApp
     </div> : null}
     {source.state.status === "loading" ? <p role="status" className="text-sm text-muted-foreground">Loading the current statement and eligible journal items…</p> : <ModuleDataNotice state={source.state} />}
     {message ? <p role="alert" className="rounded-lg border p-3 text-sm">{message}</p> : null}
+    {bookedAllocation ? <ReconciliationAllocationBreakdown
+      kind="booked"
+      items={bookedAllocation.items}
+      bankAmount={bookedAllocation.context.amount}
+      difference={bookedAllocation.residual}
+      formatAmount={(value) => money(value, bookedAllocation.context)}
+    /> : null}
     {!operation && projection.status === "blocked" ? currencyException && mayDisplayReview ? (
       <ReconciliationExceptionReview
         key={JSON.stringify([selectionKey, currencyException.context.amount, currencyException.foreignCurrencies, selectedIds])}
@@ -321,7 +334,13 @@ export function ReconciliationWorkbench({ source, actorKey, canReconcile, canApp
         <div><h4 className={workspaceStyles.sectionTitle}>3 · Review and confirm</h4><p className={workspaceStyles.sectionDescription}>This posts a bank payment and settles the selected invoices or bills after any required approval. Only exact, complete amounts for one partner are supported.</p></div>
         <p className="text-sm">{review.selected.length} selected {review.selected.length === 1 ? "journal item" : "journal items"}</p>
         {selectedIds.length ? <Button variant="ghost" className={touchButton} disabled={locked} onClick={() => { setSelection({ key: selectionKey, ids: [] }); setReviewedSignature(null) }}>Clear selection</Button> : null}
-        {review.selected.length ? <ul className="space-y-2 text-sm">{review.selected.map((row) => <li key={row.id} className="flex min-w-0 flex-wrap justify-between gap-2"><span>{row.documentLabel} · Item #{row.id}</span><span className="tabular-nums">{money(row.amount, projection.context)}</span></li>)}</ul> : null}
+        {previewDifference !== null ? <ReconciliationAllocationBreakdown
+          kind="preview"
+          items={review.selected}
+          bankAmount={projection.context.amount}
+          difference={previewDifference}
+          formatAmount={(value) => money(value, projection.context)}
+        /> : !bookedAllocation && review.selected.length ? <ul className="space-y-2 text-sm">{review.selected.map((row) => <li key={row.id} className="flex min-w-0 flex-wrap justify-between gap-2"><span>{row.documentLabel} · Item #{row.id}</span><span className="tabular-nums">{money(row.amount, projection.context)}</span></li>)}</ul> : null}
         <dl className="space-y-3 border-y py-4 text-sm"><Amount label="Bank amount" value={money(projection.context.amount, projection.context)} /><Amount label="Selected open amount" value={money(review.issue === "foreign_document" ? null : review.total, projection.context)} /><Amount label="Difference" value={money(review.issue === "foreign_document" ? null : review.difference, projection.context)} /></dl>
         {!locked && review.issue ? <ReconciliationExceptionReview
           key={JSON.stringify([selectionKey, review.issue, review.difference, selectedIds])}

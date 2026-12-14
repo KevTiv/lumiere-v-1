@@ -1,5 +1,6 @@
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
-import { normalizedTag } from "@lumiere/erp-workflows"
+import { purchaseOrderState, type PurchaseOrderStateId } from "@lumiere/erp-shared/state-registry"
+import { isOpenPurchaseLineState, isPurchaseOrderConfirmed, isPurchaseOrderOpen, normalizedTag } from "@lumiere/erp-workflows"
 import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import { kpiDate } from "@lumiere/ui/lib/kpi-tiles"
 import { isTimestampInRange, percentChange } from "@lumiere/ui/lib/dashboard-time-range"
@@ -20,7 +21,7 @@ interface PurchasingMoneyRow extends PurchaseDiscrepancyRow {
 }
 interface Period { startMs: number; endMs: number }
 interface VendorValue { vendorId: string; currency: string; amount: number; value: string }
-interface OpenOrderValue { id: string; name: string; vendorId: string; value: string; ordered: Date | null; expected: Date | null; state: string }
+interface OpenOrderValue { id: string; name: string; vendorId: string; value: string; ordered: Date | null; expected: Date | null; state: PurchaseOrderStateId }
 export interface PurchasingFinancialSummary {
   status: "ready" | "unavailable"
   vendorsStatus: "ready" | "unavailable"
@@ -40,8 +41,6 @@ function amount(row: PurchasingMoneyRow): number | undefined {
 function inPeriod(date: Date, period: Period) { return isTimestampInRange(date.getTime(), period.startMs, period.endMs) }
 
 interface ReviewRead { rows: readonly PurchasingMoneyRow[]; state: ModuleDataState }
-const orderStates = ["draft", "sent", "toapprove", "purchase", "done", "cancelled", "cancel"]
-const openStates = ["purchase", "draft", "sent", "toapprove"]
 const receiptStates = ["nothing", "partial", "full"]
 function reviewedRows(read: ReviewRead, scope: { organizationId: bigint; companyId: bigint }) {
   return read.state.status === "ready" ? completeScopedPurchaseReviewRows(read.rows, scope) : null
@@ -53,14 +52,14 @@ export function purchasingReviewCounts(
   scope: { organizationId: bigint; companyId: bigint }, period: Period, previous: Period | undefined, nowMs: number,
 ) {
   const candidates = reviewedRows(reads.orders, scope)
-  const orders = candidates?.every((row) => orderStates.includes(normalizedTag(row.state))) ? candidates : null
-  const open = orders?.filter((row) => openStates.includes(normalizedTag(row.state))) ?? null
+  const orders = candidates?.every((row) => purchaseOrderState.id(row.state) != null) ? candidates : null
+  const open = orders?.filter((row) => isPurchaseOrderOpen({ state: row.state })) ?? null
   const openDates = open?.map((row) => kpiDate(row.dateOrder ?? row.date_order))
   const change = previous != null && openDates?.every((date) => date !== null)
     ? percentChange(openDates.filter((date) => date && inPeriod(date, period)).length,
       openDates.filter((date) => date && date.getTime() < period.startMs && inPeriod(date, previous)).length) : undefined
-  const confirmed = orders?.filter((row) => ["purchase", "done"].includes(normalizedTag(row.state))) ?? null
-  const receiptComplete = orders?.every((row) => normalizedTag(row.state) !== "purchase"
+  const confirmed = orders?.filter((row) => isPurchaseOrderConfirmed({ state: row.state })) ?? null
+  const receiptComplete = orders?.every((row) => purchaseOrderState.id(row.state) !== "Purchase"
     || receiptStates.includes(normalizedTag(row.receiptStatus ?? row.receipt_status)))
   const plannedComplete = confirmed?.every((row) => kpiDate(row.datePlanned ?? row.date_planned) !== null
     && receiptStates.includes(normalizedTag(row.receiptStatus ?? row.receipt_status)))
@@ -72,12 +71,12 @@ export function purchasingReviewCounts(
   const overBilled = reviewedRows(reads.overBilled, scope)
   return {
     open: open?.length ?? null, change,
-    pendingReceipt: receiptComplete && orders ? orders.filter((row) => normalizedTag(row.state) === "purchase"
+    pendingReceipt: receiptComplete && orders ? orders.filter((row) => purchaseOrderState.id(row.state) === "Purchase"
       && normalizedTag(row.receiptStatus ?? row.receipt_status) !== "full").length : null,
-    toApprove: approval?.every((row) => normalizedTag(row.state) === "toapprove") ? approval.length : null,
-    partialReceipt: partial?.every((row) => normalizedTag(row.state) === "purchase"
+    toApprove: approval?.every((row) => purchaseOrderState.id(row.state) === "ToApprove") ? approval.length : null,
+    partialReceipt: partial?.every((row) => purchaseOrderState.id(row.state) === "Purchase"
       && normalizedTag(row.receiptStatus ?? row.receipt_status) === "partial") ? partial.length : null,
-    overBilled: overBilled?.every((row) => ["draft", "confirmed"].includes(normalizedTag(row.state))
+    overBilled: overBilled?.every((row) => isOpenPurchaseLineState(row.state)
       && Boolean(parseStrictU64(row.orderId ?? row.order_id))) ? overBilled.length : null,
     receivedOrNotDue,
   }
@@ -92,14 +91,16 @@ export function purchasingFinancialSummary(
   if (states.orders.status !== "ready" || states.currencies.status !== "ready" || scope.organizationId <= 0n || scope.companyId <= 0n) return unavailable()
   const currentRows = completeScopedPurchaseReviewRows(rows, scope)
   if (currentRows === null) return unavailable()
+  const open: { row: PurchasingMoneyRow; state: PurchaseOrderStateId }[] = []
   const confirmed: PurchasingMoneyRow[] = []
   const prior: PurchasingMoneyRow[] = []
   const vendors = new Map<string, { vendorId: string; currency: string; rows: PurchasingMoneyRow[]; amount: number }>()
   let vendorsAvailable = true
   for (const row of currentRows) {
-    const state = normalizedTag(row.state)
-    if (!orderStates.includes(state)) return unavailable()
-    if (!["purchase", "done"].includes(state)) continue
+    const state = purchaseOrderState.id(row.state)
+    if (!state) return unavailable()
+    if (open.length < 4 && isPurchaseOrderOpen({ state })) open.push({ row, state })
+    if (!isPurchaseOrderConfirmed({ state })) continue
     const date = kpiDate(row.dateOrder ?? row.date_order)
     if (!date) return unavailable()
     const inPrevious = previous != null && date.getTime() < period.startMs && inPeriod(date, previous)
@@ -144,11 +145,11 @@ export function purchasingFinancialSummary(
       if (Number.isFinite(percent)) change = Math.round(percent)
     }
   }
-  const openOrders = currentRows.filter((row) => ["purchase", "draft", "sent", "toapprove"].includes(normalizedTag(row.state))).slice(0, 4).map((row): OpenOrderValue => {
+  const openOrders = open.map(({ row, state }): OpenOrderValue => {
     const value = amount(row)
     return { id: String(row.id), name: String(row.name ?? row.id), vendorId: String(parseStrictU64(row.partnerId ?? row.partner_id) ?? ""),
       value: value === undefined ? "—" : overviewMoneySummary([{ currencyId: row.currencyId ?? row.currency_id, amountTotal: value }], currencyCodes, "amountTotal", locale) || "—",
-      ordered: kpiDate(row.dateOrder ?? row.date_order), expected: kpiDate(row.datePlanned ?? row.date_planned), state: normalizedTag(row.state) }
+      ordered: kpiDate(row.dateOrder ?? row.date_order), expected: kpiDate(row.datePlanned ?? row.date_planned), state }
   })
   return { status: "ready", vendorsStatus: vendorsAvailable ? "ready" : "unavailable", value: summary || "—",
     ...(change === undefined ? {} : { change }), vendors: vendorsAvailable ? groups : [], openOrders }

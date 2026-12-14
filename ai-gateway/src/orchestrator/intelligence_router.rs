@@ -131,7 +131,7 @@ impl ShadowDecisionRecorder for StdbShadowDecisionRecorder<'_> {
                 "decision_type_version": decision_type.version,
                 "request_hash": request_hash,
                 "request_json": request_json,
-                "outcome_kind": decision_kind_label(response.kind),
+                "outcome_kind": response.kind.wire_label(),
                 "output_json": serde_json::to_string(response)?,
                 "confidence": response.confidence,
                 "provider": response.provider,
@@ -163,14 +163,6 @@ impl ShadowDecisionRecorder for StdbShadowDecisionRecorder<'_> {
             ))
             .await
             .context("record durable shadow decision event")
-    }
-}
-
-fn decision_kind_label(kind: super::intelligence::DecisionKind) -> &'static str {
-    match kind {
-        super::intelligence::DecisionKind::Choice => "choice",
-        super::intelligence::DecisionKind::Score => "score",
-        super::intelligence::DecisionKind::Probability => "probability",
     }
 }
 

@@ -128,7 +128,7 @@ export function AmortizationPanel({
   )
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <Card>
         <CardHeader>
           <CardTitle>{t("accounting.amortization.panelTitle")}</CardTitle>

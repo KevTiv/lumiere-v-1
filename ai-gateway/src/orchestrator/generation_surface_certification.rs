@@ -30,6 +30,7 @@ use crate::{
         release_registry::candidate_policy_manifest,
     },
     routes::{actions, forms},
+    wire_decode::clean_json_response,
 };
 
 use super::{
@@ -67,6 +68,7 @@ const RELEASE_HELPERS: &[(&str, &[u8])] = &[
     ("ai_spend.rs", include_bytes!("../ai_spend.rs")),
     ("state.rs", include_bytes!("../state.rs")),
     ("qdrant_client.rs", include_bytes!("../qdrant_client.rs")),
+    ("wire_decode.rs", include_bytes!("../wire_decode.rs")),
     ("audit.rs", include_bytes!("../harness/audit.rs")),
     ("rag_context.rs", include_bytes!("../routes/rag_context.rs")),
     (
@@ -118,6 +120,10 @@ const RELEASE_HELPERS: &[(&str, &[u8])] = &[
         include_bytes!("../harness/entity_registry.rs"),
     ),
     ("error.rs", include_bytes!("../error.rs")),
+    (
+        "api-server/src/middleware/mod.rs",
+        include_bytes!("../../../api-server/src/middleware/mod.rs"),
+    ),
     ("Cargo.toml", include_bytes!("../../../Cargo.toml")),
     ("ai-gateway/Cargo.toml", include_bytes!("../../Cargo.toml")),
     (
@@ -254,6 +260,14 @@ pub(crate) fn bundle_hash(key: &str) -> Result<String, String> {
         include_bytes!("spend_admission.rs"),
         include_bytes!("../ai_agent.rs"),
         include_bytes!("../providers/llm.rs"),
+        include_bytes!("../providers/privacy.rs"),
+        include_bytes!("../tenant_privacy.rs"),
+        include_bytes!("../../../crates/policy-core/src/tenant_privacy.rs"),
+        include_bytes!("../../../crates/stdb-auth/src/harness_privacy.rs"),
+        include_bytes!("../../../api-server/src/routes/ai_privacy.rs"),
+        include_bytes!("../providers/embed.rs"),
+        include_bytes!("../routes/context.rs"),
+        include_bytes!("../non_llm_spend.rs"),
         include_bytes!("../routes/forms.rs"),
         include_bytes!("../routes/actions.rs"),
         include_bytes!("../routes/rag.rs"),
@@ -518,7 +532,7 @@ pub(crate) async fn execute(request: CandidateExecutionRequest) -> Result<Candid
                     .cloned()
                     .context("form fields required")?,
             )?;
-            let raw: Value = serde_json::from_str(forms::clean_json_response(content))?;
+            let raw: Value = serde_json::from_str(clean_json_response(content))?;
             serde_json::to_value(forms::parse_generated_suggestions(
                 &fields,
                 request.input.get("raw_text").and_then(Value::as_str),
@@ -552,7 +566,7 @@ pub(crate) async fn execute(request: CandidateExecutionRequest) -> Result<Candid
             };
             let entries = actions::allowed_catalog_entries(&req.allowed_reducers)
                 .map_err(anyhow::Error::msg)?;
-            let raw: Value = serde_json::from_str(forms::clean_json_response(content))?;
+            let raw: Value = serde_json::from_str(clean_json_response(content))?;
             let mut drafts =
                 actions::parse_llm_drafts(&req, &entries, &raw).map_err(anyhow::Error::msg)?;
             actions::require_generated_drafts(&drafts).map_err(anyhow::Error::msg)?;
@@ -985,6 +999,8 @@ mod tests {
             "rag_import_tasks.rs",
             "evidence.rs",
             "evidence_inspector.rs",
+            "wire_decode.rs",
+            "api-server/src/middleware/mod.rs",
             "guide_source_authority.rs",
             "guide_retrieval.rs",
             "Cargo.toml",

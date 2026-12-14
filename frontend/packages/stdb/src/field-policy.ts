@@ -5,6 +5,7 @@
  * Run `make codegen` to refresh `./generated/query-registry.ts`.
  */
 
+import { fieldPermissionActionLabel } from './field-permission'
 import stdbGeneratedSqlColumns from '@lumiere/contracts/stdb-generated-sql-columns.json' with { type: 'json' }
 import {
   QUERY_RESOURCE_KEYS,
@@ -66,15 +67,6 @@ function uniquePreserveOrder(cols: string[]): string[] {
   return out
 }
 
-function fieldPermissionActionLabel(action: FieldPermissionLike['action']): string {
-  if (typeof action === 'string') return action.toLowerCase()
-  if (action && typeof action === 'object') {
-    const key = Object.keys(action)[0]
-    if (key) return key.toLowerCase()
-  }
-  return ''
-}
-
 function fieldResourceMatches(configured: string, resourceKey: QueryResourceKey): boolean {
   if (!configured) return false
   if (configured === '*' || configured === resourceKey) return true
@@ -104,6 +96,7 @@ function hasModulePermission(
     || fieldAccess.rolePermissions.includes(`module:${module}:*`)
 }
 
+/** SQL selection accepts additional subject roles. Legacy roleId only matches the primary role. */
 function fieldPermissionApplies(rule: FieldPermissionLike, ctx: FieldAccessContext): boolean {
   const subjectRoleId = rule.subjectRoleId ?? rule.subject_role_id
   if (subjectRoleId != null && (Number(subjectRoleId) === ctx.roleId || ctx.roleIds?.includes(Number(subjectRoleId)))) {

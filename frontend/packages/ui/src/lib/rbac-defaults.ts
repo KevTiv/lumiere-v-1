@@ -30,6 +30,9 @@ const KNOWN_ACTIONS = new Set<Action>([
   "reconcile",
   "reverse",
   "cancel",
+  "validate",
+  "confirm",
+  "close",
 ])
 
 function readBool(row: BackendRoleRow, camel: "isSystem" | "isActive"): boolean {
@@ -662,7 +665,7 @@ export interface SettingsSectionExposurePolicy {
 
 /**
  * Authoritative standard Settings exposure manifest. Every section must be
- * classified exactly once. The finance alpha profile applies its narrower
+ * classified exactly once. The first-organization profile adds an
  * AI-only overlay in `isSettingsSectionVisibleForProfile`.
  */
 export const SETTINGS_SECTION_EXPOSURE: readonly SettingsSectionExposurePolicy[] = [
@@ -694,8 +697,7 @@ export function isSettingsSectionVisibleForProfile(
   isAdmin: boolean,
   firstOrgProfile: boolean,
 ): boolean {
-  if (!firstOrgProfile) return isSettingsSectionAdmitted(sectionId, isAdmin)
-  return sectionId === "ai" && isAdmin
+  return isSettingsSectionAdmitted(sectionId, isAdmin) || (firstOrgProfile && sectionId === "ai" && isAdmin)
 }
 
 // Dashboard view to permission mapping

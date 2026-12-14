@@ -16,11 +16,6 @@ import {
   FieldLabel,
 } from "@lumiere/ui/components/field"
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@lumiere/ui/components/input-group"
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -32,12 +27,11 @@ import { Alert, AlertDescription, AlertTitle } from "@lumiere/ui/components/aler
 import { Separator } from "@lumiere/ui/components/separator"
 import { moduleQueryState } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
-import { Skeleton } from "@lumiere/ui/components/skeleton"
+import { HarnessPanelSkeleton } from "./harness-panel-skeleton"
 import { DatePicker } from "@lumiere/ui/components/date-picker"
 import {
   AlertCircle,
   Building2,
-  Clock,
   FileText,
   PlayCircle,
   ShieldCheck,
@@ -45,7 +39,7 @@ import {
 
 import { useReportCatalog } from "@lumiere/query-hooks/hooks/owner-reports"
 import { useAiReportComposer } from "@lumiere/query-hooks/hooks/ai-report-composer"
-import type { DecisionOutcome } from "@lumiere/erp-shared/ai-policy-schemas"
+import { decisionBadgeVariant } from "./harness-values"
 import type { ReportComposerResult } from "@lumiere/erp-shared/ai-report-composer-schemas"
 import { companyRowsToSelectOptions } from "@/lib/form-lookup"
 import { zonedCalendarDay } from "@lumiere/erp-shared/calendar-timezone"
@@ -59,19 +53,6 @@ interface ReportComposerPanelProps {
   organizationId: bigint
   companies: Record<string, unknown>[]
   defaultCompanyId?: number
-}
-
-function decisionBadgeVariant(outcome: DecisionOutcome): "default" | "secondary" | "destructive" {
-  switch (outcome) {
-    case "allow":
-      return "default"
-    case "draft_only":
-      return "secondary"
-    case "deny":
-      return "destructive"
-    default:
-      return "secondary"
-  }
 }
 
 export function ReportComposerPanel({
@@ -125,7 +106,7 @@ export function ReportComposerPanel({
   }
 
   if (catalogState.status === "loading") {
-    return <ReportComposerPanelSkeleton />
+    return <HarnessPanelSkeleton />
   }
   if (catalogState.status !== "ready") {
     return <ModuleDataNotice state={{
@@ -134,13 +115,13 @@ export function ReportComposerPanel({
     }} />
   }
   if (!reportOptions.length) {
-    return <p role="status" className="rounded-md border p-4 text-sm">
+    return <p role="status" className="rounded-md border p-(--panel-padding) text-sm">
       {t("aiHarness.reportComposer.catalogEmpty", { defaultValue: "No reports are available for composition." })}
     </p>
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <h2 className="text-xl font-semibold tracking-tight">
@@ -163,15 +144,15 @@ export function ReportComposerPanel({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <FieldGroup className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] items-start gap-(--section-gap)">
             <Field>
-              <FieldLabel>{t("aiHarness.reportComposer.companyLabel")}</FieldLabel>
+              <FieldLabel htmlFor="report-composer-company">{t("aiHarness.reportComposer.companyLabel")}</FieldLabel>
               <Select
                 value={selectedCompanyId}
                 onValueChange={setSelectedCompanyId}
                 disabled={companyOptions.length === 0}
               >
-                <SelectTrigger data-testid="report-composer-company-trigger">
+                <SelectTrigger id="report-composer-company" data-testid="report-composer-company-trigger">
                   <Building2 data-icon="inline-start" />
                   <SelectValue
                     placeholder={t("aiHarness.reportComposer.companyPlaceholder")}
@@ -188,13 +169,13 @@ export function ReportComposerPanel({
             </Field>
 
             <Field>
-              <FieldLabel>{t("aiHarness.reportComposer.reportLabel")}</FieldLabel>
+              <FieldLabel htmlFor="report-composer-report">{t("aiHarness.reportComposer.reportLabel")}</FieldLabel>
               <Select
                 value={reportKey}
                 onValueChange={setReportKey}
                 disabled={reportOptions.length === 0}
               >
-                <SelectTrigger data-testid="report-composer-report-trigger">
+                <SelectTrigger id="report-composer-report" data-testid="report-composer-report-trigger">
                   <FileText data-icon="inline-start" />
                   <SelectValue
                     placeholder={t("aiHarness.reportComposer.reportPlaceholder")}
@@ -211,19 +192,18 @@ export function ReportComposerPanel({
             </Field>
 
             <Field>
-              <FieldLabel>{t("aiHarness.reportComposer.dateLabel")}</FieldLabel>
-              <DatePicker value={date} onChange={setDate} timeZone={timezone} />
+              <FieldLabel htmlFor="report-composer-date">{t("aiHarness.reportComposer.dateLabel")}</FieldLabel>
+              <DatePicker id="report-composer-date" value={date} onChange={setDate} timeZone={timezone} />
             </Field>
 
             <Field>
-              <FieldLabel>{t("aiHarness.reportComposer.timezoneLabel")}</FieldLabel>
-              <InputGroup>
-                <InputGroupAddon align="inline-start">
-                  <Clock />
-                </InputGroupAddon>
-                <InputGroupInput type="text" value={calendarTimezone.ready ? timezone : ""} readOnly />
-              </InputGroup>
-              <p className="text-xs text-muted-foreground">{calendarTimezone.ready ? t(`calendar.workspace.timezoneSource.${calendarTimezone.source}`, { defaultValue: "Times shown in {{timezone}}", timezone }) : t("common.loading")}</p>
+              <dl className="min-w-0 space-y-1">
+                <dt className="text-sm font-medium">{t("aiHarness.reportComposer.timezoneLabel")}</dt>
+                <dd className="flex min-h-9 items-center text-sm [overflow-wrap:anywhere]">
+                  {calendarTimezone.ready ? timezone : t("common.loading")}
+                </dd>
+              </dl>
+              {calendarTimezone.ready && <p className="text-xs text-muted-foreground">{t(`calendar.workspace.timezoneSource.${calendarTimezone.source}`, { defaultValue: "Times shown in {{timezone}}", timezone })}</p>}
               {calendarTimezone.ready && calendarTimezone.fallbackReason && <p role="status" className="text-xs text-muted-foreground">{t(`calendar.workspace.timezoneFallback.${calendarTimezone.fallbackReason}`, { defaultValue: "The account timezone is unavailable. The labelled fallback timezone is in use." })}</p>}
             </Field>
           </FieldGroup>
@@ -245,7 +225,7 @@ export function ReportComposerPanel({
         </CardContent>
       </Card>
 
-      {compose.isPending && <ReportComposerPanelSkeleton />}
+      {compose.isPending && <HarnessPanelSkeleton />}
 
       {compose.error && !compose.isPending && (
         <Alert variant="destructive">
@@ -276,7 +256,7 @@ function ReportComposerResultView({ result }: { result: ReportComposerResult }) 
     result.summaryVerification.outcome === "blocked"
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-(--section-gap)">
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
@@ -286,7 +266,7 @@ function ReportComposerResultView({ result }: { result: ReportComposerResult }) 
             </CardTitle>
           </div>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <CardContent className="flex flex-col gap-(--section-gap)">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={decisionBadgeVariant(decision.outcome)}>
               {policyOutcomeLabel(t, decision.outcome)}
@@ -370,16 +350,6 @@ function ReportComposerResultView({ result }: { result: ReportComposerResult }) 
         {decision.reasons.map((reason) => <p key={reason.code} className="text-sm"><code>{reason.code}</code>{" "}{reason.message}</p>)}
       </HarnessInspector>
       <HarnessAuditTrailCard audit={result.audit} />
-    </div>
-  )
-}
-
-function ReportComposerPanelSkeleton() {
-  return (
-    <div className="flex flex-col gap-4">
-      <Skeleton className="h-8 w-64" />
-      <Skeleton className="h-24 w-full" />
-      <Skeleton className="h-48 w-full" />
     </div>
   )
 }

@@ -22,3 +22,12 @@ test("legacy templates still work when all saved columns are present", () => {
   assert.equal(importMappingTemplateMatchesHeaders(row, ["Name", "Country"]), false)
   assert.equal(importMappingTemplateMatchesHeaders(row, ["Name", "Email", "Email"]), false)
 })
+
+test("only a template bound to a known layout retains deliberate skips", () => {
+  const mapping = { Name: "name", Status: "__skip__" }
+  const headers = ["Name", "Status"]
+  const row = { mappingJson: mappingJsonForTemplate(mapping, headers) }
+  assert.equal(importMappingTemplateMatchesHeaders(row, headers), true)
+  assert.deepEqual(parseImportMappingTemplateJson(row), mapping)
+  assert.deepEqual(JSON.parse(mappingJsonForTemplate(mapping)), { Name: "name" })
+})

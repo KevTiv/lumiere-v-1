@@ -33,20 +33,16 @@ export function getPostHogClient(): PostHog | null {
   return singleton
 }
 
-/**
- * Capture a server-side event and wait for it to flush (safe for serverless / route handlers).
- */
-export async function captureServerEvent(args: {
-  distinctId: string
-  event: string
-  properties?: Record<string, unknown>
-}): Promise<void> {
+type ServerProductEvent = "api_user_signed_up" | "api_tenant_bootstrapped"
+
+/** Send counts for completed public flows with a platform-owned event identity. */
+export async function captureServerEvent(event: ServerProductEvent): Promise<void> {
   const ph = getPostHogClient()
   if (!ph) return
   ph.capture({
-    distinctId: args.distinctId,
-    event: args.event,
-    properties: args.properties,
+    distinctId: "server",
+    event,
+    properties: { source: "api", $geoip_disable: true },
   })
   await ph.flush()
 }

@@ -1,3 +1,4 @@
+import { SAVED_NATIVE_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { z } from "zod"
 import type { ChatImportReviewedRecords } from "@lumiere/ui/lib/import-task-status"
 
@@ -196,7 +197,7 @@ export type ImportProposal = z.infer<typeof proposalSchema>
 const nativeResultSchema = z
   .object({
     requestId,
-    entity: z.enum(["product", "contact", "stock_location"]),
+    entity: z.enum(SAVED_NATIVE_ENTITIES),
     fileName: z.string().nullable(),
     contentSha256: digest,
     reviewItemCount: count,
@@ -473,7 +474,7 @@ export async function readNativeReceiptRows(
   const request = requestId.parse(result.requestId)
   const page = nativeReceiptScope.extend({
     requestId,
-    entity: z.enum(["product", "contact", "stock_location"]),
+    entity: z.enum(SAVED_NATIVE_ENTITIES),
     rows: z.array(nativeRowSchema).max(20),
     nextRow: z.number().int().min(2).max(1001).nullable(),
   }).parse(await responseBody(await fetcher(

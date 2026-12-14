@@ -105,6 +105,7 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
         include_str!("../../../cold_tier/import_workflow_expand.sql"),
         include_str!("../../../cold_tier/import_task_inspection_expand.sql"),
         include_str!("../../../cold_tier/import_native_requests_expand.sql"),
+        include_str!("../../../cold_tier/import_native_destinations_expand.sql"),
         include_str!("../../../cold_tier/import_task_handoff_expand.sql"),
         include_str!("../../../cold_tier/import_workflow_actors_expand.sql"),
         include_str!("../../../cold_tier/import_durable_runs_expand.sql"),
@@ -295,4 +296,26 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
     .await
     .is_err());
     Ok(())
+}
+
+#[test]
+fn submitted_rows_keep_failed_gaps_and_require_the_same_company() {
+    let receipt = json!({
+        "recordsCompanyId": "7",
+        "records": [
+            {"rowNumber": 2, "recordId": "9007199254740993"},
+            {"rowNumber": 4, "recordId": "19"}
+        ]
+    });
+    assert_eq!(submitted_record(&receipt, 7, 2), Some(9007199254740993));
+    assert_eq!(submitted_record(&receipt, 7, 4), Some(19));
+    assert_eq!(submitted_record(&receipt, 7, 3), None);
+    assert_eq!(submitted_record(&receipt, 8, 2), None);
+    assert_eq!(
+        submitted_record(&json!({"recordsCompanyId":"7"}), 7, 2),
+        None
+    );
+    assert!(!supported("mrp_bom_line"));
+    assert!(!supported("manufacturing_order"));
+    assert!(!supported("hr_employee"));
 }

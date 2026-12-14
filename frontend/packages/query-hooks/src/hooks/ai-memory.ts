@@ -99,7 +99,10 @@ export interface AiRelatedGuide extends AiGuideReference {
   productVersion?: string
 }
 
+export type AiChatSessionOrder = "recent" | "module" | "title" | "created"
+
 export type AiChatSessionRow = {
+  lastMessageMicros?: number | string
   id: number | string
   organizationId?: number
   organization_id?: number
@@ -252,7 +255,7 @@ export function useAiCatalogIngest() {
 
 export function useAiChatSessions(
   scope: AiChatReadScope,
-  filters: { archived: boolean; module?: string; search?: string },
+  filters: { archived: boolean; module?: string; search?: string; chatSort?: AiChatSessionOrder; pinnedKeys?: string },
   enabled: boolean,
 ) {
   return useInfiniteQuery({
@@ -262,7 +265,8 @@ export function useAiChatSessions(
     ),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
-    maxPages: MAX_CHAT_PAGES,
+    // Keep the first session page reachable after loading 90+ titles. Transcript
+    // payloads still use the bounded message window below.
     gcTime: 0,
     enabled: enabled && canReadChat(scope),
     staleTime: 15_000,

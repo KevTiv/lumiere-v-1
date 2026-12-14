@@ -1,3 +1,4 @@
+import { record } from "./harness-values"
 import type { JsonObject } from '@lumiere/api-client/json-object'
 
 export type EvidenceTargetKind = 'decision' | 'claim' | 'workflow_step'
@@ -73,12 +74,6 @@ export function evidenceInspectionMatchesTarget(
 }
 
 const MAX_EXCERPT_CHARS = 1_000
-
-function record(value: unknown): JsonObject | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as JsonObject
-    : null
-}
 
 function text(value: unknown, maxLength = 2_000): string {
   return typeof value === 'string' ? value.slice(0, maxLength) : ''

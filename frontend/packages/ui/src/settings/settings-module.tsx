@@ -216,7 +216,7 @@ export function SettingsModule({
 
   return (
     <div className={cn("@container/settings min-w-0", className)} data-testid="settings-module">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @min-[56rem]/settings:grid-cols-[220px_minmax(0,1fr)] @min-[56rem]/settings:items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-(--group-gap) @min-[56rem]/settings:grid-cols-[220px_minmax(0,1fr)] @min-[56rem]/settings:items-start">
         <nav aria-label={t("settings.page.title")} className="min-w-0 @min-[56rem]/settings:sticky @min-[56rem]/settings:top-[calc(var(--workspace-header-height,0rem)+1rem)] @min-[56rem]/settings:max-h-[calc(100svh-var(--workspace-header-height,0rem)-3rem)] @min-[56rem]/settings:overflow-y-auto">
           {active ? (
             <div className="space-y-1 @min-[56rem]/settings:hidden">
@@ -224,7 +224,7 @@ export function SettingsModule({
                 {t("settings.selectSection", { defaultValue: "Settings section" })}
               </label>
               <Select value={active.id} onValueChange={selectSection}>
-                <SelectTrigger id={sectionId} className="h-10 rounded-md">
+                <SelectTrigger id={sectionId} className="w-full min-w-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -267,7 +267,7 @@ export function SettingsModule({
                       data-testid={`settings-section-${section.id}`}
                       aria-current={isActive ? "page" : undefined}
                       className={cn(
-                        "flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "flex min-h-(--control-height) items-center gap-2 rounded-(--control-radius) px-2 py-1.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         isActive
                           ? "bg-muted font-medium text-foreground"
                           : "text-muted-foreground hover:bg-muted/40 hover:text-foreground",
@@ -285,9 +285,9 @@ export function SettingsModule({
         </nav>
 
         {active ? (
-          <section aria-labelledby={headingId} className="min-w-0 space-y-6">
+          <section aria-labelledby={headingId} className="min-w-0 space-y-(--group-gap)">
             <header>
-              <h2 id={headingId} className="text-xl font-semibold tracking-[-0.02em]">{active.title}</h2>
+              <h2 id={headingId} className="text-base font-semibold leading-6 tracking-tight">{active.title}</h2>
               <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{active.description}</p>
             </header>
             {renderSectionContent()}

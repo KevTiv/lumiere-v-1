@@ -17,19 +17,14 @@ import type {
   CreateWhatsAppBusinessAccountParams,
 } from "@lumiere/stdb/types"
 
-import { formValue as field, optionalBigIntU64 } from "./form-coercion"
+import {
+  formValue as field,
+  optionalBigIntU64,
+  optionalTrimmedString,
+  requiredTrimmedString,
+  stringArrayFromForm,
+} from "./form-coercion"
 import { stbTimestampFromDate } from "./stb-timestamp"
-
-function optionalTrimmedString(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  return s === "" ? undefined : s
-}
-
-function requiredTrimmedString(v: unknown): string | null {
-  const s = optionalTrimmedString(v)
-  return s ?? null
-}
 
 /** Maps settings audit-rule form to backend `CreateAuditRuleParams`. */
 export function toCreateAuditRuleParams(
@@ -213,13 +208,6 @@ export function toCreateBillingAccountParams(
     trialEndsAt,
     metadata: optionalTrimmedString(formData.metadata),
   }
-}
-
-function stringArrayFromForm(raw: unknown): string[] {
-  if (Array.isArray(raw)) return raw.map((s) => String(s).trim()).filter(Boolean)
-  const s = String(raw ?? "").trim()
-  if (!s) return []
-  return s.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean)
 }
 
 export function toCreateOrganizationParams(

@@ -5,6 +5,7 @@ use std::{sync::OnceLock, time::Duration};
 use lumiere_auth_context::ActorContext;
 use serde::Deserialize;
 
+use crate::wire_decode::unprefixed_identity;
 use crate::{error::AppError, state::AppState};
 
 static AUTHORITY_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -50,13 +51,6 @@ impl SkillAccessResponse {
             Err(SkillAccessError::Denied)
         }
     }
-}
-
-fn unprefixed_identity(identity: &str) -> &str {
-    identity
-        .strip_prefix("0x")
-        .or_else(|| identity.strip_prefix("0X"))
-        .unwrap_or(identity)
 }
 
 /// Always reauthenticate the current human user. The selected AI persona is

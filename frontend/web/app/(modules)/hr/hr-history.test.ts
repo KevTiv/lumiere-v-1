@@ -1,6 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { LeaveApprovalTimelinePanel } from "./hr-panels"
 import { readFileSync } from "node:fs"
+import { canCancelContract, canCancelPayslip, contractState, isPendingLeave, payslipState } from "./hr-states"
 import { headcountHistory, hrDateMs, leaveInHistory } from "./hr-history"
 
 const stamp = (date: string) => Date.parse(date) * 1000
@@ -13,7 +17,8 @@ test("range wiring preserves current headcount and approval/export queues", () =
   assert.match(source, /const headcountLabel = t\("hr\.dashboard\.headcount"\)/)
   assert.match(source, /t\("hr\.dashboard\.unspecifiedLeaveType"\)/)
   assert.match(source, /const activeEmployees = employees\.filter\(\(e\) => e\.isActive\)/)
-  assert.match(source, /const pendingLeaves = leavesToApprove\.length/)
+  assert.match(source, /const leavesToApproveRead = useCompanyReviewQueue\(\s*"leaves-to-approve", moduleCollection\(useLeavesToApprove\(orgId\)\), orgId, operatingCompanyId/)
+  assert.match(source, /const pendingLeaves = canApproveLeave && leavesToApproveRead\.state\.status === "ready" \? leavesToApprove\.length : null/)
   assert.match(source, /const payslipExportQueue = payslipsToExport\.length/)
 })
 test("known hire and termination intervals reconstruct old headcount without invented hires", () => {
@@ -59,5 +64,39 @@ test("future hires do not extend all history and future-only ranges have no snap
     assert.ok(values.length > 0)
     assert.equal(values.at(-1)?.Headcount, 1)
     assert.ok(values.every(v => !v.month.includes("2030")))
+  }
+})
+
+test("approval timeline distinguishes eligible requests and retained cancellation history", () => {
+  const timeline = (state: unknown) =>
+    renderToStaticMarkup(createElement(LeaveApprovalTimelinePanel, { record: { state } }))
+  for (const state of ["Validated", { tag: "Validated" }, { validated: [] }]) {
+    const html = timeline(state)
+    assert.match(html, /A manager can cancel approved leave/)
+    assert.doesNotMatch(html, /\[object Object\]/)
+  }
+  assert.match(timeline({ cancelled: [] }), /original approvals are retained/)
+  for (const state of ["Draft", "Confirm", { tag: "ValidatedOne" }, "Refused", "Cancelled"]) {
+    assert.doesNotMatch(timeline(state), /A manager can cancel approved leave/)
+  }
+})
+
+test("cancelled and deleted leave do not add to usage", () => {
+  const dateFrom = stamp("2012-01-03T23:59:59Z")
+  assert.equal(leaveInHistory({ dateFrom, state: "Validated" }, period), true)
+  assert.equal(leaveInHistory({ dateFrom, state: { tag: "Cancelled" } }, period), false)
+  assert.equal(leaveInHistory({ dateFrom, state: "Validated", deleted_at: 4n }, period), false)
+})
+
+test("HR action and submission gates share the same wire states", () => {
+  assert.equal(isPendingLeave({ state: { validated_one: [] } }), true)
+  assert.equal(contractState({ State: { open: [] } }), "Open")
+  assert.equal(canCancelContract({ state: { tag: "New" } }), true)
+  assert.equal(payslipState({ state: { tag: "Draft" } }), "Draft")
+  assert.equal(canCancelPayslip({ state: { verify: [] } }), true)
+  for (const state of ["Unknown", "Done", "Cancelled", "Expired", { tag: "Draft", Done: [] }, { new: [1] }, null]) {
+    assert.equal(canCancelContract({ state }), false)
+    assert.equal(canCancelPayslip({ state }), false)
+    assert.equal(isPendingLeave({ state }), false)
   }
 })

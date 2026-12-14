@@ -8,6 +8,15 @@ test("source previews isolate failures, company switches, and permission revocat
   const due = { microsSinceUnixEpoch: 1_770_000_000_000_000 };
   let contactsAvailable = false;
 
+  await page.route("**/api/vertical-packs/*", async (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          { companyId: 11, packKey: "distributor_wholesaler", enabled: true },
+        ],
+      },
+    }),
+  );
   await page.route("**/api/query/**", async (route) => {
     const url = new URL(route.request().url());
     const resource = url.pathname.split("/").at(-1);
@@ -18,6 +27,9 @@ test("source previews isolate failures, company switches, and permission revocat
         status: 503,
         json: { error: "Contact source unavailable" },
       });
+    }
+    if (resource === "timesheets-to-validate") {
+      return route.fulfill({ status: 503, json: { error: "Unavailable" } });
     }
     const activity = {
       ...base,
@@ -30,6 +42,15 @@ test("source previews isolate failures, company switches, and permission revocat
       companies: [
         { id: 11, organizationId: 7, name: "First" },
         { id: 22, organizationId: 7, name: "Second" },
+      ],
+      proposals: [
+        { ...base, id: 21, companyId: 11, status: "Review" },
+        { ...base, id: 22, companyId: 22, status: "Draft" },
+      ],
+      "leaves-to-approve": [
+        { ...base, id: 31, companyId: 11 },
+        { ...base, id: 32, companyId: 11 },
+        { ...base, id: 33, companyId: 22 },
       ],
       activities: [
         {
@@ -74,6 +95,26 @@ test("source previews isolate failures, company switches, and permission revocat
   });
 
   await page.goto("/daily-work-sources");
+  const proposals = page.getByTestId("daily-work-queue-proposalReview");
+  const leaves = page.getByTestId("daily-work-queue-leaveReview");
+  const timesheets = page.getByTestId("daily-work-queue-timesheetReview");
+  const delivery = page.getByTestId("daily-work-queue-deliveryExceptions");
+  await expect(proposals).toHaveAttribute(
+    "href",
+    "/proposals?tab=proposal-review",
+  );
+  await expect(leaves).toHaveAttribute("href", "/hr?tab=leave-review");
+  await expect(delivery).toHaveAttribute(
+    "href",
+    "/distributor?stage=to_deliver",
+  );
+  await expect(proposals).toContainText("1 loaded");
+  await expect(leaves).toContainText("2 loaded");
+  await expect(timesheets).toHaveAttribute(
+    "href",
+    "/projects?tab=timesheet-review",
+  );
+  await expect(timesheets).not.toContainText("0");
   const crm = page.getByTestId("daily-work-crm");
   const billing = page.getByTestId("daily-work-billing");
   const schedules = page.getByTestId("daily-work-schedules");
@@ -103,10 +144,14 @@ test("source previews isolate failures, company switches, and permission revocat
   );
 
   await page.getByRole("button", { name: "Switch company" }).click();
+  await expect(delivery).toHaveCount(0);
+  await expect(proposals).toContainText("0 loaded");
+  await expect(leaves).toContainText("1 loaded");
   await expect(billing.getByText("SUB-11")).toHaveCount(0);
   await expect(billing.getByText("SUB-22")).toBeVisible();
   await expect(schedules.getByText("Schedule 22")).toBeVisible();
   await page.getByRole("button", { name: "Revoke billing" }).click();
+  await expect(leaves).toHaveCount(0);
   await expect(billing).toHaveCount(0);
   await expect(schedules.getByText("Schedule 22")).toBeVisible();
 });

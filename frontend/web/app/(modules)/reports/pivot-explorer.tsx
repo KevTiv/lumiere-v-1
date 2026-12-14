@@ -136,13 +136,13 @@ export function PivotExplorer({
   }
 
   return (
-    <div className="space-y-6 p-4">
+    <div className="space-y-(--group-gap) p-(--panel-padding)">
       <div>
         <h2 className="text-lg font-semibold">{t("reports.pivot.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("reports.pivot.description")}</p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-(--section-gap) md:grid-cols-2 lg:grid-cols-3">
         <div className="space-y-2">
           <Label>{t("reports.pivot.sourceReport")}</Label>
           <Select value={selectedReport ? reportId : ""} onValueChange={setReportId} disabled={reportsState.status !== "ready"}>

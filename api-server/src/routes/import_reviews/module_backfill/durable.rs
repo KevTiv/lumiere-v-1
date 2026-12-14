@@ -66,10 +66,7 @@ fn approvals(
     for row in configuration.rows {
         let digest = &row.expected_digest;
         if row.revision <= 0
-            || digest.len() != 64
-            || !digest
-                .bytes()
-                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+            || !crate::wire_format::sha256_hex(digest)
             || row.customer_id.as_ref().is_some_and(|customer| {
                 !matches!(module, Module::Sales)
                     || !customer

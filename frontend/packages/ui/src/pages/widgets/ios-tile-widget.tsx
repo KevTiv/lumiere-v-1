@@ -96,7 +96,7 @@ function SingleTile({ tile }: { tile: IosTile }) {
     <div
       className={cn(
         "group relative flex flex-col justify-between rounded-xl p-4 transition-[background-color,border-color,box-shadow] duration-150",
-        "border border-border bg-card shadow-xs",
+        "border border-border bg-card",
         "hover:border-border/90 hover:bg-muted/20",
         isLarge ? "col-span-2 row-span-2 p-5" : "",
         isMedium ? "col-span-2" : ""
@@ -132,10 +132,10 @@ function SingleTile({ tile }: { tile: IosTile }) {
       </div>
 
       {/* Content */}
-      <div className={cn("mt-auto pt-3", isLarge && "pt-6")}>
+      <div className={cn("mt-auto pt-3", isLarge && "pt-(--group-gap)")}>
         <p className={cn(
               "font-semibold tracking-[-0.03em] tabular-nums",
-          isLarge ? "text-3xl" : "text-2xl"
+          isLarge ? "text-[length:calc(var(--metric-size)+0.375rem)]" : "text-(length:--metric-size)"
         )}>
           {tile.value}
         </p>

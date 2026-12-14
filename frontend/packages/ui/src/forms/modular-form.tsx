@@ -17,6 +17,8 @@ import { formValuesDiffer } from "./use-unsaved-changes-guard"
 import { toDraftValues, useFormDraft } from "./form-draft"
 import { Button } from "../components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/card"
+import { ErpModalFooter } from "../components/erp-modal"
+import { modalBodyClass, modalRegionClass } from "../components/erp-modal-styles"
 import { Kbd } from "../components/kbd"
 import { Separator } from "../components/separator"
 import { Textarea } from "../components/textarea"
@@ -429,7 +431,6 @@ export function ModularForm({
       .find((element) => element.dataset.formField === name)
     if (!field) return
     const control = field.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled), input:not(:disabled), textarea:not(:disabled), button:not(:disabled)')
-    control?.focus({ preventScroll: true })
     if (scrollable && body.scrollHeight > body.clientHeight) {
       const bodyRect = body.getBoundingClientRect()
       let { top, bottom } = field.getBoundingClientRect()
@@ -447,6 +448,7 @@ export function ModularForm({
     } else {
       field.scrollIntoView?.({ block: "nearest" })
     }
+    control?.focus({ preventScroll: true })
   }, [errors, scrollable])
 
   const validateForm = (): boolean => {
@@ -492,7 +494,7 @@ export function ModularForm({
         toast.warning(t("common.formSubmit.noHandler"))
       }
     } catch (error) {
-      console.error("Form submission error:", error)
+      console.warn("Form submission failed:", error)
       const message =
         error instanceof Error && error.message.trim() !== ""
           ? error.message
@@ -532,8 +534,14 @@ export function ModularForm({
     <>
       {formDraft.banner}
       {aiEnabled ? (
-        <div data-form-ai-panel className="space-y-2.5">
-          <div className="flex items-center justify-end gap-2">
+        <div data-form-ai-panel className={cn(workspaceStyles.surface, "space-y-3 bg-muted/30 p-(--panel-padding)")}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className={workspaceStyles.sectionTitle}>{t("forms.aiAssist.title", { defaultValue: "Fill with AI" })}</p>
+              <p className={cn(workspaceStyles.sectionDescription, "mt-0.5")}>
+                {t("forms.aiAssist.description", { defaultValue: "Suggestions only update this form after you apply them." })}
+              </p>
+            </div>
             <Button
               type="button"
               variant="ghost"
@@ -603,7 +611,7 @@ export function ModularForm({
           : undefined
 
         const fields = (
-          <div className="@container/form-fields grid min-w-0 grid-cols-12 gap-x-4 gap-y-5 [&>div]:min-w-0">
+          <div className="@container/form-fields grid min-w-0 grid-cols-12 gap-x-(--section-gap) gap-y-(--form-row-gap) [&>div]:min-w-0">
             {visibleSectionFields(section.fields, values).map((field) => (
               <FormFieldRenderer
                 key={field.id}
@@ -612,7 +620,11 @@ export function ModularForm({
                 values={values}
                 value={values[field.name]}
                 onChange={(value) => handleChange(field.name, value)}
-                onBlur={() => {
+                onBlur={(event) => {
+                  const target = event.relatedTarget
+                  // Submit validates the form. Adding an error here can move Save before the click lands.
+                  if (target instanceof HTMLButtonElement && target.type === "submit"
+                    && target.form === event.currentTarget.closest("form")) return
                   const err = validateField(field, values[field.name])
                   setErrors((prev) => {
                     if (err) return prev[field.name] === err ? prev : { ...prev, [field.name]: err }
@@ -631,12 +643,12 @@ export function ModularForm({
 
         if (section.collapsible) return (
           <details key={section.id} open={section.fields.some((field) => errors[field.name]) || undefined}
-            className="rounded-lg border border-border p-4">
-            <summary className="cursor-pointer text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+            className="rounded-(--panel-radius) border border-border p-(--panel-padding)">
+            <summary className="cursor-pointer text-sm font-medium pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
               {section.title}
             </summary>
-            <div className="pt-4">
-              {section.description && <p className="mb-4 text-sm text-muted-foreground">{section.description}</p>}
+            <div className="pt-(--section-gap)">
+              {section.description && <p className="mb-(--section-gap) text-sm text-muted-foreground">{section.description}</p>}
               {fields}
             </div>
           </details>
@@ -644,10 +656,10 @@ export function ModularForm({
 
         return (
           <div key={section.id}>
-            {idx > 0 && <Separator className="mb-6" />}
+            {idx > 0 && <Separator className="mb-(--group-gap)" />}
             <div className={workspaceStyles.formSection}>
               {(section.title || section.description) && (
-                <div className="mb-4 flex items-start gap-3">
+                <div className="mb-(--section-gap) flex items-start gap-3">
                   {SectionIcon && (
                     <div className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40">
                       <SectionIcon className="h-3.5 w-3.5 text-muted-foreground" />
@@ -677,18 +689,28 @@ export function ModularForm({
   )
   const preview = renderPreview?.(values)
   const hasPreview = preview != null && preview !== false
+  const FormActions = scrollable ? ErpModalFooter : "div"
+  const sectionGap = scrollable ? "gap-(--section-gap)" : "gap-(--group-gap)"
 
   const formContent = (
-    <form noValidate onSubmit={handleSubmit} onKeyDown={handleKeyDown} className={cn("@container/form-layout flex flex-col", scrollable ? "min-h-0 flex-1 overflow-hidden" : "gap-6")}>
+    <form
+      noValidate
+      onSubmit={handleSubmit}
+      onKeyDown={handleKeyDown}
+      className={cn(
+        "@container/form-layout flex flex-col",
+        scrollable ? "min-h-0 flex-1 overflow-hidden [@media(max-height:24rem)]:overflow-visible" : sectionGap,
+      )}
+    >
       <div
         ref={formBodyRef}
         data-form-body={scrollable ? "" : undefined}
         className={cn(
-          scrollable && "min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5",
-          hasPreview && "grid items-start gap-6 @min-[58rem]/form-layout:grid-cols-2",
+          scrollable && [modalBodyClass, modalRegionClass],
+          hasPreview && ["grid items-start @min-[58rem]/form-layout:grid-cols-2", sectionGap],
         )}
       >
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className={cn("flex min-w-0 flex-col", sectionGap)}>
           {visibleSubmitError ? (
             <div ref={submitErrorRef} tabIndex={-1} className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive [overflow-wrap:anywhere]" role="alert">
               <p>{visibleSubmitError}</p>
@@ -715,13 +737,11 @@ export function ModularForm({
       </div>
 
       {config.showActions !== false ? (
-        <div
+        <FormActions
           data-form-actions
           className={cn(
-            workspaceStyles.formActions,
-            "sticky bottom-0 z-10 border-t border-divider bg-background/95 backdrop-blur-sm",
-            scrollable && "mt-0 shrink-0 px-6 py-3 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] pointer-coarse:[&_button]:min-h-11",
-            leadingActions ? "justify-between" : "justify-end",
+            scrollable ? "ui-form-actions items-start border-divider bg-background/95 py-3 sm:items-center sm:py-(--panel-padding)" : workspaceStyles.formActions,
+            leadingActions ? "justify-between sm:justify-between" : "justify-end",
           )}
         >
           {leadingActions ? <div className={workspaceStyles.actions}>{leadingActions}</div> : null}
@@ -764,7 +784,7 @@ export function ModularForm({
               </Kbd>
             </Button>
           </div>
-        </div>
+        </FormActions>
       ) : null}
     </form>
   )
@@ -773,7 +793,7 @@ export function ModularForm({
     return (
       <Card className={cn(workspaceStyles.surface, className)}>
         {!config.hideTitle && (config.title || config.description) ? (
-          <CardHeader className={cn(workspaceStyles.pageHeader, "md:flex-col md:items-start")}>
+          <CardHeader className={cn(workspaceStyles.formHeader, "md:flex-col md:items-start")}>
             {config.title ? <CardTitle className={workspaceStyles.pageTitle}>{config.title}</CardTitle> : null}
             {config.description ? <CardDescription className={workspaceStyles.pageDescription}>{config.description}</CardDescription> : null}
           </CardHeader>
@@ -784,9 +804,9 @@ export function ModularForm({
   }
 
   return (
-    <div className={cn(scrollable ? "flex min-h-0 flex-1 flex-col" : "space-y-6", className)}>
+    <div className={cn(scrollable ? "flex min-h-0 flex-1 flex-col" : "space-y-(--group-gap)", className)}>
       {!config.hideTitle && (config.title || config.description) ? (
-        <div className={cn(workspaceStyles.pageHeader, "md:flex-col md:items-start")}>
+        <div className={cn(workspaceStyles.formHeader, "md:flex-col md:items-start")}>
           {config.title ? (
             <h2 className={workspaceStyles.pageTitle}>{config.title}</h2>
           ) : null}

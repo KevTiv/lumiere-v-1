@@ -72,6 +72,7 @@ class PrivateReleaseTests(unittest.TestCase):
                         if path not in fixture.get(unsupported.lower(), []):
                             self.assertFalse(allowed(unsupported, path))
         for method, path in [
+            ('GET', '/api/ai/harness/privacy-policy/effective'),
             ('GET', '/api/ai/report/compose'),
             ('GET', '/api/ai/inventory/low-stock'),
             ('GET', '/api/ai/evidence/runs/export'),

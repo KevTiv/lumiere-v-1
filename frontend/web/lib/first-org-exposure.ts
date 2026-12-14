@@ -1,9 +1,5 @@
 import 'server-only'
 
-import {
-  getProductSurfaceForPathname,
-  isFirstOrgRouteAdmitted,
-} from '@lumiere/ui/lib/product-surface-catalog'
 import type { ApiSession } from '@/lib/api-session'
 
 export function configuredFirstTestOrganizationId(): number | null {
@@ -36,12 +32,4 @@ export function sessionIsOrganizationAdmin(session: ApiSession): boolean {
     normalizedRole === 'admin' ||
     normalizedRole === 'organization-admin'
   )
-}
-
-export function isFirstOrgPathAdmitted(
-  pathname: string,
-  isAdmin: boolean,
-): boolean {
-  const surface = getProductSurfaceForPathname(pathname)
-  return surface !== null && isFirstOrgRouteAdmitted(surface.id, isAdmin)
 }

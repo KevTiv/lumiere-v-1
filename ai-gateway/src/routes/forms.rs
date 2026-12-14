@@ -3,6 +3,7 @@ use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::wire_decode::clean_json_response;
 use crate::{
     ai_agent::{
         enforce_chargeable_limits, ensure_allowed_action, ensure_model_allowed,
@@ -252,14 +253,6 @@ fn coerce_suggestion_value(field: &FormField, value: Value) -> Option<Value> {
     }
 }
 
-pub(crate) fn clean_json_response(text: &str) -> &str {
-    text.trim()
-        .trim_start_matches("```json")
-        .trim_start_matches("```")
-        .trim_end_matches("```")
-        .trim()
-}
-
 fn build_suggestion_prompt(req: &FormSuggestRequest) -> String {
     let schema = serde_json::to_string_pretty(&req.fields).unwrap_or_else(|_| "[]".to_string());
     let raw_text = req.raw_text.as_deref().unwrap_or("");
@@ -417,6 +410,19 @@ pub async fn post_suggest(
         &req.identity_hex,
     )?;
     skill_access.require("form_suggestion").await?;
+    let actor =
+        crate::harness::ActorCredentials::new(req.stdb_token.clone(), req.identity_hex.clone())
+            .map_err(|error| AppError::Forbidden(error.to_string()))?;
+    let transport = crate::providers::privacy::PrivacyCheckedLlm::new(
+        &state,
+        req.org_id,
+        req.company_id,
+        &actor,
+    );
+    transport
+        .require_generation()
+        .await
+        .map_err(AppError::from_generation)?;
     let prompt = build_suggestion_prompt(&req);
 
     let agent = resolve_surface_agent(
@@ -479,7 +485,7 @@ pub async fn post_suggest(
         req.company_id,
         &run,
         &agent,
-        state.providers.llm.as_ref(),
+        &transport,
         "form_suggestion",
         prompt,
         json!({

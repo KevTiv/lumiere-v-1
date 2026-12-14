@@ -1,25 +1,12 @@
 import type { DbConnection } from "../generated"
 import { RESOURCE_REGISTRY, type QueryResourceKey } from "../generated/query-registry"
 
-type TableCallbacks = {
-  onInsert: (cb: () => void) => void
-  onUpdate?: (cb: () => void) => void
-  onDelete: (cb: () => void) => void
-  removeOnInsert: (cb: () => void) => void
-  removeOnUpdate?: (cb: () => void) => void
-  removeOnDelete: (cb: () => void) => void
-}
+import { TableWireRegistry, type TableChangeHandler } from "./table-wire-registry"
 
-export type TableChangeHandler = (table: string) => void
+export type { TableChangeHandler } from "./table-wire-registry"
 
 export interface WiredTableCallbacks {
   dispose: () => void
-}
-
-function tableHandle(conn: DbConnection, table: string): TableCallbacks | null {
-  const accessor = table.replace(/-/g, "_")
-  const db = conn.db as unknown as Record<string, TableCallbacks | undefined>
-  return db[accessor] ?? null
 }
 
 /**
@@ -31,33 +18,9 @@ export function wireSubscriptionTableCallbacks(
   tables: Iterable<string>,
   onTableChange: TableChangeHandler,
 ): WiredTableCallbacks {
-  const listeners = new Map<string, { change: () => void; handle: TableCallbacks }>()
-
-  for (const table of tables) {
-    if (listeners.has(table)) continue
-    const handle = tableHandle(conn, table)
-    if (!handle) continue
-
-    const change = () => {
-      onTableChange(table)
-    }
-
-    handle.onInsert(change)
-    handle.onDelete(change)
-    handle.onUpdate?.(change)
-    listeners.set(table, { change, handle })
-  }
-
-  return {
-    dispose: () => {
-      for (const [, { change, handle }] of listeners) {
-        handle.removeOnInsert(change)
-        handle.removeOnDelete(change)
-        handle.removeOnUpdate?.(change)
-      }
-      listeners.clear()
-    },
-  }
+  const registry = new TableWireRegistry()
+  registry.wireMore(conn, tables, onTableChange)
+  return { dispose: () => registry.dispose() }
 }
 
 /** Primary SQL tables for subscribed resource keys. */

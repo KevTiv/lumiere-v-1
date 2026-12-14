@@ -13,6 +13,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use stdb_client::StdbClient;
 
+use crate::wire_decode::{
+    row_bool, row_f64, row_string, row_string_list, row_u64_by_key as row_u64,
+};
 use crate::{ai_agent::ResolvedAgentConfig, providers::llm::normalize_provider};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -650,61 +653,6 @@ fn parse_role(value: &str) -> Result<IntelligenceRole> {
 
 fn sql_escape(value: &str) -> String {
     value.replace('\'', "''")
-}
-
-fn snake(key: &str) -> String {
-    let mut out = String::with_capacity(key.len() + 4);
-    for ch in key.chars() {
-        if ch.is_ascii_uppercase() {
-            out.push('_');
-            out.push(ch.to_ascii_lowercase());
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-fn field<'a>(row: &'a Value, key: &str) -> Option<&'a Value> {
-    let snake = snake(key);
-    row.get(key).or_else(|| row.get(&snake))
-}
-
-fn row_string(row: &Value, key: &str) -> Option<String> {
-    field(row, key).and_then(Value::as_str).map(str::to_string)
-}
-
-fn row_u64(row: &Value, key: &str) -> Option<u64> {
-    field(row, key).and_then(|value| {
-        value
-            .as_u64()
-            .or_else(|| value.as_str().and_then(|raw| raw.parse().ok()))
-    })
-}
-
-fn row_f64(row: &Value, key: &str) -> Option<f64> {
-    field(row, key).and_then(|value| {
-        value
-            .as_f64()
-            .or_else(|| value.as_str().and_then(|raw| raw.parse().ok()))
-    })
-}
-
-fn row_bool(row: &Value, key: &str) -> Option<bool> {
-    field(row, key).and_then(Value::as_bool)
-}
-
-fn row_string_list(row: &Value, key: &str) -> Vec<String> {
-    field(row, key)
-        .and_then(Value::as_array)
-        .map(|values| {
-            values
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 #[cfg(test)]

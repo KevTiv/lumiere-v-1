@@ -44,6 +44,8 @@ interface AccountingWorklistToolbarProps extends Pick<
   statuses: readonly { value: string; label: string }[]
   viewSettings?: ReactNode
   persistent: boolean
+  activeFilterCount: number
+  onClearFilters: () => void
   selectedCount: number
   onExport?: () => void
   onClearSelection: () => void
@@ -62,6 +64,8 @@ export function AccountingWorklistToolbar({
   viewSettings,
   initialFilters = {},
   onInitialFilterClear,
+  activeFilterCount,
+  onClearFilters,
   selectedCount,
   onExport,
   onClearSelection,
@@ -117,6 +121,21 @@ export function AccountingWorklistToolbar({
       data-testid="accounting-worklist-toolbar"
     >
       <ListToolbarFields
+        activeFilterCount={activeFilterCount}
+        actions={
+          <ListToolbarActions>
+            <Button variant="ghost" onClick={onClearFilters}>
+              {t("common.entityView.noResults.clear", {
+                defaultValue: "Clear filters",
+              })}
+            </Button>
+            {onExport && selectedCount === 0 && (
+              <Button variant="outline" onClick={onExport}>
+                {t("accounting.worklists.exportCsv", { defaultValue: "Export CSV" })}
+              </Button>
+            )}
+          </ListToolbarActions>
+        }
         settings={<ListToolbarSettingsTrigger />}
         search={
           <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
@@ -266,7 +285,7 @@ export function AccountingWorklistToolbar({
                 </span>
                 {onInitialFilterClear && (
                   <Button
-                    className="min-h-11 min-w-11 shrink-0"
+                    className="min-w-8 shrink-0 pointer-coarse:min-w-11"
                     variant="ghost"
                     aria-label={t("accounting.worklists.clearLinkedFilter", {
                       defaultValue: `Clear ${filterLabel(key)} filter`,
@@ -283,7 +302,7 @@ export function AccountingWorklistToolbar({
         </div>
       )}
       <ListToolbarSettings>
-        <div className="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <div className="grid min-w-0 items-end gap-3 @min-[32rem]/worklist:grid-cols-2 @min-[60rem]/worklist:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
           <ListToolbarField label={t("accounting.worklists.savedViews", {
                 defaultValue: "Saved views",
               })}>
@@ -430,45 +449,23 @@ export function AccountingWorklistToolbar({
           })}
         </p>
       </ListToolbarSettings>
-      <ListToolbarActions>
-        <Button
-          variant="ghost"
-          onClick={() => {
-            onChange({
-              search: "",
-              filters: { status: "", currencyId: "", queue: "" },
-              hiddenColumns: value.hiddenColumns,
-            })
-            onInitialFilterClear?.("*")
-          }}
-        >
-          {t("common.entityView.noResults.clear", {
-            defaultValue: "Clear filters",
-          })}
-        </Button>
-        {selectedCount > 0 && (
-          <Button
-            variant="ghost"
-            onClick={onClearSelection}
-          >
+      {selectedCount > 0 && (
+        <ListToolbarActions>
+          {onExport && (
+            <Button variant="outline" onClick={onExport}>
+              {t("accounting.worklists.exportSelected", {
+                defaultValue: "Export selected",
+              })}
+            </Button>
+          )}
+          <Button variant="ghost" onClick={onClearSelection}>
             {t("accounting.worklists.clearSelection", {
               defaultValue: "Clear selection",
             })}{" "}
             ({selectedCount})
           </Button>
-        )}
-        {onExport && (
-          <Button variant="outline" onClick={onExport}>
-            {selectedCount > 0
-              ? t("accounting.worklists.exportSelected", {
-                  defaultValue: "Export selected",
-                })
-              : t("accounting.worklists.exportCsv", {
-                  defaultValue: "Export CSV",
-                })}
-          </Button>
-        )}
-      </ListToolbarActions>
+        </ListToolbarActions>
+      )}
     </ListToolbar>
   )
 }

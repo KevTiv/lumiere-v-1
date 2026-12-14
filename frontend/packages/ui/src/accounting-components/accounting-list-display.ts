@@ -1,3 +1,4 @@
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import type { AccountMove } from "../lib/accounting-types"
 import { microsSinceEpochToDate, stbEnumTag } from "../lib/accounting-move-utils"
 import { formatInvoiceMoney } from "./invoice-document"
@@ -13,16 +14,22 @@ export interface AccountingListDisplayProps {
 }
 export type AccountingListStatus = "draft" | "sent" | "pending" | "approved" | "partial" | "paid" | "overdue" | "cancelled"
 
-export function accountingListStatus(move: AccountMove, kind: "invoice" | "bill", now = new Date()): AccountingListStatus {
-  const state = stbEnumTag(move.state).toLowerCase()
+export function accountingListStatus(move: AccountMove, kind: "invoice" | "bill", now = new Date()): AccountingListStatus | "unavailable" {
+  const state = accountMoveState.id(move.state)
+  if (state === "Cancelled") return "cancelled"
+  if (state === "Draft") return "draft"
   const payment = stbEnumTag(move.paymentState).toLowerCase()
-  if (state === "cancelled" || state === "cancel") return "cancelled"
-  if (state === "draft") return "draft"
+  if (
+    state !== "Posted" ||
+    !["paid", "notpaid", "inpayment", "partial", "reversed"].includes(payment) ||
+    typeof move.amountResidual !== "number" ||
+    !Number.isFinite(move.amountResidual)
+  ) return "unavailable"
   if (payment === "paid") return "paid"
   const due = microsSinceEpochToDate(move.invoiceDateDue)
   const today = new Date(now)
   today.setUTCHours(0, 0, 0, 0)
-  if (state === "posted" && Number(move.amountResidual) > 0 && due && due.getTime() < today.getTime()) return "overdue"
+  if (Number(move.amountResidual) > 0 && due && due.getTime() < today.getTime()) return "overdue"
   if (payment === "inpayment" || payment === "partial") return "partial"
   return kind === "bill" ? "pending" : "sent"
 }
@@ -30,8 +37,12 @@ export function accountingListStatus(move: AccountMove, kind: "invoice" | "bill"
 export function matchesAccountingListFilters(move: AccountMove, filters: Record<string, string>, kind: "invoice" | "bill", now = new Date()): boolean {
   return Object.entries(filters).every(([key, value]) => {
     if (key === "id") return String(move.id) === value
+    if (key === "state") {
+      const expected = accountMoveState.id(value)
+      return expected !== undefined && expected === accountMoveState.id(move.state)
+    }
     if (key === "queue") {
-      if (value === "open") return stbEnumTag(move.state).toLowerCase() === "posted" && Number(move.amountResidual) > 0
+      if (value === "open") return accountMoveState.id(move.state) === "Posted" && Number(move.amountResidual) > 0
       if (value === "overdue") return accountingListStatus(move, kind, now) === "overdue"
       return false
     }

@@ -1,6 +1,7 @@
 //! Durable, tenant-scoped source review and approved import workflows.
 //! Business writes use the existing validated native import owner.
 mod capabilities;
+pub(crate) mod connected_workbooks;
 mod durable_master_data;
 mod durable_runs;
 pub(crate) use durable_runs::start as start_import_runs;
@@ -13,9 +14,12 @@ mod module_backfill;
 mod native_requests;
 #[cfg(test)]
 mod postgres_tests;
+mod product_vocabulary;
 mod recipes;
 pub(crate) mod rollout_guard;
 mod tasks;
+pub(crate) use tasks::assessment::start as start_import_assessments;
+mod workbook_activity;
 mod workflow;
 
 pub(crate) use import_binding::{read_review_binding, record_review_binding};
@@ -180,6 +184,16 @@ async fn create(
 ) -> Result<Json<Value>, ApiError> {
     let context = scope(&state, &session, body.company_id).await?;
     let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
+    if body
+        .dataset
+        .items
+        .iter()
+        .any(|item| item.product_vocabulary.is_some())
+    {
+        return Err(ApiError::BadRequest(
+            "Vocabulary evidence must originate from a saved import task".into(),
+        ));
+    }
     create_draft(
         &pool,
         StorageScope {
@@ -551,7 +565,25 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/import-reviews/:batch/items/:item/history", get(history))
         .layer(DefaultBodyLimit::max(5_000_000))
         .merge(tasks::router())
+        .merge(connected_workbooks::router())
+        .route("/sales-workbook-activity", get(workbook_activity::list))
+        .route(
+            "/sales-workbook-directory",
+            get(workbook_activity::directory),
+        )
+        .route(
+            "/sales-workbook-directory/:book/versions",
+            get(workbook_activity::versions),
+        )
         .merge(durable_runs::router())
+        .route(
+            "/import-product-vocabulary",
+            get(product_vocabulary::read).post(product_vocabulary::publish),
+        )
+        .route(
+            "/import-product-vocabulary/history",
+            get(product_vocabulary::history::read),
+        )
         .merge(recipes::router())
         .merge(workflow::router())
         .layer(axum::middleware::map_response(

@@ -43,6 +43,7 @@ function Workspace() {
   const historyEntries = threads.filter(entry => entry.archived === archived &&
     (!module || entry.moduleLabel === module) &&
     entry.title.toLowerCase().includes(search.toLowerCase()))
+  const newChat = () => { setThread(crypto.randomUUID()); setHistoryOpen(false) }
   const openAssistant = () => { setDocked(true); setTool("assistant") }
   const dockRequest = tool === "assistant" ? docked ? tool : null : notebookDocked ? tool : null
   return <DashboardWorkspace dockRequest={dockRequest} onOpenSearch={() => undefined}
@@ -60,6 +61,7 @@ function Workspace() {
       }}
       history={{
         open: historyOpen,
+        onNewChat: newChat,
         onToggle: () => setHistoryOpen(value => !value),
         title: selected?.title,
         archived: selected?.archived,
@@ -77,7 +79,7 @@ function Workspace() {
           modules={historyModules}
           onModuleChange={setModule}
           onSelect={entry => { setThread(entry.key); setHistoryOpen(false) }}
-          onNewChat={() => { setThread("new"); setHistoryOpen(false) }}
+          onNewChat={newChat}
           onBack={() => setHistoryOpen(false)}
         />,
       }}

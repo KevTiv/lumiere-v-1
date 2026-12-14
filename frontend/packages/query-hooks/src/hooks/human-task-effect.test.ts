@@ -65,3 +65,10 @@ test("accepts snake_case rows and throws on duplicate ids", () => {
     AmbiguousOperationEffectError,
   )
 })
+
+test("a payload or conflicting task tag cannot certify an effect", () => {
+  const claimed = task({ status: { tag: "Claimed", Open: [] }, claimedBy: "actor", revision: 2 })
+  assert.equal(resolveHumanTaskClaimEffect([claimed], 1n, 7n, 1), null)
+  const approved = task({ status: "Approved", decision: { Approve: [1] }, decidedBy: "actor" })
+  assert.equal(resolveHumanTaskDecisionEffect([approved], 1n, 7n, "Approve", 2), null)
+})

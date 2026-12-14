@@ -3,10 +3,12 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { useTranslation } from "@lumiere/i18n"
+import { useErpSession } from "@lumiere/erp-session"
 import {
   AiActionDraftOutcomeUnknown,
   isAiActionDraftOutcomeUnknown,
 } from "@lumiere/query-hooks/hooks/ai-action-draft-result"
+import { identityHex } from "@lumiere/query-hooks/hooks/identity-hex"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -28,6 +30,7 @@ import { AssistantActionCard } from "./assistant-action-card"
 interface AiActionDraftCardProps {
   draft: ChatActionDraftPayload
   scopeKey?: string
+  reviewerIdentity?: string | null
   onApprove?: (
     draft: ChatActionDraftPayload,
   ) => Promise<ChatActionDraftPayload | void>
@@ -97,6 +100,7 @@ const draftIntents = {
 export function AiActionDraftCard({
   draft: initialDraft,
   scopeKey,
+  reviewerIdentity,
   onApprove,
   onReject,
   onUpdateDraft,
@@ -356,10 +360,18 @@ export function AiActionDraftCard({
     draft.reducerName,
     draft.summary,
     draft.elevated,
+    draft.proposedBy,
+    draft.sourceQuery,
     paramsPreview,
   ])
 
+  const { identity } = useErpSession()
+  const reviewer = identityHex(reviewerIdentity ?? identity)
+  const requester = identityHex(draft.proposedBy)
+  const needsOtherReviewer =
+    draft.elevated && (!requester || !reviewer || requester === reviewer)
   const canApprove =
+    !needsOtherReviewer &&
     isPending &&
     !outcomeUnknown &&
     !needsReadback &&
@@ -444,7 +456,7 @@ export function AiActionDraftCard({
           </a>
         ) : isPending && (onApprove || onReject || checkOutcome) ? (
           <>
-            {onApprove ? (
+            {onApprove && !needsOtherReviewer ? (
               <Button
                 size="sm"
                 variant={
@@ -491,6 +503,30 @@ export function AiActionDraftCard({
         )
       }
     >
+      {reviewerIdentity && (requester || draft.sourceQuery) ? (
+        <div className="space-y-1 text-xs text-muted-foreground">
+          {requester ? (
+            <p title={requester}>
+              {t("specialistTools.requester", {
+                actor:
+                  requester === reviewer
+                    ? t("specialistTools.you")
+                    : requester.slice(0, 8) + "…" + requester.slice(-6),
+              })}
+            </p>
+          ) : null}
+          {draft.sourceQuery ? (
+            <details>
+              <summary className="cursor-pointer py-1">
+                {t("specialistTools.originalRequest")}
+              </summary>
+              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {draft.sourceQuery}
+              </p>
+            </details>
+          ) : null}
+        </div>
+      ) : null}
       {dates.some(([, date]) => date) ? (
         <dl className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
           {dates.map(([label, date]) =>
@@ -528,11 +564,12 @@ export function AiActionDraftCard({
               <div className="flex items-center gap-1 text-xs text-warning">
                 <ShieldAlert className="h-3 w-3 shrink-0" />
                 <span>
-                  Elevated action — review parameters carefully before
-                  approving.
+                  {needsOtherReviewer
+                    ? t("specialistTools.independentReviewer")
+                    : t("specialistTools.elevated")}
                 </span>
               </div>
-              {isPending ? (
+              {isPending && onApprove && !needsOtherReviewer ? (
                 <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
                   <Checkbox
                     checked={confirmedElevated}

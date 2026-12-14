@@ -1,16 +1,18 @@
 //! Bounded, actor-authorized searches for references to live records.
 
 use super::authoritative::{authoritative_resource_scope, AuthoritativeResourceScope};
+use super::authoritative_workspace;
 use super::row_values::{row_company_matches, row_not_soft_deleted, row_u64};
 use crate::error::ApiError;
 use chrono::{Days, NaiveDate};
+use lumiere_policy_core::assistant_records::{by_resource, POS_SESSION, WORKFLOW_VERSION};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use stdb_auth::{
     has_resource_field_read_permission, has_resource_read_permission, registry_get,
     FieldAccessContext,
 };
-use stdb_client::StdbClient;
+use stdb_client::{sql_column_json_key, StdbClient};
 
 const MAX_ROWS: usize = 64;
 
@@ -53,13 +55,27 @@ pub(crate) enum AuthoritativeSearchResult {
 
 #[derive(Clone, Copy)]
 struct SearchColumns {
-    label: &'static str,
+    label: Option<&'static str>,
     alternate: Option<&'static str>,
     date: Option<&'static str>,
     soft_delete: bool,
 }
 
 fn search_columns(resource: &str) -> Option<SearchColumns> {
+    // Both names are free-text descriptions. Only a date or explicit ID
+    // may identify an entry, and the date must pass its own field mask.
+    if matches!(resource, "timesheets" | "leave-requests") {
+        return Some(SearchColumns {
+            label: None,
+            alternate: None,
+            date: Some(if resource == "timesheets" {
+                "date"
+            } else {
+                "date_from"
+            }),
+            soft_delete: resource == "leave-requests",
+        });
+    }
     let (label, alternate, date, soft_delete) = match resource {
         "account-moves" => ("name", Some("ref_"), Some("date"), false),
         "account-payments" => ("name", Some("ref_"), Some("date"), false),
@@ -73,13 +89,17 @@ fn search_columns(resource: &str) -> Option<SearchColumns> {
         "expense-sheets" => ("name", None, Some("created_at"), false),
         "subscriptions" => ("code", None, Some("date_start"), false),
         "stock-pickings" | "stock-cycle-counts" => ("name", None, None, false),
+        "stock-moves" => ("reference", None, None, false),
         "stock-locations" => ("name", Some("complete_name"), None, false),
         "fleet-vehicles" => ("name", Some("license_plate"), None, false),
-        "tasks" => ("name", None, None, false),
+        "tasks" | "projects" => ("name", None, None, false),
+        "proposals" => ("title", None, None, false),
+        "pos-sessions" => ("name", None, Some("start_at"), false),
+        "mrp-productions" => ("origin", None, None, false),
         _ => return None,
     };
     Some(SearchColumns {
-        label,
+        label: Some(label),
         alternate,
         date,
         soft_delete,
@@ -128,7 +148,7 @@ fn matches_label(row: &Value, labels: &[&str], label: &str) -> bool {
     !expected.is_empty()
         && labels.iter().any(|field| {
             row.get(*field)
-                .or_else(|| row.get(&camel_key(field)))
+                .or_else(|| row.get(&sql_column_json_key(field)))
                 .and_then(Value::as_str)
                 .is_some_and(|value| {
                     let words = label_words(value);
@@ -145,7 +165,8 @@ fn scalar_label(resource: &str, field: &str) -> bool {
     !matches!(
         (resource, field),
         ("account-payments", _)
-            | ("sale-orders", "reference")
+            | ("sale-orders" | "stock-moves", "reference")
+            | ("mrp-productions", "origin")
             | (
                 _,
                 "ref_" | "default_code" | "license_plate" | "complete_name"
@@ -156,23 +177,24 @@ fn scalar_label(resource: &str, field: &str) -> bool {
 fn matches_exact_label(row: &Value, labels: &[&str], label: &str) -> bool {
     labels.iter().any(|field| {
         row.get(*field)
-            .or_else(|| row.get(&camel_key(field)))
+            .or_else(|| row.get(&sql_column_json_key(field)))
             .and_then(Value::as_str)
             .is_some_and(|value| value.eq_ignore_ascii_case(label))
     })
 }
 
-fn camel_key(value: &str) -> String {
-    let mut parts = value.split('_');
-    let mut camel = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        let mut chars = part.chars();
-        if let Some(initial) = chars.next() {
-            camel.extend(initial.to_uppercase());
-            camel.extend(chars);
-        }
+fn validate_reference(query: &AuthoritativeSearchQuery) -> Result<Option<&str>, ApiError> {
+    let label = query.label.as_deref().map(str::trim);
+    if label.is_some_and(|value| !valid_label(value))
+        || (label.is_none() && query.date.is_none() && query.record_id.is_none())
+        || query.record_id == Some(0)
+        || (query.record_id.is_some() && label.is_some())
+    {
+        return Err(ApiError::BadRequest(
+            "A bounded record label or date is required".into(),
+        ));
     }
-    camel
+    Ok(label)
 }
 
 fn search_sql<'a>(
@@ -201,18 +223,22 @@ fn search_sql<'a>(
     let scope = authoritative_resource_scope(resource).ok_or_else(not_found)?;
     let registry = registry_get(resource).ok_or_else(not_found)?;
     let columns = search_columns(resource).ok_or_else(not_found)?;
-    let label = query.label.as_deref().map(str::trim);
-    if label.is_some_and(|value| !valid_label(value))
-        || (label.is_none() && query.date.is_none() && query.record_id.is_none())
-        || query.record_id == Some(0)
-        || (query.record_id.is_some() && label.is_some())
+    let label = validate_reference(query)?;
+    let live_columns = by_resource(resource)
+        .map(|spec| authoritative_workspace::columns(spec, access))
+        .transpose()?;
+    if query.posted.is_some()
+        && (live_columns.is_some() || matches!(resource, "mrp-productions" | "stock-moves"))
     {
-        return Err(ApiError::BadRequest(
-            "A bounded record label or date is required".into(),
-        ));
+        return Err(not_found());
     }
-    let allowed = |column| has_resource_field_read_permission(Some(access), resource, column);
-    let labels: Vec<&str> = std::iter::once(columns.label)
+    let allowed = |column: &str| match &live_columns {
+        Some(visible) => visible.iter().any(|field| field == column),
+        None => has_resource_field_read_permission(Some(access), resource, column),
+    };
+    let labels: Vec<&str> = columns
+        .label
+        .into_iter()
         .chain(columns.alternate)
         .filter(|column| allowed(column))
         .collect();
@@ -224,6 +250,9 @@ fn search_sql<'a>(
     let mut projection = vec!["id", "organization_id"];
     let mut conditions = vec![format!("organization_id = {org_id}")];
     match scope {
+        AuthoritativeResourceScope::OrganizationAndCompany if resource == POS_SESSION.resource => {
+            projection.push("config_id");
+        }
         AuthoritativeResourceScope::OrganizationAndCompany => {
             projection.push("company_id");
             conditions.push(format!("company_id = {}", query.company_id));
@@ -257,6 +286,7 @@ fn search_sql<'a>(
         ));
         if label.is_some() {
             projection.extend(labels.iter().copied());
+            filter_exact_label = live_columns.is_some();
         }
     } else if let Some(label) = label {
         let scalar_fields: Vec<_> = labels
@@ -311,7 +341,7 @@ fn resolve_rows(
     filter_exact_label: bool,
 ) -> AuthoritativeSearchResult {
     let complete = rows.len() <= MAX_ROWS;
-    let mut ids = rows.iter().filter_map(|row| {
+    let ids = rows.iter().filter_map(|row| {
         if row_u64(row, "organizationId", "organization_id")
             .ok()
             .flatten()
@@ -323,15 +353,23 @@ fn resolve_rows(
                     scope == AuthoritativeResourceScope::OrganizationOptionalCompany,
                 ))
             || (columns.soft_delete && !row_not_soft_deleted(row))
-            || (query.date.is_some()
+            || (!filter_exact_label
+                && query.date.is_some()
                 && label.is_some_and(|label| !matches_label(row, labels, label)))
             || (filter_exact_label
                 && label.is_some_and(|label| !matches_exact_label(row, labels, label)))
         {
             return None;
         }
-        row_u64(row, "id", "id").ok().flatten().filter(|id| *id > 0)
+        row_u64(row, "id", "id")
+            .ok()
+            .flatten()
+            .filter(|id| *id > 0 && query.record_id.is_none_or(|requested| *id == requested))
     });
+    unique_match(ids, complete)
+}
+
+fn unique_match(mut ids: impl Iterator<Item = u64>, complete: bool) -> AuthoritativeSearchResult {
     match ids.next() {
         Some(id) => {
             if ids.any(|other| other != id) {
@@ -348,6 +386,37 @@ fn resolve_rows(
     }
 }
 
+fn workflow_label<'a>(
+    query: &'a AuthoritativeSearchQuery,
+    access: &FieldAccessContext,
+) -> Result<Option<&'a str>, ApiError> {
+    let label = validate_reference(query)?;
+    if query.date.is_some()
+        || query.move_kind.is_some()
+        || query.posted.is_some()
+        || (label.is_some()
+            && !has_resource_field_read_permission(Some(access), WORKFLOW_VERSION.resource, "name"))
+    {
+        return Err(not_found());
+    }
+    Ok(label)
+}
+
+fn resolve_visible_versions(
+    rows: &[Value],
+    record_id: Option<u64>,
+    label: Option<&str>,
+) -> AuthoritativeSearchResult {
+    // The private owner rejects a truncated read. All returned rows have
+    // already passed current membership, company and field projection.
+    let ids = rows
+        .iter()
+        .filter(|row| label.is_none_or(|value| matches_exact_label(row, &["name"], value)))
+        .filter_map(|row| row_u64(row, "id", "id").ok().flatten())
+        .filter(|id| *id > 0 && record_id.is_none_or(|expected| *id == expected));
+    unique_match(ids, true)
+}
+
 /// Finds a unique visible match and returns only its ID. Truncated or
 /// ambiguous searches never nominate an arbitrary record.
 pub(crate) async fn execute_authorized_resource_search(
@@ -357,9 +426,41 @@ pub(crate) async fn execute_authorized_resource_search(
     query: &AuthoritativeSearchQuery,
     access: &FieldAccessContext,
 ) -> Result<AuthoritativeSearchResult, ApiError> {
+    if resource == WORKFLOW_VERSION.resource {
+        let label = workflow_label(query, access)?;
+        let rows =
+            authoritative_workspace::workflow_versions(client, org_id, query.company_id, access)
+                .await?;
+        return Ok(resolve_visible_versions(&rows, query.record_id, label));
+    }
     let (sql, scope, columns, labels, label, filter_exact_label) =
         search_sql(resource, org_id, query, access)?;
-    let rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
+    let mut rows = if by_resource(resource).is_some()
+        || matches!(resource, "mrp-productions" | "stock-moves")
+    {
+        client
+            .with_query_limits(MAX_ROWS + 1, 256 * 1024)
+            .map_err(ApiError::internal)?
+            .query_sql(&sql)
+            .await
+            .map_err(ApiError::internal)?
+    } else {
+        client.query_sql(&sql).await.map_err(ApiError::internal)?
+    };
+    if resource == POS_SESSION.resource {
+        // Check the window before filtering by register. A partial set of
+        // sessions cannot prove uniqueness in the requested company.
+        if rows.len() > MAX_ROWS {
+            return Ok(AuthoritativeSearchResult::Empty);
+        }
+        authoritative_workspace::bind_session_companies(
+            client,
+            &mut rows,
+            org_id,
+            query.company_id,
+        )
+        .await?;
+    }
     Ok(resolve_rows(
         &rows,
         org_id,
@@ -395,6 +496,164 @@ mod tests {
             role_permissions: vec!["account_move:read".into()],
             ..FieldAccessContext::default()
         }
+    }
+
+    #[test]
+    fn workflow_labels_require_field_access_and_cannot_guess_between_versions() {
+        let request: AuthoritativeSearchQuery =
+            serde_json::from_value(json!({"companyId":7,"label":"Approve"})).unwrap();
+        let mut context = access();
+        assert!(workflow_label(&request, &context).is_err());
+        context.role_permissions = vec!["workflow_version:read".into()];
+        let label = workflow_label(&request, &context).unwrap();
+        let rows = [
+            json!({"id":8,"name":"Approve invoices"}),
+            json!({"id":9,"name":"Approve"}),
+            json!({"id":10,"name":"Approve"}),
+        ];
+        assert_eq!(
+            resolve_visible_versions(&rows[..1], None, label),
+            AuthoritativeSearchResult::Empty
+        );
+        assert_eq!(
+            resolve_visible_versions(&rows[..2], None, label),
+            AuthoritativeSearchResult::Match { id: 9 }
+        );
+        assert_eq!(
+            resolve_visible_versions(&rows, None, label),
+            AuthoritativeSearchResult::Ambiguous
+        );
+        assert_eq!(
+            resolve_visible_versions(&rows, Some(10), None),
+            AuthoritativeSearchResult::Match { id: 10 }
+        );
+        context.field_permissions.push(
+            serde_json::from_value(json!({
+                "organizationId":42,"roleId":1,"resource":"workflow-versions",
+                "action":"read","allowedFields":["company_id", "version"]
+            }))
+            .unwrap(),
+        );
+        assert!(workflow_label(&request, &context).is_err());
+    }
+
+    #[test]
+    fn live_workspace_labels_use_exact_native_fields_and_reject_hidden_labels() {
+        let query: AuthoritativeSearchQuery = serde_json::from_value(json!({
+            "companyId": 7, "label": "Kigali's order 19"
+        }))
+        .unwrap();
+        for (resource, field) in [
+            ("projects", "name"),
+            ("proposals", "title"),
+            ("pos-sessions", "name"),
+            ("mrp-productions", "origin"),
+            ("stock-moves", "reference"),
+        ] {
+            let mut context = access();
+            context.role_permissions = vec![
+                format!("{}:read", registry_get(resource).unwrap().table),
+                "pos_config:read".into(),
+            ];
+            let (sql, _, _, labels, _, exact) = search_sql(resource, 42, &query, &context).unwrap();
+            assert!(sql.ends_with(" LIMIT 65"));
+            assert_eq!(labels, [field]);
+            if matches!(resource, "mrp-productions" | "stock-moves") {
+                assert!(exact);
+                assert!(sql.contains(&format!(", {field} FROM ")));
+                assert!(!sql.contains(&format!("{field} =")));
+            } else {
+                assert!(sql.contains(&format!("{field} = 'Kigali''s order 19'")));
+            }
+            if resource == "pos-sessions" {
+                assert!(sql.contains("config_id FROM pos_session"));
+                assert!(!sql.contains("company_id"));
+            } else {
+                assert!(sql.contains("company_id = 7"));
+            }
+            context.field_permissions.push(
+                serde_json::from_value(json!({
+                    "organizationId":42,"roleId":1,"resource":resource,"action":"read",
+                    "allowedFields":["company_id", "config_id", "state"]
+                }))
+                .unwrap(),
+            );
+            assert!(search_sql(resource, 42, &query, &context).is_err());
+        }
+    }
+
+    #[test]
+    fn date_search_excludes_private_notes_and_checks_the_date_field() {
+        for (resource, field) in [
+            ("timesheets", "date"),
+            ("leave-requests", "date_from"),
+            ("pos-sessions", "start_at"),
+        ] {
+            let mut context = access();
+            context.role_permissions = vec![
+                format!("{}:read", registry_get(resource).unwrap().table),
+                "pos_config:read".into(),
+            ];
+            let mut request: AuthoritativeSearchQuery = serde_json::from_value(json!({
+                "companyId":7,"date":"2026-03-31"
+            }))
+            .unwrap();
+            let (sql, ..) = search_sql(resource, 42, &request, &context).unwrap();
+            assert!(sql.contains(&format!(
+                "{field} >= '2026-03-31T00:00:00Z' AND {field} < '2026-04-01T00:00:00Z'"
+            )));
+            assert!(!sql.contains("employee_id") && !sql.contains("name"));
+            assert_eq!(sql.contains("deleted_at"), resource == "leave-requests");
+            if resource != "pos-sessions" {
+                request.label = Some("private".into());
+                assert!(search_sql(resource, 42, &request, &context).is_err());
+                request.label = None;
+            }
+            context.field_permissions.push(
+                serde_json::from_value(json!({
+                    "organizationId":42,"roleId":1,"resource":resource,"action":"read",
+                    "allowedFields":["company_id", "config_id", "state"]
+                }))
+                .unwrap(),
+            );
+            assert!(search_sql(resource, 42, &request, &context).is_err());
+        }
+    }
+
+    #[test]
+    fn exact_origin_search_never_uses_a_partial_label_or_arbitrary_first_id() {
+        let input: AuthoritativeSearchQuery =
+            serde_json::from_value(json!({"companyId":7,"label":"PO-1"})).unwrap();
+        let columns = search_columns("mrp-productions").unwrap();
+        let resolve = |rows: &[Value]| {
+            resolve_rows(
+                rows,
+                42,
+                &input,
+                AuthoritativeResourceScope::OrganizationAndCompany,
+                columns,
+                &["origin"],
+                Some("PO-1"),
+                true,
+            )
+        };
+        let row = |id, origin| json!({"organizationId":42,"companyId":7,"id":id,"origin":origin});
+        assert_eq!(
+            resolve(&[row(4, "PO-10")]),
+            AuthoritativeSearchResult::Empty
+        );
+        assert_eq!(
+            resolve(&[row(4, "PO-10"), row(5, "PO-1")]),
+            AuthoritativeSearchResult::Match { id: 5 }
+        );
+        assert_eq!(
+            resolve(&[row(4, "PO-1"), row(5, "PO-1")]),
+            AuthoritativeSearchResult::Ambiguous
+        );
+        assert_eq!(
+            resolve(&vec![row(4, "PO-1"); MAX_ROWS + 1]),
+            AuthoritativeSearchResult::Empty
+        );
     }
 
     #[test]

@@ -6,6 +6,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { cn } from "@lumiere/ui/lib/utils"
 import { Button } from "@lumiere/ui/components/button"
 import { XIcon } from "lucide-react"
+import { modalBodyClass, modalSurfaceClass } from "./erp-modal-styles"
 import { constrainOverlayStyle, mergeOverlayClassName, overlayWidths, type OverlaySize } from "./overlay-sizes"
 
 const navigationWidth = "18rem"
@@ -75,11 +76,15 @@ function SheetContent({
         data-side={side}
         className={mergeOverlayClassName(
           cn(
-            "fixed z-50 flex flex-col gap-4 bg-background bg-clip-padding text-sm shadow-lg transition duration-200 ease-in-out data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=bottom]:data-ending-style:translate-y-[2.5rem] data-[side=bottom]:data-starting-style:translate-y-[2.5rem] data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:border-r data-[side=left]:data-ending-style:translate-x-[-2.5rem] data-[side=left]:data-starting-style:translate-x-[-2.5rem] data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:border-l data-[side=right]:data-ending-style:translate-x-[2.5rem] data-[side=right]:data-starting-style:translate-x-[2.5rem] data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=top]:data-ending-style:translate-y-[-2.5rem] data-[side=top]:data-starting-style:translate-y-[-2.5rem]",
+            "fixed z-50 flex flex-col gap-(--section-gap) bg-background bg-clip-padding text-sm shadow-lg transition duration-200 ease-in-out data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=bottom]:data-ending-style:translate-y-[2.5rem] data-[side=bottom]:data-starting-style:translate-y-[2.5rem] data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:border-r data-[side=left]:data-ending-style:translate-x-[-2.5rem] data-[side=left]:data-starting-style:translate-x-[-2.5rem] data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:border-l data-[side=right]:data-ending-style:translate-x-[2.5rem] data-[side=right]:data-starting-style:translate-x-[2.5rem] data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=top]:data-ending-style:translate-y-[-2.5rem] data-[side=top]:data-starting-style:translate-y-[-2.5rem]",
             size || bounded
               ? "group/sheet min-h-0 min-w-0 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]"
               : "data-[side=left]:w-3/4 data-[side=right]:w-3/4 data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm",
-            bounded && "gap-0",
+            bounded && [
+              modalSurfaceClass,
+              "gap-0 rounded-none border-border",
+              "sm:data-[side=left]:rounded-r-(--panel-radius) sm:data-[side=right]:rounded-l-(--panel-radius) sm:data-[side=top]:rounded-b-(--panel-radius) sm:data-[side=bottom]:rounded-t-(--panel-radius)",
+            ],
           ),
           className
         )}
@@ -96,7 +101,7 @@ function SheetContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute end-3 top-3 z-20"
+                className="absolute end-3 top-3 z-20 pointer-coarse:top-1"
                 size="icon-sm"
               />
             }
@@ -115,7 +120,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="sheet-header"
-      className={cn("flex min-w-0 flex-col gap-0.5 p-4 group-data-[layout=bounded]/sheet:shrink-0 group-data-[reserve-close]/sheet:pe-14", className)}
+      className={cn("flex min-w-0 flex-col gap-0.5 px-4 py-(--panel-padding) group-data-[layout=bounded]/sheet:shrink-0 group-data-[reserve-close]/sheet:pe-14 pointer-coarse:group-data-[reserve-close]/sheet:min-h-12", className)}
       {...props}
     />
   )
@@ -127,7 +132,8 @@ function SheetBody({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sheet-body"
       className={cn(
         // Keep header and actions in view. Very short screens scroll the popup.
-        "min-h-[min(2lh,15dvh)] min-w-0 flex-auto overflow-y-auto overscroll-contain px-4 pb-4 [@media(max-height:24rem)]:min-h-0 [@media(max-height:24rem)]:flex-none [@media(max-height:24rem)]:overflow-visible",
+        modalBodyClass,
+        "overscroll-contain px-4 pb-(--panel-padding)",
         className,
       )}
       {...props}
@@ -140,9 +146,9 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sheet-footer"
       className={cn(
-        "mt-auto flex flex-col gap-2 p-4",
+        "mt-auto flex flex-col gap-2 px-4 py-(--panel-padding)",
         "group-data-[layout=bounded]/sheet:min-w-0 group-data-[layout=bounded]/sheet:shrink-0",
-        "group-data-[layout=bounded]/sheet:[&_:is(button,[data-slot=button])]:h-auto group-data-[layout=bounded]/sheet:[&_:is(button,[data-slot=button])]:min-h-9",
+        "group-data-[layout=bounded]/sheet:[&_:is(button,[data-slot=button])]:h-auto group-data-[layout=bounded]/sheet:[&_:is(button,[data-slot=button])]:min-h-(--control-height)",
         "group-data-[layout=bounded]/sheet:[&_:is(button,[data-slot=button])]:max-w-full group-data-[layout=bounded]/sheet:[&_:is(button,[data-slot=button])]:whitespace-normal",
         "pointer-coarse:group-data-[layout=bounded]/sheet:[&_:is(button,[data-slot=button])]:min-h-11",
         className,

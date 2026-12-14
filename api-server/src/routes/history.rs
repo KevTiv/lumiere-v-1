@@ -30,6 +30,7 @@ use crate::session::{load_field_access_context, parse_stdb_identity_hex};
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::OrgSession;
+use crate::wire_format::decimal_id;
 use crate::workflow_reads::bounded_windows::{BoundedIdReader, ID_WINDOW};
 
 mod general;
@@ -163,16 +164,6 @@ fn required_nullable_string<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error> {
     Option::<String>::deserialize(deserializer)
-}
-
-fn decimal_id(value: &str) -> Option<u64> {
-    if value.is_empty()
-        || !value.bytes().all(|byte| byte.is_ascii_digit())
-        || (value.len() > 1 && value.starts_with('0'))
-    {
-        return None;
-    }
-    value.parse().ok()
 }
 
 fn cell<'a>(row: &'a Value, snake: &str, camel: &str) -> Option<&'a Value> {

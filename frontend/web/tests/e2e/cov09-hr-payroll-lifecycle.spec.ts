@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Request } from "@playwright/test"
 
 import {
-  selectModuleTab,
+  expectModuleTabSurface,
   chooseFirstOption,
   chooseSelectOptionByLabel,
   fetchAccountIdByCode,
@@ -12,6 +12,7 @@ import {
   isoDate,
   openEntityCreate,
   scalarQueryId,
+  selectEntityRowById,
   signIn,
   smokeName,
   submitForm,
@@ -58,11 +59,10 @@ async function replay(page: Page, request: Request) {
 }
 
 async function selectPayslipAction(page: Page, payslipId: number, actionId: string) {
-  await gotoModule(page, "/hr", "hr")
-  await selectModuleTab(page, "hr", "payslips")
-  const row = page.getByTestId(`entity-row-${payslipId}`)
-  await expect(row).toBeVisible({ timeout: 45_000 })
-  await row.click()
+  // Reopen the exact payslip after the lost confirmation response, including across personas.
+  await gotoModule(page, `/hr?tab=payslips&filter=id%3A${payslipId}`, "hr")
+  await expectModuleTabSurface(page, "hr", "payslips")
+  await selectEntityRowById(page, payslipId)
   const action = page.getByTestId(`entity-action-${actionId}`)
   await expect(action).toBeEnabled()
   await action.click()

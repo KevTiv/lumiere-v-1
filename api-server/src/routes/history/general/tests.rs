@@ -151,6 +151,104 @@ fn inventory_activity_reuses_canonical_sources_without_duplicating_overview() {
 }
 
 #[test]
+fn expanded_activity_reuses_canonical_sources_instead_of_queue_or_payment_records() {
+    let overview = activity_adapters("overview");
+    for (module, tables) in [
+        ("distributor", &["sale_order"][..]),
+        ("manufacturing", &["mrp_production"]),
+        ("hr", &["hr_leave"]),
+        ("pos", &["pos_session"]),
+        (
+            "projects",
+            &["project_project", "project_task", "project_timesheet"],
+        ),
+        ("proposals", &["proposal"]),
+        ("workflows", &["workflow_instance", "workflow_version"]),
+    ] {
+        let selection = activity_adapters(module);
+        assert_eq!(selection.len(), tables.len(), "{module}");
+        for &table in tables {
+            assert!(
+                selection.iter().any(|adapter| adapter.table == table),
+                "{module}:{table}"
+            );
+            assert_eq!(
+                overview
+                    .iter()
+                    .filter(|adapter| adapter.table == table)
+                    .count(),
+                1
+            );
+        }
+    }
+}
+
+#[test]
+fn decision_history_requires_source_and_field_access_and_hides_non_decision_values() {
+    for (table, field, private_field) in [
+        ("hr_leave", "state", "employee_id"),
+        ("project_timesheet", "validation_status", "employee_cost"),
+        ("pos_session", "state", "cash_register_balance_start"),
+    ] {
+        let adapter = record_adapter(table).unwrap();
+        let grant = format!("{table}:read");
+        let mut context = access(&["business_history:read", &grant], None);
+        if table == "pos_session" {
+            assert!(visible_fields(&context, &adapter).is_err());
+            context.role_permissions.push("pos_config:read".into());
+        }
+        let fields = visible_fields(&context, &adapter).unwrap();
+        assert_eq!(fields, HashSet::from([field.to_owned()]));
+        assert!(!summary_allowed(&context, &adapter, &fields).unwrap());
+        let mut row = evidence(json!([
+            {"field":field,"before":"old","after":"new"},
+            {"field":private_field,"before":"private","after":"hidden"}
+        ]));
+        row["resource"] = json!(table);
+        row["subject_resource"] = json!(table);
+        let entry = generic_entry(&row, 42, Some(7), &adapter, &fields)
+            .unwrap()
+            .unwrap();
+        let result = serde_json::to_value(entry).unwrap();
+        assert_eq!(
+            result["changes"],
+            json!([{"field":field,"before":"old","after":"new"}])
+        );
+        assert!(generic_entry(&row, 42, Some(8), &adapter, &fields).is_err());
+        context.field_permissions.push(serde_json::from_value(json!({
+            "organizationId":42,"roleId":2,"resource":adapter.resource,"action":"read","allowedFields":["id"]
+        })).unwrap());
+        assert!(visible_fields(&context, &adapter).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn company_scoped_activity_never_infers_missing_ownership_from_membership() {
+    assert!(matches_activity_company(
+        &json!({"companyId":"7"}),
+        7,
+        false
+    ));
+    assert!(matches_activity_company(
+        &json!({"company_id":null}),
+        7,
+        true
+    ));
+    for row in [
+        json!({"company_id":8}),
+        json!({}),
+        json!({"companyId":"07"}),
+    ] {
+        assert!(!matches_activity_company(&row, 7, true));
+    }
+    assert!(!matches_activity_company(
+        &json!({"company_id":null}),
+        7,
+        false
+    ));
+}
+
+#[test]
 fn inventory_activity_uses_independent_product_and_warehouse_read_permissions() {
     let inventory = activity_adapters("inventory");
     let product = inventory

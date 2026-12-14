@@ -168,7 +168,7 @@ describe("GeneralLedgerView accounting migration actions", () => {
         .getAttribute("href"),
     ).toBe("/accounting?tab=journal-entries")
   })
-  it("exposes residual-only import while payment replay is not callable", () => {
+  it("exposes residual-only import while payment replay is not callable", async () => {
     const onImportOutstandingDocumentsCsv = vi.fn()
 
     render(
@@ -178,17 +178,15 @@ describe("GeneralLedgerView accounting migration actions", () => {
       />,
     )
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "accounting.csvImport.toolbarOutstandingDocuments",
-      }),
-    )
-    expect(onImportOutstandingDocumentsCsv).toHaveBeenCalledOnce()
-    expect(
-      screen.queryByRole("button", {
-        name: "accounting.csvImport.toolbarHistoricalDocumentsForPaymentReplay",
-      }),
-    ).toBeNull()
+    fireEvent.keyDown(screen.getByRole("button", { name: "common.importMenu" }), { key: "Enter" })
+    const outstanding = await screen.findByRole("menuitem", {
+      name: "accounting.csvImport.toolbarOutstandingDocuments",
+    })
+    expect(screen.queryByRole("menuitem", {
+      name: "accounting.csvImport.toolbarHistoricalDocumentsForPaymentReplay",
+    })).toBeNull()
+    fireEvent.click(outstanding)
+    await waitFor(() => expect(onImportOutstandingDocumentsCsv).toHaveBeenCalledOnce())
   })
   it("posts a selected draft vendor bill using the ledger action", () => {
     const onPostMove = vi.fn()
@@ -334,6 +332,16 @@ describe("GeneralLedgerView enum display", () => {
       expect(detail.getByText("Acme Supply")).toBeTruthy()
       rerender(<GeneralLedgerView moves={moves} />)
       expect(detail.getByText(`Partner #${partnerId}`)).toBeTruthy()
+    },
+  )
+
+  it.each(["Posted", { tag: "Draft", Posted: [] }, { Draft: [1] }])(
+    "does not allow cancellation for %j",
+    (state) => {
+      const move = { id: 7, name: "Restricted entry", state, moveType: "Entry" }
+      render(<GeneralLedgerView moves={[move]} onCancelMove={vi.fn()} />)
+      fireEvent.click(screen.getByRole("button", { name: "Restricted entry" }))
+      expect(screen.queryByRole("button", { name: "Cancel entry" })).toBeNull()
     },
   )
 
