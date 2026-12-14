@@ -1216,7 +1216,8 @@
     "permissionDenied": "Permission denied",
     "continue": "Continue",
     "reference": "Reference",
-    "live": "Live"
+    "live": "Live",
+    "related": "Related"
   },
   "navigation": {
     "overview": "Overview",

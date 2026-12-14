@@ -1454,7 +1454,8 @@
     "previous": "Précédent",
     "permissionDenied": "Accès refusé",
     "reference": "Référence",
-    "live": "En direct"
+    "live": "En direct",
+    "related": "Éléments liés"
   },
   "navigation": {
     "overview": "Vue d’ensemble",
