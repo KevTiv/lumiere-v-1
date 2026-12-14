@@ -17,7 +17,6 @@ import {
   BookOpen,
   Sparkles,
   BookMarked,
-  X,
 } from "lucide-react"
 import { buildNavGroups, type NavGroup } from "../lib/navigation-catalog"
 import { useWorkspaceProfile } from "../lib/workspace-profile-context"

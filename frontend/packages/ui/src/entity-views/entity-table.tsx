@@ -808,7 +808,7 @@ export function EntityTable({
           {exportLabel}
         </Button>
       )}
-      {toolbarActions.filter((action) => !action.toolbarGroup).map(renderActionButton)}
+      {toolbarActions.filter((action) => !action.toolbarGroup).map((action) => renderActionButton(action))}
       {Array.from(toolbarGroups, ([id, group]) => (
         <DropdownMenu key={id}>
           <DropdownMenuTrigger asChild>

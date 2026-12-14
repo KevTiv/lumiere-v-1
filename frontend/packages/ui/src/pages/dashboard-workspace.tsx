@@ -130,7 +130,7 @@ export function WorkspaceAccountMenu({
 }) {
   const { theme, setTheme, density, setDensity } = useTheme()
   const { t } = useTranslation()
-  const { preferredOpen, setOpen, setOpenMobile } = useSidebar()
+  const { isMobile, preferredOpen, setOpen, setOpenMobile } = useSidebar()
   const { currentUser, roles, checkPermission, permissionsReady } = useRBAC()
   const [signingOut, setSigningOut] = useState(false)
   const userLabel = accountUserLabel(userProfile) || currentUser?.name?.trim() || t("nav.signedIn")

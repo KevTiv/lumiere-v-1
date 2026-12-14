@@ -49,6 +49,7 @@ const iconMap: Record<string, LucideIcon> = {
 }
 
 export function QuickActionsWidget({ data }: { data: QuickActionsData }) {
+  const columns = data.columns ?? 4
   return (
     <div className="@container/quick-actions">
       <div className={cn(

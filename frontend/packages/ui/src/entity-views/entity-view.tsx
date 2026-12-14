@@ -452,65 +452,7 @@ export function EntityView({
       }
       return (
         <div className="space-y-2">
-          {!onBoardMove && (searchKeys.length > 0 || boardFilterDefs.length > 0) ? (
-            <ListToolbar>
-              <ListToolbarFields
-                search={searchKeys.length > 0 && (
-                  <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
-                    <Input
-                      type="search"
-                      value={boardSearch}
-                      onChange={(event) => setBoardSearch(event.target.value)}
-                      placeholder={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder}
-                      aria-label={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder ?? "Search"}
-                      className="min-w-0 w-full"
-                      data-testid="entity-board-search"
-                    />
-                  </ListToolbarField>
-                )}
-              >
-                {boardFilterDefs.map((filter) => (
-                  <ListToolbarField key={filter.key} label={filter.label}>
-                  <Select value={boardFilters[filter.key] ?? ALL_FILTER_VALUE} onValueChange={(value) => setBoardFilters((prev) => ({ ...prev, [filter.key]: value }))}>
-                    <SelectTrigger
-                      aria-label={filter.label}
-                      data-testid={`entity-board-filter-${filter.key}`}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ALL_FILTER_VALUE}>{filter.label}</SelectItem>
-                      {filter.options!.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  </ListToolbarField>
-                ))}
-              </ListToolbarFields>
-              <ListToolbarActions><Button
-                variant="ghost"
-                size="sm"
-                disabled={!boardSearch.trim() && !Object.values(boardFilters).some((value) => value && value !== ALL_FILTER_VALUE)}
-                onClick={() => { setBoardSearch(""); setBoardFilters({}) }}
-              >{t("common.entityView.noResults.clear", { defaultValue: "Clear filters" })}</Button></ListToolbarActions>
-            </ListToolbar>
-          ) : null}
-
-          {surfaceMode === "table" ? (
-            <EntityTable
-              config={tableConfig}
-              densityKey={config.id}
-              data={data}
-              aiFocusRowKey={aiFocusRowKey}
-              onRowClick={onRowClick}
-              isLoading={isLoading}
-              listLocation={listLocation}
-              initialFilters={initialFilters}
-              onInitialFilterClear={onInitialFilterClear}
-              externalFilter={externalFilter}
-            />
-          ) : surfaceMode === "pivot" && pivotConfig ? (
+          {surfaceMode === "pivot" && pivotConfig ? (
             <EntityPivotView
               rows={data}
               table={tableConfig}
