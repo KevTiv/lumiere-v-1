@@ -2402,6 +2402,10 @@
       "name": "dismiss_insight",
       "shape_fingerprint": "sha256:0ecb04c8ee25076e6f098a92382b532892aa680ca5e20d52416deb315b110166"
     },
+    "erp.dispatch_cycle_count_rotation": {
+      "name": "dispatch_cycle_count_rotation",
+      "shape_fingerprint": "sha256:c39f56c154407be4e217b4084198220f231ff9b18ad227c11a35fb7f33658d22"
+    },
     "erp.dispatch_due_owner_reports": {
       "name": "dispatch_due_owner_reports",
       "shape_fingerprint": "sha256:f39e4dbe236f71051ccd9ad9ed371b2358cb441c64c9c9a2bd94aed3a038cd01"
@@ -4910,6 +4914,10 @@
       "name": "save_proposal_version",
       "shape_fingerprint": "sha256:e2aacebd7ff15e0b03dc04ba6ad1ee5bb271179b605a2cb3123a406943dcd399"
     },
+    "erp.save_workflow_builder_draft": {
+      "name": "save_workflow_builder_draft",
+      "shape_fingerprint": "sha256:e5e250138cfde1246ea5b0a07fdb48957bd785682f1f286bb69988bb7141ef12"
+    },
     "erp.schedule_document_retention_purge": {
       "name": "schedule_document_retention_purge",
       "shape_fingerprint": "sha256:3bd288a0e0dde38c23cee9fe1eb35c290641e61fb3e4ec3e7ea3b2dba42fc0ad"
@@ -5097,6 +5105,10 @@
     "erp.set_contact_segment_rules": {
       "name": "set_contact_segment_rules",
       "shape_fingerprint": "sha256:d152e875fffa729f69fdaebf5a208141553bc0e10dd2a60df3d8862e0ab3a57e"
+    },
+    "erp.set_cycle_count_rotation_paused": {
+      "name": "set_cycle_count_rotation_paused",
+      "shape_fingerprint": "sha256:1fa78f00e115bf0ff24a18520ff0afc32e18d868662347b7d25f5c587efeac07"
     },
     "erp.set_document_retention": {
       "name": "set_document_retention",
@@ -6652,6 +6664,14 @@
       "current_operations_fingerprint": "sha256:6bbc71e1ffc6fa11bbb0b79a29e60521648d832ed3eb6f7b8e1d66d2de3e5e80",
       "operation_count": 1545,
       "reason": "Add reviewed stock drafts and versioned dashboard publication."
+    },
+    {
+      "previous_release": "v0.3.195",
+      "previous_ir_sha256": "sha256:4deed375f701e62e85f30aa37ec7b93d257fa651919c965686052fdfb2b0b6cb",
+      "previous_operations_fingerprint": "sha256:6bbc71e1ffc6fa11bbb0b79a29e60521648d832ed3eb6f7b8e1d66d2de3e5e80",
+      "current_operations_fingerprint": "sha256:0da10dcf288bdf18796041186132a0d2370a965f1c705d12e90be28570eeaaa1",
+      "operation_count": 1548,
+      "reason": "release on top of v0.3.195: add dispatch_cycle_count_rotation, save_workflow_builder_draft, set_cycle_count_rotation_paused; change the shape of none"
     }
   ]
 }
