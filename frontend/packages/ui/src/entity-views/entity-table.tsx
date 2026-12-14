@@ -712,6 +712,81 @@ export function EntityTable({
   }, [data, statusSegmentFilter])
 
 
+  const activeFilterChips = (() => {
+    const chips: Array<{
+      reactKey: string
+      testIdKey: string
+      label: string
+      ariaLabel: string
+      disabled: boolean
+      onClear: () => void
+    }> = []
+
+    const trimmedSearch = search.trim()
+    if (trimmedSearch) {
+      const searchLabel = t("common.search", { defaultValue: "Search" })
+      chips.push({
+        reactKey: "__search__",
+        testIdKey: "search",
+        label: `${searchLabel}: ${trimmedSearch}`,
+        ariaLabel: `Clear filter ${searchLabel}`,
+        disabled: false,
+        onClear: () => setSearch(""),
+      })
+    }
+
+    for (const f of config.filters ?? []) {
+      const value = filters[f.key]
+      if (!value || value === "__all__") continue
+      const optionLabel = (rawVal: string) =>
+        f.options?.find((o) => o.value.toLowerCase() === rawVal.toLowerCase())?.label ?? rawVal
+      const displayValue = f.faceted
+        ? decodeFacetValues(value).map(optionLabel).join(", ")
+        : optionLabel(value)
+      const isRouteOwned = Object.hasOwn(initialFilters ?? {}, f.key)
+      chips.push({
+        reactKey: `filter:${f.key}`,
+        testIdKey: f.key,
+        label: `${f.label}: ${displayValue}`,
+        ariaLabel: `Clear filter ${f.label}`,
+        disabled: isRouteOwned && !onInitialFilterClear,
+        onClear: () => {
+          if (isRouteOwned) {
+            onInitialFilterClear?.(f.key)
+            return
+          }
+          setPersistedFilters((prev) => {
+            const { [f.key]: _removed, ...rest } = prev
+            return rest
+          })
+        },
+      })
+    }
+
+    for (const [key, value] of hiddenFilters) {
+      const isRouteOwned = Object.hasOwn(initialFilters ?? {}, key)
+      chips.push({
+        reactKey: `hidden:${key}`,
+        testIdKey: key,
+        label: `${key}: ${value}`,
+        ariaLabel: `Clear filter ${key}`,
+        disabled: isRouteOwned && !onInitialFilterClear,
+        onClear: () => {
+          if (isRouteOwned) {
+            onInitialFilterClear?.(key)
+            return
+          }
+          setPersistedFilters((prev) => {
+            const { [key]: _removed, ...rest } = prev
+            return rest
+          })
+        },
+      })
+    }
+
+    return chips
+  })()
+
   const statusSegmentsControl = statusSegmentFilter ? (() => {
     const rawValue = filters[statusSegmentFilter.key] ?? "__all__"
     const normalizedValue = rawValue.toLowerCase()
@@ -783,18 +858,8 @@ export function EntityTable({
   })() : null
 
   const showExport = canExport && sorted.length > 0
-  const listActions = (canClearFilters || showExport || toolbarActions.length > 0) && (
+  const listActions = (showExport || toolbarActions.length > 0) && (
     <ListToolbarActions>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={clearAllFilters}
-        className="ui-list-clear"
-        disabled={!canClearFilters}
-        data-testid="entity-clear-filters"
-      >
-        {t("common.entityView.noResults.clear", { defaultValue: "Clear filters" })}
-      </Button>
       {showExport && (
         <Button
           variant="outline"
@@ -871,34 +936,37 @@ export function EntityTable({
             {t("common.entityView.recordLeftList", { defaultValue: "The previous record is no longer in this list." })}
           </p>
         )}
-        {hiddenFilters.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2" data-testid="entity-active-filters">
-            {hiddenFilters.map(([key, value]) => (
-              <Button
-                key={key}
-                variant="secondary"
-                size="sm"
-                aria-label={`Clear filter ${key}`}
-                className="h-auto min-h-7 max-w-full whitespace-normal text-left"
-                data-testid={`entity-active-filter-${key}`}
-                disabled={Object.hasOwn(initialFilters ?? {}, key) && !onInitialFilterClear}
-                onClick={() => {
-                  if (Object.hasOwn(initialFilters ?? {}, key)) {
-                    onInitialFilterClear?.(key)
-                    return
-                  }
-                  setPersistedFilters((prev) => {
-                    const { [key]: _removed, ...rest } = prev
-                    return rest
-                  })
-                }}
+        {(activeFilterChips.length > 0 || Boolean(externalFilter?.active && externalFilter.onClear)) && (
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="entity-active-filters">
+            {activeFilterChips.map((chip) => (
+              <button
+                key={chip.reactKey}
+                type="button"
+                data-slot="filter-chip"
+                aria-label={chip.ariaLabel}
+                data-testid={`entity-active-filter-${chip.testIdKey}`}
+                disabled={chip.disabled}
+                onClick={chip.onClear}
+                className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border border-dashed border-primary/50 bg-accent/50 px-2 text-xs font-medium text-accent-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
               >
-                <span className="min-w-0 [overflow-wrap:anywhere]">{key}: {value}</span>
-                <X className="ml-2 h-3 w-3" />
-              </Button>
+                <span className="min-w-0 truncate [overflow-wrap:anywhere]">{chip.label}</span>
+                <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </button>
             ))}
+            {canClearFilters && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={clearAllFilters}
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                data-testid="entity-clear-filters"
+              >
+                {t("common.entityView.clearAll", { defaultValue: "Clear all" })}
+              </Button>
+            )}
           </div>
         )}
+
         {(config.searchable || (config.filters?.length ?? 0) > 0 || hasActions || hasViewSettings || canExport) && (
           <ListToolbar data-testid="entity-table-toolbar">
             <ListToolbarFields
