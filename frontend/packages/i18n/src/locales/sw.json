@@ -454,6 +454,109 @@
     }
   },
   "commandPalette": {
+    "workflows": {
+      "heading": "Mtiririko wa kazi",
+      "myWork": "Kazi yangu",
+      "placeholder": "Tafuta mitiririko ya kazi, vitendo na rekodi…",
+      "failed": "Baadhi ya mitiririko ya kazi haikuweza kutafutwa. Jaribu tena.",
+      "proposalReview": {
+        "aliases": "zabuni zinazosubiri|mapendekezo yanayosubiri|ukaguzi wa mapendekezo"
+      },
+      "timesheetReview": {
+        "aliases": "thibitisha saa|saa za kazi zinazosubiri|saa zilizorekodiwa"
+      },
+      "leaveReview": {
+        "aliases": "idhinisha likizo|likizo zinazosubiri|maombi ya likizo"
+      },
+      "deliveryExceptions": {
+        "aliases": "mizigo inayosubiri|mkopo umezuiwa"
+      },
+      "manufacturingOrders": {
+        "aliases": "maagizo ya kazi|maagizo ya uzalishaji|ukaguzi wa ubora"
+      },
+      "posSessions": {
+        "aliases": "funga kaunta|linganisha hesabu za kaunta"
+      },
+      "workflowVersions": {
+        "aliases": "uigaji wa mtiririko wa kazi|matoleo"
+      },
+      "users": {
+        "label": "Alika watumiaji",
+        "aliases": "alika mtumiaji|simamia wanachama"
+      },
+      "roles": {
+        "label": "Simamia majukumu",
+        "aliases": "simamia majukumu|ruhusa"
+      },
+      "approvals": {
+        "label": "Idhini zangu",
+        "aliases": "idhini zangu|kagua ombi la idhini"
+      },
+      "failedRuns": {
+        "label": "Mitiririko ya kazi iliyoshindwa",
+        "aliases": "utekelezaji ulioshindwa|mitiririko iliyoshindwa|kazi zilizoshindwa"
+      },
+      "lowStock": {
+        "label": "Bidhaa chache",
+        "aliases": "bidhaa chache|tahadhari za bidhaa"
+      },
+      "cycleCount": {
+        "label": "Anza kuhesabu bidhaa kwa zamu",
+        "aliases": "hesabu bidhaa|hesabu kwa zamu|hesabu ya bidhaa"
+      },
+      "reviewCount": {
+        "label": "Kagua hesabu za bidhaa",
+        "aliases": "kagua hesabu|idhinisha hesabu"
+      },
+      "imports": {
+        "label": "Ingiza data",
+        "aliases": "ingiza data|kazi ya kuingiza data"
+      },
+      "forms": {
+        "label": "Sanidi fomu",
+        "aliases": "hariri kiolezo|violezo vya fomu"
+      },
+      "payslips": {
+        "label": "Kagua hati za mshahara",
+        "aliases": "kagua hati za mshahara|mishahara"
+      },
+      "farmImport": {
+        "label": "Ingiza kundi la mifugo",
+        "aliases": "ingiza kundi|ingiza kundi la mifugo"
+      },
+      "farmBatch": {
+        "label": "Kundi jipya la mifugo",
+        "aliases": "kundi jipya|kundi jipya la mifugo"
+      },
+      "documentHolds": {
+        "label": "Kagua zuio la kufuta nyaraka",
+        "aliases": "kagua zuio|zuio la kisheria"
+      },
+      "vehicles": {
+        "label": "Matengenezo na ukaguzi wa magari",
+        "aliases": "kagua gari|tengeneza gari|matengenezo|matengenezo ya gari|ukaguzi"
+      },
+      "newEvent": {
+        "label": "Tukio jipya la kalenda",
+        "aliases": "tukio jipya|panga mkutano"
+      },
+      "reports": {
+        "label": "Tengeneza ripoti",
+        "aliases": "tengeneza ripoti|ripoti zilizohifadhiwa"
+      },
+      "overdueInvoices": {
+        "label": "Ankara zilizochelewa kulipwa",
+        "aliases": "ankara zilizochelewa|malipo yaliyochelewa"
+      },
+      "draftBills": {
+        "label": "Rasimu za ankara za wasambazaji",
+        "aliases": "rasimu za ankara|rasimu za ankara za wasambazaji"
+      },
+      "lateDeliveries": {
+        "label": "Usafirishaji uliochelewa",
+        "aliases": "usafirishaji uliochelewa|mizigo iliyochelewa"
+      }
+    },
     "recent": {
       "heading": "Za hivi karibuni"
     },

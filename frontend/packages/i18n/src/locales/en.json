@@ -20136,6 +20136,109 @@
     }
   },
   "commandPalette": {
+    "workflows": {
+      "heading": "Workflows",
+      "myWork": "My work",
+      "placeholder": "Search workflows, actions and records...",
+      "failed": "Some workflows could not be searched. Try again.",
+      "proposalReview": {
+        "aliases": "pending bids|pending proposals|proposal review"
+      },
+      "timesheetReview": {
+        "aliases": "validate hours|pending timesheets|time entries"
+      },
+      "leaveReview": {
+        "aliases": "approve leave|pending leave|leave requests"
+      },
+      "deliveryExceptions": {
+        "aliases": "outstanding shipments|credit hold"
+      },
+      "manufacturingOrders": {
+        "aliases": "work orders|production orders|quality check"
+      },
+      "posSessions": {
+        "aliases": "close register|register reconciliation"
+      },
+      "workflowVersions": {
+        "aliases": "workflow simulation|versions"
+      },
+      "users": {
+        "label": "Invite users",
+        "aliases": "invite user|manage members"
+      },
+      "roles": {
+        "label": "Manage roles",
+        "aliases": "manage roles|permissions"
+      },
+      "approvals": {
+        "label": "My approvals",
+        "aliases": "my approvals|review approval"
+      },
+      "failedRuns": {
+        "label": "Failed workflow runs",
+        "aliases": "failed runs|failed workflows|dead letters"
+      },
+      "lowStock": {
+        "label": "Low stock",
+        "aliases": "low stock|stock alerts"
+      },
+      "cycleCount": {
+        "label": "Start a cycle count",
+        "aliases": "count stock|cycle count|inventory count"
+      },
+      "reviewCount": {
+        "label": "Review stock counts",
+        "aliases": "review count|count approvals"
+      },
+      "imports": {
+        "label": "Import data",
+        "aliases": "import data|import job"
+      },
+      "forms": {
+        "label": "Configure forms",
+        "aliases": "edit template|form templates"
+      },
+      "payslips": {
+        "label": "Review payslips",
+        "aliases": "review payslips|payroll"
+      },
+      "farmImport": {
+        "label": "Import flock",
+        "aliases": "import flock|import farm batch"
+      },
+      "farmBatch": {
+        "label": "New farm batch",
+        "aliases": "new batch|new flock"
+      },
+      "documentHolds": {
+        "label": "Review document holds",
+        "aliases": "review hold|legal holds"
+      },
+      "vehicles": {
+        "label": "Vehicle service and inspections",
+        "aliases": "service vehicle|inspect vehicle|maintenance|service|inspect"
+      },
+      "newEvent": {
+        "label": "New calendar event",
+        "aliases": "new event|schedule meeting"
+      },
+      "reports": {
+        "label": "Run report",
+        "aliases": "run report|saved reports"
+      },
+      "overdueInvoices": {
+        "label": "Overdue invoices",
+        "aliases": "overdue invoices|late payments"
+      },
+      "draftBills": {
+        "label": "Draft bills",
+        "aliases": "draft bills|draft vendor bills"
+      },
+      "lateDeliveries": {
+        "label": "Late deliveries",
+        "aliases": "late deliveries|overdue dispatches"
+      }
+    },
     "recent": {
       "heading": "Recent"
     },

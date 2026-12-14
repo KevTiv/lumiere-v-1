@@ -144,6 +144,42 @@ function type(text: string) {
   fireEvent.change(screen.getByRole("combobox"), { target: { value: text } })
 }
 
+describe("Workflow discovery", () => {
+  it.each([
+    ["count stock", "Start a cycle count", "/warehouse?tab=cycle-wizard"],
+    ["review count", "Review stock counts", "/warehouse?tab=cycle-counts"],
+    ["validate hours", "Review timesheets", "/projects?tab=timesheet-review"],
+    ["LÁTÉ   deliveries", "Late deliveries", "/distributor?stage=overdue-dispatches"],
+  ])("ranks %s first and opens the destination without record reads", (query, label, href) => {
+    openPalette()
+    type(query)
+    const first = screen.getAllByRole("option")[0]!
+    expect(first.textContent).toBe(label)
+    expect(hookCalls.names).toEqual([])
+    fireEvent.click(first)
+    expect(push).toHaveBeenCalledWith(href)
+  })
+
+  it("remembers a generic workflow key and rechecks it against company access on reopening", () => {
+    const view = render(<ErpCommandPalette />)
+    const toggle = () => fireEvent.keyDown(window, { key: "k", metaKey: true })
+    toggle()
+    type("low stock")
+    fireEvent.click(screen.getByRole("option", { name: "Low stock" }))
+    expect(push).toHaveBeenCalledWith("/warehouse?tab=stock&ownerQueue=low-stock")
+    expect(localStorage.getItem(localStorage.key(0)!)).toBe(JSON.stringify(["lowStock"]))
+    toggle()
+    expect(screen.getByRole("option", { name: "Low stock" })).toBeTruthy()
+    navigation.company = 22
+    view.rerender(<ErpCommandPalette />)
+    expect(screen.queryByRole("option", { name: "Low stock" })).toBeNull()
+    navigation.company = 11
+    rbac.denied.add("stock_quant:read")
+    view.rerender(<ErpCommandPalette />)
+    expect(screen.queryByRole("option", { name: "Low stock" })).toBeNull()
+  })
+})
+
 describe("ErpCommandPalette records", () => {
   it.each([
     ["Review proposals", "/proposals?tab=proposal-review"],

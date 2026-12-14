@@ -2,6 +2,7 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
+import { defaultFilter } from "cmdk"
 import {
   BookOpen,
   Sparkles,
@@ -22,11 +23,14 @@ import { QUICK_CREATE_TARGETS, quickCreateHref } from "../lib/quick-create"
 import {
   pushRecentCommand,
   readRecentCommands,
+  readRecentWorkflowKeys,
+  rememberWorkflow,
   recentCommandsStorageKey,
   type RecentCommandItem,
 } from "../lib/recent-commands"
-import { isRecordSearchQuery } from "../lib/record-search"
-import { useWorkspaceQueueLinks } from "../lib/use-workspace-queue-links"
+import { isRecordSearchQuery, normalizeSearchText, scoreSearchMatch, MATCH_EXACT } from "../lib/record-search"
+import { useWorkspaceScope } from "../lib/use-workspace-queue-links"
+import { useCommandWorkflows } from "../lib/command-workflows"
 import { buildCommandWorkspaceLinks } from "../lib/command-workspace-links"
 import { RecordSearchResults, type RecordSearchSummary } from "./erp-command-palette-records"
 import { useWorkspaceProfile } from "../lib/workspace-profile-context"
@@ -46,6 +50,13 @@ import {
 } from "../components/command"
 
 export { pushRecentCommand, readRecentCommands, recentCommandsStorageKey, type RecentCommandItem }
+
+function filterCommand(value: string, query: string, keywords?: string[]) {
+  if (!value.startsWith("workflow:")) return defaultFilter(value, query, keywords)
+  // Match complete aliases independently. Concatenating them makes exact phrases rank as fuzzy hits.
+  const scores = keywords?.map((term) => scoreSearchMatch(query, term)) ?? []
+  return Math.max(0, ...scores) / MATCH_EXACT
+}
 
 export interface ErpCommandPaletteProps {
   open?: boolean
@@ -77,6 +88,8 @@ export function ErpCommandPalette({
   const [recentItems, setRecentItems] = useState<RecentCommandItem[]>([])
   const [recordSummary, setRecordSummary] = useState<RecordSearchSummary | null>(null)
   const { organizationId } = useErpSession()
+  const scope = useWorkspaceScope()
+  const scopeKey = scope ? JSON.stringify([scope.identity, scope.organizationId, scope.companyId]) : ""
   const themeCtx = useOptionalTheme()
   const setOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
     const value = typeof next === "function" ? next(open) : next
@@ -119,9 +132,6 @@ export function ErpCommandPalette({
     [checkPermission, navGroups],
   )
 
-  // Record reads start only while the palette is open and the query is long enough.
-  const recordSearchActive =
-    open && organizationId != null && organizationId > 0 && isRecordSearchQuery(deferredSearch)
   const allowedResourceKey = accessibleNavGroups
     .flatMap((group) => group.items.map((item) => item.resource))
     .sort()
@@ -136,14 +146,26 @@ export function ErpCommandPalette({
     () => buildCommandWorkspaceLinks(accessibleNavGroups, t),
     [accessibleNavGroups, t],
   )
-  const queueLinks = useWorkspaceQueueLinks(accessibleNavGroups, open)
-  const destinations = [...workspaceLinks, ...queueLinks]
-  // Recents are organization-wide. Recheck the current company's pack and permissions.
+  const workflows = useCommandWorkflows(accessibleNavGroups, open)
+  const recentKeys = useMemo(() => open ? readRecentWorkflowKeys(scopeKey) : [], [open, scopeKey])
+  const recentWorkflows = recentKeys.flatMap((key) => workflows.filter((item) => item.key === key))
+  const query = normalizeSearchText(search)
+  const workflowItems = query
+    ? workflows.filter((item) => [item.label, ...item.aliases].some((term) => normalizeSearchText(term).includes(query)))
+    : workflows.filter((item) => item.myWork && !recentKeys.includes(item.key)).slice(0, 4)
+  // An exact workflow phrase has a destination even without any matching records.
+  const exactWorkflow = query.length > 0 && workflowItems.some((item) =>
+    [item.label, ...item.aliases].some((term) => normalizeSearchText(term) === query),
+  )
+  const recordSearchActive =
+    open && scope != null && search === deferredSearch && isRecordSearchQuery(search) && !exactWorkflow
   const allowedHrefs = new Set([
     ...accessibleNavGroups.flatMap((group) => group.items.map(({ href }) => href)),
-    ...destinations.map(({ href }) => href),
+    ...workspaceLinks.map(({ href }) => href),
   ])
-  const visibleRecents = recentItems.filter(({ href }) => allowedHrefs.has(href))
+  const visibleRecents = recentItems.filter(({ href }) =>
+    allowedHrefs.has(href) && !recentWorkflows.some((workflow) => workflow.href === href),
+  )
   useEffect(() => {
     if (!recordSearchActive) setRecordSummary(null)
   }, [recordSearchActive])
@@ -168,6 +190,13 @@ export function ErpCommandPalette({
     },
     [organizationId, router, setOpen],
   )
+
+  const openWorkflow = (key: string) => {
+    const destination = workflows.find((item) => item.key === key)
+    if (!destination || !scopeKey) return
+    rememberWorkflow(scopeKey, key)
+    navigate(destination.href)
+  }
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -237,18 +266,24 @@ export function ErpCommandPalette({
       description="Search modules, quick actions and records"
       data-testid="erp-command-palette"
     >
-      <Command>
+      <Command filter={filterCommand}>
         <CommandInput
-          placeholder={t("commandPalette.placeholder", { defaultValue: "Search modules, actions and records..." })}
+          placeholder={t("commandPalette.workflows.placeholder", { defaultValue: "Search workflows, actions and records..." })}
           value={search}
           onValueChange={setSearch}
         />
         <CommandList>
           {showEmpty ? <CommandEmpty>No results found.</CommandEmpty> : null}
 
-          {!search.trim() && visibleRecents.length > 0 ? (
+          {!query && (visibleRecents.length > 0 || recentWorkflows.length > 0) ? (
             <>
               <CommandGroup heading={t("commandPalette.recent.heading", { defaultValue: "Recent" })}>
+                {recentWorkflows.map((item) => (
+                  <CommandItem key={item.key} value={`recent-workflow:${item.key}`} onSelect={() => openWorkflow(item.key)}>
+                    <Clock className="h-4 w-4 text-muted-foreground" />
+                    {item.label}
+                  </CommandItem>
+                ))}
                 {visibleRecents.map((item) => (
                   <CommandItem
                     key={item.href}
@@ -264,8 +299,29 @@ export function ErpCommandPalette({
             </>
           ) : null}
 
+          {workflowItems.length > 0 ? (
+            <CommandGroup
+              heading={query
+                ? t("commandPalette.workflows.heading", { defaultValue: "Workflows" })
+                : t("commandPalette.workflows.myWork", { defaultValue: "My work" })}
+            >
+              {workflowItems.map((item) => (
+                <CommandItem
+                  key={item.key}
+                  value={`workflow:${item.key}`}
+                  keywords={[item.label, ...item.aliases]}
+                  onSelect={() => openWorkflow(item.key)}
+                >
+                  <item.icon className="h-4 w-4" />
+                  {item.label}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ) : null}
+
           {recordSearchActive && organizationId != null ? (
             <RecordSearchResults
+              key={scopeKey}
               organizationId={BigInt(organizationId)}
               query={deferredSearch}
               allowedResources={allowedResources}
@@ -276,9 +332,9 @@ export function ErpCommandPalette({
             />
           ) : null}
 
-          {isRecordSearchQuery(search) && destinations.length > 0 ? (
+          {isRecordSearchQuery(search) && workspaceLinks.length > 0 ? (
             <CommandGroup heading={t("commandPalette.workspaces.heading", { defaultValue: "Go to workspace" })}>
-              {destinations.map((item) => {
+              {workspaceLinks.map((item) => {
                 const Icon = item.icon
                 return (
                   <CommandItem
@@ -356,6 +412,7 @@ export function ErpCommandPalette({
               heading={group.label ?? "Navigation"}
             >
               {group.items.map((item) => {
+                if (query && workflowItems.some((workflow) => workflow.href === item.href)) return null
                 const Icon = item.icon
                 return (
                   <CommandItem
