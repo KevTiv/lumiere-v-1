@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "summary": {
-    "total_operations": 1543,
-    "client_facing_operations": 971,
-    "non_client_operations": 572,
+    "total_operations": 1548,
+    "client_facing_operations": 975,
+    "non_client_operations": 573,
     "unowned_client_facing": 0,
     "review_required": 0,
-    "reconciled_reducer_rows": 1279,
+    "reconciled_reducer_rows": 1284,
     "contract_only_operations": 264,
     "by_owner": {
       "COV-03": 78,
       "COV-04": 95,
       "COV-05": 76,
-      "COV-06": 142,
+      "COV-06": 145,
       "COV-07": 38,
       "COV-08": 173,
       "COV-09": 69,
@@ -26,17 +26,17 @@
       "COV-17": 40,
       "COV-18": 52,
       "COV-19": 19,
-      "COV-20": 24,
-      "COV-21": 43,
+      "COV-20": 25,
+      "COV-21": 44,
       "COV-22": 85,
       "COV-23": 86,
       "GOV/CAP": 197,
       "INTERNAL": 143
     },
     "by_disposition": {
-      "future-disabled": 75,
-      "horizontal": 158,
-      "internal-support": 577,
+      "future-disabled": 76,
+      "horizontal": 161,
+      "internal-support": 578,
       "primary-workflow": 733
     }
   },
@@ -131,11 +131,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "activate_consignment_agreement",
       "source": "inventory/consignment.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "activate_pos_config",
@@ -143,11 +143,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-04",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "activate_pos_config",
       "source": "sales/pos_config.rs",
-      "basis": "canonical source domain sales; no detected UI caller (command-only)"
+      "basis": "canonical source domain sales; detected UI caller"
     },
     {
       "operation": "activate_revenue_recognition_rule",
@@ -923,11 +923,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-11",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "apply_expense_integration_intent",
       "source": "expenses/expense_wave_d.rs",
-      "basis": "canonical source domain expenses; detected UI caller"
+      "basis": "canonical source domain expenses; no detected UI caller (hook-only)"
     },
     {
       "operation": "apply_global_migrations",
@@ -936,7 +936,7 @@
       "client_facing": false,
       "owner": "COV-23",
       "disposition": "internal-support",
-      "coverage_status": "command-only",
+      "coverage_status": "future-disabled",
       "reducer": "apply_global_migrations",
       "source": "core/migrations.rs",
       "basis": "canonical source core/migrations.rs; contract client_facing=false"
@@ -1103,11 +1103,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-17",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "apply_proposal_template",
       "source": "proposals/proposals.rs",
-      "basis": "canonical source domain proposals; detected UI caller"
+      "basis": "canonical source domain proposals; no detected UI caller (hook-only)"
     },
     {
       "operation": "apply_reconciliation_rules",
@@ -1115,11 +1115,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-08",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "apply_reconciliation_rules",
       "source": "accounting/bank_reconciliation.rs",
-      "basis": "canonical source domain accounting; detected UI caller"
+      "basis": "canonical source domain accounting; no detected UI caller (hook-only)"
     },
     {
       "operation": "apply_sale_order_options",
@@ -1295,11 +1295,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-05",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "approve_purchase_requisition",
       "source": "purchasing/purchase_orders.rs",
-      "basis": "canonical source domain purchasing; no detected UI caller (command-only)"
+      "basis": "canonical source domain purchasing; detected UI caller"
     },
     {
       "operation": "approve_supplier_intake",
@@ -1319,11 +1319,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "GOV/CAP",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "archive_ai_chat_session",
       "source": "ai/chat.rs",
-      "basis": "canonical source domain ai; no detected UI caller (command-only)"
+      "basis": "canonical source domain ai; detected UI caller"
     },
     {
       "operation": "archive_contact_category",
@@ -1451,11 +1451,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-23",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "assign_role",
       "source": "core/permissions.rs",
-      "basis": "canonical source core/permissions.rs; detected UI caller"
+      "basis": "canonical source core/permissions.rs; no detected UI caller (hook-only)"
     },
     {
       "operation": "assign_stock_move",
@@ -1475,11 +1475,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "assign_stock_picking",
       "source": "inventory/stock.rs",
-      "basis": "canonical source domain inventory; no detected UI caller (command-only)"
+      "basis": "canonical source domain inventory; detected UI caller"
     },
     {
       "operation": "assign_tag_to_contact",
@@ -1871,11 +1871,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-05",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "cancel_landed_cost",
       "source": "purchasing/landed_costs.rs",
-      "basis": "canonical source domain purchasing; no detected UI caller (command-only)"
+      "basis": "canonical source domain purchasing; detected UI caller"
     },
     {
       "operation": "cancel_manufacturing_order",
@@ -1943,11 +1943,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-05",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "cancel_purchase_order",
       "source": "purchasing/purchase_orders.rs",
-      "basis": "canonical source domain purchasing; no detected UI caller (command-only)"
+      "basis": "canonical source domain purchasing; detected UI caller"
     },
     {
       "operation": "cancel_purchase_requisition",
@@ -1955,11 +1955,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-05",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "cancel_purchase_requisition",
       "source": "purchasing/purchase_orders.rs",
-      "basis": "canonical source domain purchasing; no detected UI caller (command-only)"
+      "basis": "canonical source domain purchasing; detected UI caller"
     },
     {
       "operation": "cancel_quality_alert",
@@ -2003,11 +2003,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-04",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "cancel_return_order",
       "source": "sales/return_orders.rs",
-      "basis": "canonical source domain sales; no detected UI caller (command-only)"
+      "basis": "canonical source domain sales; detected UI caller"
     },
     {
       "operation": "cancel_sale_commission",
@@ -2063,11 +2063,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "cancel_stock_picking",
       "source": "inventory/stock.rs",
-      "basis": "canonical source domain inventory; no detected UI caller (command-only)"
+      "basis": "canonical source domain inventory; detected UI caller"
     },
     {
       "operation": "cancel_subscription",
@@ -2099,11 +2099,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-21",
-      "disposition": "horizontal",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "cancel_workflow_outbox",
       "source": "workflow/delivery.rs",
-      "basis": "canonical source domain workflow; detected UI caller on horizontal surface"
+      "basis": "canonical source domain workflow; no detected UI caller (hook-only)"
     },
     {
       "operation": "cancel_workflow_timer",
@@ -2471,11 +2471,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-05",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "close_purchase_requisition",
       "source": "purchasing/purchase_orders.rs",
-      "basis": "canonical source domain purchasing; no detected UI caller (command-only)"
+      "basis": "canonical source domain purchasing; detected UI caller"
     },
     {
       "operation": "close_subscription",
@@ -2759,11 +2759,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-05",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "compute_landed_costs",
       "source": "purchasing/landed_costs.rs",
-      "basis": "canonical source domain purchasing; no detected UI caller (command-only)"
+      "basis": "canonical source domain purchasing; detected UI caller"
     },
     {
       "operation": "compute_pos_session_totals",
@@ -2927,11 +2927,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-05",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "confirm_purchase_order",
       "source": "purchasing/purchase_orders.rs",
-      "basis": "canonical source domain purchasing; no detected UI caller (command-only)"
+      "basis": "canonical source domain purchasing; detected UI caller"
     },
     {
       "operation": "confirm_purchase_return",
@@ -2951,11 +2951,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-04",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "confirm_return_order",
       "source": "sales/return_orders.rs",
-      "basis": "canonical source domain sales; no detected UI caller (command-only)"
+      "basis": "canonical source domain sales; detected UI caller"
     },
     {
       "operation": "confirm_sales_order",
@@ -2999,11 +2999,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "confirm_stock_picking",
       "source": "inventory/stock.rs",
-      "basis": "canonical source domain inventory; no detected UI caller (command-only)"
+      "basis": "canonical source domain inventory; detected UI caller"
     },
     {
       "operation": "consume_mo_materials",
@@ -3107,11 +3107,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-08",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "create_account_account",
       "source": "accounting/chart_of_accounts.rs",
-      "basis": "canonical source domain accounting; no detected UI caller (command-only)"
+      "basis": "canonical source domain accounting; detected UI caller"
     },
     {
       "operation": "create_account_account_type",
@@ -3227,11 +3227,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-08",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "create_account_tax",
       "source": "accounting/tax_management.rs",
-      "basis": "canonical source domain accounting; no detected UI caller (command-only)"
+      "basis": "canonical source domain accounting; detected UI caller"
     },
     {
       "operation": "create_account_tax_group",
@@ -4103,11 +4103,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-04",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "create_exchange_order_from_return",
       "source": "sales/oms_extensions.rs",
-      "basis": "canonical source domain sales; no detected UI caller (command-only)"
+      "basis": "canonical source domain sales; detected UI caller"
     },
     {
       "operation": "create_expense",
@@ -4151,11 +4151,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-11",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "create_expense_integration_intent",
       "source": "expenses/expense_wave_d.rs",
-      "basis": "canonical source domain expenses; detected UI caller"
+      "basis": "canonical source domain expenses; no detected UI caller (hook-only)"
     },
     {
       "operation": "create_expense_project_rebill",
@@ -4403,11 +4403,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-09",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "create_hr_integration_intent",
       "source": "hr/integrations.rs",
-      "basis": "canonical source domain hr; detected UI caller"
+      "basis": "canonical source domain hr; no detected UI caller (hook-only)"
     },
     {
       "operation": "create_hr_labor_cost_snapshot",
@@ -4499,11 +4499,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "create_inventory_close",
       "source": "inventory/inventory_close.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "create_inventory_integration_intent",
@@ -4511,11 +4511,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "create_inventory_integration_intent",
       "source": "inventory/integration.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "create_invoice_from_sale_order",
@@ -4847,11 +4847,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-23",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "create_organization",
       "source": "core/organization.rs",
-      "basis": "canonical source core/organization.rs; detected UI caller"
+      "basis": "canonical source core/organization.rs; no detected UI caller (hook-only)"
     },
     {
       "operation": "create_packaging_material",
@@ -4859,11 +4859,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "create_packaging_material",
       "source": "inventory/warehouse_operations.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "create_partner_bank",
@@ -5303,11 +5303,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-17",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "create_proposal_integration_intent",
       "source": "proposals/proposals.rs",
-      "basis": "canonical source domain proposals; detected UI caller"
+      "basis": "canonical source domain proposals; no detected UI caller (hook-only)"
     },
     {
       "operation": "create_proposal_template",
@@ -5375,11 +5375,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-05",
-      "disposition": "future-disabled",
-      "coverage_status": "backend-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "create_purchase_order_once",
       "source": "purchasing/order_creation_operations.rs",
-      "basis": "canonical source domain purchasing; no detected UI caller (backend-only)"
+      "basis": "canonical source domain purchasing; detected UI caller"
     },
     {
       "operation": "create_purchase_requisition",
@@ -5548,6 +5548,18 @@
       "reducer": "create_revenue_recognition_rule",
       "source": "subscriptions/reducers.rs",
       "basis": "canonical source domain subscriptions; detected UI caller"
+    },
+    {
+      "operation": "create_reviewed_stock_draft",
+      "contract_file": "operations.json",
+      "semantic_kind": "command",
+      "client_facing": true,
+      "owner": "COV-06",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
+      "reducer": "create_reviewed_stock_draft",
+      "source": "inventory/reviewed_stock.rs",
+      "basis": "canonical source domain inventory; detected UI caller"
     },
     {
       "operation": "create_role",
@@ -6227,11 +6239,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-09",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "create_work_schedule",
       "source": "hr/attendance.rs",
-      "basis": "canonical source domain hr; detected UI caller"
+      "basis": "canonical source domain hr; no detected UI caller (hook-only)"
     },
     {
       "operation": "create_workcenter",
@@ -6335,11 +6347,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-04",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "deactivate_pos_config",
       "source": "sales/pos_config.rs",
-      "basis": "canonical source domain sales; no detected UI caller (command-only)"
+      "basis": "canonical source domain sales; detected UI caller"
     },
     {
       "operation": "deactivate_revenue_recognition_rule",
@@ -6587,11 +6599,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-18",
-      "disposition": "horizontal",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "delete_document_folder",
       "source": "documents/documents.rs",
-      "basis": "canonical source domain documents; detected UI caller on horizontal surface"
+      "basis": "canonical source domain documents; no detected UI caller (hook-only)"
     },
     {
       "operation": "delete_financial_report",
@@ -6948,7 +6960,7 @@
       "client_facing": true,
       "owner": "COV-22",
       "disposition": "horizontal",
-      "coverage_status": "reachable-ui",
+      "coverage_status": "backend-only",
       "reducer": "delete_record_custom_field_values",
       "source": "forms/mod.rs",
       "basis": "canonical source domain forms; import/forms horizontal owner"
@@ -7218,6 +7230,18 @@
       "basis": "canonical source domain ai; detected UI caller"
     },
     {
+      "operation": "dispatch_cycle_count_rotation",
+      "contract_file": "operations.json",
+      "semantic_kind": "operator",
+      "client_facing": false,
+      "owner": "COV-06",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "dispatch_cycle_count_rotation",
+      "source": "inventory/cycle_count/rotation.rs",
+      "basis": "canonical source domain inventory; contract client_facing=false"
+    },
+    {
       "operation": "dispatch_due_owner_reports",
       "contract_file": "people-platform.json",
       "semantic_kind": "operator",
@@ -7451,11 +7475,11 @@
       "semantic_kind": "operator",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "execute_cross_dock",
       "source": "inventory/cross_dock.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "execute_directed_putaway",
@@ -7463,11 +7487,11 @@
       "semantic_kind": "operator",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "execute_directed_putaway",
       "source": "inventory/putaway.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "execute_replenishment_rule",
@@ -7655,11 +7679,11 @@
       "semantic_kind": "operator",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "fail_warehouse_sync_intent",
       "source": "inventory/warehouse_sync.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "fail_workorder_quality_check",
@@ -7739,11 +7763,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-07",
-      "disposition": "future-disabled",
-      "coverage_status": "backend-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "finish_manufacturing_order_with_tracking",
       "source": "manufacturing/manufacturing_orders.rs",
-      "basis": "canonical source domain manufacturing; no detected UI caller (backend-only)"
+      "basis": "canonical source domain manufacturing; detected UI caller"
     },
     {
       "operation": "finish_workorder",
@@ -8939,11 +8963,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-04",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "lock_sale_order",
       "source": "sales/sales_core.rs",
-      "basis": "canonical source domain sales; no detected UI caller (command-only)"
+      "basis": "canonical source domain sales; detected UI caller"
     },
     {
       "operation": "log_audit_event",
@@ -9107,11 +9131,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-08",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "match_bank_line",
       "source": "accounting/bank_reconciliation.rs",
-      "basis": "canonical source domain accounting; detected UI caller"
+      "basis": "canonical source domain accounting; no detected UI caller (hook-only)"
     },
     {
       "operation": "match_elimination_entries",
@@ -9179,11 +9203,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-18",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "horizontal",
+      "coverage_status": "reachable-ui",
       "reducer": "move_document",
       "source": null,
-      "basis": "explicit cross-domain source owner; no detected UI caller (command-only)"
+      "basis": "explicit cross-domain source owner; detected UI caller on horizontal surface"
     },
     {
       "operation": "move_document_folder",
@@ -9191,11 +9215,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-18",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "horizontal",
+      "coverage_status": "reachable-ui",
       "reducer": "move_document_folder",
       "source": null,
-      "basis": "explicit cross-domain source owner; no detected UI caller (command-only)"
+      "basis": "explicit cross-domain source owner; detected UI caller on horizontal surface"
     },
     {
       "operation": "move_stock_quant",
@@ -9443,11 +9467,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-19",
-      "disposition": "horizontal",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "post_internal_note",
       "source": "core/messaging.rs",
-      "basis": "canonical source core/messaging.rs; detected UI caller on horizontal surface"
+      "basis": "canonical source core/messaging.rs; no detected UI caller (hook-only)"
     },
     {
       "operation": "post_invoice",
@@ -9467,11 +9491,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-05",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "post_landed_costs",
       "source": "purchasing/landed_costs.rs",
-      "basis": "canonical source domain purchasing; no detected UI caller (command-only)"
+      "basis": "canonical source domain purchasing; detected UI caller"
     },
     {
       "operation": "post_message",
@@ -9714,6 +9738,18 @@
       "basis": "canonical source domain ai; no detected UI caller (backend-only)"
     },
     {
+      "operation": "publish_dashboard",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "command",
+      "client_facing": true,
+      "owner": "COV-20",
+      "disposition": "horizontal",
+      "coverage_status": "reachable-ui",
+      "reducer": "publish_dashboard",
+      "source": "analytics/dashboards.rs",
+      "basis": "canonical source domain analytics; detected UI caller on horizontal surface"
+    },
+    {
       "operation": "publish_form_configuration",
       "contract_file": "people-platform.json",
       "semantic_kind": "command",
@@ -9839,11 +9875,11 @@
       "semantic_kind": "operator",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "receive_consignment_stock",
       "source": "inventory/consignment.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "receive_crm_provider_message",
@@ -9863,11 +9899,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-05",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "receive_po_line",
       "source": "purchasing/purchase_orders.rs",
-      "basis": "canonical source domain purchasing; detected UI caller"
+      "basis": "canonical source domain purchasing; no detected UI caller (hook-only)"
     },
     {
       "operation": "receive_po_line_once",
@@ -9875,11 +9911,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-05",
-      "disposition": "future-disabled",
-      "coverage_status": "backend-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "receive_po_line_once",
       "source": "purchasing/receipt_operations.rs",
-      "basis": "canonical source domain purchasing; no detected UI caller (backend-only)"
+      "basis": "canonical source domain purchasing; detected UI caller"
     },
     {
       "operation": "recognize_amortization_line",
@@ -10403,11 +10439,11 @@
       "semantic_kind": "operator",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "record_inventory_integration_result",
       "source": "inventory/integration.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "record_message_copied",
@@ -10619,11 +10655,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-09",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "refresh_hr_capacity_forecast",
       "source": "hr/wfm.rs",
-      "basis": "canonical source domain hr; detected UI caller"
+      "basis": "canonical source domain hr; no detected UI caller (hook-only)"
     },
     {
       "operation": "refresh_inventory_exceptions",
@@ -10631,11 +10667,11 @@
       "semantic_kind": "operator",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "refresh_inventory_exceptions",
       "source": "inventory/exceptions.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "refresh_policy_snapshot",
@@ -10643,11 +10679,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-23",
-      "disposition": "future-disabled",
-      "coverage_status": "future-disabled",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "refresh_policy_snapshot",
       "source": "core/permissions.rs",
-      "basis": "canonical source core/permissions.rs; no detected UI caller; fail-closed pending module admission"
+      "basis": "canonical source core/permissions.rs; detected UI caller"
     },
     {
       "operation": "refresh_project_earned_value",
@@ -11135,11 +11171,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "reopen_inventory_close",
       "source": "inventory/inventory_close.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "reopen_ticket",
@@ -11159,11 +11195,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-10",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "reopen_timesheets",
       "source": "projects/timesheets.rs",
-      "basis": "canonical source domain projects; detected UI caller"
+      "basis": "canonical source domain projects; no detected UI caller (hook-only)"
     },
     {
       "operation": "reorder_ai_run_follow_up",
@@ -11399,11 +11435,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "resolve_inventory_exception",
       "source": "inventory/exceptions.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "resolve_iot_alert",
@@ -11459,11 +11495,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-18",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "horizontal",
+      "coverage_status": "reachable-ui",
       "reducer": "restore_document_folder",
       "source": null,
-      "basis": "explicit cross-domain source owner; no detected UI caller (command-only)"
+      "basis": "explicit cross-domain source owner; detected UI caller on horizontal surface"
     },
     {
       "operation": "restore_product_category",
@@ -11783,11 +11819,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-23",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "revoke_role",
       "source": "core/permissions.rs",
-      "basis": "canonical source core/permissions.rs; detected UI caller"
+      "basis": "canonical source core/permissions.rs; no detected UI caller (hook-only)"
     },
     {
       "operation": "revoke_subscription_entitlement",
@@ -12443,11 +12479,11 @@
       "semantic_kind": "operator",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "run_cartonization",
       "source": "inventory/warehouse_operations.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "run_configured_record_creation_tests",
@@ -13079,11 +13115,11 @@
       "semantic_kind": "operator",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "run_inventory_close",
       "source": "inventory/inventory_close.rs",
-      "basis": "canonical source domain inventory; detected UI caller"
+      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
     },
     {
       "operation": "run_inventory_close_lock_test",
@@ -14730,6 +14766,18 @@
       "basis": "canonical source domain proposals; detected UI caller"
     },
     {
+      "operation": "save_workflow_builder_draft",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "command",
+      "client_facing": true,
+      "owner": "COV-21",
+      "disposition": "horizontal",
+      "coverage_status": "reachable-ui",
+      "reducer": "save_workflow_builder_draft",
+      "source": "workflow/definitions/builder.rs",
+      "basis": "canonical source domain workflow; detected UI caller on horizontal surface"
+    },
+    {
       "operation": "schedule_document_retention_purge",
       "contract_file": "operations.json",
       "semantic_kind": "operator",
@@ -14795,11 +14843,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-07",
-      "disposition": "future-disabled",
-      "coverage_status": "backend-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "scrap_manufacturing_material",
       "source": "manufacturing/manufacturing_orders.rs",
-      "basis": "canonical source domain manufacturing; no detected UI caller (backend-only)"
+      "basis": "canonical source domain manufacturing; detected UI caller"
     },
     {
       "operation": "scrap_tracked_manufacturing_output",
@@ -14807,11 +14855,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-07",
-      "disposition": "future-disabled",
-      "coverage_status": "backend-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "scrap_tracked_manufacturing_output",
       "source": "manufacturing/manufacturing_orders.rs",
-      "basis": "canonical source domain manufacturing; no detected UI caller (backend-only)"
+      "basis": "canonical source domain manufacturing; detected UI caller"
     },
     {
       "operation": "seed_dev_data",
@@ -14879,11 +14927,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-05",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "send_purchase_order",
       "source": "purchasing/purchase_orders.rs",
-      "basis": "canonical source domain purchasing; no detected UI caller (command-only)"
+      "basis": "canonical source domain purchasing; detected UI caller"
     },
     {
       "operation": "send_sale_order_quotation",
@@ -14903,11 +14951,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "GOV/CAP",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "set_ai_agent_action",
       "source": "ai/agents.rs",
-      "basis": "canonical source domain ai; no detected UI caller (command-only)"
+      "basis": "canonical source domain ai; detected UI caller"
     },
     {
       "operation": "set_ai_agent_active",
@@ -15292,6 +15340,18 @@
       "reducer": "set_contact_segment_rules",
       "source": "crm/segments.rs",
       "basis": "canonical source domain crm; detected UI caller"
+    },
+    {
+      "operation": "set_cycle_count_rotation_paused",
+      "contract_file": "operations.json",
+      "semantic_kind": "command",
+      "client_facing": true,
+      "owner": "COV-06",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
+      "reducer": "set_cycle_count_rotation_paused",
+      "source": "inventory/cycle_count/rotation.rs",
+      "basis": "canonical source domain inventory; detected UI caller"
     },
     {
       "operation": "set_document_retention",
@@ -15839,11 +15899,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-05",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "submit_purchase_requisition",
       "source": "purchasing/purchase_orders.rs",
-      "basis": "canonical source domain purchasing; no detected UI caller (command-only)"
+      "basis": "canonical source domain purchasing; detected UI caller"
     },
     {
       "operation": "submit_supplier_intake",
@@ -16043,11 +16103,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-18",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "horizontal",
+      "coverage_status": "reachable-ui",
       "reducer": "trash_document_folder",
       "source": null,
-      "basis": "explicit cross-domain source owner; no detected UI caller (command-only)"
+      "basis": "explicit cross-domain source owner; detected UI caller on horizontal surface"
     },
     {
       "operation": "unassign_team_member_skill",
@@ -16139,11 +16199,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-04",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "unlock_sale_order",
       "source": "sales/sales_core.rs",
-      "basis": "canonical source domain sales; no detected UI caller (command-only)"
+      "basis": "canonical source domain sales; detected UI caller"
     },
     {
       "operation": "unmatch_elimination_entry",
@@ -16355,11 +16415,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-08",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "update_account_tax",
       "source": "accounting/tax_management.rs",
-      "basis": "canonical source domain accounting; no detected UI caller (command-only)"
+      "basis": "canonical source domain accounting; detected UI caller"
     },
     {
       "operation": "update_account_tax_group",
@@ -16403,11 +16463,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "GOV/CAP",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "update_ai_chat_session_title",
       "source": "ai/chat.rs",
-      "basis": "canonical source domain ai; no detected UI caller (command-only)"
+      "basis": "canonical source domain ai; detected UI caller"
     },
     {
       "operation": "update_ai_reducer_allowlist",
@@ -16415,11 +16475,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "GOV/CAP",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "update_ai_reducer_allowlist",
       "source": "ai/reducer_allowlist.rs",
-      "basis": "canonical source domain ai; detected UI caller"
+      "basis": "canonical source domain ai; no detected UI caller (hook-only)"
     },
     {
       "operation": "update_analytic_account",
@@ -17099,11 +17159,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-03",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "update_lead_address",
       "source": "crm/leads.rs",
-      "basis": "canonical source domain crm; detected UI caller"
+      "basis": "canonical source domain crm; no detected UI caller (hook-only)"
     },
     {
       "operation": "update_lead_details",
@@ -17111,11 +17171,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-03",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "update_lead_details",
       "source": "crm/leads.rs",
-      "basis": "canonical source domain crm; detected UI caller"
+      "basis": "canonical source domain crm; no detected UI caller (hook-only)"
     },
     {
       "operation": "update_lead_lost_reason",
@@ -17135,11 +17195,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-03",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "update_lead_revenue",
       "source": "crm/leads.rs",
-      "basis": "canonical source domain crm; detected UI caller"
+      "basis": "canonical source domain crm; no detected UI caller (hook-only)"
     },
     {
       "operation": "update_lead_source",
@@ -17999,11 +18059,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-23",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "update_user_organization_status",
       "source": "core/users.rs",
-      "basis": "canonical source core/users.rs; detected UI caller"
+      "basis": "canonical source core/users.rs; no detected UI caller (hook-only)"
     },
     {
       "operation": "update_user_profile",
@@ -18203,11 +18263,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "GOV/CAP",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "upsert_ai_skill",
       "source": "ai/skills.rs",
-      "basis": "canonical source domain ai; detected UI caller"
+      "basis": "canonical source domain ai; no detected UI caller (hook-only)"
     },
     {
       "operation": "upsert_ai_skill_config",
@@ -18287,11 +18347,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-17",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "upsert_proposal_compliance_requirement",
       "source": "proposals/proposals.rs",
-      "basis": "canonical source domain proposals; detected UI caller"
+      "basis": "canonical source domain proposals; no detected UI caller (hook-only)"
     },
     {
       "operation": "upsert_proposal_procurement_score",
@@ -18467,11 +18527,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "validate_stock_picking",
       "source": "inventory/stock.rs",
-      "basis": "canonical source domain inventory; no detected UI caller (command-only)"
+      "basis": "canonical source domain inventory; detected UI caller"
     },
     {
       "operation": "validate_stock_picking_backorder",
@@ -18479,11 +18539,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "future-disabled",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "validate_stock_picking_backorder",
       "source": "inventory/stock.rs",
-      "basis": "canonical source domain inventory; no detected UI caller (command-only)"
+      "basis": "canonical source domain inventory; detected UI caller"
     },
     {
       "operation": "validate_timesheets",
@@ -18503,11 +18563,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-03",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "verify_contact_identity",
       "source": "crm/contact_identities.rs",
-      "basis": "canonical source domain crm; detected UI caller"
+      "basis": "canonical source domain crm; no detected UI caller (hook-only)"
     },
     {
       "operation": "void_payment_transaction",

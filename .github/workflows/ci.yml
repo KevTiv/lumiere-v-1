@@ -554,7 +554,16 @@ jobs:
         run: pnpm cov-correctness:check
 
       - name: Enforce COV lifecycle evidence matrix
-        run: pnpm cov-evidence:check
+        run: |
+          pnpm cov-evidence:check --require-complete
+          pnpm cov-launch-manifest:check
+          (cd .. && python3 -B -m unittest scripts.tests.test_lifecycle_evidence scripts.tests.test_operation_census)
+
+      - name: Verify operation ownership against the current contracts and UI
+        working-directory: frontend/web
+        run: |
+          node --import tsx scripts/track-reducer-coverage.ts --check --census-only
+          python3 -B ../../scripts/generate-operation-census.py --check
 
       - name: Enforce COV seed and persona inventory
         run: pnpm cov-seed-inventory:check

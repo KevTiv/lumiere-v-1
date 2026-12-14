@@ -27,7 +27,12 @@ interface Props {
   onUseTemplate: (body: string) => void
 }
 
-export function WhatsAppDispatchAction({ companyId, messageId, onUseTemplate }: Props) {
+export function WhatsAppDispatchAction(props: Props) {
+  // A review token and any in-flight reconciliation belong to a single queued message.
+  return <ScopedDispatch key={JSON.stringify([props.companyId, props.messageId])} {...props} />
+}
+
+function ScopedDispatch({ companyId, messageId, onUseTemplate }: Props) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [options, setOptions] = useState<WhatsAppOptions | null>(null)
@@ -111,6 +116,7 @@ export function WhatsAppDispatchAction({ companyId, messageId, onUseTemplate }: 
       if (next.messageId !== messageId) throw new Error(changedMessage)
       if (mounted.current) {
         setStatus(next)
+        if (next.transport.providerAccepted || next.transport.state === "rejected") setError(null)
         if (next.transport.state !== "not_attempted" || next.transport.providerAccepted || next.deliveryState !== "queued") {
           setResult(next.transport.state)
           setAttempted(true)

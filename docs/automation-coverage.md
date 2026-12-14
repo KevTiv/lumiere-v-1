@@ -21,7 +21,7 @@ The JSON retains each surface's owner, role, permission, minimum evidence and as
 | Subscribe | Workflow runtime references to committed record creation or change triggers. Declarations, imports and UI refreshes cannot establish dispatch. A newly recognized trigger requires subject-specific delivery and replay evidence. |
 | Simulate | A mounted mutation, named session command, reducer and [workflow replay test](../frontend/web/tests/e2e/workflows-gate-ui.spec.ts). A simulated result cannot confirm worker execution. |
 | Render | The assistant resolves the surface navigation action to the catalog route with a matching module page. This only tests navigation binding. |
-| Offline | The [category reader](../frontend/packages/offline/tests/browser/grants.spec.ts) appears only for workspaces with the matching resource and reader link. Expenses preserve a [local checkpoint](../frontend/web/lib/expense-capture-outbox.test.ts). Projects queue timesheet retries using [local storage](../frontend/web/lib/local-outbox.test.ts). No mode implies unrestricted offline writes or delivery. |
+| Offline | The [category reader](../frontend/packages/offline/tests/browser/grants.spec.ts) appears only for workspaces with the matching resource and reader link. Warehouse supports [queued scans and count lines](../frontend/web/lib/warehouse-sync-outbox.test.ts) from an already loaded workspace. Reconnection requires explicit submission and a scoped receipt. Expenses preserve a [local checkpoint](../frontend/web/lib/expense-capture-outbox.test.ts). Projects queue timesheet retries using [local storage](../frontend/web/lib/local-outbox.test.ts). No mode implies unrestricted offline writes or delivery. |
 
 The audit checks organization scope and exposure of selected commands and keeps worker adapters separate. It inspects top-level module pages and their local client source, plus the shared Inventory client. Dynamic registrations, tenant-specific skills, secondary record routes and full runtime authorization require separate tests. A new top-level route needs a product catalog classification. A change to the finance-alpha denominator requires updating the reviewed IDs in [the audit test](../frontend/web/scripts/automation-coverage.test.ts) after inspecting its evidence.
 
@@ -39,7 +39,7 @@ The audit checks organization scope and exposure of selected commands and keeps 
 | /subscriptions | COV-12 | partial | partial | missing | partial | missing | unknown | supported | unknown | — |
 | /expenses | COV-11 | partial | partial | missing | partial | missing | unknown | supported | expense-capture | — |
 | /products | COV-06 | partial | partial | missing | partial | missing | unknown | supported | product-categories-read | — |
-| /warehouse | COV-06 | partial | partial | partial | partial | missing | unknown | supported | unknown | stock_picking |
+| /warehouse | COV-06 | partial | partial | partial | partial | missing | unknown | supported | warehouse-observations | stock_picking |
 | /inventory | COV-06 | partial | missing | missing | partial | missing | unknown | supported | product-categories-read | — |
 | /distributor | COV-24 | partial | missing | missing | unknown | missing | unknown | supported | unknown | — |
 | /pos | COV-13 | partial | missing | missing | partial | missing | unknown | supported | unknown | — |

@@ -7,6 +7,7 @@ import {
   auditOperations,
   automationCoverage,
   checkRouteClassification,
+  hasWarehouseCapture,
   liveBindings,
   recordTriggerReferences,
   subjectGaps,
@@ -139,7 +140,11 @@ test("offline availability follows the resource and the calling workspace", () =
     assert.deepEqual(proof.bindings, ["product-categories-read"])
     assert.ok(proof.tests.includes("frontend/packages/offline/tests/browser/grants.spec.ts"))
   }
-  assert.equal(modules.get("warehouse")?.offline, "unknown")
+  const warehouse = modules.get("warehouse")?.proof.offline
+  assert.equal(warehouse?.status, "partial")
+  assert.deepEqual(warehouse.bindings, ["warehouse-observations"])
+  assert.ok(warehouse.tests.includes("frontend/web/lib/warehouse-sync-outbox.test.ts"))
+  assert.ok(warehouse.sources.includes("api-server/src/routes/offline/warehouse.rs"))
   assert.deepEqual(modules.get("expenses")?.proof.offline.bindings, ["expense-capture"])
   assert.deepEqual(modules.get("projects")?.proof.offline.bindings, ["timesheet-retry"])
 })
@@ -156,4 +161,14 @@ test("simulated timers and creation-order history are surfaced as gaps", () => {
     ),
     [],
   )
+})
+
+test("an unmounted panel or a local queue alone cannot establish warehouse sync", () => {
+  const mount = 'workspace === "warehouse" && <WarehouseOfflinePanel />'
+  const queue = "enqueueWarehouseOutboxItem(scope, draft)"
+  const calls = queue + "; syncWarehouseOutboxItem(scope, key, useWarehouseSyncTransport())"
+  assert.equal(hasWarehouseCapture(mount, queue), false)
+  assert.equal(hasWarehouseCapture("import { WarehouseOfflinePanel } from './panel'", calls), false)
+  assert.equal(hasWarehouseCapture(mount.replace('"warehouse"', '"products"'), calls), false)
+  assert.equal(hasWarehouseCapture(mount, calls), true)
 })

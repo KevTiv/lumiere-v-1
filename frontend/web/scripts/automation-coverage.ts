@@ -158,6 +158,16 @@ export function recordTriggerReferences(source: string) {
   ]
 }
 
+/** Require the mounted workspace, local enqueue, explicit replay and scoped transport together. */
+export function hasWarehouseCapture(inventory: string, panel: string): boolean {
+  return (
+    /workspace\s*===\s*['"]warehouse['"][^;]*?<WarehouseOfflinePanel\b/.test(inventory) &&
+    /\benqueueWarehouseOutboxItem\s*\(/.test(panel) &&
+    /\bsyncWarehouseOutboxItem\s*\(/.test(panel) &&
+    /\buseWarehouseSyncTransport\s*\(/.test(panel)
+  )
+}
+
 const captures = [
   {
     mode: "expense-capture",
@@ -224,6 +234,22 @@ function moduleWiring(root: string, id: string, hooks: string) {
       "frontend/packages/offline/tests/browser/app.spec.ts",
       "frontend/packages/offline/tests/browser/grants.spec.ts",
     )
+  }
+  if (inventory && id === "warehouse") {
+    const client = modules + "/inventory/inventory-client.tsx"
+    const panel = modules + "/inventory/warehouse-offline-panel.tsx"
+    if (existsSync(resolve(root, panel)) && hasWarehouseCapture(clients.get(client) ?? "", read(panel))) {
+      modes.push("warehouse-observations")
+      sources.push(
+        client, panel, web + "/lib/warehouse-sync-outbox.ts", web + "/lib/warehouse-sync-store.ts",
+        "frontend/packages/query-hooks/src/hooks/inventory/integration.ts",
+        "api-server/src/routes/offline/warehouse.rs", "spacetimedb/src/inventory/warehouse_sync.rs",
+      )
+      tests.push(
+        modules + "/inventory/warehouse-offline-panel.test.ts", web + "/lib/warehouse-sync-outbox.test.ts",
+        "spacetimedb/tests/inventory/tests/warehouse_sync_test.rs",
+      )
+    }
   }
   for (const capture of captures) {
     const callers = contains(new RegExp("\\b" + capture.call + "\\s*\\("))

@@ -89,6 +89,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       configs: ${{ steps.balance.outputs.configs }}
+      full_partitions: ${{ steps.balance.outputs.full_partitions }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -185,6 +186,8 @@ jobs:
         run: |
           python3 scripts/ci-playwright-shards.py --matrix "$MATRIX_CONFIGS" \
             --github-output "$GITHUB_OUTPUT" --report .ci/playwright-shard-plan.json
+          full_partitions=$(jq '[.matrix[] | select(.suite == "full")] | length' .ci/playwright-shard-plan.json)
+          echo "full_partitions=$full_partitions" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: playwright-shard-plan-${{ github.run_id }}
@@ -861,3 +864,30 @@ jobs:
             true:success|false:skipped) ;;
             *) exit 1 ;;
           esac
+
+      # Reuse the full suite's artifacts. A partial PR run cannot certify unrelated modules.
+      - uses: actions/checkout@v4
+        if: needs.e2e-smoke.result == 'success' && needs.plan.outputs.full_partitions > 0
+        with:
+          sparse-checkout: |
+            scripts
+            docs/evidence
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: needs.e2e-smoke.result == 'success' && needs.plan.outputs.full_partitions > 0
+        with:
+          pattern: playwright-timings-full-*
+          path: .ci/lifecycle-timings
+      - name: Verify operator evidence on the tested commit
+        if: needs.e2e-smoke.result == 'success' && needs.plan.outputs.full_partitions > 0
+        env:
+          FULL_PARTITIONS: ${{ needs.plan.outputs.full_partitions }}
+        run: |
+          python3 -B scripts/lifecycle_evidence.py --commit "$GITHUB_SHA" --partitions "$FULL_PARTITIONS" \
+            --reports .ci/lifecycle-timings --output lifecycle-operators.json
+      - uses: actions/upload-artifact@v4
+        if: always() && needs.plan.outputs.full_partitions > 0 && hashFiles('lifecycle-operators.json') != ''
+        with:
+          name: lifecycle-operators-${{ github.sha }}
+          path: lifecycle-operators.json
+          retention-days: 14

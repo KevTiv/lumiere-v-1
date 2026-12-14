@@ -28,6 +28,8 @@ import {
   type ImportAnalyzeResponse,
   type ImportPreviewResponse,
 } from "@lumiere/query-hooks/hooks/ai-import-mapping"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import type { ImportJobRecordRef } from "@lumiere/query-hooks/hooks/form-import-effect"
 import {
   errorsForJob,
   findLatestImportJob,
@@ -87,7 +89,7 @@ export type ImportAssistantWizardProps = {
   targetEntity: string
   importJobTableName?: string
   title: string
-  onImport: (csvData: string) => Promise<void>
+  onImport: (csvData: string) => Promise<void | ImportJobRecordRef>
   isImportPending?: boolean
   /** Gate new work without discarding an already submitted import or its results. */
   sourceState?: ModuleDataState
@@ -147,6 +149,7 @@ export function ImportAssistantWizard({
   const [error, setError] = useState<string | null>(null)
   const [isRetrySession, setIsRetrySession] = useState(false)
   const [trackJobs, setTrackJobs] = useState(false)
+  const [receipt, setReceipt] = useState<ImportJobRecordRef | null>(null)
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null)
   const [templateSaveName, setTemplateSaveName] = useState("")
   const [appliedTemplateId, setAppliedTemplateId] = useState<string | null>(null)
@@ -179,9 +182,17 @@ export function ImportAssistantWizard({
 
   const jobsQuery = useImportJobs(orgId, trackJobs && step === "done")
   const errorsQuery = useImportJobErrors(orgId, trackJobs && step === "done")
-  const latestJob = findLatestImportJob(jobsQuery.data as ImportJobRow[] | undefined, jobTable)
-  const entityJobs = jobsForEntity(jobsQuery.data as ImportJobRow[] | undefined, jobTable)
-  const jobErrors = errorsForJob((errorsQuery.data ?? []) as ImportJobErrorRow[], latestJob)
+  // Contact imports return their own hash-verified job. A rejected request,
+  // redacted receipt or duplicate projection must never target another import.
+  const jobs = jobsQuery.data as ImportJobRow[] | undefined
+  const matchingJobs = receipt
+    ? jobs?.filter((row) => String(row.id) === receipt.id && (row.tableName ?? row.table_name) === jobTable)
+    : undefined
+  const submittedJob = receipt || jobTable === "contact"
+    ? matchingJobs?.length === 1 ? matchingJobs[0] : undefined
+    : findLatestImportJob(jobs, jobTable)
+  const entityJobs = jobsForEntity(jobs, jobTable)
+  const jobErrors = errorsForJob((errorsQuery.data ?? []) as ImportJobErrorRow[], submittedJob)
   const failedRowNumbers = uniqueFailedRowNumbers(jobErrors)
 
   const reset = useCallback(() => {
@@ -200,6 +211,7 @@ export function ImportAssistantWizard({
     setError(null)
     setIsRetrySession(false)
     setTrackJobs(false)
+    setReceipt(null)
     setSelectedTemplateId(null)
     setTemplateSaveName("")
     setAppliedTemplateId(null)
@@ -255,12 +267,12 @@ export function ImportAssistantWizard({
   }, [step, trackJobs, jobsQuery.refetch, errorsQuery.refetch])
 
   useEffect(() => {
-    if (step !== "done" || !importCompletedRef.current || !latestJob?.id) return
-    const jobId = String(latestJob.id)
+    if (step !== "done" || !importCompletedRef.current || !submittedJob?.id) return
+    const jobId = String(submittedJob.id)
     if (finalizedJobIdRef.current === jobId) return
     finalizedJobIdRef.current = jobId
-    void finalizeAssistantJob(latestJob)
-  }, [step, latestJob, finalizeAssistantJob])
+    void finalizeAssistantJob(submittedJob)
+  }, [step, submittedJob, finalizeAssistantJob])
 
   const handleRollbackJob = useCallback(
     async (job: ImportJobRow) => {
@@ -269,9 +281,9 @@ export function ImportAssistantWizard({
       setRollingBackJobId(jobId)
       setError(null)
       try {
-        await rollbackJob.mutateAsync(
-          typeof job.id === "string" ? Number(job.id) : job.id,
-        )
+        const id = parseStrictU64(job.id)
+        if (!id) throw new Error(t("common.importAssistant.jobNotFound"))
+        await rollbackJob.mutateAsync(id)
       } catch (e) {
         setError(e instanceof Error ? e.message : t("common.importAssistant.rollbackFailed"))
       } finally {
@@ -522,7 +534,8 @@ export function ImportAssistantWizard({
         const canonical = buildCanonicalCsv(headers, rows, mapping)
         requireReady()
         markSubmitted()
-        await onImport(canonical)
+        const result = await onImport(canonical)
+        if (result) setReceipt(result)
       }
       importCompletedRef.current = true
       setTrackJobs(true)
@@ -548,6 +561,7 @@ export function ImportAssistantWizard({
     setLinePreviewResult(null)
     setIsRetrySession(true)
     setTrackJobs(false)
+    setReceipt(null)
     finalizedJobIdRef.current = null
     submissionStartedRef.current = false
     importCompletedRef.current = false
@@ -718,19 +732,24 @@ export function ImportAssistantWizard({
 
           {step === "done" ? (
             <div className="space-y-(--section-gap)">
+              {submittedJob && receipt ? (
+                <a className="text-sm text-primary underline" href={receipt.href} data-testid="submitted-import-job">
+                  {t("common.importAssistant.jobStatusTitle")} #{receipt.id}
+                </a>
+              ) : null}
               <ImportJobStatusPanel
-                job={latestJob}
+                job={submittedJob}
                 errors={(errorsQuery.data ?? []) as ImportJobErrorRow[]}
-                isLoading={jobsQuery.isLoading || String(latestJob?.status ?? "") === "pending"}
+                isLoading={jobsQuery.isLoading || String(submittedJob?.status ?? "") === "pending"}
                 fileName={fileName}
                 onRetryFailedRows={sourceReady ? handleRetryFailedRows : undefined}
                 retryRowCount={failedRowNumbers.length}
                 onRollback={
-                  sourceReady && latestJob ? () => void handleRollbackJob(latestJob) : undefined
+                  sourceReady && submittedJob ? () => void handleRollbackJob(submittedJob) : undefined
                 }
                 isRollbackPending={
                   rollingBackJobId != null &&
-                  rollingBackJobId === String(latestJob?.id ?? "")
+                  rollingBackJobId === String(submittedJob?.id ?? "")
                 }
               />
               <ImportJobHistoryPanel

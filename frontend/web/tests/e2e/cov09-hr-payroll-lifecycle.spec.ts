@@ -84,6 +84,9 @@ async function payrollEffect(page: Page, payslipId: number) {
       canonicalOptionValue(payslip.contractId ?? payslip.contract_id),
     ),
     accountMoveId,
+    moveState: move == null ? null : canonicalSumTag(move.state, ["Draft", "Posted", "Cancelled"]),
+    moveJournalId: move == null ? null : scalarQueryId(move.journalId ?? move.journal_id),
+    moveOrigin: move == null ? null : canonicalOptionValue(move.invoiceOrigin ?? move.invoice_origin),
     moveOrganizationId: move == null ? null : scalarQueryId(move.organizationId ?? move.organization_id),
     moveCompanyId: move == null ? null : scalarQueryId(move.companyId ?? move.company_id),
   }
@@ -197,7 +200,7 @@ test.describe("COV-09 operator payroll lifecycle", { tag: ["@p0", "@cov09"] }, (
       await fillField(page, "payableAccountId", String(payableAccountId))
       const [posted] = await Promise.all([
         page.waitForResponse(
-          (response) => matchesOperationResponse(response, "post_payslip"),
+          (response) => matchesOperationResponse(response, "erp.post_payslip"),
           { timeout: 45_000 },
         ),
         submitForm(page, "post-payslip"),
@@ -211,6 +214,9 @@ test.describe("COV-09 operator payroll lifecycle", { tag: ["@p0", "@cov09"] }, (
           companyId,
           employeeId,
           contractId,
+          moveState: "Posted",
+          moveJournalId: journalId,
+          moveOrigin: `PAYSLIP-${payslipId}`,
           moveOrganizationId: organizationId,
           moveCompanyId: companyId,
         })

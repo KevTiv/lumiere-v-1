@@ -5831,6 +5831,7 @@
           "linkPos": "Link to POS config",
           "unlink": "Clear integration links",
           "setStatus": "Set status",
+          "setThreshold": "Set sensor threshold",
           "telemetry": "Record test telemetry",
           "test": "Send test action",
           "delete": "Delete device"
@@ -5841,6 +5842,8 @@
         "invalidPosId": "Enter a valid POS config ID.",
         "pickLocation": "Choose a stock location.",
         "invalidTelemetryValue": "Enter a numeric value.",
+        "invalidSeverity": "Select an alert severity.",
+        "invalidLimits": "Enter at least one numeric limit. The minimum cannot exceed the maximum.",
         "invalidJson": "Invalid JSON.",
         "jsonNotArray": "JSON must be an array.",
         "badSyncEntry": "Each array item must be an object.",

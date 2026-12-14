@@ -353,6 +353,9 @@ export type RecordTelemetryParamsSnake = {
   quality: string;
 };
 
+const encodeReading = (reading: RecordTelemetryParamsSnake) =>
+  stdbParamsToJson(reading, 'RecordTelemetryParams');
+
 export function useRecordTelemetry(organizationId: bigint) {
   const qc = useQueryClient();
   return useMutation({
@@ -362,7 +365,7 @@ export function useRecordTelemetry(organizationId: bigint) {
     }) => {
       const { urlPath, init } = stdbBffCommandPost('record_telemetry', {
         deviceId: args.deviceId,
-        params: stdbParamsToJson(args.params as object),
+        params: encodeReading(args.params),
       });
       const r = await apiFetch(urlPath, init);
       if (!r.ok) throw new Error(await parseCallError(r));
@@ -380,7 +383,7 @@ export function useRecordTelemetryBatch(organizationId: bigint) {
     }) => {
       const { urlPath, init } = stdbBffCommandPost('record_telemetry_batch', {
         deviceId: args.deviceId,
-        readings: stdbParamsToJson(args.readings as unknown as object),
+        readings: args.readings.map(encodeReading),
       });
       const r = await apiFetch(urlPath, init);
       if (!r.ok) throw new Error(await parseCallError(r));

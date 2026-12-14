@@ -72,3 +72,21 @@ test("a payload or conflicting task tag cannot certify an effect", () => {
   const approved = task({ status: "Approved", decision: { Approve: [1] }, decidedBy: "actor" })
   assert.equal(resolveHumanTaskDecisionEffect([approved], 1n, 7n, "Approve", 2), null)
 })
+
+test("legacy readback requires the exact reducer revision even on a matching terminal decision", () => {
+  const approved = task({ status: "Approved", decision: "Approve", decidedBy: "actor", revision: "3" })
+  assert.deepEqual(resolveHumanTaskDecisionEffect([approved], 1n, 7n, "Approve", 2), expected)
+  for (const revision of [2, 4, "3.0", [3], Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(resolveHumanTaskDecisionEffect([{ ...approved, revision }], 1n, 7n, "Approve", 2), null)
+    const claim = task({ status: "Claimed", claimedBy: "actor", revision })
+    assert.equal(resolveHumanTaskClaimEffect([claim], 1n, 7n, 2), null)
+  }
+  assert.equal(resolveHumanTaskDecisionEffect([approved], 1n, 7n, "Approve", Number.MAX_SAFE_INTEGER + 1), null)
+})
+
+test("all-candidate rejection is terminal and a later vote cannot stand in for a missed response", () => {
+  const open = task({ assignment: "AllCandidates", status: "Open", revision: 3 })
+  assert.equal(resolveHumanTaskDecisionEffect([open], 1n, 7n, "Reject", 2), null)
+  assert.equal(resolveHumanTaskDecisionEffect([open], 1n, 7n, "Approve", 1), null)
+  assert.deepEqual(resolveHumanTaskDecisionEffect([open], 1n, 7n, "Complete", 2), expected)
+})

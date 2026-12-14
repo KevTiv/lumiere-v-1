@@ -46,6 +46,13 @@ function exactTask(
   return row
 }
 
+// The reducer records precisely one revision per claim, vote or decision.
+// A later vote, a repeated read of the previous revision or an unsafe JS
+// integer cannot certify the original operation.
+function isNextRevision(value: unknown, expected: number): boolean {
+  return Number.isSafeInteger(expected) && expected >= 0 && parseStrictU64(value) === BigInt(expected) + 1n
+}
+
 const ref = (taskId: bigint): CanonicalRecordRef => ({
   resource: "workflow-human-tasks",
   id: taskId.toString(),
@@ -64,7 +71,7 @@ export function resolveHumanTaskClaimEffect(
   const row = exactTask(rows, organizationId, taskId)
   if (!row) return null
   if (humanTaskStatus.id(row.status) !== "Claimed" || (row.claimedBy ?? row.claimed_by ?? null) == null) return null
-  return Number(row.revision) === expectedRevision + 1 ? ref(taskId) : null
+  return isNextRevision(row.revision, expectedRevision) ? ref(taskId) : null
 }
 
 const TERMINAL_STATUS: Record<HumanTaskDecisionId, HumanTaskStatusId> = {
@@ -86,7 +93,7 @@ export function resolveHumanTaskDecisionEffect(
   expectedTaskRevision: number,
 ): CanonicalRecordRef | null {
   const row = exactTask(rows, organizationId, taskId)
-  if (!row) return null
+  if (!row || !isNextRevision(row.revision, expectedTaskRevision)) return null
   const status = humanTaskStatus.id(row.status)
   const decided =
     humanTaskDecision.id(row.decision) === decision &&
@@ -95,7 +102,7 @@ export function resolveHumanTaskDecisionEffect(
   if (decided) return ref(taskId)
   const partialVote =
     humanTaskAssignment.id(row.assignment) === "AllCandidates" &&
-    (status === "Open" || status === "Claimed") &&
-    Number(row.revision) > expectedTaskRevision
+    decision !== "Reject" &&
+    (status === "Open" || status === "Claimed")
   return partialVote ? ref(taskId) : null
 }

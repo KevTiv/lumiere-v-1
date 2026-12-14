@@ -1,14 +1,11 @@
-import { bootstrapFixtureAccountSession } from './fixture-account'
-import { expect, request as playwrightRequest, test, type Browser, type Page, type Request } from "@playwright/test"
+import { provisionIndependentApprover, retireApprovalFixture } from "./purchase-approval-fixture"
+import { expect, test, type Page, type Request } from "@playwright/test"
 
 import {
   selectModuleTab,
   chooseFirstEnabledOption,
   chooseSelectOptionByLabel,
-  callReducerBff,
   expectNoAppError,
-  fetchAdminRoleId,
-  fetchDefaultCompanyId,
   fetchPurchaseOrderIdByExactOrigin,
   fetchPurchaseOrderSelectLabel,
   fetchSessionOrganizationId,
@@ -32,51 +29,9 @@ import { matchesOperationResponse } from "./operation-response"
 // Requires `seed_dev_data` (vendor `Globex Corp`, product `Lumiere Dev Laptop`), like the
 // parity phase 3 approvals spec whose purchase-order approval fixture this reuses.
 const VENDOR_NAME = "Globex Corp"
-const APPROVER_PASSWORD = "Password123$"
 const PERSONA_PASSWORD = process.env.E2E_FIRST_ORG_PERSONA_PASSWORD ?? "Password123$"
 
 type Row = Record<string, unknown>
-
-async function provisionIndependentApprover(page: Page, browser: Browser) {
-  const email = `${smokeName("approval-reviewer")}@example.test`
-  const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3100"
-  const signup = await playwrightRequest.newContext({ baseURL })
-  let identity: string
-  try {
-    identity = await bootstrapFixtureAccountSession(signup, email, APPROVER_PASSWORD)
-  } finally {
-    await signup.dispose()
-  }
-
-  const organizationId = await fetchSessionOrganizationId(page)
-  const companyId = await fetchDefaultCompanyId(page)
-  const adminRoleId = await fetchAdminRoleId(page)
-  await callReducerBff(page, "add_org_member", [
-    identity,
-    organizationId,
-    {
-      role_name: "admin",
-      company_id: companyId,
-      job_title: null,
-      department_id: null,
-      employee_id: null,
-      is_active: true,
-      is_default: true,
-      metadata: null,
-    },
-  ])
-  await callReducerBff(page, "assign_role", [
-    identity,
-    adminRoleId,
-    organizationId,
-    { expires_at_micros: null, metadata: null },
-  ])
-
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } })
-  const approverPage = await context.newPage()
-  await signIn(approverPage, email, APPROVER_PASSWORD)
-  return { context, page: approverPage }
-}
 
 async function replay(page: Page, request: Request, freshKey = false) {
   const url = new URL(request.url())
@@ -122,17 +77,17 @@ test.describe("COV-21 exact human-task decision", { tag: ["@dev-fixture", "@cov2
     browser,
   }) => {
     test.setTimeout(300_000)
-      const ruleName = smokeName("approval-po")
-      const origin = smokeName("approval-po")
-      const vendorPartnerId = await fetchVendorPartnerIdByName(page, VENDOR_NAME)
+    const ruleName = smokeName("approval-po")
+    const origin = smokeName("approval-po")
+    const vendorPartnerId = await fetchVendorPartnerIdByName(page, VENDOR_NAME)
 
-      const approvalWorkflow = await seedPurchaseOrderApprovalWorkflow(page, {
-        workflowKey: ruleName.toLowerCase().replace(/-/g, "_"),
-        name: ruleName,
-      })
+    const approvalWorkflow = await seedPurchaseOrderApprovalWorkflow(page, {
+      workflowKey: ruleName.toLowerCase().replace(/-/g, "_"),
+      name: ruleName,
+    })
 
-      try {
-        await gotoModule(page, "/purchasing", "purchasing")
+    try {
+      await gotoModule(page, "/purchasing", "purchasing")
       await selectModuleTab(page, "purchasing", "orders")
       await page.getByTestId("module-create-purchasing-orders").click()
       await expect(page.getByTestId("form-modal-new-purchase-order")).toBeVisible()
@@ -205,28 +160,27 @@ test.describe("COV-21 exact human-task decision", { tag: ["@dev-fixture", "@cov2
         const sameReplay = await replay(approver.page, decided.request())
         expect(sameReplay.ok()).toBe(true)
         expect(await taskSnapshot(approver.page, taskId)).toEqual(approved)
+        await waitForPurchaseOrderState(page, orderId, "Purchase")
 
         // A new decision (fresh idempotency key) on the decided task is stale.
         const stale = await replay(approver.page, decided.request(), true)
         expect(stale.status()).toBe(422)
         expect(await taskSnapshot(approver.page, taskId)).toEqual(approved)
+        await waitForPurchaseOrderState(page, orderId, "Purchase")
 
         const readerPage = await readerContext.newPage()
         await signIn(readerPage, "fixture.reader@example.test", PERSONA_PASSWORD)
         const denied = await replay(readerPage, decided.request(), true)
         expect(denied.status()).toBe(403)
         expect(await taskSnapshot(approver.page, taskId)).toEqual(approved)
+        await waitForPurchaseOrderState(page, orderId, "Purchase")
         await expectNoAppError(page)
       } finally {
         await readerContext.close()
         await approver.context.close()
       }
-      } finally {
-        await callReducerBff(page, "retire_workflow_version", [
-          approvalWorkflow.organizationId,
-          approvalWorkflow.versionId,
-          approvalWorkflow.revision,
-        ])
-      }
+    } finally {
+      await retireApprovalFixture(page, approvalWorkflow)
+    }
   })
 })

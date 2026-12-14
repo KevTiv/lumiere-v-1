@@ -80,7 +80,6 @@
   "packages/query-hooks/src/hooks/settings.ts": 6,
   "packages/query-hooks/src/hooks/subscriptions.ts": 3,
   "packages/query-hooks/src/hooks/workflow-runtime.ts": 4,
-  "packages/query-hooks/src/hooks/workflow-version-effect.ts": 1,
   "packages/stdb/src/field-policy.ts": 1,
   "packages/stdb/src/proposal-row-types.ts": 4,
   "packages/stdb/src/read-models/accounting.ts": 1,

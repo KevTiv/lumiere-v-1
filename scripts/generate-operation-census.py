@@ -138,6 +138,12 @@ def load_coverage(operations: dict[str, dict[str, Any]]) -> dict[str, dict[str, 
 def source_path(evidence: str) -> str | None:
     if evidence.startswith("api-server/src/routes/messaging.rs"):
         return "api-server/src/routes/messaging.rs"
+    # Contract evidence can start at the domain or the repository root.
+    # Preserve the outer domain even when the reducer lives in a submodule.
+    source = evidence.removeprefix("spacetimedb/src/")
+    nested = re.match(r"((?!spacetimedb/)[a-z_]+/(?:[a-z0-9_]+/)+[a-z0-9_]+\.rs)\b", source)
+    if nested:
+        return nested.group(1)
     match = re.search(r"(?:spacetimedb/src/)?([a-z_]+)/([a-z0-9_]+\.rs)", evidence)
     if match:
         return f"{match.group(1)}/{match.group(2)}"

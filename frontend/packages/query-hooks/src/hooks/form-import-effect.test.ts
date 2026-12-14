@@ -83,3 +83,44 @@ test("two committed jobs for one hash are an invariant failure", () => {
   const jobs = [job(7n, 1n, "hr_payslip", "success", "aa"), job(8n, 1n, "hr_payslip", "partial", "aa")]
   assert.throws(() => resolveImportCommitEffect(jobs, 1n, "hr_payslip", "aa"), AmbiguousOperationEffectError)
 })
+
+test("form version readback enforces the stored positive u32 and the exact scalar identity", () => {
+  const published = form(3n, 1n, "crm", "new-lead", 1)
+  for (const configVersion of [0, -1, 2 ** 32, true, [1], "1.0", null]) {
+    const invalid = [{ ...published, configVersion }]
+    assert.throws(() => formConfigVersion(invalid, 1n, "crm", "new-lead"), /Invalid published form version/)
+    assert.throws(() => resolveFormPublishEffect(invalid, 1n, "crm", "new-lead", null), /Invalid published form version/)
+  }
+  for (const change of [{ id: 0 }, { formId: ["new-lead"] }, { moduleId: ["crm"] }]) {
+    assert.equal(resolveFormPublishEffect([{ ...published, ...change }], 1n, "crm", "new-lead", null), null)
+  }
+})
+
+test("only an exact committed file and positive job identity survive ambiguous import retries", async () => {
+  const csv = "name,value\r\nÉlectricité,582400\r\n"
+  const sha = await sha256Hex(csv)
+  const committed = job(9007199254740993n, 1n, "hr_payslip", "partial", sha)
+  const failed = job(8n, 1n, "hr_payslip", "failed", sha)
+  const retry = resolveImportCommitEffect([failed, committed], 1n, "hr_payslip", sha)
+  assert.equal(retry?.id, "9007199254740993")
+  assert.equal(resolveImportCommitEffect([committed], 1n, "hr_payslip", await sha256Hex(csv.normalize("NFD"))), null)
+  for (const change of [{ id: 0 }, { status: ["partial"] }, { tableName: ["hr_payslip"] }, { metadata: "{" }]) {
+    assert.equal(resolveImportCommitEffect([{ ...committed, ...change }], 1n, "hr_payslip", sha), null)
+  }
+})
+
+test("contact receipts use only the submitted hash even if another import appears first", async () => {
+  const sha = await sha256Hex("email,name\nada@example.test,Ada")
+  const submitted = job(9007199254740993n, 1n, "contact", "success", sha)
+  const rows = [
+    job(9007199254740994n, 1n, "contact", "success", await sha256Hex("unrelated")),
+    job(9n, 2n, "contact", "success", sha),
+    job(8n, 1n, "contact", "rolled_back", sha),
+    { ...submitted, metadata: { some: submitted.metadata } },
+  ]
+  assert.deepEqual(resolveImportCommitEffect(rows, 1n, "contact", sha), {
+    resource: "import-jobs",
+    id: "9007199254740993",
+    href: "/settings/import-jobs/9007199254740993",
+  })
+})

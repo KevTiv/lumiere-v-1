@@ -264,3 +264,16 @@ test('draft, mixed currency, stale, malformed and masked source values cannot pr
     null,
   );
 });
+
+test('a paid status cannot certify a masked invoice residual', () => {
+  const graph = projectSaleOrderRelatedRecords(order, scope, {
+    pickings: [],
+    payments: [],
+    returns: [],
+    moves: [{ ...posted, amountResidual: null, paymentState: 'paid' }],
+  });
+  assert.equal(graph.handoffs.invoices[0]?.residual, null);
+  const result = saleOrderFlowSummary(graph, currencies);
+  assert.equal(result.paid, false);
+  assert.equal(result.outstanding, null);
+});
