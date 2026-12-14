@@ -137,8 +137,10 @@ export function ListToolbarFields({
   ]
     .filter(Boolean)
     .join(" ")
-  const layout =
-    filterCount <= 2
+  const searchBesideSettings = search && settings && filterCount === 0
+  const layout = searchBesideSettings
+    ? "grid-cols-[minmax(0,1fr)_auto] [&>[data-slot=list-toolbar-search]]:col-span-1"
+    : filterCount <= 2
       ? "@min-[32rem]/list-fields:grid-cols-(--list-field-tracks) @min-[32rem]/list-fields:[&>[data-slot=list-toolbar-search]]:col-span-1"
       : filterCount <= 4
         ? "@min-[42rem]/list-fields:grid-cols-(--list-field-tracks) @min-[42rem]/list-fields:[&>[data-slot=list-toolbar-search]]:col-span-1"
@@ -258,7 +260,7 @@ export function ListToolbarActions({ className, ...props }: ComponentProps<"div"
     <div
       className={cn(
         workspaceStyles.actions,
-        "max-w-full items-end justify-end gap-1.5 [&>button]:h-auto [&>button]:py-1.5",
+        "max-w-full items-end justify-end gap-1.5 [&>button]:h-auto [&>button]:py-1.5 [&>button]:leading-4",
         className,
       )}
       {...props}
@@ -268,20 +270,12 @@ export function ListToolbarActions({ className, ...props }: ComponentProps<"div"
 
 export function ListToolbarSettingsTrigger() {
   const { t } = useTranslation()
+  const label = t("common.listToolbar.viewSettings", { defaultValue: "View settings" })
   return (
     <CollapsibleTrigger
-      render={
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-auto max-w-full whitespace-normal py-1.5 text-muted-foreground"
-        />
-      }
+      render={<Button variant="outline" size="icon-sm" aria-label={label} title={label} />}
     >
       <Settings2 aria-hidden />
-      <span className="min-w-0 [overflow-wrap:anywhere]">
-        {t("common.listToolbar.viewSettings", { defaultValue: "View settings" })}
-      </span>
     </CollapsibleTrigger>
   )
 }
