@@ -753,7 +753,8 @@
     },
     "historySource": "These figures use the module records available to you. Inspect imported source history to see its complete date coverage and review status.",
     "availableHistory": "Available history",
-    "forecastFinitePeriod": "Choose a custom date range or a calendar preset before creating a forecast snapshot."
+    "forecastFinitePeriod": "Choose a custom date range or a calendar preset before creating a forecast snapshot.",
+    "basisLabel": "Calculation basis"
   },
   "workspaceShell": {
     "realtimePaused": "Live updates paused",
@@ -780,7 +781,10 @@
     "closeNavigation": "Close navigation",
     "expandNavigation": "Expand navigation",
     "collapseNavigation": "Collapse navigation",
-    "search": "Search modules and records"
+    "search": "Search modules and records",
+    "nextRecord": "Next record",
+    "previousRecord": "Previous record",
+    "recordPager": "Record pagination"
   },
   "recordGraph": {
     "view": "Graph view",
@@ -1050,7 +1054,8 @@
       "exportDone_other": "Exported {{count}} rows",
       "firstTime": {
         "readOnly": "You have read-only access. Ask an administrator to add the first record.",
-        "title": "No records yet"
+        "title": "No records yet",
+        "assistantDraft": "Or let the assistant draft one"
       },
       "noResults": {
         "clear": "Clear filters",
@@ -1061,7 +1066,9 @@
       "showFullValue": "Show full value",
       "records": "Records",
       "recordLeftList": "The previous record is no longer in this list.",
-      "loadedRecordCount": "{{shown}} of {{total}} loaded records"
+      "loadedRecordCount": "{{shown}} of {{total}} loaded records",
+      "bulkActions": "Bulk actions",
+      "clearAll": "Clear all"
     },
     "retry": "Retry",
     "recordsDenied": "You do not have access to these records.",
@@ -1176,7 +1183,20 @@
       "last30Days": "Last 30 days",
       "last90Days": "Last 90 days",
       "last180Days": "Last 180 days",
-      "yearToDate": "Year to date"
+      "yearToDate": "Year to date",
+      "calendarGroup": "Calendar",
+      "compare": "Compare",
+      "compareHint": "Compare with previous period",
+      "compareUnavailable": "Select a bounded period to compare",
+      "comparingPrevious": "Comparing against previous equivalent window",
+      "emptyPeriodDescription": "{{count}} records exist outside {{from}} through {{through}}.",
+      "emptyPeriodTitle": "No records in this period",
+      "historicalIndicator": "Viewing a previous period",
+      "nextWindow": "Next period (])",
+      "previousPeriod": "Previous period",
+      "previousWindow": "Previous period ([)",
+      "rollingGroup": "Rolling",
+      "showAllTime": "Show all time"
     },
     "assistantForm": {
       "title": "Prepare with AI",
@@ -1191,12 +1211,23 @@
       "more": "More",
       "clearSelection": "Clear selection",
       "selected": "{{count}} selected",
-      "viewSettings": "View settings"
+      "viewSettings": "View settings",
+      "scrollLeft": "Scroll filters left",
+      "scrollRight": "Scroll filters right"
     },
     "restore": "Restore",
     "previous": "Previous",
     "permissionDenied": "Permission denied",
-    "continue": "Continue"
+    "continue": "Continue",
+    "all": "All",
+    "currency": "Currency",
+    "live": "Live",
+    "moreActions": "More actions",
+    "open": "Open",
+    "related": "Related",
+    "status": "Status",
+    "summary": "Summary",
+    "viewAll": "View all"
   },
   "navigation": {
     "overview": "Overview",
@@ -2206,7 +2237,8 @@
         "recalculate": "Recalculate totals",
         "registerPayment": "Register payment",
         "cancel": "Cancel document",
-        "reconcilePayment": "Reconcile payment"
+        "reconcilePayment": "Reconcile payment",
+        "reviewEmail": "Review email"
       },
       "recordSheet": {
         "actionsTab": "Actions",
@@ -2243,7 +2275,17 @@
       "emptyState": {
         "description": "Invoices bill your customers and feed receivables and revenue reporting. Create the first one to start getting paid.",
         "title": "No invoices yet"
-      }
+      },
+      "billPostedToast": "Vendor bill posted",
+      "invoicePostedToast": "Invoice posted",
+      "nextStep": {
+        "postBillDesc": "Finalize this draft vendor bill to post journal items and unlock payment.",
+        "postInvoiceDesc": "Finalize this draft document to post journal items and track payment.",
+        "registerPaymentDesc": "{{amount}} remains open on this posted document.",
+        "reviewEmailDesc": "Review and send the posted document email to the customer.",
+        "reviewEmailTitle": "Review customer email"
+      },
+      "summary": "Document summary"
     },
     "bills": {
       "title": "Bills (Accounts Payable)",
@@ -5877,7 +5919,10 @@
       "syncTitle": "Sync hub devices (JSON)",
       "syncSubmit": "Run sync",
       "syncOk": "Device list synced."
-    }
+    },
+    "liveAlertsHint": "Live IoT alert feed.",
+    "liveQueueHint": "Live IoT action queue.",
+    "liveTelemetryHint": "Live IoT telemetry stream."
   },
   "hr": {
     "dashboard": {
@@ -6712,7 +6757,8 @@
       "categoryUnavailable": "Category unavailable",
       "incompleteLowStock": "Low Stock Items · incomplete data",
       "rulesWithoutStock": "{{count}} reorder positions have no stock record. Open Replenishment to review those rules.",
-      "zeroAvailable": "Zero available"
+      "zeroAvailable": "Zero available",
+      "emptyCategoryPositions": "No stock positions recorded yet."
     },
     "tabs": {
       "productCategories": "Categories",
@@ -6864,7 +6910,19 @@
         "product": "Product",
         "reserved": "Reserved",
         "to": "To"
-      }
+      },
+      "assignedToast": "Availability checked",
+      "confirmedToast": "Transfer confirmed",
+      "nextStep": {
+        "assignDesc": "Reserve available on-hand inventory for the moves in this transfer.",
+        "assignTitle": "Check availability",
+        "confirmDesc": "Confirm this draft transfer so inventory can be checked and reserved.",
+        "confirmTitle": "Confirm transfer",
+        "validateDesc": "Complete stock moves and update inventory quantities.",
+        "validateTitle": "Validate transfer"
+      },
+      "summary": "Transfer summary",
+      "validatedToast": "Transfer validated"
     },
     "warehouses": {
       "title": "Warehouses",
@@ -8491,7 +8549,9 @@
       "editSupplierIntakeForm": "Edit intake…",
       "convertToPo": "Convert to PO",
       "createRfq": "Create RFQ",
-      "editHeader": "Edit header"
+      "editHeader": "Edit header",
+      "newLandedCost": "Create landed cost",
+      "newSupplierIntake": "Submit supplier intake"
     },
     "landedCostDetail": {
       "title": "Landed cost lines",
@@ -9067,7 +9127,20 @@
       "removeLinesDescription": "The lines are deleted from this order and its totals are recomputed.",
       "removeLinesTitle": "Remove the selected lines?",
       "noReceipts": "No linked receipts yet",
-      "noBills": "No linked vendor bills yet"
+      "noBills": "No linked vendor bills yet",
+      "confirmedToast": "Purchase order confirmed",
+      "nextStep": {
+        "billDesc": "Generate a vendor bill from the confirmed quantities on this order.",
+        "billTitle": "Create vendor bill",
+        "confirmDesc": "Confirm this order to lock pricing and enable goods receipt.",
+        "confirmTitle": "Confirm purchase order",
+        "receiveDesc": "{{count}} order line(s) still have open quantities to receive.",
+        "receiveTitle": "Receive goods",
+        "sendDesc": "Send this draft quotation request to the vendor before confirming.",
+        "sendTitle": "Send RFQ to vendor"
+      },
+      "sentToast": "RFQ sent to vendor",
+      "summary": "Order summary"
     },
     "requisition": {
       "addLine": {
@@ -9350,7 +9423,11 @@
       "createReturnHint": "Enter the quantity to return per delivered line; leave a line blank to keep it.",
       "createReturnInvalid": "Enter a quantity above 0 for at least one line, no more than what was delivered.",
       "createReturnLine": "{{name}} (delivered {{qty}})",
-      "createReturnReason": "Reason (optional)"
+      "createReturnReason": "Reason (optional)",
+      "confirmedToast": "Sales order confirmed",
+      "quotationAcceptedToast": "Quotation accepted",
+      "quotationSentToast": "Quotation sent",
+      "summary": "Order summary"
     },
     "dashboard": {
       "ordersByState": "Orders by State",
@@ -9465,7 +9542,9 @@
         "invoiceSummary": "Invoicing",
         "paymentSummary": "Payment",
         "outstandingAmount": "Balance due",
-        "partnerName": "Customer"
+        "partnerName": "Customer",
+        "commitmentDate": "Delivery date",
+        "validityDate": "Valid until"
       },
       "cashSummary": {
         "delivery": {
@@ -10399,7 +10478,8 @@
         "state": "Status",
         "datePlannedStart": "Scheduled",
         "datePlannedFinished": "Deadline",
-        "origin": "Source"
+        "origin": "Source",
+        "product": "Product"
       },
       "filters": {
         "state": {
@@ -10757,7 +10837,12 @@
         "reserve": "Reserve components",
         "reserved": "Components reserved for this order. Cancelling the order releases the unused stock.",
         "recheck": "Reservation has not been verified yet. Refresh the order before continuing."
-      }
+      },
+      "deadline": "Deadline",
+      "origin": "Origin",
+      "plannedQty": "Planned qty",
+      "remainingQty": "Remaining",
+      "scheduledStart": "Scheduled"
     }
   },
   "projects": {
@@ -10793,7 +10878,9 @@
         "dateStart": "Start",
         "dateEnd": "Deadline",
         "allocatedHours": "Budget (h)",
-        "taskCount": "Tasks"
+        "taskCount": "Tasks",
+        "partner": "Customer",
+        "pricelist": "Pricelist"
       },
       "filters": {
         "lastUpdateStatus": {
@@ -11085,7 +11172,15 @@
       "duplicated": "Project duplicated",
       "moreActions": "More",
       "unarchive": "Unarchive",
-      "unarchived": "Project unarchived"
+      "unarchived": "Project unarchived",
+      "allocatedHours": "Allocated",
+      "allProjects": "All projects",
+      "archivedBadge": "Archived",
+      "billType": "Billing",
+      "endDate": "End date",
+      "hoursLogged": "Hours logged",
+      "startDate": "Start date",
+      "state": "State"
     },
     "inlineEdit": {
       "nameRequired": "A project needs a name"
@@ -11219,7 +11314,9 @@
       "rruleType": "Recurrence type",
       "duplicate": "Duplicate",
       "duplicated": "Event duplicated",
-      "moreActions": "More"
+      "moreActions": "More",
+      "summary": "Event summary",
+      "timezone": "Timezone"
     },
     "view": {
       "today": "Today",
@@ -11820,7 +11917,9 @@
       "standalone": "Standalone file",
       "holdStatusChanged": "Legal hold status changed or is unavailable. Check the current status and try again.",
       "holdUnavailable": "Legal hold status is unavailable.",
-      "loadingHold": "Checking legal hold status…"
+      "loadingHold": "Checking legal hold status…",
+      "size": "Size",
+      "summary": "File details"
     },
     "knowledgeActions": {
       "categoryInvalid": "Enter a name, a colour from 0 to 11 and a whole-number sequence.",
@@ -12451,7 +12550,8 @@
     "kpi": {
       "open": "Open tickets",
       "slaBreached": "SLA breached"
-    }
+    },
+    "liveQueueHint": "Live support ticket queue."
   },
   "subscriptions": {
     "subscriptions": {
@@ -13051,7 +13151,14 @@
       "discussion": "Discussion",
       "moreInList": "More actions",
       "moreInListHint": "Close, invoice, amend, renew and the other actions that ask for details are in the list.",
-      "moreActions": "More"
+      "moreActions": "More",
+      "activatedHandoffTitle": "Subscription activated",
+      "nextStep": {
+        "renewalDesc": "A renewal attempt is pending verification for this subscription."
+      },
+      "summary": "Subscription summary",
+      "unpaidInvoices": "Unpaid invoices",
+      "viewInvoices": "View invoices"
     },
     "paymentIntent": {
       "amount": "Amount",
@@ -13383,7 +13490,12 @@
       "accountingMoves": "Accounting moves",
       "financeFailed": "Expense report action failed",
       "refuseReasonRequired": "Enter a reason before refusing this report.",
-      "timelineUnavailable": "Approval history could not be loaded."
+      "timelineUnavailable": "Approval history could not be loaded.",
+      "approvedToast": "Expense report approved",
+      "postedToast": "Expense report posted",
+      "reimbursedToast": "Reimbursement recorded",
+      "submittedToast": "Expense report submitted",
+      "viewAccounting": "View accounting"
     },
     "capture": {
       "title": "Receipt capture",
@@ -13802,7 +13914,18 @@
       "moreInListHint": "Posting, reimbursing and rebilling ask for details and are done from the list.",
       "notFound": "Expense report not found",
       "notFoundHint": "It may have been deleted, or belong to another organization.",
-      "refuseReason": "Reason (optional)"
+      "refuseReason": "Reason (optional)",
+      "nextStep": {
+        "approveDesc": "Review submitted expense lines and approve to unlock posting.",
+        "approveTitle": "Approve expense report",
+        "postDesc": "Post this approved expense report to accounting before reimbursement.",
+        "postTitle": "Post journal entry",
+        "reimburseDesc": "Record the reimbursement payment for this posted expense report.",
+        "reimburseTitle": "Reimburse employee",
+        "submitDesc": "Send this draft expense report to the approval queue.",
+        "submitTitle": "Submit for approval"
+      },
+      "summary": "Report summary"
     },
     "inlineEdit": {
       "nameRequired": "An expense needs a description",
@@ -14481,7 +14604,10 @@
       "openReply": "Open",
       "replies": "Replies",
       "reply": "Reply",
-      "thread": "Replies"
+      "thread": "Replies",
+      "author": "Author",
+      "summary": "Message details",
+      "type": "Type"
     },
     "workspace": {
       "loading": "Loading conversations and current access…",
@@ -14582,7 +14708,9 @@
       "WhatsApp": "WhatsApp",
       "Email": "Email",
       "InApp": "In app"
-    }
+    },
+    "liveInboxHint": "Live conversation inbox for the active company.",
+    "liveNotificationsHint": "Live notifications feed for the active company."
   },
   "pos": {
     "searchPlaceholder": "Search products or SKU...",
@@ -16424,7 +16552,8 @@
       "backToVehicles": "Back to vehicles",
       "discussion": "Discussion",
       "notFound": "Vehicle not found",
-      "notFoundHint": "It may have been deleted, or belong to another company."
+      "notFoundHint": "It may have been deleted, or belong to another company.",
+      "summary": "Vehicle summary"
     },
     "position": {
       "lastKnown": "Last known position · {{timestamp}}",
@@ -16637,6 +16766,12 @@
       "historyLink": "Inspect imported dates and source records awaiting review.",
       "companyContext": "Overview for {{company}}",
       "dataNotes": "How figures are calculated"
+    },
+    "createMenu": {
+      "invoice": "Invoice",
+      "lead": "Lead",
+      "purchaseOrder": "Purchase order",
+      "salesQuotation": "Sales quotation"
     }
   },
   "settings": {
@@ -20839,7 +20974,8 @@
         "billing": "Review billing",
         "schedules": "Review schedule"
       },
-      "crmPartial": "Some CRM records could not be verified. Only follow-ups with a verified source record are shown."
+      "crmPartial": "Some CRM records could not be verified. Only follow-ups with a verified source record are shown.",
+      "liveHint": "Live queue reflecting current assignments for the active company."
     },
     "queues": {
       "proposalReview": "Review proposals",
@@ -21081,7 +21217,8 @@
     },
     "countFiltered": "{{shown}} of {{total}} open tasks",
     "count": "{{count}} open tasks",
-    "companyTaskCount": "{{open}} open and {{claimed}} claimed tasks in this company, across all source records."
+    "companyTaskCount": "{{open}} open and {{claimed}} claimed tasks in this company, across all source records.",
+    "liveQueueHint": "Live approval queue for the active company."
   },
   "productivity": {
     "navigation": {
@@ -21525,7 +21662,9 @@
     "unverifiedJournalLine": "Journal line #{{id}} could not be verified.",
     "loadBatchListFailed": "Farm batches could not be loaded.",
     "loadRevisionsFailed": "Event revisions could not be loaded.",
-    "backToProcessing": "Back to processing run #{{id}}"
+    "backToProcessing": "Back to processing run #{{id}}",
+    "currentPage": "Current page",
+    "summary": "Batch summary"
   },
   "distributor": {
     "title": "Distributor",
