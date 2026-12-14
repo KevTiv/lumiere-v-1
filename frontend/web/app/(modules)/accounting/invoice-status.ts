@@ -1,3 +1,4 @@
+import { accountMoveState } from '@lumiere/erp-shared/state-registry';
 import { variantTag } from '@lumiere/erp-workflows';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -7,7 +8,7 @@ export type InvoiceBadgeVariant = 'default' | 'secondary' | 'outline' | 'destruc
 
 export interface InvoiceStatus {
   steps: Array<{ id: string; label: string }>;
-  /** Id of the stage the document is in; empty for a cancelled one. */
+  /** Id of the stage the document is in; empty for a cancelled or unavailable one. */
   current: string;
   terminal?: { label: string };
   /** The payment position the header badge shows: overdue, partly paid, paid, not paid. */
@@ -31,7 +32,7 @@ function dueMs(value: unknown): number | null {
  * payment position for the header badge. A cancelled document is shown outside the flow.
  */
 export function invoiceStatus(move: MoveRow, t: Translate, now: number = Date.now()): InvoiceStatus {
-  const state = variantTag(move.state);
+  const state = accountMoveState.id(move.state);
   const paymentState = variantTag(move.paymentState ?? move.payment_state);
   const residual = Number(move.amountResidual ?? move.amount_residual ?? 0);
   const steps = [
@@ -40,7 +41,11 @@ export function invoiceStatus(move: MoveRow, t: Translate, now: number = Date.no
     { id: 'Paid', label: t('accounting.states.paid', { defaultValue: 'Paid' }) },
   ];
 
-  if (state === 'Cancelled' || state === 'Cancel') {
+  if (state === undefined) {
+    const label = t('accounting.journalEntries.statusUnavailable', { defaultValue: 'Status unavailable' });
+    return { steps, current: '', terminal: { label }, badge: { label, variant: 'outline' } };
+  }
+  if (state === 'Cancelled') {
     const label = t('accounting.states.cancelled', { defaultValue: 'Cancelled' });
     return { steps, current: '', terminal: { label }, badge: { label, variant: 'destructive' } };
   }

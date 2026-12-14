@@ -1,17 +1,10 @@
+import { unwrapSome } from "./proposal-option"
 export const PROJECT_BILL_TYPES = ["customer_task", "customer_project", "no"] as const
 export const PROJECT_PRICING_TYPES = ["task_rate", "fixed_rate", "employee_rate"] as const
 
 export interface ProjectConversionInput {
   billType: (typeof PROJECT_BILL_TYPES)[number]
   pricingType: (typeof PROJECT_PRICING_TYPES)[number]
-}
-
-function unwrapSome(value: unknown): unknown {
-  if (value != null && typeof value === "object" && !Array.isArray(value)) {
-    if ("some" in value) return (value as { some: unknown }).some
-    if ("none" in value && Object.keys(value).length === 1) return null
-  }
-  return value
 }
 
 function statusTag(value: unknown): string {

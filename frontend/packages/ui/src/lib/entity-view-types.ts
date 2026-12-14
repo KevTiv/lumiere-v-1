@@ -90,6 +90,8 @@ export interface EntityColumn extends EntityPermissioned {
   badgeVariants?: Record<string, string>
   /** Map raw value → display label for type="badge" */
   badgeLabels?: Record<string, string>
+  /** Additional exact cell values to match for a free-text query. Never changes the selected filter. */
+  searchValues?: (query: string) => readonly string[]
   /**
    * For `type: "currency"`: the row field holding the row's currency, an ISO 4217 code (e.g. "EUR")
    * or a currency id that the surrounding `CurrencyFormatProvider` can look up. Falls back to the
@@ -133,6 +135,8 @@ export interface EntityFilter {
   label: string
   type: "select" | "text"
   options?: Array<{ value: string; label: string }>
+  /** Resolve older saved and linked values when reading this field, without rewriting the saved view. */
+  normalizeValue?: (value: string) => string
   placeholder?: string
   /**
    * Shows the options as a multi-select facet (checkboxes with row counts) instead of a single

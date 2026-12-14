@@ -35,6 +35,7 @@ import { Plus, Save, Trash2 } from "lucide-react"
 import { queryBuilderSourceState } from "./query-builder-source-state"
 import type { QueryBuilderDraft } from "./query-builder-definition"
 import {
+  humanize,
   buildQueryBuilderDomain,
   discoverQueryBuilderFields,
   storedDashboardBindingConfiguration,
@@ -79,12 +80,6 @@ const CHART_TYPES = ["bar", "line", "area", "pie"] as const
 
 /** Tables that make no sense as self-serve widget sources. */
 const EXCLUDED_TABLES = new Set(["field_permission", "ai_reducer_allowlist", "record_custom_field_value"])
-
-function humanize(name: string): string {
-  return name
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (character) => character.toUpperCase())
-}
 
 export function QueryBuilder({
   organizationId,

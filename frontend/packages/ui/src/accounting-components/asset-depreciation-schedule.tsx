@@ -5,7 +5,7 @@ import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table"
-import { stbEnumTag } from "../lib/accounting-move-utils"
+import { accountAssetState } from "@lumiere/erp-shared/state-registry"
 import type { ModuleDataState } from "../lib/module-data-state"
 import {
   savedAssetSchedule,
@@ -42,7 +42,7 @@ export function AssetDepreciationSchedule({
     dataState.status === "ready"
       ? savedAssetSchedule(asset, lines, companyId)
       : { status: "unavailable" as const }
-  const state = stbEnumTag(asset.state)
+  const state = accountAssetState.id(asset.state)
   const number = (value: number | null) =>
     value == null
       ? "—"

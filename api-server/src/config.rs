@@ -56,7 +56,7 @@ pub struct Config {
     pub workflow_worker_poll_secs: u64,
     pub workflow_worker_name: String,
     pub workflow_worker_port: u16,
-    /// Organization shard for the worker; empty = discover from due timers.
+    /// Organization shard for the worker. Empty discovers pending timers and enabled outboxes.
     pub workflow_worker_org_ids: Vec<u64>,
     pub workflow_worker_lease_ttl_secs: u64,
     /// When false (default), timers still fire but outbox jobs are not claimed.
@@ -66,8 +66,7 @@ pub struct Config {
     /// When non-empty and dispatch is on, only these action keys are claimed.
     /// Empty with a webhook URL configured rejects all HTTP claims (fail closed).
     pub workflow_external_dispatch_action_keys: Vec<String>,
-    /// Optional webhook for real external adapters. When unset, a deterministic
-    /// fingerprint adapter is used (dev/test).
+    /// An unset webhook leaves outbox jobs pending. Only confirmed delivery can advance a run.
     pub workflow_external_webhook_url: Option<String>,
     /// HTTP timeout for the webhook adapter; must stay below lease TTL.
     pub workflow_external_webhook_timeout_ms: u64,

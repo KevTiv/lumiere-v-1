@@ -1,6 +1,7 @@
 import { getRowField, type RowValueMap } from "@lumiere/erp-shared/row-values"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
-import { entityEnumTag, unwrapEntityValue } from "@lumiere/ui/lib/entity-row-values"
+import { leaveRowState } from "./hr-states"
+import { unwrapEntityValue } from "@lumiere/ui/lib/entity-row-values"
 import {
   labelFor,
   operationalDay,
@@ -21,7 +22,7 @@ export function absenceCalendar(
   const absences = [...scopedById(leaves, scope)]
     .flatMap(([id, row]) => {
       if (
-        entityEnumTag(row.state)?.toLowerCase() !== "validated" ||
+        leaveRowState(row) !== "Validated" ||
         unwrapEntityValue(getRowField(row, "deletedAt")) !== null
       )
         return []

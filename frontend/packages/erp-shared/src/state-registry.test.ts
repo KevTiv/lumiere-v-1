@@ -1,31 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { defineStateDomain } from "./state-decoder"
-import {
-  accountMoveState,
-  expenseSheetState,
-  fiscalYearState,
-  manufacturingOrderState,
-  posOrderState,
-  purchaseOrderState,
-  reportState,
-  saleOrderState,
-  workflowInstanceState,
-  workflowVersionStatus,
-} from "./state-registry"
+import * as registry from "./state-registry"
 
-const domains = [
-  accountMoveState,
-  expenseSheetState,
-  fiscalYearState,
-  manufacturingOrderState,
-  posOrderState,
-  purchaseOrderState,
-  reportState,
-  saleOrderState,
-  workflowInstanceState,
-  workflowVersionStatus,
-]
+const { saleOrderState, purchaseOrderState, workflowInstanceState, workflowVersionStatus, fiscalYearState } = registry
+const domains = Object.values(registry).filter((value) => typeof value !== "number")
 
 test("all registered IDs round-trip through SDK tags and HTTP SATS unit variants", () => {
   assert.equal(new Set(domains.map((domain) => domain.field)).size, domains.length)
@@ -34,6 +13,8 @@ test("all registered IDs round-trip through SDK tags and HTTP SATS unit variants
       const camel = id[0].toLowerCase() + id.slice(1)
       for (const input of [id, { tag: id }, { [id]: [] }, { [camel]: [] }, { [camel]: {} }]) {
         assert.deepEqual(domain.decode(input), { kind: "known", id })
+        assert.equal(domain.id(input), id)
+        assert.equal(domain.isId(input), input === id)
       }
     }
   }
@@ -42,6 +23,8 @@ test("all registered IDs round-trip through SDK tags and HTTP SATS unit variants
 test("wire aliases stay local to the owning domain", () => {
   for (const value of ["Cancel", "cancel", { tag: "Cancel" }, { cancel: [] }]) {
     assert.deepEqual(saleOrderState.decode(value), { kind: "known", id: "Cancelled" })
+    assert.equal(saleOrderState.id(value), "Cancelled")
+    assert.equal(saleOrderState.isId(value), false)
     assert.deepEqual(workflowInstanceState.decode(value), { kind: "unknown" })
   }
   for (const value of ["ToApprove", "toApprove", "to_approve", "toapprove"]) {
@@ -95,6 +78,8 @@ test("localized, unknown, inherited and malformed values cannot select a state",
     },
   ]) {
     assert.deepEqual(saleOrderState.decode(value), { kind: "unknown" })
+    assert.equal(saleOrderState.id(value), undefined)
+    assert.equal(saleOrderState.isId(value), false)
   }
 })
 

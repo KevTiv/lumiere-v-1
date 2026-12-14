@@ -21,6 +21,8 @@ use crate::error::ApiError;
 use crate::query_exec::{
     execute_authorized_resource_record, execute_resource_query, resolve_membership_company_id,
 };
+use crate::routes::pagination::{list_meta, paginate_limit_offset};
+use crate::sats::to_unit_enum;
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::{require_org, resolve_session, OrgSession};
@@ -327,20 +329,6 @@ struct AccountsListQuery {
     offset: Option<u64>,
 }
 
-fn paginate_limit_offset(limit: Option<u64>, offset: Option<u64>) -> (usize, usize) {
-    let limit = limit.unwrap_or(50).min(100).max(1) as usize;
-    let offset = offset.unwrap_or(0) as usize;
-    (limit, offset)
-}
-
-fn list_meta(total: usize, offset: usize, limit: usize) -> Value {
-    json!({
-        "total": total,
-        "page": (offset / limit).saturating_add(1),
-        "limit": limit,
-    })
-}
-
 async fn accounts_get(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -437,13 +425,6 @@ async fn accounts_post(
         axum::http::StatusCode::CREATED,
         Json(json!({ "data": { "message": "Account created successfully" } })),
     ))
-}
-
-fn to_unit_enum(value: &Value) -> Result<Value, ApiError> {
-    match value {
-        Value::String(s) => Ok(json!({ s: [] })),
-        _ => Err(ApiError::BadRequest("expected enum variant string".into())),
-    }
 }
 
 #[derive(Debug, Deserialize)]

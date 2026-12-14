@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 
 use super::super::{
     history_period::{calendar_date, DatePrecision},
-    model::{decimal, ReviewItem},
+    model::{decimal, valid_request_id, ReviewItem},
 };
 use crate::error::ApiError;
 
@@ -57,7 +57,7 @@ pub(super) struct PrepareBody {
 impl PrepareBody {
     pub fn validate(&self) -> Result<(), ApiError> {
         if self.company_id == 0
-            || !request_key(&self.request_key)
+            || !valid_request_id(&self.request_key)
             || self.rows.is_empty()
             || self.rows.len() > MAX_ROWS
         {
@@ -622,13 +622,6 @@ pub(super) fn positive_id(value: &str) -> Result<u64, ApiError> {
         .ok()
         .filter(|value| *value > 0)
         .ok_or_else(|| ApiError::BadRequest("ID is outside the supported range".into()))
-}
-
-pub(super) fn request_key(value: &str) -> bool {
-    value.len() == 32
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 pub(super) fn hash(bytes: &[u8]) -> String {

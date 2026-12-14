@@ -1,5 +1,6 @@
 "use client"
 
+import { paymentDirection, paymentProviderCode, paymentTransactionStatus } from "@lumiere/erp-shared/state-registry"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowLeftRightIcon, Building2Icon, CircleDollarSignIcon, FileUpIcon, PlusIcon, ReceiptTextIcon, RotateCcwIcon, SendIcon, Trash2Icon } from "lucide-react"
 
@@ -76,12 +77,6 @@ function idList(value: unknown): bigint[] {
     .map((part) => BigInt(part))
 }
 
-function enumName(value: unknown): string {
-  return value != null && typeof value === "object" && "tag" in value
-    ? String((value as { tag: unknown }).tag)
-    : String(value ?? "")
-}
-
 function enumValue<T>(tag: string): T {
   return { tag } as T
 }
@@ -90,7 +85,7 @@ function rowId(row: Row): bigint | null {
   return asId(row.id)
 }
 
-function statusVariant(status: string) {
+function statusVariant(status: string | undefined) {
   if (status === "Posted") return "default" as const
   if (status === "Reversed" || status === "Voided") return "destructive" as const
   return "secondary" as const
@@ -193,7 +188,7 @@ export function PaymentOperationsPanel({
   const accountOptions = useMemo(
     () => activeAccounts.map((account) => ({
       value: String(account.id),
-      label: `${String(account.name ?? account.id)} · ${enumName(account.providerCode)}`,
+      label: `${String(account.name ?? account.id)} · ${paymentProviderCode.id(account.providerCode ?? account.provider_code) ?? "—"}`,
     })),
     [activeAccounts],
   )
@@ -616,7 +611,7 @@ export function PaymentOperationsPanel({
           : activeAccounts.length > 0 ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{activeAccounts.map((account) => (
             <div key={String(account.id)} className="rounded-lg border p-3">
               <div className="flex items-center justify-between gap-2"><p className="font-medium">{String(account.name ?? account.id)}</p>{account.isPrimary ? <Badge>Primary</Badge> : null}</div>
-              <p className="mt-1 text-sm text-muted-foreground">{enumName(account.providerCode)} · {String(optionValue(account.referenceMasked) ?? "No reference")}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{paymentProviderCode.id(account.providerCode ?? account.provider_code) ?? "—"} · {String(optionValue(account.referenceMasked) ?? "No reference")}</p>
             </div>
           ))}</div> : <Empty><EmptyHeader><EmptyMedia variant="icon"><Building2Icon /></EmptyMedia><EmptyTitle>No payment accounts</EmptyTitle><EmptyDescription>Create the wallet, cash, or bank account that will receive operational payments.</EmptyDescription></EmptyHeader>{canAddAccount ? <EmptyContent><Button size="sm" onClick={() => setAccountDialogOpen(true)}><PlusIcon data-icon="inline-start" />Add account</Button></EmptyContent> : null}</Empty>}
         </CardContent>
@@ -663,7 +658,7 @@ export function PaymentOperationsPanel({
           {transactionsState.status !== "ready" ? <PaymentSourceNotice state={transactionsState} />
           : companyTransactions.length > 0 ? companyTransactions.map((transaction) => {
             const id = rowId(transaction)
-            const status = enumName(transaction.status)
+            const status = paymentTransactionStatus.id(transaction.status)
             const balance = balancesByTransaction.get(String(transaction.id))
             const transactionFees = feesByTransaction.get(String(transaction.id)) ?? []
             const account = accountById.get(String(transaction.paymentAccountId))
@@ -672,8 +667,8 @@ export function PaymentOperationsPanel({
             return <div key={String(transaction.id)} data-testid={`payment-operation-${String(transaction.id)}`} className="rounded-lg border p-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2"><p className="font-medium">{String(optionValue(transaction.externalReference) ?? `Payment ${transaction.id}`)}</p><Badge variant={statusVariant(status)}>{status || "Draft"}</Badge></div>
-                  <p className="mt-1 text-sm text-muted-foreground">{String(account?.name ?? "Payment account")} · {enumName(transaction.direction)} · {balance ? paymentMinorUnitsText(balance.amountMinor, balance.decimalPlaces) : String(transaction.settlementAmount ?? "Amount unavailable")}</p>
+                  <div className="flex items-center gap-2"><p className="font-medium">{String(optionValue(transaction.externalReference) ?? `Payment ${transaction.id}`)}</p><Badge variant={statusVariant(status)}>{status ?? "—"}</Badge></div>
+                  <p className="mt-1 text-sm text-muted-foreground">{String(account?.name ?? "Payment account")} · {paymentDirection.id(transaction.direction) ?? "—"} · {balance ? paymentMinorUnitsText(balance.amountMinor, balance.decimalPlaces) : String(transaction.settlementAmount ?? "Amount unavailable")}</p>
                   <p className="mt-1 select-all font-mono text-xs text-muted-foreground" data-testid={`payment-transaction-id-${String(transaction.id)}`}>Internal transaction ID: {String(transaction.id)}</p>
                   {stringValue(optionValue(transaction.sourceEntity)) === HISTORICAL_ACCOUNTING_IMPORT_SOURCE ? <p className="mt-1 select-all font-mono text-xs text-muted-foreground">Migration batch reference: {String(optionValue(transaction.sourceEntityId) ?? "missing")}</p> : null}
                   {balance ? <p className="mt-1 text-xs text-muted-foreground" data-testid={`payment-allocation-balance-${String(transaction.id)}`}>{paymentMinorUnitsText(balance.allocatedMinor, balance.decimalPlaces)} allocated · {paymentMinorUnitsText(balance.remainingMinor, balance.decimalPlaces)} remaining · {currencyOptions.find((currency) => currency.value === balance.currencyId)?.label ?? `Currency #${balance.currencyId}`}</p> : null}

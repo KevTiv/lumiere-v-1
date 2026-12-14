@@ -177,3 +177,20 @@ describe("ImportAssistantWizard source readiness", () => {
     expect(hooks.analyze.mutateAsync).not.toHaveBeenCalled()
   })
 })
+
+it("blocks a stale retry mapping before preview or import even without a row error", async () => {
+  hooks.preview.mutateAsync.mockResolvedValueOnce({
+    mapping_choices: [
+      { source_column: "name", column_index: 0, reason: "stale_target", candidate_fields: [] },
+    ],
+    validation_errors: [],
+  })
+  const onImport = vi.fn()
+  render(wizard(ready, onImport))
+  const button = await screen.findByRole("button", { name: "common.importAssistant.preview" })
+  fireEvent.click(button)
+  await waitFor(() => expect(button.hasAttribute("disabled")).toBe(true))
+  expect(screen.queryByText("Unsubmitted CSV preview")).toBeNull()
+  expect(screen.queryByRole("button", { name: "common.importAssistant.confirmImport" })).toBeNull()
+  expect(onImport).not.toHaveBeenCalled()
+})

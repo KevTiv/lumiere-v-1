@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { getRowField, type RowValueMap } from '@lumiere/erp-shared/row-values';
 import { unwrapSome } from '@lumiere/erp-shared/form-coercion';
 import { parseStrictU64 } from '@lumiere/erp-shared/u64';
-import { normalizedTag } from '@lumiere/erp-workflows';
+import { ticketState } from './pos-order-state';
 import { timestampToIso } from '@lumiere/erp-shared/timestamp-values';
 import type { CreatePosOrderParams } from '@lumiere/stdb/types';
 import { absent } from './pos-effects';
@@ -120,7 +120,7 @@ export function refundSource(order: RowValueMap, recent: readonly RowValueMap[],
     !Number.isFinite(until) ||
     now >= until ||
     !inScope(order, scope) ||
-    normalizedTag(order.state) !== 'paid' ||
+    ticketState(order.state).id !== 'Paid' ||
     !original ||
     !validPosting(order, original)
   )
@@ -136,7 +136,7 @@ export function refundSource(order: RowValueMap, recent: readonly RowValueMap[],
     if (
       refund.currencyId !== original.currencyId ||
       refund.decimals !== original.decimals ||
-      normalizedTag(row.state) !== 'paid' ||
+      ticketState(row.state).id !== 'Paid' ||
       !validPosting(row, refund, saleId)
     )
       return null;

@@ -5,6 +5,7 @@ import {
   downloadImportJobErrorsCsv,
   errorsForJob,
   canRollbackImportJob,
+  importJobCounts,
   type ImportJobErrorRow,
   type ImportJobRow,
 } from "@lumiere/query-hooks/hooks/import-jobs"
@@ -13,11 +14,6 @@ import { AlertCircle, CheckCircle2, Loader2, RotateCcw, Undo2 } from "lucide-rea
 import { Badge } from "../components/badge"
 import { Button } from "../components/button"
 import { FileIdentity } from "../components/file-identity"
-
-function readCount(row: ImportJobRow, camel: keyof ImportJobRow, snake: keyof ImportJobRow): number {
-  const value = row[camel] ?? row[snake]
-  return typeof value === "number" ? value : Number(value ?? 0)
-}
 
 export type ImportJobStatusPanelProps = {
   job?: ImportJobRow
@@ -64,9 +60,7 @@ export function ImportJobStatusPanel({
   }
 
   const status = String(job.status ?? "pending")
-  const totalRows = readCount(job, "totalRows", "total_rows")
-  const importedRows = readCount(job, "importedRows", "imported_rows")
-  const errorRows = readCount(job, "errorRows", "error_rows")
+  const { totalRows, importedRows, errorRows } = importJobCounts(job)
   const jobErrors = errorsForJob(errors, job)
   const isSuccess = status === "success"
   const isPartial = status === "partial"

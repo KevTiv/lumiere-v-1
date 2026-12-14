@@ -30,6 +30,7 @@ use crate::{
     },
     orchestrator::review_queue::{build_queue, DEFAULT_QUEUE_LIMIT},
     state::AppState,
+    wire_decode::{row_string_with_alias as row_text, row_u64},
 };
 
 const ACTOR_GRANT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -374,19 +375,6 @@ fn evidence_reader(state: &AppState) -> AppResult<&stdb_client::StdbClient> {
         .spend_read_stdb
         .as_deref()
         .ok_or_else(|| AppError::Internal("evidence reader is not configured".into()))
-}
-
-fn row_u64(row: &Value, camel: &str, snake: &str) -> Option<u64> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
-}
-
-fn row_text(row: &Value, camel: &str, snake: &str) -> Option<String> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(Value::as_str)
-        .map(str::to_string)
 }
 
 fn bounded_row_text(row: &Value, camel: &str, snake: &str, max: usize) -> Option<String> {

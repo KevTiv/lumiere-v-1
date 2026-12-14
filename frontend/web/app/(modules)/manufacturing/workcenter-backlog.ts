@@ -1,5 +1,5 @@
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
-import { variantTag } from "@lumiere/erp-workflows"
+import { manufacturingWorkorderState } from "@lumiere/erp-shared/state-registry"
 import { productionPlanningState } from "./manufacturing-order"
 
 type Scoped = { organizationId?: unknown; companyId?: unknown; id?: unknown }
@@ -71,11 +71,11 @@ export function workcenterBacklog({
     const linked = parents.get(parent)
     if (linked === null) continue
     if (!linked?.delete(id)) return null
-    const state = variantTag(work.state).toLowerCase()
-    if (state === "done" || state === "cancel") continue
+    const state = manufacturingWorkorderState.id(work.state)
+    if (state === "Done" || state === "Cancel") continue
     const center = parseStrictU64(work.workcenterId)
     const name = center && names.get(center)
-    if (!center || !name || (state !== "pending" && state !== "ready" && state !== "progress")) return null
+    if (!center || !name || (state !== "Pending" && state !== "Ready" && state !== "Progress")) return null
     const group: Workload = groups.get(center) ?? {
       id: String(center),
       center: name,
@@ -85,9 +85,11 @@ export function workcenterBacklog({
       minutes: 0,
       orders: new Set<string>(),
     }
-    group[state]++
+    if (state === "Pending") group.pending++
+    else if (state === "Ready") group.ready++
+    else group.progress++
     group.orders.add(String(parent))
-    if (state !== "progress") {
+    if (state !== "Progress") {
       const minutes = work.durationExpected
       group.minutes =
         group.minutes != null &&

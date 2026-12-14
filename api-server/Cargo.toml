@@ -67,6 +67,7 @@ chrono-tz = "0.10"
 cookie = "0.18"
 base64.workspace = true
 dotenvy.workspace = true
+flate2 = "1"
 hex.workspace = true
 rand.workspace = true
 serde.workspace = true

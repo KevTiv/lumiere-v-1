@@ -47,7 +47,8 @@ import { useFleetModuleSubscription } from '@/lib/module-subscription-hooks';
 import { hasValidOrganizationId } from '@/lib/org-scoped';
 import { VehicleLocationMap } from './vehicle-location-map';
 import { useFleetActions } from '../../fleet-actions';
-import { fleetEnumTag, rowsOfVehicle } from '../../fleet-record';
+import { vehicleStatusLabels, vehicleStatusValue } from '@lumiere/ui/lib/fleet-state';
+import { rowsOfVehicle } from '../../fleet-record';
 import { useFleetWorkspace } from '../../use-fleet-workspace';
 import { fleetMaintenanceEntries, fleetVehicleChoiceLabel } from '../../fleet-workspace';
 import { FleetRecoveryNotice } from '../../fleet-recovery-notice';
@@ -201,7 +202,7 @@ function VehiclePageLoaded({
 
   const id = BigInt(vehicleId);
   const label = String(vehicle.name || '').trim() || `#${vehicleId}`;
-  const status = fleetEnumTag(vehicle.status).toLowerCase();
+  const status = vehicleStatusValue(vehicle.status);
   const subtitle = [vehicle.license_plate, vehicle.vehicle_type, vehicle.driver_name]
     .map((part) => String(part ?? '').trim())
     .filter(Boolean)
@@ -258,7 +259,7 @@ function VehiclePageLoaded({
         ]}
         title={label}
         subtitle={subtitle || undefined}
-        badge={status ? <Badge variant="secondary">{status}</Badge> : undefined}
+        badge={status ? <Badge variant="secondary">{vehicleStatusLabels(t)[status]}</Badge> : undefined}
         navigation={navigation}
         smartButtons={
           <SmartButtons

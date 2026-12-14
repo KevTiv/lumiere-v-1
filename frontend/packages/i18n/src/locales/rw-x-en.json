@@ -24,6 +24,10 @@
     },
     "import": {
       "noFiles": "Nta file yo kwinjiza yongewemo."
+    },
+    "output": {
+      "html": "Report ya HTML",
+      "openFile": "Fungura file yabitswe"
     }
   },
   "moduleInsights": {
@@ -42,6 +46,12 @@
   },
   "workspaceShell": {
     "accountAndPreferences": "Account n’ibyifuzo"
+  },
+  "workflows": {
+    "builder": {
+      "sale_order": "Order yo kugurisha",
+      "purchase_order": "Order yo kugura"
+    }
   },
   "common": {
     "importSource": {
@@ -318,6 +328,10 @@
     }
   },
   "purchasing": {
+    "checks": {
+      "line": "Umurongo wa order",
+      "scope": "Suzuma order, sosiyete n’inkomoko."
+    },
     "handoffs": {
       "title": "Ibyakiriwe na invoice z’abatanga ibicuruzwa",
       "bill": "Invoice y’utanga ibicuruzwa"
@@ -327,15 +341,7 @@
       "columns": {
         "fulfillment": "Kuzuza order"
       },
-      "filters": {
-        "state": {
-          "options": {
-            "Approved": "Order y’amasoko"
-          }
-        }
-      },
       "states": {
-        "Approved": "Order y’amasoko",
         "Purchase": "Order y’amasoko"
       }
     },
@@ -732,6 +738,9 @@
       "description": "Gena account yawe n’imikorere ya sisitemu"
     },
     "import": {
+      "duplicateReason": {
+        "repeated_sku": "Kode y’igicuruzwa isubirwamo muri iyi file"
+      },
       "formulaReview": {
         "explanation": "Aya makuru yabazwe na Excel igihe file yabikwaga. Yagereranye n’amaforimile mbere yo kuyinjiza.",
         "vba": "Iyi file irimo VBA. Ushobora kugenzura amakuru yayo. Bika kopi itarimo amakoro kugira ngo uyinjize.",

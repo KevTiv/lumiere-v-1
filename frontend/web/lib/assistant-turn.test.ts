@@ -410,3 +410,38 @@ test("follow-up anchor flag survives stream metadata and rejects non-boolean val
   assert.equal(assistantAnswerMetadata({ sources: [source] }).sources[0].from_anchor, true)
   assert.throws(() => assistantAnswerMetadata({ sources: [{ ...source, from_anchor: "yes" }] }), /anchor flag/)
 })
+
+test("low-stock chat renders scoped protected rows and rejects mismatched or denied results", async () => {
+  const { lowStockReply } = await import("./assistant-low-stock")
+  const scope = { identity: "0xABC", organizationId: 7, companyId: 8 }
+  const turn = { skillKey: "low_stock", version: 1, inputs: { threshold: 5 }, question: "Check stock" } as const
+  const correlation = { correlationId: "scan", actorId: "abc", organizationId: 7, companyId: 8 }
+  const decision = {
+    outcome: "allow" as const, skill: { skillKey: "low_stock", version: 1 }, correlation,
+    hashes: { requestHash: "request", inputHash: "inputs" }, reasons: [],
+  }
+  const item = { organizationId: 7, companyId: 8, productId: 91, sku: "A", name: "[Link](test)\nSilage", quantityOnHand: 4, reorderLevel: 5 }
+  const scan = {
+    decision: { decision, resultHash: "result" }, summary: "Do not forward provider text", items: [item],
+    audit: { correlationId: "scan", events: [] },
+  }
+  const reply = lowStockReply(scan, turn, scope)
+  assert.match(reply.content, /Silage/)
+  assert.doesNotMatch(reply.content, /\[Link\]\(test\)|Do not forward/)
+  assert.equal(reply.sources[0]?.entity_id, "91")
+  assert.equal(reply.sources[0]?.instruction_trust, "untrusted")
+  assert.match(reply.sources[0]?.href ?? "", /^\/products\?/)
+  for (const invalid of [
+    { ...scan, items: [{ ...item, companyId: 9 }] },
+    { ...scan, items: [{ ...item, quantityOnHand: 6 }] },
+    { ...scan, items: [{ ...item, quantityOnHand: NaN }] },
+    { ...scan, items: [{ ...item, productId: Number.MAX_SAFE_INTEGER + 1 }] },
+  ]) assert.throws(() => lowStockReply(invalid, turn, scope))
+  for (const invalid of [
+    { ...decision, outcome: "deny" as const },
+    { ...decision, skill: { skillKey: "low_stock", version: 2 } },
+    { ...decision, correlation: { ...correlation, actorId: "other" } },
+    { ...decision, correlation: { ...correlation, organizationId: 9 } },
+  ]) assert.throws(() => lowStockReply({ ...scan, decision: { ...scan.decision, decision: invalid }, items: [] }, turn, scope))
+  assert.equal(lowStockReply({ ...scan, items: [] }, turn, scope).sources.length, 0)
+})

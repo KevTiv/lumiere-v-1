@@ -65,6 +65,8 @@ test("only confirmed lines within the selected company's period contribute", () 
     { state: "Draft" },
     { state: "ToApprove" },
     { state: "Cancel" },
+    { state: { cancelled: [] } },
+    { state: { to_approve: [] } },
     { dateOrder: "2026-12-13" },
     { dateOrder: "2026-12-11" },
   ]) {
@@ -121,4 +123,17 @@ test("keeps currencies, units and product variants separate", () => {
   )
   assert.equal(result.totals.length, 4)
   assert.ok(result.totals.every(({ quantity }) => quantity === 4))
+})
+
+test("product history counts confirmed wire states but withholds totals for uncertain confirmations", () => {
+  for (const state of [{ sale: [] }, { tag: "Done" }]) {
+    const result = productPerformance(scope, "4", [{ ...order, state }], [line], bounds)
+    assert.equal(result.totals.length, 1)
+    assert.equal(result.partial, false)
+  }
+  for (const state of ["S-ale", "Vendu", { tag: "Done", Draft: [] }, { sale: [1] }, null]) {
+    assert.deepEqual(productPerformance(scope, "4", [{ ...order, state }], [line], bounds), {
+      dated: [], totals: [], partial: true,
+    })
+  }
 })

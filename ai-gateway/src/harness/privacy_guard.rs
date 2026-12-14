@@ -2,7 +2,10 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
 
-use super::{audit::PrivacyReport, manifest::MergedPrivacyPolicy};
+use super::{
+    audit::PrivacyReport,
+    manifest::{normalized_field, MergedPrivacyPolicy},
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PrivacyError {
@@ -129,14 +132,6 @@ fn company_ids(row: &Map<String, Value>) -> impl Iterator<Item = u64> + '_ {
         })
 }
 
-fn normalized_field(field: &str) -> String {
-    field
-        .chars()
-        .filter(|character| character.is_ascii_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
 fn is_secret_field(field: &str) -> bool {
     [
         "secret",
@@ -203,6 +198,18 @@ mod tests {
             mask_payment_references: true,
             suppress_secrets: true,
         }
+    }
+
+    #[test]
+    fn all_colliding_company_fields_must_match() {
+        let output = serde_json::json!({"items": [{"company_id": 7, "companyId": "8"}]});
+        assert!(matches!(
+            PrivacyGuard.protect_output(&output, "items", 7, &policy()),
+            Err(PrivacyError::CrossCompanyRow {
+                actual_company_id: 8,
+                ..
+            })
+        ));
     }
 
     #[test]

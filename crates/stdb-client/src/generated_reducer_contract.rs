@@ -2724,6 +2724,11 @@ const PARAMS_DISMISS_INSIGHT: &[ReducerParam] = &[
     ReducerParam { name: "company_id", kind: ScalarKind::OptionalUnsignedInteger, ref_target: None },
     ReducerParam { name: "insight_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
 ];
+const PARAMS_DISPATCH_CYCLE_COUNT_ROTATION: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "cycle_count_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+];
 const PARAMS_DISPATCH_DUE_OWNER_REPORTS: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
 ];
@@ -5140,6 +5145,11 @@ const PARAMS_SAVE_PROPOSAL_VERSION: &[ReducerParam] = &[
     ReducerParam { name: "proposal_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "message", kind: ScalarKind::String, ref_target: None },
 ];
+const PARAMS_SAVE_WORKFLOW_BUILDER_DRAFT: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("SaveWorkflowBuilderDraftParams") },
+];
 const PARAMS_SCHEDULE_DOCUMENT_RETENTION_PURGE: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("ScheduleDocumentRetentionPurgeParams") },
@@ -5390,6 +5400,12 @@ const PARAMS_SET_CONTACT_SEGMENT_RULES: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "segment_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("SetContactSegmentRulesParams") },
+];
+const PARAMS_SET_CYCLE_COUNT_ROTATION_PAUSED: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "cycle_count_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "paused", kind: ScalarKind::Bool, ref_target: None },
 ];
 const PARAMS_SET_DOCUMENT_RETENTION: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -7347,6 +7363,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "deprecate_account_account", contract_operation_id: "erp.deprecate_account_account", params: PARAMS_DEPRECATE_ACCOUNT_ACCOUNT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "dev_promote_caller_superuser", contract_operation_id: "erp.dev_promote_caller_superuser", params: PARAMS_DEV_PROMOTE_CALLER_SUPERUSER, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
     ReducerContract { name: "dismiss_insight", contract_operation_id: "erp.dismiss_insight", params: PARAMS_DISMISS_INSIGHT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
+    ReducerContract { name: "dispatch_cycle_count_rotation", contract_operation_id: "erp.dispatch_cycle_count_rotation", params: PARAMS_DISPATCH_CYCLE_COUNT_ROTATION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "dispatch_due_owner_reports", contract_operation_id: "erp.dispatch_due_owner_reports", params: PARAMS_DISPATCH_DUE_OWNER_REPORTS, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "dispose_account_asset", contract_operation_id: "erp.dispose_account_asset", params: PARAMS_DISPOSE_ACCOUNT_ASSET, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "done_budget", contract_operation_id: "erp.done_budget", params: PARAMS_DONE_BUDGET, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -7970,6 +7987,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "save_personal_page_layout", contract_operation_id: "erp.save_personal_page_layout", params: PARAMS_SAVE_PERSONAL_PAGE_LAYOUT, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "save_presentation_module", contract_operation_id: "erp.save_presentation_module", params: PARAMS_SAVE_PRESENTATION_MODULE, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "save_proposal_version", contract_operation_id: "erp.save_proposal_version", params: PARAMS_SAVE_PROPOSAL_VERSION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
+    ReducerContract { name: "save_workflow_builder_draft", contract_operation_id: "erp.save_workflow_builder_draft", params: PARAMS_SAVE_WORKFLOW_BUILDER_DRAFT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "schedule_document_retention_purge", contract_operation_id: "erp.schedule_document_retention_purge", params: PARAMS_SCHEDULE_DOCUMENT_RETENTION_PURGE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "schedule_replenishment_run", contract_operation_id: "erp.schedule_replenishment_run", params: PARAMS_SCHEDULE_REPLENISHMENT_RUN, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "schedule_sales_sla_escalation", contract_operation_id: "erp.schedule_sales_sla_escalation", params: PARAMS_SCHEDULE_SALES_SLA_ESCALATION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
@@ -8017,6 +8035,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "set_consolidation_company_rate", contract_operation_id: "erp.set_consolidation_company_rate", params: PARAMS_SET_CONSOLIDATION_COMPANY_RATE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "set_contact_communication_preference", contract_operation_id: "erp.set_contact_communication_preference", params: PARAMS_SET_CONTACT_COMMUNICATION_PREFERENCE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "set_contact_segment_rules", contract_operation_id: "erp.set_contact_segment_rules", params: PARAMS_SET_CONTACT_SEGMENT_RULES, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "set_cycle_count_rotation_paused", contract_operation_id: "erp.set_cycle_count_rotation_paused", params: PARAMS_SET_CYCLE_COUNT_ROTATION_PAUSED, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "set_document_retention", contract_operation_id: "erp.set_document_retention", params: PARAMS_SET_DOCUMENT_RETENTION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "set_expense_allocations", contract_operation_id: "erp.set_expense_allocations", params: PARAMS_SET_EXPENSE_ALLOCATIONS, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "set_expense_fraud_hold", contract_operation_id: "erp.set_expense_fraud_hold", params: PARAMS_SET_EXPENSE_FRAUD_HOLD, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -8880,6 +8899,7 @@ pub mod reducer_names {
     pub const DEPRECATE_ACCOUNT_ACCOUNT: ReducerName = ReducerName::new("deprecate_account_account");
     pub const DEV_PROMOTE_CALLER_SUPERUSER: ReducerName = ReducerName::new("dev_promote_caller_superuser");
     pub const DISMISS_INSIGHT: ReducerName = ReducerName::new("dismiss_insight");
+    pub const DISPATCH_CYCLE_COUNT_ROTATION: ReducerName = ReducerName::new("dispatch_cycle_count_rotation");
     pub const DISPATCH_DUE_OWNER_REPORTS: ReducerName = ReducerName::new("dispatch_due_owner_reports");
     pub const DISPOSE_ACCOUNT_ASSET: ReducerName = ReducerName::new("dispose_account_asset");
     pub const DONE_BUDGET: ReducerName = ReducerName::new("done_budget");
@@ -9503,6 +9523,7 @@ pub mod reducer_names {
     pub const SAVE_PERSONAL_PAGE_LAYOUT: ReducerName = ReducerName::new("save_personal_page_layout");
     pub const SAVE_PRESENTATION_MODULE: ReducerName = ReducerName::new("save_presentation_module");
     pub const SAVE_PROPOSAL_VERSION: ReducerName = ReducerName::new("save_proposal_version");
+    pub const SAVE_WORKFLOW_BUILDER_DRAFT: ReducerName = ReducerName::new("save_workflow_builder_draft");
     pub const SCHEDULE_DOCUMENT_RETENTION_PURGE: ReducerName = ReducerName::new("schedule_document_retention_purge");
     pub const SCHEDULE_REPLENISHMENT_RUN: ReducerName = ReducerName::new("schedule_replenishment_run");
     pub const SCHEDULE_SALES_SLA_ESCALATION: ReducerName = ReducerName::new("schedule_sales_sla_escalation");
@@ -9550,6 +9571,7 @@ pub mod reducer_names {
     pub const SET_CONSOLIDATION_COMPANY_RATE: ReducerName = ReducerName::new("set_consolidation_company_rate");
     pub const SET_CONTACT_COMMUNICATION_PREFERENCE: ReducerName = ReducerName::new("set_contact_communication_preference");
     pub const SET_CONTACT_SEGMENT_RULES: ReducerName = ReducerName::new("set_contact_segment_rules");
+    pub const SET_CYCLE_COUNT_ROTATION_PAUSED: ReducerName = ReducerName::new("set_cycle_count_rotation_paused");
     pub const SET_DOCUMENT_RETENTION: ReducerName = ReducerName::new("set_document_retention");
     pub const SET_EXPENSE_ALLOCATIONS: ReducerName = ReducerName::new("set_expense_allocations");
     pub const SET_EXPENSE_FRAUD_HOLD: ReducerName = ReducerName::new("set_expense_fraud_hold");
@@ -10398,6 +10420,7 @@ macro_rules! reducer_call {
     ("deprecate_account_account", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DEPRECATE_ACCOUNT_ACCOUNT, $args) };
     ("dev_promote_caller_superuser", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DEV_PROMOTE_CALLER_SUPERUSER, $args) };
     ("dismiss_insight", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DISMISS_INSIGHT, $args) };
+    ("dispatch_cycle_count_rotation", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DISPATCH_CYCLE_COUNT_ROTATION, $args) };
     ("dispatch_due_owner_reports", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DISPATCH_DUE_OWNER_REPORTS, $args) };
     ("dispose_account_asset", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DISPOSE_ACCOUNT_ASSET, $args) };
     ("done_budget", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DONE_BUDGET, $args) };
@@ -11021,6 +11044,7 @@ macro_rules! reducer_call {
     ("save_personal_page_layout", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SAVE_PERSONAL_PAGE_LAYOUT, $args) };
     ("save_presentation_module", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SAVE_PRESENTATION_MODULE, $args) };
     ("save_proposal_version", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SAVE_PROPOSAL_VERSION, $args) };
+    ("save_workflow_builder_draft", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SAVE_WORKFLOW_BUILDER_DRAFT, $args) };
     ("schedule_document_retention_purge", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SCHEDULE_DOCUMENT_RETENTION_PURGE, $args) };
     ("schedule_replenishment_run", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SCHEDULE_REPLENISHMENT_RUN, $args) };
     ("schedule_sales_sla_escalation", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SCHEDULE_SALES_SLA_ESCALATION, $args) };
@@ -11068,6 +11092,7 @@ macro_rules! reducer_call {
     ("set_consolidation_company_rate", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_CONSOLIDATION_COMPANY_RATE, $args) };
     ("set_contact_communication_preference", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_CONTACT_COMMUNICATION_PREFERENCE, $args) };
     ("set_contact_segment_rules", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_CONTACT_SEGMENT_RULES, $args) };
+    ("set_cycle_count_rotation_paused", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_CYCLE_COUNT_ROTATION_PAUSED, $args) };
     ("set_document_retention", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_DOCUMENT_RETENTION, $args) };
     ("set_expense_allocations", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_EXPENSE_ALLOCATIONS, $args) };
     ("set_expense_fraud_hold", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SET_EXPENSE_FRAUD_HOLD, $args) };

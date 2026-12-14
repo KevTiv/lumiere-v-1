@@ -13,6 +13,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { apiFetch, fetchQueryList, rqBigIntKey, type QueryRows } from "../http"
 import { dispatchNamedOperation } from "../operation-dispatch"
+import { accountMoveState, fleetInspectionOutcome } from "@lumiere/erp-shared/state-registry"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import type { FleetVehicle } from "@lumiere/stdb/types"
 import {
@@ -326,22 +327,6 @@ function normalizedOptionalString(value: unknown): string {
   return ""
 }
 
-function fleetOutcomeTag(value: unknown): string {
-  const normalize = (tag: unknown) =>
-    String(tag ?? "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, "")
-  if (typeof value === "string") return normalize(value)
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    if ("tag" in value) {
-      return normalize((value as { tag?: unknown }).tag)
-    }
-    const keys = Object.keys(value)
-    if (keys.length === 1) return normalize(keys[0])
-  }
-  return ""
-}
-
 function requireFleetRequestId(value?: string): string {
   const normalized = value?.trim()
   if (normalized) return normalized
@@ -459,7 +444,7 @@ function resolveFleetServiceAccountingMove(
     parseStrictU64(row.companyId ?? row.company_id) !== companyId ||
     parseStrictU64(row.currencyId ?? row.currency_id) !== currencyId ||
     parseStrictU64(row.journalId ?? row.journal_id) !== journalId ||
-    fleetOutcomeTag(row.state) !== "posted"
+    accountMoveState.id(row.state) !== "Posted"
   ) {
     return false
   }
@@ -570,11 +555,9 @@ export function resolveFleetHistoryEffect(
   ) {
     return null
   }
-  if (
-    expected?.outcome != null &&
-    fleetOutcomeTag(row.outcome) !== fleetOutcomeTag(expected.outcome)
-  ) {
-    return null
+  if (expected?.outcome != null) {
+    const outcome = fleetInspectionOutcome.id(expected.outcome)
+    if (!outcome || fleetInspectionOutcome.id(row.outcome) !== outcome) return null
   }
 
   const id = parseStrictU64(row.id)

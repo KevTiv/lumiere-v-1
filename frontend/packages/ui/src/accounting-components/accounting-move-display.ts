@@ -1,8 +1,10 @@
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import type { TFunction } from "i18next"
 import type { AccountMove } from "../lib/accounting-types"
 import { stbEnumTag } from "../lib/accounting-move-utils"
 import {
   formatEntityReference,
+  formatTimestampLike,
   unwrapEntityValue,
 } from "../lib/entity-row-values"
 
@@ -23,7 +25,7 @@ export function accountingMovePartner(
 }
 
 export function accountingMoveState(value: unknown, t: TFunction) {
-  switch (stbEnumTag(value)) {
+  switch (accountMoveState.id(value)) {
     case "Draft":
       return {
         label: t("accounting.states.draft"),
@@ -103,4 +105,9 @@ export function accountingMovePayment(value: unknown, t: TFunction): string {
             defaultValue: "Status unavailable",
           })
   }
+}
+
+export function ledgerDate(value: unknown, format: (millis: number) => string): string {
+  const date = formatTimestampLike(value)
+  return date ? format(date.getTime()) : "—"
 }

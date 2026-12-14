@@ -1,7 +1,8 @@
 import { inventoryQuantity } from "@lumiere/erp-shared/replenishment-stock"
 import { stbTimestampToExactIso } from "@lumiere/erp-shared/stb-timestamp"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
-import { normalizedTag } from "@lumiere/erp-workflows"
+import { purchaseOrderLineState } from "@lumiere/erp-shared/state-registry"
+import { isPurchaseOrderConfirmed } from "@lumiere/erp-workflows"
 
 type Fields<K extends string> = { readonly [P in K]?: unknown }
 type ScopedRow = Fields<"id" | "organizationId" | "companyId">
@@ -193,15 +194,12 @@ export function vendorPerformance(input: PurchaseSources): VendorPerformance[] {
   type Evidence = { lineCount: number; deliveries: Delivery[]; samples: PriceSample[] }
   const vendors = new Map<string, Evidence>()
   for (const [lineId, line] of index(input.lines, input)) {
-    if (
-      !line ||
-      line.displayType !== null ||
-      !["draft", "confirmed", "done"].includes(normalizedTag(line.state))
-    )
-      continue
+    if (!line || line.displayType !== null) continue
+    const state = purchaseOrderLineState.id(line.state)
+    if (state !== "Draft" && state !== "Confirmed" && state !== "Done") continue
     const orderId = id(line.orderId)
     const order = orderId && orders.get(orderId)
-    if (!orderId || !order || !["purchase", "done"].includes(normalizedTag(order.state))) continue
+    if (!orderId || !order || !isPurchaseOrderConfirmed(order)) continue
     const vendorId = id(order.partnerId)
     const productId = id(line.productId)
     const variantId = line.productVariantId === null ? null : id(line.productVariantId)

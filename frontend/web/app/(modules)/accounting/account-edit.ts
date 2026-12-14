@@ -1,4 +1,4 @@
-import { optionalBigIntU64, unwrapSome } from '@lumiere/erp-shared/form-coercion';
+import { optionalBigIntU64, unwrapSome, trimmedCellText as text } from '@lumiere/erp-shared/form-coercion';
 import { variantTag } from '@lumiere/erp-workflows';
 import type { UpdateAccountAccountParams } from '@lumiere/stdb/types';
 
@@ -20,11 +20,6 @@ export const ACCOUNT_INTERNAL_TYPES = [
 export type AccountEditResult =
   | { ok: true; params: UpdateAccountAccountParams }
   | { ok: false; reason: 'noCompany' | 'invalid' | 'unchanged' };
-
-function text(value: unknown): string {
-  const unwrapped = unwrapSome(value);
-  return unwrapped == null ? '' : String(unwrapped).trim();
-}
 
 /** The reducer needs the account's own company, so prefer the row's and only then the operating one. */
 export function accountEditCompanyId(account: Row, fallbackCompanyId: bigint): bigint | null {

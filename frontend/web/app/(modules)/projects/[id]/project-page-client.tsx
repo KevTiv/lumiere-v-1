@@ -68,8 +68,10 @@ import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { projectsParamsToJson, toCreateProjectParams, toUpdateProjectParams } from '@/lib/projects-create-params';
 import { archiveAction, archiveTargetActive, duplicateName } from '@/lib/record-standard-actions';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
+import { projectTaskState } from '@lumiere/erp-shared/state-registry';
+import { taskStateChanges } from '@lumiere/query-hooks/hooks/task-state-command';
+import { taskStateOptions } from '@lumiere/ui/lib/project-task-state';
 import {
-  TASK_BOARD_STATES,
   getProjectFieldValue,
   hoursLogged,
   projectStatusTag,
@@ -134,7 +136,12 @@ function ProjectPageLoaded({
     () => (projects as unknown as Row[]).find((row) => String(row.id) === projectId),
     [projects, projectId],
   );
-  const ownTasks = useMemo(() => rowsOfProject(tasks as unknown as Row[], projectId), [tasks, projectId]);
+  const ownTasks = useMemo(
+    () => rowsOfProject(tasks as unknown as Row[], projectId).map((row): Row => ({
+      ...row, state: projectTaskState.id(row.state),
+    })),
+    [tasks, projectId],
+  );
   const ownTimesheets = useMemo(() => rowsOfProject(timesheets as unknown as Row[], projectId), [timesheets, projectId]);
 
   const navigation = useRecordNavigation<Row>({
@@ -209,16 +216,9 @@ function ProjectPageLoaded({
     ],
   };
 
-  const stateLabels: Record<string, string> = {
-    InProgress: t('projects.tasks.states.InProgress', { defaultValue: 'In progress' }),
-    ChangesRequested: t('projects.tasks.states.ChangesRequested', { defaultValue: 'Changes requested' }),
-    Approved: t('projects.tasks.states.Approved', { defaultValue: 'Approved' }),
-    Done: t('projects.tasks.states.Done', { defaultValue: 'Done' }),
-    Cancelled: t('projects.tasks.states.Cancelled', { defaultValue: 'Cancelled' }),
-  };
-  const boardColumns = TASK_BOARD_STATES.map((state, index) => ({
-    id: state,
-    title: stateLabels[state] ?? state,
+  const boardColumns = taskStateOptions(t).map(({ value, label }, index) => ({
+    id: value,
+    title: label,
     colorClass: ['bg-info', 'bg-warning', 'bg-category-3', 'bg-success', 'bg-destructive'][index],
   }));
 
@@ -369,7 +369,9 @@ function ProjectPageLoaded({
                   )}
                   onMove={async ({ itemId, toColumnId }) => {
                     try {
-                      await updateTaskState.mutateAsync({ taskId: itemId, state: toColumnId });
+                      const changes = taskStateChanges(ownTasks, [itemId], toColumnId);
+                      if (!changes) throw new Error(t('tasks.board.moveFailed'));
+                      if (changes[0]) await updateTaskState.mutateAsync(changes[0]);
                     } catch (error) {
                       showWorkflowToast({
                         kind: 'error',

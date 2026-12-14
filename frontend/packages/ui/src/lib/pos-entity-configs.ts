@@ -1,3 +1,4 @@
+import { posOrderLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import Link from "next/link"
 import { createElement } from "react"
@@ -99,9 +100,24 @@ export const posOrdersTableConfig = (t: TFunction): EntityViewConfig => ({
     searchable: true,
     searchPlaceholder: t("pos.orders.searchPlaceholder", { defaultValue: "Search orders" }),
     searchKeys: ["reference", "state", "partner"],
+    filters: [
+      {
+        key: "state",
+        label: t("pos.orders.columns.state", { defaultValue: "State" }),
+        type: "select",
+        options: posOrderLabels.options(t),
+      },
+    ],
     columns: [
       { key: "reference", label: t("pos.orders.columns.reference", { defaultValue: "Reference" }), width: "min-w-32" },
-      { key: "state", label: t("pos.orders.columns.state", { defaultValue: "State" }), type: "badge", width: "min-w-24" },
+      {
+        key: "state",
+        label: t("pos.orders.columns.state", { defaultValue: "State" }),
+        type: "badge",
+        width: "min-w-24",
+        badgeLabels: posOrderLabels.badges(t),
+        searchValues: posOrderLabels.searchValues,
+      },
       { key: "amountTotal", label: t("pos.orders.columns.total", { defaultValue: "Total" }), type: "currency", currencyKey: "currencyId", align: "right" },
       { key: "amountPaid", label: t("pos.orders.columns.amountPaid", { defaultValue: "Tendered" }), type: "currency", currencyKey: "currencyId", align: "right" },
       { key: "amountReturn", label: t("pos.orders.columns.amountReturn", { defaultValue: "Change" }), type: "currency", currencyKey: "currencyId", align: "right" },

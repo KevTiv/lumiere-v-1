@@ -3,11 +3,9 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use axum::{
-    body::Body,
     extract::{Query, State},
-    http::{header::AUTHORIZATION, header::CACHE_CONTROL, HeaderMap, HeaderValue, Request},
-    middleware::{self, Next},
-    response::Response,
+    http::{header::AUTHORIZATION, HeaderMap},
+    middleware,
     routing::get,
     Json, Router,
 };
@@ -29,15 +27,7 @@ use lumiere_auth_context::CapabilityGrantEnvelope;
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/ai/capability-grants", get(get_capability_grants))
-        .route_layer(middleware::from_fn(no_store))
-}
-
-async fn no_store(request: Request<Body>, next: Next) -> Response {
-    let mut response = next.run(request).await;
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
+        .route_layer(middleware::from_fn(crate::middleware::no_store))
 }
 
 #[derive(Debug, Default, serde::Deserialize)]

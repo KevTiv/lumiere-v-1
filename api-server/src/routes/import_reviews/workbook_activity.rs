@@ -167,10 +167,7 @@ pub(super) async fn directory(
 }
 
 fn is_book_id(id: &str) -> bool {
-    id.len() == 32
-        && id
-            .bytes()
-            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    crate::wire_format::lower_hex(id, 32)
 }
 
 #[derive(Deserialize)]

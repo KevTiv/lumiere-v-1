@@ -1,4 +1,4 @@
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { insightId, insightPanel } from "../../../lib/insight-panel"
 import { previousHistoryPeriod, historyDateAt, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { accountingDate, accountingHistory, accountingTimeZone } from "./accounting-history"
 import { mergeModuleStates, type ModuleDataState } from "@lumiere/ui/lib/module-data-state"
@@ -8,7 +8,7 @@ const DAY = 86_400_000
 const unavailable: ModuleDataState = { status: "partial" }
 export type InsightDays = 30 | 90 | 180
 export interface InsightCurrency { id: string; label: string; decimals: number | null }
-export interface InsightPanel<T> { state: ModuleDataState; value: T | null }
+export type { InsightPanel } from "../../../lib/insight-panel"
 export interface InsightComparison { current: number; previous: number | null; percent: number | null }
 export interface InsightTrend { startMs: number; label: string; invoices: number; bills: number }
 interface InsightAgingRecord {
@@ -30,10 +30,6 @@ export interface InsightCashPoint { startMs: number; label: string; balance: num
 export interface InsightCash { position: number; asOfMs: number; accounts: number; months: InsightCashPoint[] }
 export interface InsightBudget { id: string; name: string; planned: number; actual: number; variance: number }
 
-function key(value: unknown): string {
-  const parsed = parseStrictU64(value)
-  return parsed !== undefined && parsed > 0n ? String(parsed) : ""
-}
 function amount(value: unknown): number | null {
   if (typeof value !== "number" && (typeof value !== "string" || !/^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim()))) return null
   const result = Number(value)
@@ -50,22 +46,18 @@ function major(value: bigint, decimals: number): number {
   if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) throw new Error("unsafe chart amount")
   return Number(value) / 10 ** decimals
 }
-function panel<T>(state: ModuleDataState, calculate: () => T): InsightPanel<T> {
-  if (state.status !== "ready") return { state, value: null }
-  try { return { state, value: calculate() } } catch { return { state: unavailable, value: null } }
-}
 /** Unknown scope is not an empty successful company. Exact IDs never pass through Number. */
 function scoped(source: OverviewCollection | undefined, data: AccountantOverviewData): OverviewCollection {
-  if (!key(data.organizationId) || !key(data.companyId)) return { rows: [], state: unavailable }
+  if (!insightId(data.organizationId) || !insightId(data.companyId)) return { rows: [], state: unavailable }
   if (!source || source.state.status !== "ready") return { rows: [], state: source?.state ?? unavailable }
   const rows: OverviewRow[] = []
   const ids = new Set<string>()
   for (const row of source.rows) {
-    const org = key(row.organizationId ?? row.organization_id)
-    const company = key(row.companyId ?? row.company_id)
-    if (org && org !== key(data.organizationId) || company && company !== key(data.companyId)) continue
-    if (!org || !company || !key(row.id) || ids.has(key(row.id))) return { rows: [], state: unavailable }
-    ids.add(key(row.id))
+    const org = insightId(row.organizationId ?? row.organization_id)
+    const company = insightId(row.companyId ?? row.company_id)
+    if (org && org !== insightId(data.organizationId) || company && company !== insightId(data.companyId)) continue
+    if (!org || !company || !insightId(row.id) || ids.has(insightId(row.id))) return { rows: [], state: unavailable }
+    ids.add(insightId(row.id))
     if (row.deletedAt != null || row.deleted_at != null) continue
     rows.push(row)
   }
@@ -88,12 +80,12 @@ export function buildAccountantInsights(data: AccountantOverviewData, selection:
     (Date.parse(historyDateAt(endMs, timeZone)) - Date.parse(historyDateAt(startMs, timeZone))) / DAY
   const moves = scoped(data.moves, data)
   const companies = data.companies
-  const companyRows = companies?.state.status === "ready" ? companies.rows.filter((row) => key(row.id) === key(data.companyId) && key(row.organizationId ?? row.organization_id) === key(data.organizationId)) : []
-  const companyCurrencyId = companyRows.length === 1 ? key(companyRows[0]!.currencyId ?? companyRows[0]!.currency_id) : ""
-  const catalog = data.currencies.state.status === "ready" ? data.currencies.rows.filter((row) => !key(row.organizationId ?? row.organization_id) || key(row.organizationId ?? row.organization_id) === key(data.organizationId)) : []
-  const ids = new Set([...catalog.map((row) => key(row.id)), ...moves.rows.map((row) => key(row.currencyId ?? row.currency_id)), companyCurrencyId].filter(Boolean))
+  const companyRows = companies?.state.status === "ready" ? companies.rows.filter((row) => insightId(row.id) === insightId(data.companyId) && insightId(row.organizationId ?? row.organization_id) === insightId(data.organizationId)) : []
+  const companyCurrencyId = companyRows.length === 1 ? insightId(companyRows[0]!.currencyId ?? companyRows[0]!.currency_id) : ""
+  const catalog = data.currencies.state.status === "ready" ? data.currencies.rows.filter((row) => !insightId(row.organizationId ?? row.organization_id) || insightId(row.organizationId ?? row.organization_id) === insightId(data.organizationId)) : []
+  const ids = new Set([...catalog.map((row) => insightId(row.id)), ...moves.rows.map((row) => insightId(row.currencyId ?? row.currency_id)), companyCurrencyId].filter(Boolean))
   const currencies: InsightCurrency[] = [...ids].sort().map((id) => {
-    const matches = catalog.filter((row) => key(row.id) === id)
+    const matches = catalog.filter((row) => insightId(row.id) === id)
     const row = matches.length === 1 ? matches[0] : undefined
     const dp = row?.decimalPlaces ?? row?.decimal_places
     return { id, label: row ? String(row.code ?? row.name ?? `Currency #${id}`) : `Currency #${id}`, decimals: typeof dp === "number" && Number.isInteger(dp) && dp >= 0 && dp <= 6 ? dp : null }
@@ -106,15 +98,15 @@ export function buildAccountantInsights(data: AccountantOverviewData, selection:
   const knownTypes = ["outinvoice", "ininvoice", "outrefund", "inrefund", "entry", "outreceipt", "inreceipt"]
   if (moves.rows.some((row) => !["draft", "posted", "cancelled", "cancel"].includes(overviewTag(row.state)) || !knownTypes.includes(overviewTag(row.moveType ?? row.move_type)))) documentState = unavailable
   const posted = moves.rows.filter((row) => overviewTag(row.state) === "posted" && ["outinvoice", "ininvoice"].includes(overviewTag(row.moveType ?? row.move_type)))
-  if (posted.some((row) => !key(row.currencyId ?? row.currency_id))) documentState = unavailable
-  const selected = posted.filter((row) => key(row.currencyId ?? row.currency_id) === selectedId)
+  if (posted.some((row) => !insightId(row.currencyId ?? row.currency_id))) documentState = unavailable
+  const selected = posted.filter((row) => insightId(row.currencyId ?? row.currency_id) === selectedId)
   const documentDate = (row: OverviewRow) => accountingDate(row.invoiceDate ?? row.invoice_date ?? row.date, timeZone)
   const history = accountingHistory(historyPeriod, now, timeZone, selected.flatMap((row) => {
     const date = documentDate(row)
     return date === null ? [] : [date]
   }))
   const isInvoice = (row: OverviewRow) => overviewTag(row.moveType ?? row.move_type) === "outinvoice"
-  const balances = panel(documentState, () => {
+  const balances = insightPanel(documentState, () => {
     let invoices = 0n, bills = 0n
     for (const row of selected) {
       const residual = required(minor(row.amountResidual ?? row.amount_residual, required(decimals)))
@@ -123,7 +115,7 @@ export function buildAccountantInsights(data: AccountantOverviewData, selection:
     }
     return { invoices: major(invoices, required(decimals)), bills: major(bills, required(decimals)) }
   })
-  const period = panel(documentState, () => {
+  const period = insightPanel(documentState, () => {
     const totals = { invoices: [0n, 0n], bills: [0n, 0n] }
     const months = history.buckets.map((bucket) => ({ ...bucket, invoices: 0n, bills: 0n }))
     for (const row of selected) {
@@ -145,7 +137,7 @@ export function buildAccountantInsights(data: AccountantOverviewData, selection:
     }
     return { invoices: comparison(totals.invoices), bills: comparison(totals.bills), months: months.map((point): InsightTrend => ({ startMs: point.startMs, label: point.label, invoices: major(point.invoices, required(decimals)), bills: major(point.bills, required(decimals)) })) }
   })
-  const aging = panel(documentState, () => {
+  const aging = insightPanel(documentState, () => {
     const buckets = ["current", "1-30", "31-60", "61-90", "90+", "undated"] as const
     const places = required(decimals)
     const points = buckets.map((bucket) => {
@@ -166,7 +158,7 @@ export function buildAccountantInsights(data: AccountantOverviewData, selection:
       const side = isInvoice(row) ? "invoices" : "bills"
       point[side] += residual
       point.records[side].push({
-        id: key(row.id),
+        id: insightId(row.id),
         name: typeof row.name === "string" && row.name.trim() ? row.name : null,
         due,
         issued: documentDate(row),
@@ -182,7 +174,7 @@ export function buildAccountantInsights(data: AccountantOverviewData, selection:
   })
   // Days sales / payables outstanding: open balance relative to what was posted in the period,
   // scaled to the period's length. No posted total in the period means no meaningful figure.
-  const turnover = panel(documentState, () => {
+  const turnover = insightPanel(documentState, () => {
     // All history has no finite duration; a current balance cannot define lifetime DSO/DPO.
     if (days === null) return { dso: null, dpo: null }
     const places = required(decimals)
@@ -202,21 +194,21 @@ export function buildAccountantInsights(data: AccountantOverviewData, selection:
   // same figure at each month end so the trend never mixes a journal's old and new balances.
   const statements = scoped(data.bankStatements, data)
   const cashState = mergeModuleStates([statements.state, currencyState])
-  const cash = panel(cashState, () => {
+  const cash = insightPanel(cashState, () => {
     const places = required(decimals)
     const byJournal = new Map<string, Array<{ at: number; id: bigint; closing: bigint }>>()
     for (const row of statements.rows) {
       if (overviewTag(row.state) === "cancel" || overviewTag(row.state) === "cancelled") continue
-      const rowCurrency = key(row.currencyId ?? row.currency_id)
+      const rowCurrency = insightId(row.currencyId ?? row.currency_id)
       if (!rowCurrency) throw new Error("bank statement currency unavailable")
       if (rowCurrency !== selectedId) continue
-      const journal = key(row.journalId ?? row.journal_id)
+      const journal = insightId(row.journalId ?? row.journal_id)
       if (!journal) throw new Error("bank statement journal unavailable")
       const at = required(accountingDate(row.date, timeZone))
       if (at > now.getTime()) continue
       const closing = required(minor(row.balanceEndReal ?? row.balance_end_real ?? row.balanceEnd ?? row.balance_end, places))
       const list = byJournal.get(journal) ?? []
-      list.push({ at, id: BigInt(key(row.id)), closing })
+      list.push({ at, id: BigInt(insightId(row.id)), closing })
       byJournal.set(journal, list)
     }
     for (const list of byJournal.values()) list.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -239,7 +231,7 @@ export function buildAccountantInsights(data: AccountantOverviewData, selection:
   })
   const budgetSource = scoped(data.budgets, data)
   const budgetState = mergeModuleStates([budgetSource.state, companies?.state ?? unavailable, currencyState])
-  const budgets = panel(budgetState, () => {
+  const budgets = insightPanel(budgetState, () => {
     if (!companyCurrencyId || companyCurrencyId !== selectedId) throw new Error("select the company currency for budgets")
     const rows: InsightBudget[] = []
     for (const row of budgetSource.rows) {
@@ -253,7 +245,7 @@ export function buildAccountantInsights(data: AccountantOverviewData, selection:
       const planned = required(minor(row.totalPlanned ?? row.total_planned, required(decimals)))
       const actual = required(minor(row.totalPractical ?? row.total_practical, required(decimals)))
       if (typeof row.name !== "string" || !row.name.trim()) throw new Error("budget name unavailable")
-      rows.push({ id: key(row.id), name: row.name, planned: major(planned, required(decimals)), actual: major(actual, required(decimals)), variance: major(actual - planned, required(decimals)) })
+      rows.push({ id: insightId(row.id), name: row.name, planned: major(planned, required(decimals)), actual: major(actual, required(decimals)), variance: major(actual - planned, required(decimals)) })
     }
     return rows.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
   })
@@ -266,7 +258,7 @@ export function projectPaymentTiming(model: ReturnType<typeof buildAccountantIns
   const places = currency?.decimals
   const scheduled = aging.value?.find((bucket) => bucket.bucket === "current")
   if (!scheduled || places == null || !Number.isInteger(delayDays) || delayDays < 0 || delayDays > 30) return null
-  return panel(aging.state, () => {
+  return insightPanel(aging.state, () => {
     const start = Date.parse(historyDateAt(asOfMs, timeZone))
     const end = start + 30 * DAY
     const entries = (["invoices", "bills"] as const).flatMap((side) =>

@@ -1,5 +1,6 @@
 /// Workforce planning — labor cost snapshots, shift optimization jobs and capacity.
 /// HR and project planning share employee schedules, holidays and approved leave.
+use crate::hr::relations::assert_employee_in_company;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::reference::require_active_currency_by_id;
@@ -117,24 +118,6 @@ pub struct RefreshHrCapacityForecastParams {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-fn assert_employee_in_company(
-    ctx: &ReducerContext,
-    organization_id: u64,
-    company_id: u64,
-    employee_id: u64,
-) -> Result<(), String> {
-    let employee = ctx
-        .db
-        .hr_employee()
-        .id()
-        .find(&employee_id)
-        .ok_or("Employee not found")?;
-    if employee.organization_id != organization_id || employee.company_id != company_id {
-        return Err("Employee does not belong to this company".to_string());
-    }
-    Ok(())
-}
 
 fn validate_period(period_start: Timestamp, period_end: Timestamp) -> Result<(), String> {
     if period_end < period_start {

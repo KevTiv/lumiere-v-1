@@ -45,3 +45,9 @@ test('a cancelled order is shown outside the flow', () => {
     assert.equal(bar.terminal?.label, 'Cancelled');
   }
 });
+
+test('an unknown state is unavailable without selecting a stage', () => {
+  const bar = saleOrderStatusBar(stateOf('Future'), t);
+  assert.equal(bar.current, '');
+  assert.equal(bar.terminal?.label, 'Unavailable');
+});

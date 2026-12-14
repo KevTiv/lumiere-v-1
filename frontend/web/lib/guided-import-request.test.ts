@@ -106,3 +106,30 @@ test("reopening a tracked job requires exact request metadata and matches the cu
     assert.deepEqual(submittedImportRecords({ ...job, ...change }, 22, receipt), [])
   }
 })
+
+test("guided CSV preserves the selected SKU, sale and cost and only removes explicitly skipped rows", () => {
+  const headers = ["Retail", "Item", "Purchase", "Article"]
+  const mapping = { Retail: "list_price", Item: "name", Purchase: "cost_price", Article: "default_code" }
+  const rows = [["10.0500", "Tea, green", "4.20", "0008"], ["11", "Coffee", "6", "0009"]]
+  const csv = buildGuidedImportCsv(headers, rows, mapping, new Set([1]), undefined, "product")
+  assert.equal(csv, 'cost_price,internal_reference,name,sale_price\n4.20,0008,"Tea, green",10.0500')
+  const args = { organizationId: 7n, companyId: 22, entity: "product", fileName: "rows.csv", companies: [{ id: 22, currencyId: 646 }] }
+  assert.equal(guidedImportRequest({ ...args, csv }).csvData, csv)
+  assert.throws(() => buildGuidedImportCsv(headers, rows, { ...mapping, Item: "code" }, new Set(), undefined, "product"), /one source column/)
+  assert.throws(() => guidedImportRequest({ ...args, csv: csv.replace("internal_reference", "default_code"), reviewTaskId: "a".repeat(32) }), /native product/)
+  for (const bad of [csv.replace("0008", "hist-8"), csv + "\n6,0008,Second,11"]) {
+    assert.throws(() => guidedImportRequest({ ...args, csv: bad }), /SKUs/)
+  }
+})
+
+test("fresh contacts and vendor aliases carry the selected company in the native CSV", () => {
+  const args = { organizationId: 7n, companyId: 22, entity: "contact", fileName: "rows.csv", companies: [{ id: 11 }, { id: 22 }] }
+  const csv = 'email,name\na@a.test,"Doe, Jane"'
+  const bound = 'email,name,company_id\na@a.test,"Doe, Jane",22'
+  assert.equal(guidedImportRequest({ ...args, csv }).csvData, bound)
+  assert.equal(guidedImportRequest({ ...args, csv: bound, reviewTaskId: "a".repeat(32) }).csvData, bound)
+  assert.throws(() => guidedImportRequest({ ...args, csv, reviewTaskId: "a".repeat(32) }), /selected operating company/)
+  for (const company of ["", "11", "022"]) {
+    assert.throws(() => guidedImportRequest({ ...args, csv: bound.replace(",22", "," + company) }), /selected operating company/)
+  }
+})

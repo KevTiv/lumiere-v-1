@@ -11,15 +11,46 @@ import {
   cancelSaleOrderAction,
   isSaleOrderAcceptable,
   isSaleOrderCancellable,
+  isSaleOrderCancelled,
   isSaleOrderConfirmable,
+  isSaleOrderConfirmed,
+  isSaleOrderQuotation,
   isSaleOrderSendable,
   sendSaleOrderQuotationAction,
   isSaleOrderInvoiceable,
   observeConfirmedOrder,
   observeCreatedInvoice,
   saleOrderInvoiceIds,
+  saleOrderState,
   isQuotationSignedBy,
 } from "./order-to-cash"
+
+test("the same order state drives menu actions and readback for every wire shape", () => {
+  for (const state of ["Sale", { tag: "Sale" }, { sale: [] }]) {
+    const row = { id: 5, state }
+    assert.ok(isSaleOrderConfirmed(row))
+    assert.equal(observeConfirmedOrder("5", [row], []).outcome, "applied")
+  }
+  for (const state of ["Cancel", "Cancelled", { Cancel: [] }, { tag: "Cancelled" }]) {
+    assert.equal(saleOrderState({ state }), "Cancelled")
+    assert.ok(isSaleOrderCancelled({ state }))
+    assert.equal(isSaleOrderCancellable({ state }), false)
+  }
+})
+
+test("unrecognized, ambiguous and localized states cannot enable an order action or verify a transition", () => {
+  const task = { resource: "workflow-human-tasks", id: "77", module: "approvals" }
+  for (const state of [null, "Confirmé", "FutureState", { Draft: [], Sale: [] }]) {
+    const row = { id: 5, state }
+    for (const allowed of [
+      isSaleOrderSendable, isSaleOrderAcceptable, isSaleOrderConfirmable, isSaleOrderConfirmed,
+      isSaleOrderQuotation, isSaleOrderCancellable, isSaleOrderTotalsComputable,
+      isSaleOrderLockable, isSaleOrderEditable, isSaleOrderInvoiceable,
+    ]) assert.equal(allowed(row), false, allowed.name)
+    assert.equal(isSaleOrderUnlockable({ ...row, isLocked: true }), false)
+    assert.deepEqual(observeConfirmedOrder("5", [row], [], task), {})
+  }
+})
 
 test("only draft and sent orders offer confirm, including enum-shaped state", () => {
   assert.ok(isSaleOrderConfirmable({ state: "Draft" }))

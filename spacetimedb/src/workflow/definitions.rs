@@ -5,6 +5,9 @@
 //! publishing validates the complete graph and seals it with a canonical
 //! SHA-256 content hash.
 
+mod builder;
+pub use builder::*;
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use sha2::{Digest, Sha256};
@@ -1195,6 +1198,7 @@ pub fn canonical_definition_hash(
     validate_workflow_graph(&version.snapshot_fields, nodes, edges)
         .map_err(|errors| format!("cannot hash invalid workflow graph: {}", errors.join("; ")))?;
 
+    super::runtime::automatic::validate(&workflow.model, version, nodes, edges)?;
     let mut bytes = Vec::with_capacity(1024);
     put_string(&mut bytes, "lumiere.workflow-definition");
     put_u32(&mut bytes, version.schema_version);
@@ -1242,7 +1246,11 @@ pub fn canonical_definition_hash(
         encode_edge(&mut bytes, edge)?;
     }
 
-    put_optional_string(&mut bytes, version.metadata.as_deref());
+    let metadata = version
+        .metadata
+        .as_deref()
+        .map(builder::executable_metadata);
+    put_optional_string(&mut bytes, metadata.as_deref());
     let digest = Sha256::digest(bytes);
     Ok(format!("sha256:{digest:x}"))
 }
@@ -1544,6 +1552,12 @@ fn validate_node_configuration(
 
 fn validate_action(action: &WorkflowActionReference) -> Result<(), String> {
     validate_stable_key("action key", &action.action_key)?;
+    if action.action_key == super::runtime::automatic::NOTIFY_STARTER {
+        if action.input_schema_version != 1 || !action.input.is_empty() {
+            return Err("workflow.notify_starter v1 accepts no arguments".into());
+        }
+        return Ok(());
+    }
     super::action_registry::resolve_guarded_action(
         &action.action_key,
         action.input_schema_version,

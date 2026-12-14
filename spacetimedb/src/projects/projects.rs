@@ -4,6 +4,7 @@
 /// | Table | Description |
 /// |-------|-------------|
 /// | **ProjectProject** | Project definitions |
+use super::audit_values::{identity_to_json, optional_identity_to_json, timestamp_to_json};
 use serde_json::{Map, Value};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
@@ -191,29 +192,6 @@ pub struct UpdateProjectParams {
     pub message_follower_ids: Option<Vec<u64>>,
     pub message_ids: Option<Vec<u64>>,
     pub metadata: Option<Option<String>>,
-}
-
-fn timestamp_to_json(timestamp: Option<Timestamp>) -> Value {
-    match timestamp {
-        Some(ts) => Value::String(
-            ts.to_duration_since_unix_epoch()
-                .unwrap_or_default()
-                .as_micros()
-                .to_string(),
-        ),
-        None => Value::Null,
-    }
-}
-
-fn identity_to_json(identity: Identity) -> Value {
-    Value::String(identity.to_hex().to_string())
-}
-
-fn optional_identity_to_json(identity: Option<Identity>) -> Value {
-    match identity {
-        Some(id) => identity_to_json(id),
-        None => Value::Null,
-    }
 }
 
 fn project_audit_json(project: &ProjectProject) -> Value {

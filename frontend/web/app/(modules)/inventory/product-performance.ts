@@ -3,7 +3,7 @@ import { isHistoryTimestampInRange, type HistoryBounds } from "@lumiere/erp-shar
 import { inventoryQuantity, scopedStockRows } from "@lumiere/erp-shared/replenishment-stock"
 import { getRowField } from "@lumiere/erp-shared/row-values"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
-import { normalizedTag } from "@lumiere/erp-workflows"
+import { isSaleOrderConfirmed, saleOrderState } from "@lumiere/erp-workflows"
 import { moduleHistoryTimestampMs } from "@lumiere/ui/lib/module-history-filter"
 import type { AvailabilityScope } from "./use-availability-source"
 
@@ -56,10 +56,12 @@ export function productPerformance(
       partial = true
       continue
     }
-    const state = normalizedTag(order.state)
-    if (["draft", "sent", "toapprove", "cancel", "cancelled"].includes(state)) continue
+    if (!isSaleOrderConfirmed(order)) {
+      if (!saleOrderState(order)) partial = true
+      continue
+    }
     const timestamp = moduleHistoryTimestampMs(getRowField(order, "dateOrder"), "UTC", "microseconds")
-    if (timestamp === null || (state !== "sale" && state !== "done")) {
+    if (timestamp === null) {
       partial = true
       continue
     }

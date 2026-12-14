@@ -64,6 +64,7 @@ import {
   verifyReviewReceipt,
   type ReviewDecision,
 } from "./import-review-uncertainty"
+import { ReviewVocabulary } from "./product-vocabulary-panel"
 import { ImportReviewEditor, ReviewRequestError } from "./import-review-editor"
 import { ImportReviewBulk } from "./import-review-bulk"
 import { ModuleBackfillAction } from "./module-backfill-action"
@@ -1285,6 +1286,14 @@ function ReviewWorkspace({
       >
         {editing && selected ? (
           <div className="min-w-0 @5xl/review:col-start-2 @5xl/review:row-start-1">
+            {selected.source.proposed.observation_kind === "historical_shop_sale" && (
+              <ReviewVocabulary
+                key={`${selected.id}:${selected.revision}:vocabulary`}
+                source={selected.source}
+                organizationId={organizationId}
+                companyId={companyId}
+              />
+            )}
             <ImportReviewEditor
               key={`${selected.id}:${selected.revision}`}
               item={selected}

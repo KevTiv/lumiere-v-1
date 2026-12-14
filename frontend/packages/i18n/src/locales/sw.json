@@ -1,4 +1,32 @@
 {
+  "productVocabulary": {
+    "history": "Historia ya msamiati",
+    "published": "Toleo la {{revision}} · Neno limechapishwa",
+    "revoked": "Toleo la {{revision}} · Neno limeondolewa",
+    "impact": "Mistari iliyokaguliwa kwa neno na bidhaa hii · {{reviews}}. Mistari ambayo haijahifadhiwa itakayoathiriwa na kuondoa neno · {{drafts}}.",
+    "older": "Onyesha mabadiliko ya awali",
+    "prepareRestore": "Rejesha kwenye kihariri",
+    "restoreDraft": "Unarejesha neno lililoondolewa katika toleo la {{revision}}. Kagua bidhaa na uandike sababu mpya kabla ya kuhifadhi. Ukaguzi wa zamani hautabadilika.",
+    "retryHistory": "Pakia historia tena",
+    "historyUnavailable": "Historia au takwimu za matumizi hazikuweza kuthibitishwa. Pakia tena msamiati ili uone mabadiliko.",
+    "title": "Msamiati",
+    "description": "Linganisha majina kamili ya bidhaa utakapoingiza mauzo ya dukani tena. Ukaguzi na mauzo ya awali hayatabadilika.",
+    "evidence": "Toleo la {{revision}} la msamiati limependekeza bidhaa #{{product}}.",
+    "remember": "Hifadhi kwa kampuni hii",
+    "scope": "Kampuni #{{company}} · Toleo la {{revision}} · Maneno {{used}}/100",
+    "term": "Jina kamili katika chanzo",
+    "product": "Bidhaa kwenye orodha",
+    "choose": "Chagua bidhaa inayotumika",
+    "reason": "Sababu ya mabadiliko",
+    "publish": "Hifadhi neno la kampuni",
+    "revoke": "Ondoa neno la kampuni",
+    "search": "Tafuta neno au bidhaa",
+    "saved": "Msamiati umesasishwa.",
+    "conflict": "Neno au bidhaa inakinzana na taarifa zilizopo. Kagua data ya sasa kabla ya kujaribu tena.",
+    "unverified": "Haikuwezekana kuthibitisha mabadiliko. Kagua msamiati wa sasa kabla ya kujaribu tena.",
+    "unavailable": "Msamiati au bidhaa za kampuni hazipatikani.",
+    "refresh": "Pakia msamiati upya"
+  },
   "farmOperations": {
     "settingTitle": "Shughuli za ufugaji",
     "checking": "Inakagua shughuli za ufugaji…",
@@ -37,6 +65,9 @@
     }
   },
   "aiChat": {
+    "workspace": {
+      "resize": "Badilisha upana wa msaidizi"
+    },
     "recovery": {
       "attachSource": "Ambatisha chanzo",
       "retryQuestion": "Uliza swali tena",
@@ -52,12 +83,88 @@
       "filesTitle": "Faili za kuingiza",
       "noFiles": "Hakuna faili za kuingiza zilizoongezwa."
     },
+    "history": {
+      "sort": "Panga mazungumzo",
+      "newest": "Ujumbe wa mwisho",
+      "created": "Tarehe ya kuanza",
+      "byModule": "Kwa moduli",
+      "byTitle": "Kichwa A–Z",
+      "general": "Jumla",
+      "pinned": "Yaliyobandikwa",
+      "pin": "Bandika {{title}} kwenye kifaa hiki",
+      "unpin": "Bandua {{title}}",
+      "pinLimit": "Unaweza kubandika hadi mazungumzo {{limit}} kwenye kifaa hiki.",
+      "title": "Historia",
+      "back": "Rudi kwenye gumzo",
+      "newChat": "Gumzo jipya",
+      "search": "Tafuta mazungumzo",
+      "status": "Hali ya mazungumzo",
+      "recent": "Ya hivi karibuni",
+      "archived": "Yaliyohifadhiwa",
+      "module": "Moduli",
+      "allModules": "Moduli zote",
+      "loading": "Inapakia mazungumzo…",
+      "loadMore": "Pakia mazungumzo zaidi",
+      "loadFailed": "Imeshindikana kupakia mazungumzo.",
+      "empty": "Hakuna mazungumzo yanayolingana.",
+      "untitled": "Mazungumzo yasiyo na kichwa"
+    },
     "followUp": {
       "using": "Inatumia: {{label}} kutoka swali lako la mwisho",
       "usingMore": "Inatumia: {{label}} na {{more}} zaidi kutoka swali lako la mwisho",
       "clear": "Acha kutumia",
       "clearLabel": "Acha kutumia rekodi za awali kwa swali langu linalofuata",
       "cleared": "Haitatumika tena"
+    },
+    "output": {
+      "format": "Muundo wa jibu",
+      "answer": "Jibu",
+      "document": "Hati",
+      "html": "Ripoti ya HTML",
+      "missing": "Jibu halina hati kamili katika muundo ulioomba. Jaribu tena au badilisha ombi.",
+      "downloadHtml": "Pakua HTML tuli",
+      "archive": "Hifadhi Markdown katika Hati",
+      "openFile": "Fungua faili iliyohifadhiwa",
+      "exportFailed": "Imeshindikana kutoa rasimu hii. Mabadiliko yako yamehifadhiwa.",
+      "refine": "Rekebisha",
+      "compare": "Linganisha matoleo",
+      "current": "Maandishi ya sasa",
+      "previous": "Toleo la awali",
+      "proposed": "Toleo lililopendekezwa",
+      "apply": "Tumia toleo hili",
+      "back": "Rudi kwenye maandishi yangu",
+      "undo": "Tendua marekebisho",
+      "tooLarge": "Fupisha ombi au rasimu ili msaidizi aweze kurekebisha maandishi yote."
+    },
+    "deck": {
+      "workflow": "Andaa mtiririko wa kazi",
+      "stock": "Akiba ndogo",
+      "stockDescription": "Soma hesabu ya bidhaa za kampuni hii. Ukaguzi huu hautumii modeli ya AI wala kubadilisha rekodi.",
+      "stockThreshold": "Kiasi sawa au chini ya",
+      "stockQuestion": "Tafuta bidhaa zenye vipande {{threshold}} au chini ya hivyo.",
+      "stockStandalone": "Endesha ukaguzi huu pekee. Ondoa ujuzi mwingine, maandishi na faili kwanza.",
+      "stockAccess": "Fungua kampuni unayoweza kusoma hesabu ya bidhaa zake.",
+      "stockContext": "Tumia msaidizi anayesimamiwa na uondoe rekodi, uingizaji na marejeleo ya mazungumzo uliyochagua.",
+      "stockDenied": "Ukaguzi wa bidhaa haukuweza kuthibitishwa. Kagua kampuni na ruhusa zako kabla ya kujaribu tena.",
+      "stockResult": "Bidhaa zenye vipande visivyozidi {{threshold}} · {{total}}",
+      "stockLimited": "Zinaonyeshwa bidhaa 10 za kwanza.",
+      "add": "Ongeza kwenye ujumbe",
+      "reference": "Taja mada ya ERP",
+      "search": "Tafuta ujuzi",
+      "close": "Funga ujuzi",
+      "new": "Mpya",
+      "personal": "Agizo binafsi",
+      "name": "Jina la ujuzi",
+      "instructions": "Msaidizi afanye nini?",
+      "storage": "Huhifadhiwa kwenye kivinjari hiki kwa kampuni hii. Maandishi uliyochagua hutumwa na ujumbe wako. Usiweke siri au vitambulisho vya rekodi.",
+      "storageError": "Kagua hifadhi ya kivinjari na kikomo cha ujuzi binafsi 32.",
+      "changed": "Ujuzi uliochaguliwa umebadilika au haupatikani. Uondoe na ukague chaguo zilizopo.",
+      "confirmDelete": "Thibitisha kufuta",
+      "cards": "Ujuzi",
+      "noMatches": "Hakuna ujuzi unaolingana. Jaribu jina jingine.",
+      "selected": "Ujuzi uliochaguliwa",
+      "remove": "Ondoa {{label}}",
+      "skills": "ujuzi"
     },
     "draft": {
       "applied": "Imetekelezwa",
@@ -147,6 +254,7 @@
     "coverageWorkflows": "Kagua uchapishaji na uondoaji wa matoleo ya mtiririko wa kazi na mabadiliko yaliyorekodiwa wakati wa utekelezaji."
   },
   "moduleRecords": {
+    "companyCatalogProductWording": "Istilahi ya kampuni · {{product}} · Toleo la {{revision}}",
     "shopSales": "Mauzo ya dukani",
     "saleDate": "Tarehe ya mauzo",
     "savedShopSale": "Mauzo ya duka yaliyohifadhiwa",
@@ -406,6 +514,68 @@
     "fit": "Onyesha mchoro mzima"
   },
   "workflows": {
+    "builder": {
+      "fromChat": "Andaa mtiririko wa kazi",
+      "choose": "Chagua…",
+      "path": "Njia",
+      "openBuilder": "Kagua katika kihariri",
+      "preview": {
+        "signal": "Anza mwenyewe kisha tumia ishara kwa kila hatua.",
+        "wait": "Anza mwenyewe, subiri mara moja kisha umalize.",
+        "state": "Hali ikilingana, mjulishe aliyeanzisha. Vinginevyo maliza."
+      },
+      "Action": "Mjulishe aliyeanzisha",
+      "title": "Kijenzi",
+      "Start": "Anza",
+      "Decision": "Uamuzi",
+      "Timer": "Subiri",
+      "End": "Mwisho",
+      "signal": "Njia ya mkono",
+      "wait": "Subiri kisha maliza",
+      "state": "Gawanya kwa hali",
+      "subject": "Aina ya rekodi",
+      "sale_order": "Agizo la mauzo",
+      "purchase_order": "Agizo la ununuzi",
+      "account_move": "Ingizo la jarida",
+      "account_payment": "Malipo",
+      "stock_picking": "Uhamisho wa bidhaa",
+      "add": "Tafuta hatua",
+      "layout": "Panga",
+      "fallback": "Vinginevyo",
+      "guard": "Hali inalingana na",
+      "connect": "Unganisha na…",
+      "disconnect": "Ondoa kiungo",
+      "delay": "Muda wa kusubiri kwa sekunde",
+      "open": "Fungua rasimu",
+      "save": "Hifadhi rasimu",
+      "review": "Jaribu na uhakiki",
+      "unsaved": "Rasimu haijahifadhiwa",
+      "saved": "Toleo {{revision}} limehifadhiwa",
+      "undo": "Tendua",
+      "redo": "Rudia",
+      "copy": "Nakili hatua",
+      "remove": "Ondoa hatua",
+      "up": "Sogeza juu",
+      "down": "Sogeza chini",
+      "discard": "Utupilie mbali mabadiliko ambayo hujahifadhi?",
+      "replace": "Tupa mabadiliko",
+      "signalHint": "Kila kiungo husubiri ishara. Uchapishaji ni hatua tofauti.",
+      "autoHint": "Hatua zinaendelea kiotomatiki baada ya kuanzisha mwenyewe. Hakiki kabla ya kuchapisha.",
+      "conflict": "Rasimu imebadilika. Fungua tena toleo jipya ili uendelee.",
+      "unavailable": "Toleo hili haliwezi kuhaririwa hapa. Liangalie katika Matoleo.",
+      "saveError": "Hatujaweza kuthibitisha rasimu. Mabadiliko yako bado yapo.",
+      "errors": {
+        "title": "Weka jina la mtiririko.",
+        "limit": "Tumia hadi hatua 64 na viungo 128.",
+        "step": "Taja kila hatua na uwe na mwanzo mmoja na angalau mwisho mmoja.",
+        "delay": "Weka muda wa sekunde 1 hadi siku 365.",
+        "connection": "Unganisha mbele tu. Mwanzo na muda wa kusubiri vina njia moja ya moja kwa moja.",
+        "signal": "Tumia ishara tofauti kwa kila njia inayotoka.",
+        "branch": "Acha njia moja tupu na utumie hali tofauti kwa njia nyingine.",
+        "missing": "Unganisha hatua hii kuanzia mwanzo hadi mwisho.",
+        "state": "Chagua msimbo halali wa hali."
+      }
+    },
     "diagram": {
       "title": "Mchoro",
       "label": "Mchoro wa toleo la mtiririko wa kazi",
@@ -428,6 +598,38 @@
       "conditionConfigured": "Limesanidiwa",
       "outdatedTrace": "Jaribio hili lilitumia toleo la awali. Fanya jaribio jipya kuona njia ya sasa."
     }
+  },
+  "workflowRun": {
+    "inspect": "Kagua maamuzi, stakabadhi na kazi zinazosubiri.",
+    "inspectDelivery": "Kagua ushahidi wa uwasilishaji kabla ya kuchukua hatua.",
+    "started": "Imeanza",
+    "ended": "Imemalizika",
+    "seconds": "Sekunde {{seconds}}",
+    "history": "Historia ya maamuzi",
+    "empty": "Hakuna maamuzi yanayopatikana kwa utekelezaji huu.",
+    "revision": "Toleo {{version}} · badiliko {{revision}}",
+    "receipt": "Stakabadhi imehifadhiwa katika tukio #{{id}}",
+    "denied": "Ruhusa imekataliwa",
+    "more": "Onyesha maamuzi ya awali",
+    "unavailable": "Baadhi ya maelezo hayapatikani.",
+    "loading": "Inapakia maelezo…",
+    "reason": "Sababu ya kughairi",
+    "uncertain": "Badiliko halijathibitishwa. Pakia tena na uhakiki hali yake kabla ya kujaribu tena.",
+    "back": "Rudi",
+    "confirm": "Thibitisha",
+    "timer": "Kipima muda #{{id}} · Utekelezaji #{{run}}",
+    "due": "Muda wa mwisho",
+    "fire": "Anzisha kipima muda",
+    "firePreview": "Anzisha kipima muda #{{id}} mara moja. Hatua inayofuata inaweza kuanza sasa.",
+    "cancelTimer": "Ghairi kipima muda",
+    "cancelTimerPreview": "Simamisha kipima muda #{{id}} pekee. Utekelezaji unaweza kuendelea kusubiri.",
+    "cancelRun": "Ghairi utekelezaji",
+    "cancelRunPreview": "Simamisha hatua hai za utekelezaji #{{id}}. Mabadiliko ya ERP na uwasilishaji uliokamilika vitabaki.",
+    "deliveryRef": "Utekelezaji #{{run}} · Uwasilishaji #{{id}} · Kazi #{{job}}",
+    "reconcile": "Uwasilishaji unahitaji kuhakikiwa",
+    "exhausted": "Majaribio yote ya uwasilishaji yameshindwa",
+    "verify": "Mtoa huduma anaweza kuwa amechakata hatua hii. Linganisha stakabadhi na kitambulisho cha uwasilishaji kabla ya kutuma tena.",
+    "checkProvider": "Kagua mtoa huduma na kazi iliyo foleni na msimamizi. Majaribio ya kiotomatiki yamesimama."
   },
   "common": {
     "continue": "Endelea",
@@ -575,6 +777,15 @@
       "fileLabel": "Faili ya CSV"
     },
     "importAssistant": {
+      "mappingChoice": {
+        "choose": "Chagua sehemu au ruka",
+        "required": "Tatua safu wima zilizoangaziwa kabla ya kuendelea.",
+        "ambiguous_alias": "Kichwa hiki kinalingana na sehemu kadhaa.",
+        "stale_target": "Sehemu iliyohifadhiwa haipatikani tena.",
+        "read_only_state": "Hali hii huwekwa na mtiririko wa kazi. Ruka safu wima hii.",
+        "duplicate_target": "Sehemu hii inaweza kutumiwa na safu wima moja pekee.",
+        "duplicate_header": "Ruka nakala zote au kipe kila safu wima kichwa cha kipekee kwenye faili."
+      },
       "description": "Pakia CSV, kagua ulinganishaji wa safu wima uliopendekezwa na AI, hakiki safu zilizobadilishwa, kisha ziingize katika ERP.",
       "stepUpload": "Pakia",
       "stepMap": "Linganisha safu wima",
@@ -1530,18 +1741,14 @@
         },
         "filters": {
           "state": {
-            "label": "Hali",
-            "options": {
-              "Draft": "Rasimu",
-              "Open": "Inaendelea",
-              "Close": "Imefungwa"
-            }
+            "label": "Hali"
           }
         },
         "states": {
           "Draft": "Rasimu",
-          "Open": "Inaendelea",
-          "Close": "Imefungwa"
+          "Running": "Inaendelea",
+          "Close": "Imefungwa",
+          "Removed": "Imeondolewa"
         },
         "actions": {
           "deleteSelected": "Futa zilizochaguliwa"
@@ -1716,13 +1923,7 @@
         },
         "filters": {
           "state": {
-            "label": "Hali",
-            "options": {
-              "Draft": "Rasimu",
-              "Running": "Inaendelea",
-              "Closed": "Imefungwa",
-              "Locked": "Imefungwa"
-            }
+            "label": "Hali"
           }
         },
         "states": {
@@ -1730,6 +1931,10 @@
           "Running": "Inaendelea",
           "Closed": "Imefungwa",
           "Locked": "Imefungwa"
+        },
+        "stateChoices": {
+          "Closed": "Mwaka wa fedha umefungwa",
+          "Locked": "Mabadiliko yamezuiwa"
         }
       },
       "accountPeriods": {
@@ -1744,12 +1949,7 @@
         },
         "filters": {
           "state": {
-            "label": "Hali",
-            "options": {
-              "Draft": "Rasimu",
-              "Open": "Wazi",
-              "Closed": "Imefungwa"
-            }
+            "label": "Hali"
           }
         },
         "states": {
@@ -1768,7 +1968,9 @@
       "operationalPaymentAccount": {
         "provider": "Mtoa huduma",
         "currency": "Sarafu",
-        "bank": "Benki"
+        "providers": {
+          "Bank": "Benki"
+        }
       },
       "operationalPaymentTransaction": {
         "customer": "Mteja",
@@ -2739,6 +2941,58 @@
     }
   },
   "purchasing": {
+    "checks": {
+      "title": "Ukaguzi wa bidhaa zinazoagizwa",
+      "allocations": "Mizigo katika mstari huu",
+      "remaining": "Kiasi ambacho hakijagawiwa",
+      "initialPort": "Tarehe ya kwanza bandarini",
+      "removeSplit": "Ondoa kwenye makadirio",
+      "overAllocated": "Jumla ya mizigo imezidi kiasi kilichobaki. Punguza kiasi au rekebisha nafasi iliyohifadhiwa.",
+      "note": "Ukaguzi wa mkono kwa saa za UTC. Matokeo hubaki ukurasa ukiwa wazi. Hakuna ukaguzi wa kiotomatiki au mabadiliko ya ERP.",
+      "fx": "Hatari ya sarafu",
+      "shipment": "Kuwasili kwa mzigo",
+      "source": "Jina la chanzo",
+      "published": "Sasisho la chanzo (UTC)",
+      "age": "Umri wa juu (saa)",
+      "baseline": "Kiwango cha rejea",
+      "rate": "Kiwango kipya",
+      "amount": "Kiasi kilichosalia",
+      "direction": "Mwelekeo",
+      "up": "Ongezeko",
+      "down": "Upungufu",
+      "either": "Pande zote",
+      "threshold": "Kizingiti",
+      "cooldownHours": "Muda wa chini (saa)",
+      "line": "Mstari wa agizo",
+      "booking": "Kontena au nafasi",
+      "vessel": "Meli (si lazima)",
+      "quantity": "Kiasi cha mzigo huu",
+      "promised": "Uwasilishaji uliopangwa (UTC)",
+      "eta": "Makadirio ya kuwasili",
+      "customs": "Forodha (saa)",
+      "inland": "Usafiri wa nchi kavu (saa)",
+      "cover": "Akiba itaisha lini (si lazima, UTC)",
+      "evaluate": "Kagua sasa",
+      "impact": "Badiliko la gharama",
+      "ready": "Makadirio ya kuwa tayari ghalani",
+      "delay": "Ucheleweshaji",
+      "shortage": "Hatari ya kuishiwa",
+      "crossed": "Kizingiti kimevukwa",
+      "ongoing": "Bado nje ya mipaka",
+      "clear": "Ndani ya mipaka",
+      "resolved": "Imetatuliwa na imewashwa tena",
+      "cooldown": "Kizingiti kimefikiwa kabla ya muda",
+      "scope": "Kagua agizo, kampuni na chanzo.",
+      "invalid": "Kagua thamani, tarehe na kiwango (hadi desimali sita).",
+      "stale": "Chanzo kimepitwa na wakati. Weka taarifa mpya.",
+      "duplicate": "Muda huu tayari umekaguliwa. Weka taarifa mpya.",
+      "older": "Sasisho jipya lipo tayari.",
+      "pair": "Kagua sarafu na mwelekeo wa kiwango.",
+      "vesselOnly": "Mahali pa meli hapathibitishi hali ya mzigo.",
+      "milestone": "Hatua ya bandarini",
+      "actual": "Kuwasili halisi",
+      "time": "Saa ya bandarini (UTC)"
+    },
     "relatedRecords": {
       "title": "Rekodi zinazohusiana",
       "requisition": "Makubaliano ya ununuzi",
@@ -2764,25 +3018,16 @@
       },
       "filters": {
         "state": {
-          "label": "Hali",
-          "options": {
-            "Draft": "Rasimu",
-            "Sent": "Imetumwa",
-            "ToApprove": "Inasubiri kuidhinishwa",
-            "Approved": "Oda ya ununuzi",
-            "Done": "Imekamilika",
-            "Cancelled": "Imeghairiwa"
-          }
+          "label": "Hali"
         }
       },
       "states": {
         "Draft": "Rasimu",
         "Sent": "Imetumwa",
         "ToApprove": "Inasubiri kuidhinishwa",
-        "Approved": "Oda ya ununuzi",
+        "Purchase": "Oda ya ununuzi",
         "Done": "Imekamilika",
-        "Cancelled": "Imeghairiwa",
-        "Purchase": "Oda ya ununuzi"
+        "Cancelled": "Imeghairiwa"
       },
       "fulfillment": {
         "standard": "Kawaida"
@@ -2838,15 +3083,7 @@
       },
       "filters": {
         "state": {
-          "label": "Hali",
-          "options": {
-            "Draft": "Rasimu",
-            "Sent": "Imetumwa",
-            "InProgress": "Inaendelea",
-            "Approved": "Imeidhinishwa",
-            "Cancelled": "Imeghairiwa",
-            "Closed": "Imefungwa"
-          }
+          "label": "Hali"
         }
       },
       "states": {
@@ -3318,15 +3555,7 @@
       },
       "filters": {
         "state": {
-          "label": "Hali",
-          "options": {
-            "Draft": "Rasimu",
-            "Sent": "Imetumwa",
-            "ToApprove": "Inasubiri kuidhinishwa",
-            "Sale": "Imethibitishwa",
-            "Done": "Imekamilika",
-            "Cancel": "Imeghairiwa"
-          }
+          "label": "Hali"
         }
       },
       "states": {
@@ -4373,15 +4602,7 @@
       },
       "filters": {
         "state": {
-          "label": "Hali",
-          "options": {
-            "Draft": "Rasimu",
-            "Submitted": "Imewasilishwa",
-            "Approved": "Imeidhinishwa",
-            "Posted": "Imepostiwa",
-            "Done": "Imekamilika",
-            "Refused": "Imekataliwa"
-          }
+          "label": "Hali"
         }
       },
       "states": {
@@ -4405,15 +4626,7 @@
       },
       "filters": {
         "state": {
-          "label": "Hali",
-          "options": {
-            "Draft": "Rasimu",
-            "Submitted": "Imewasilishwa",
-            "Approved": "Imeidhinishwa",
-            "Posted": "Imepostiwa",
-            "Done": "Imekamilika",
-            "Refused": "Imekataliwa"
-          }
+          "label": "Hali"
         }
       },
       "states": {
@@ -4843,6 +5056,39 @@
       "description": "Dhibiti akaunti yako na mipangilio ya mfumo"
     },
     "import": {
+      "vocabularyUnavailable": "Msamiati wa kampuni haupatikani. Kagua tena kabla ya kuingiza data.",
+      "duplicatesUnavailable": "Inasubiri rekodi ili kukagua nakala rudufu.",
+      "duplicatesPending": "Chagua hatua kwa kila nakala inayowezekana. Mistari iliyobaki {{total}}.",
+      "duplicatesChanged": "Rekodi zinazolingana zimebadilika. Zikague kabla ya kuingiza data.",
+      "duplicatesRetry": "Kagua tena",
+      "duplicateReview": "Kagua",
+      "duplicateRowAction": "Hatua ya mstari wa {{row}}",
+      "duplicateReason": {
+        "repeated_sku": "Msimbo wa bidhaa unajirudia kwenye faili hii",
+        "vocabulary": "Msamiati wa kampuni",
+        "sku": "SKU",
+        "barcode": "Msimbopau",
+        "email": "Barua pepe",
+        "external_ref": "Kumbukumbu ya nje",
+        "name_phone": "Jina na simu",
+        "name": "Jina pekee ndilo linalolingana",
+        "conflict": "Taarifa zinazokinzana",
+        "unverified": "Taarifa ambazo hazijathibitishwa",
+        "multiple": "Rekodi kadhaa zinaweza kulingana",
+        "missing_id": "Kitambulisho hakipo au si sahihi"
+      },
+      "duplicateField": {
+        "record": "Rekodi",
+        "organization": "Shirika",
+        "company": "Kampuni",
+        "name": "Jina",
+        "phone": "Simu",
+        "variant": "Aina ya bidhaa",
+        "variantId": "Kitambulisho cha aina",
+        "pack": "Ukubwa wa pakiti",
+        "cut": "Kipande",
+        "unit": "Kipimo"
+      },
       "file": "Faili ya CSV au Excel",
       "analyzing": "Inachanganua…",
       "preview": "Hakiki uingizaji",
@@ -5263,13 +5509,7 @@
       },
       "filters": {
         "state": {
-          "label": "Hali",
-          "options": {
-            "draft": "Rasimu",
-            "generated": "Imetengenezwa",
-            "exported": "Imehamishwa",
-            "archived": "Imehifadhiwa kwenye kumbukumbu"
-          }
+          "label": "Hali"
         }
       },
       "states": {
@@ -5664,6 +5904,46 @@
     "addBelowNamed": "Ongeza wijeti chini ya {{title}}"
   },
   "inventory": {
+    "countPlan": {
+      "automate": "Panga vikumbusho na hesabu za kurudiwa",
+      "policy": "Mhusika atapata kikumbusho kimoja kwenye programu kwa saa ya eneo iliyochaguliwa. Hesabu ikibaki wazi baada ya saa 24, utapata kikumbusho. Kuthibitisha hesabu kwenye daftari huunda rasimu inayofuata. Mabadiliko ya stoo yanahitaji ukaguzi kila wakati.",
+      "at": "Saa ya kikumbusho",
+      "zone": "Ukanda wa saa (IANA)",
+      "occurrences": "Hesabu kwa kundi, pamoja na ya kwanza (1–12)",
+      "requirements": "Chagua mtu, kipindi cha kila siku, wiki au mwezi, saa na ukanda wa saa unaofaa, na hesabu 1 hadi 12.",
+      "rotations": "Hesabu zilizopangwa",
+      "pause": "Sitisha",
+      "resume": "Endelea",
+      "localDate": "Tarehe ya hesabu ya kwanza (saa ya eneo)",
+      "location": "Bidhaa zote katika eneo moja",
+      "product": "Bidhaa zilizochaguliwa",
+      "category": "Makundi ya bidhaa",
+      "rotation": "Hesabu kwa zamu",
+      "manual": "Mara moja",
+      "daily": "Kila siku",
+      "weekly": "Kila wiki",
+      "monthly": "Kila mwezi",
+      "quarterly": "Kila miezi mitatu",
+      "yearly": "Kila mwaka",
+      "owner": "Mhusika au timu ya ubora",
+      "unassigned": "Haijapangiwa",
+      "due": "Tarehe ya kwanza ya kuhesabu (UTC)",
+      "capacity": "Bidhaa kwa kila eneo kwa siku (1–100)",
+      "window": "Kipindi cha kupanga kwa siku (1–31)",
+      "weekdays": "Jumatatu hadi Ijumaa pekee",
+      "preview": "Chagua tarehe, hadi maeneo 20 na bidhaa 500. Kila bidhaa huhesabiwa katika kila eneo. Hifadhi hadi rasimu 50. Hesabu za baadaye zinahitaji mpango mpya.",
+      "history": "Orodha kamili ya hesabu inahitajika ili kuona zamu.",
+      "coverage": "Rasimu {{count}} · {{blocked}} zinazoendelea · {{overflow}} zaidi ya uwezo · {{upcoming}} za baadaye",
+      "create": "Unda rasimu ({{count}})",
+      "saving": "Inahifadhi rasimu ({{count}} zimetumwa)…",
+      "saved": "Rasimu zilizothibitishwa · {{ids}}",
+      "interrupted": "Imesimama baada ya kutuma {{count}}. Kagua rasimu kabla ya kujaribu tena.",
+      "unverified": "Haikuwezekana kuthibitisha kila rasimu.",
+      "invalid": "Kagua tarehe, chaguo na viwango vya tofauti.",
+      "noOptions": "Hakuna rekodi zinazolingana",
+      "lot": "Fungu",
+      "addLine": "Ongeza mstari mwingine"
+    },
     "products": {
       "searchPlaceholder": "Jina au SKU",
       "unitLabel": "Kipimo"

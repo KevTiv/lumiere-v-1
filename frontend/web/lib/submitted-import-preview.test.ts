@@ -236,3 +236,16 @@ test("returning after a checkpoint submits only the newly corrected held row", (
     ),
   )
 })
+
+test("reviewed previews check the whole matrix and keep exact evidence aliases", () => {
+  const headers = ["name", "_source_file", "_source_row", "_source_sha256", "_review_item_id", "_review_revision", "_review_reason"]
+  const rows = Array.from({ length: 51 }, (_, i) => ["Work center", file, String(i + 1), hash, String(i + 1), "3", "Confirmed"])
+  rows[49][4] = "18446744073709551615"
+  rows[50][4] = "18446744073709551616"
+  const { preview } = previewSubmittedReview("mrp_workcenter", { headers, rows })
+  assert.deepEqual(preview.validation_errors.map(error => [error.row_index, error.field, error.requires_correction]), [
+    [50, "_review_item_id", true],
+  ])
+  rows[50][0] = "=1+1"
+  assert.throws(() => previewSubmittedReview("mrp_workcenter", { headers, rows }), /safety scan/)
+})

@@ -1,6 +1,22 @@
 use super::*;
 use anyhow::{ensure, Result};
 
+#[test]
+fn persisted_recipe_request_preserves_struct_field_order_and_utf8() {
+    let request = SaveBody {
+        company_id: 9,
+        request_id: "a".repeat(32),
+        source_request_id: "b".repeat(32),
+        key: "sales".into(),
+        name: "Café".into(),
+        expected_version: 2,
+    };
+    assert_eq!(
+        model::json_digest(&request).unwrap(),
+        "efef8af8d7e9e693c606f4a2cbd311487a91219a8f0c1ee5fdc1aef46c2f1b9c"
+    );
+}
+
 fn source() -> Source {
     Source {
         ordinal: 2,

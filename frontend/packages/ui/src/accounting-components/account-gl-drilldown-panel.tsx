@@ -24,8 +24,8 @@ import { useTranslation } from "@lumiere/i18n"
 import { useCurrencyFormat } from "../lib/currency-context"
 import { TablePager, usePagedRows } from "../components/table-pager"
 import { DatePicker } from "@/components/ui/date-picker"
-import { entityScalarText, formatEntityReference, formatTimestampLike } from "../lib/entity-row-values"
-import { accountingMoveState, accountingMoveType } from "./accounting-move-display"
+import { entityScalarText, formatEntityReference } from "../lib/entity-row-values"
+import { ledgerDate, accountingMoveState, accountingMoveType } from "./accounting-move-display"
 
 function lineAccountId(line: Record<string, unknown>): string {
   return String(line.accountId ?? line.account_id ?? "")
@@ -62,10 +62,6 @@ export function AccountGlDrilldownPanel({
 }: AccountGlDrilldownPanelProps) {
   const { t } = useTranslation()
   const currency = useCurrencyFormat()
-  const formatTimestamp = (value: unknown): string => {
-    const date = formatTimestampLike(value)
-    return date ? currency.date(date.getTime()) : "—"
-  }
   /** In the document's own currency when it names one, else the company's. */
   const formatCurrency = (value: number, currencyId?: unknown): string => currency.money(value, currencyId)
   const [dateFrom, setDateFrom] = useState("")
@@ -178,7 +174,7 @@ export function AccountGlDrilldownPanel({
                       const partnerId = line.partnerId ?? line.partner_id
                       return (
                         <TableRow key={String(line.id)} className="hover:bg-muted/50">
-                          <TableCell>{formatTimestamp(line.date)}</TableCell>
+                          <TableCell>{ledgerDate(line.date, currency.date)}</TableCell>
                           <TableCell className="min-w-28 whitespace-normal text-sm [overflow-wrap:anywhere]">{moveName}</TableCell>
                           <TableCell className="min-w-28 whitespace-normal text-sm text-muted-foreground [overflow-wrap:anywhere]">
                             {formatEntityReference(partnerId, { labels: partnerLabels })}
@@ -224,7 +220,7 @@ export function AccountGlDrilldownPanel({
               <ErpModalBody className="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <p className="text-muted-foreground">{t("accounting.journalEntries.date")}</p>
-                  <p className="font-medium">{formatTimestamp(selectedMove.date)}</p>
+                  <p className="font-medium">{ledgerDate(selectedMove.date, currency.date)}</p>
                 </div>
                 <div>
                   <p className="text-muted-foreground">{t("accounting.journalEntries.ref")}</p>

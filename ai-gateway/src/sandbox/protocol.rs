@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+pub(super) use crate::wire_decode::is_sha256_hex as is_hash;
+
 pub(super) const MAX_REQUEST_BYTES: usize = 2 * 1024 * 1024;
 pub(super) const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 const MAX_PROGRAM_BYTES: usize = 64 * 1024;
@@ -61,21 +63,11 @@ fn identifier(value: &str, max: usize) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn is_hash(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
 fn dataset_id(value: &str) -> Result<()> {
     ensure!(
-        value.strip_prefix("ds_").is_some_and(|suffix| {
-            suffix.len() == 32
-                && suffix
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        }),
+        value
+            .strip_prefix("ds_")
+            .is_some_and(|suffix| crate::wire_decode::lower_hex(suffix, 32)),
         "sandbox dataset handle is invalid"
     );
     Ok(())

@@ -9,15 +9,14 @@ const queries = vi.hoisted(() => ({
 }))
 vi.mock("@lumiere/i18n", () => ({ useTranslation: () => ({ t: (key: string, options?: Record<string, unknown>) =>
   String(options?.defaultValue ?? key).replace(/\{\{(\w+)\}\}/g, (_, name) => String(options?.[name] ?? "")) }) }))
-vi.mock("@lumiere/query-hooks/hooks/import-jobs", () => ({
+vi.mock("@lumiere/query-hooks/hooks/import-jobs", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@lumiere/query-hooks/hooks/import-jobs")>(),
   useImportJobs: () => queries.jobs,
   useImportJobErrors: () => queries.errors,
   useRollbackImportJob: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  canRollbackImportJob: () => false,
   canCleanupAbandonedAccountMoveImport: (job: Record<string, unknown>) =>
     job.table_name === "account_move",
   downloadImportJobErrorsCsv: vi.fn(),
-  errorsForJob: (rows: Record<string, unknown>[], job: Record<string, unknown>) => rows.filter((row) => String(row.job_id) === String(job.id)),
 }))
 
 afterEach(() => { cleanup(); vi.useRealTimers() })
@@ -49,6 +48,15 @@ describe("CSV import outcome history", () => {
     expect(screen.queryByText(/Other job error/)).toBeNull()
     expect(screen.getByText("common.importAssistant.jobImported:").parentElement?.textContent).toContain("2")
     expect(screen.getByText("common.importAssistant.jobErrors:").parentElement?.textContent).toContain("1")
+  })
+  it("keeps explicit zero counts when older field aliases disagree", () => {
+    queries.jobs.data = [
+      { id: 2, tableName: "hr_employee", status: "failed", importedRows: 0, imported_rows: 9, errorRows: 1 },
+    ]
+    render(<CsvImportHistory organizationId={1n} tableName="hr_employee" />)
+    chooseSelectValue(screen.getByRole("combobox"), "2")
+    expect(screen.getByText("common.importAssistant.jobImported:").parentElement?.textContent).toMatch(/: 0$/)
+    expect(screen.getByText("common.importAssistant.jobErrors:").parentElement?.textContent).toMatch(/: 1$/)
   })
   it("reports errors even with stale data and refreshes both queries", () => {
     queries.errors.isError = true

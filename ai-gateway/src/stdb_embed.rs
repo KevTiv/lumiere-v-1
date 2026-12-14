@@ -6,6 +6,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use stdb_client::StdbClient;
 
+use crate::wire_decode::row_string_with_alias as string_field;
+
 const EMBEDDING_QUEUE: &str = "embedding";
 const EMBEDDING_WORKER_NAME: &str = "ai-gateway-embedding-worker";
 
@@ -90,13 +92,6 @@ pub trait LumiereStdbExt {
         lease: &QueueLease,
         response_fingerprint: &str,
     ) -> anyhow::Result<()>;
-}
-
-fn string_field(row: &Value, camel: &str, snake: &str) -> Option<String> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(Value::as_str)
-        .map(str::to_string)
 }
 
 fn u64_field(row: &Value, camel: &str, snake: &str) -> Option<u64> {

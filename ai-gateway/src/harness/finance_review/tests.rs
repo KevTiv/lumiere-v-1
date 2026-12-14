@@ -27,6 +27,22 @@ fn review(key: FinanceReportKey, value: &Value) -> Result<FinanceReviewEvidence,
 }
 
 #[test]
+fn report_keys_match_the_owner_report_wire_format() {
+    for (key, tag) in [
+        (FinanceReportKey::Cash, "cash_mobile_money_v1"),
+        (FinanceReportKey::Receivables, "customer_balances_v1"),
+        (FinanceReportKey::Payables, "supplier_payables_v1"),
+    ] {
+        assert_eq!(key.as_str(), tag);
+        assert_eq!(serde_json::to_value(key).unwrap(), json!(tag));
+        assert_eq!(
+            serde_json::from_value::<FinanceReportKey>(json!(tag)).unwrap(),
+            key
+        );
+    }
+}
+
+#[test]
 fn all_three_owner_report_shapes_produce_cited_exact_money() {
     for key in [
         FinanceReportKey::Cash,

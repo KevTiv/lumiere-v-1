@@ -150,7 +150,7 @@ async fn prepare(
     body.validate()?;
     let context = scope(&state, &session, body.company_id).await?;
     let viewer = storage_scope(&context, body.company_id);
-    let request_hash = hash(&serde_json::to_vec(&body).map_err(ApiError::internal)?);
+    let request_hash = super::model::json_digest(&body)?;
     let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
     let (creator, _) = super::tasks::handoff::read_for(&pool, &context, viewer, &task).await?;
     let scoped = StorageScope {

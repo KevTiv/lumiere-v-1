@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isTimestampInRange, previousPeriodMs, timeRangeToMs } from "./dashboard-time-range"
+import { dashboardActivityRanges, isTimestampInRange, previousPeriodMs, timeRangeToMs } from "./dashboard-time-range"
 
 describe("dashboard history compatibility", () => {
   it("lets existing numeric filters cover all dates without comparing against an invented prior period", () => {
@@ -16,5 +16,28 @@ describe("dashboard history compatibility", () => {
     expect(new Date(range.startMs).toISOString()).toBe("1960-01-01T00:00:00.000Z")
     expect(new Date(range.endMs).toISOString()).toBe("2026-01-01T00:00:00.000Z")
     expect(isTimestampInRange(range.endMs, range.startMs, range.endMs)).toBe(false)
+  })
+})
+
+describe("dashboard activity comparisons", () => {
+  it("uses the last edit before creation and keeps the previous and current periods disjoint", () => {
+    const now = new Date("2026-10-31T23:59:59.999Z")
+    const { startMs, endMs, previousRange, inCurrentRange, inPreviousRange } = dashboardActivityRanges("today", now)
+    expect(previousRange?.endMs).toBe(startMs)
+    expect(inPreviousRange({ createDate: startMs - 1 })).toBe(true)
+    expect(inPreviousRange({ createDate: startMs })).toBe(false)
+    expect(inCurrentRange({ write_date: startMs, createDate: startMs - 1 })).toBe(true)
+    expect(inCurrentRange({ writeDate: startMs - 1, write_date: startMs, createDate: startMs })).toBe(false)
+    expect(inCurrentRange({ create_date: BigInt(startMs) * 1000n })).toBe(true)
+    expect(inCurrentRange({ create_date: String(endMs * 1000 - 1) })).toBe(true)
+    expect(inCurrentRange({ writeDate: endMs })).toBe(false)
+    expect(inCurrentRange({ writeDate: "bad", createDate: startMs })).toBe(false)
+  })
+
+  it("keeps all-time counts inclusive without inventing a previous comparison", () => {
+    const ranges = dashboardActivityRanges("all")
+    expect(ranges.inCurrentRange({})).toBe(true)
+    expect(ranges.inPreviousRange({ writeDate: 1 })).toBe(false)
+    expect(ranges.previousRange).toBeUndefined()
   })
 })

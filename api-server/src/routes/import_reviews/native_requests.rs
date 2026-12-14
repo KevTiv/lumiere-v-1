@@ -90,7 +90,7 @@ fn checked_batches(
     bindings: &[Value],
 ) -> Result<Vec<i64>, ApiError> {
     if !model::sha256(content_hash)
-        || !valid_request(request)
+        || !model::valid_request_id(request)
         || bindings.is_empty()
         || bindings.len() > 1000
     {
@@ -286,13 +286,6 @@ struct Attempt {
 
 const PAGE_SIZE: usize = 20;
 
-fn valid_request(value: &str) -> bool {
-    value.len() == 32
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
 const ATTEMPT_PAGE: &str = "WITH scoped AS NOT MATERIALIZED (
     SELECT native_request_id,entity,content_sha256,file_name,review_rows,created_at,COALESCE(submitted_by,actor_identity) AS submitter
     FROM lumiere_platform.import_task_native_request
@@ -311,7 +304,7 @@ pub(super) async fn list(
     task: &str,
     before: Option<&str>,
 ) -> Result<(Vec<Value>, Option<String>), ApiError> {
-    if before.is_some_and(|value| !valid_request(value)) {
+    if before.is_some_and(|value| !model::valid_request_id(value)) {
         return Err(ApiError::BadRequest("Invalid native receipt cursor".into()));
     }
     let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
@@ -395,7 +388,7 @@ pub(super) async fn row_results(
     request: &str,
     after: u64,
 ) -> Result<Value, ApiError> {
-    if !valid_request(request) || after > 1001 {
+    if !model::valid_request_id(request) || after > 1001 {
         return Err(ApiError::BadRequest(
             "Invalid native receipt row page".into(),
         ));

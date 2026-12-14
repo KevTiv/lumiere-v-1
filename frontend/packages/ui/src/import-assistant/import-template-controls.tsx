@@ -29,6 +29,7 @@ export type ImportTemplateControlsProps = {
   onSaveNameChange: (name: string) => void
   onSaveTemplate: () => void
   onDeleteTemplate: () => void
+  disableSave?: boolean
   isSaving?: boolean
   isDeleting?: boolean
   showLoad?: boolean
@@ -43,6 +44,7 @@ export function ImportTemplateControls({
   onSaveNameChange,
   onSaveTemplate,
   onDeleteTemplate,
+  disableSave = false,
   isSaving = false,
   isDeleting = false,
   showLoad = true,
@@ -113,7 +115,7 @@ export function ImportTemplateControls({
               variant="secondary"
               className="h-auto min-h-(--control-height) min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]"
               onClick={onSaveTemplate}
-              disabled={isSaving || !saveName.trim()}
+              disabled={disableSave || isSaving || !saveName.trim()}
             >
               <BookmarkPlus className="mr-2 h-4 w-4" />
               {isSaving

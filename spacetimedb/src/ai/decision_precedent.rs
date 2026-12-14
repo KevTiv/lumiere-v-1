@@ -26,12 +26,12 @@
 //! precedent by the ai-gateway ranking layer (invariant #3); this module's
 //! job is only to make that state durable and honest, not to rank it.
 
+use crate::ai::run_lifecycle::load_active_run;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::ai::decision_events::ai_intelligence_event;
 use crate::ai::decision_type_registry::ai_decision_type_definition;
 use crate::ai::run_review::ai_run_review;
-use crate::ai::skills::ai_agent_run;
 use crate::ai::spend::ai_provider_attempt;
 use crate::helpers::check_permission;
 
@@ -1130,30 +1130,6 @@ fn validate_pattern_metrics(
     }
     if metrics.proposed_expression_kind.trim().is_empty() {
         return Err("proposed_expression_kind is required".to_string());
-    }
-    Ok(())
-}
-
-fn load_active_run(
-    ctx: &ReducerContext,
-    organization_id: u64,
-    company_id: u64,
-    run_id: u64,
-) -> Result<(), String> {
-    let run = ctx
-        .db
-        .ai_agent_run()
-        .id()
-        .find(&run_id)
-        .ok_or("Run not found")?;
-    if run.organization_id != organization_id {
-        return Err("Run does not belong to this organization".to_string());
-    }
-    if run.company_id != company_id {
-        return Err("Run does not belong to this company".to_string());
-    }
-    if !matches!(run.status.as_str(), "running" | "pending") {
-        return Err("run is not active".to_string());
     }
     Ok(())
 }

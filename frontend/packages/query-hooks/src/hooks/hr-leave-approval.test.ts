@@ -23,7 +23,17 @@ test("normalises SATS enum shapes", () => {
   assert.equal(hrLeaveStateTag("Confirm"), "Confirm")
   assert.equal(hrLeaveStateTag({ tag: "ValidatedOne" }), "ValidatedOne")
   assert.equal(hrLeaveStateTag({ refused: [] }), "Refused")
+  assert.equal(hrLeaveStateTag({ validated_one: [] }), "ValidatedOne")
   assert.equal(hrLeaveStateTag(null), "")
+})
+
+test("ambiguous projections and display wording cannot approve or cancel a leave", () => {
+  for (const state of [{ tag: "Validated", Draft: [] }, { validated: [1] }, "Validé", "Validated!"]) {
+    const leave = { ...row(5n, 1n, 3n, state), numberOfDays: 2 }
+    assert.equal(hrLeaveStateTag(state), "")
+    assert.equal(resolveLeaveStateEffect([leave], 1n, 3n, 5n, APPROVED), null)
+    assert.equal(cancellableLeaveId(leave, 1n, 3n), undefined)
+  }
 })
 
 test("resolves the exact leave in an expected state", () => {

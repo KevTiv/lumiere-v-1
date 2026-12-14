@@ -17,25 +17,7 @@ pub const MAX_PREVIEW_BYTES: usize = 256 * 1024;
 pub const MAX_REVIEW_ITEMS: usize = 20;
 const MAX_SOURCE_ITEMS: usize = 1_000;
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
-pub enum FinanceReportKey {
-    #[serde(rename = "cash_mobile_money_v1")]
-    Cash,
-    #[serde(rename = "customer_balances_v1")]
-    Receivables,
-    #[serde(rename = "supplier_payables_v1")]
-    Payables,
-}
-
-impl FinanceReportKey {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Cash => "cash_mobile_money_v1",
-            Self::Receivables => "customer_balances_v1",
-            Self::Payables => "supplier_payables_v1",
-        }
-    }
-}
+pub use lumiere_finance_review_core::ReportKey as FinanceReportKey;
 
 /// Model-visible parameters. Tenant, company, actor and run are never parameters.
 #[derive(Clone, Debug, Deserialize, Serialize)]

@@ -1,4 +1,4 @@
-import { variantTag } from '@lumiere/erp-workflows';
+import { ticketState } from './pos-order-state';
 import { timestampToIso } from '@lumiere/erp-shared/timestamp-values';
 import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import { apiFetch } from '@lumiere/query-hooks/http';
@@ -134,7 +134,7 @@ export function resolvePosReceipt(rows: readonly PosReceiptRow[], input: Receipt
     !order ||
     matches.length !== 1 ||
     !parseStrictU64(order.id) ||
-    variantTag(order.state).toLowerCase() !== 'paid' ||
+    ticketState(order.state).id !== 'Paid' ||
     Number(order.amountPaid ?? order.amount_paid) !== input.amount ||
     Number(order.amountTotal ?? order.amount_total) !== input.total ||
     Number(order.amountReturn ?? order.amount_return) !== input.change

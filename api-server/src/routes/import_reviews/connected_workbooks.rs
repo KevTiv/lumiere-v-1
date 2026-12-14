@@ -94,11 +94,7 @@ fn digest(src: impl AsRef<[u8]>) -> String {
 }
 
 fn check_id(value: &str) -> Result<(), ApiError> {
-    if value.len() != 32
-        || !value
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    {
+    if !crate::wire_format::lower_hex(value, 32) {
         return Err(bad("Invalid Sales workbook identity"));
     }
     Ok(())

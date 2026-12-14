@@ -531,6 +531,10 @@ fn is_authored_column_addition(table: &str, line: &str) -> bool {
                 "company_country_pack",
                 "    \"pinned_pack_version\" TEXT NOT NULL"
             )
+            | (
+                "ai_chat_session",
+                "    \"last_message_micros\" BIGINT NOT NULL"
+            )
     )
 }
 
@@ -1281,6 +1285,19 @@ mod tests {
     }
 
     #[test]
+    fn chat_activity_migration_covers_only_the_non_nullable_microsecond_column() {
+        let column = "    \"last_message_micros\" BIGINT NOT NULL,";
+        assert!(is_authored_column_addition("ai_chat_session", column));
+        assert!(!is_authored_column_addition("ai_chat_message", column));
+        for other in ["BIGINT", "TEXT NOT NULL", "NUMERIC(20,0) NOT NULL"] {
+            assert!(!is_authored_column_addition(
+                "ai_chat_session",
+                &column.replace("BIGINT NOT NULL", other)
+            ));
+        }
+    }
+
+    #[test]
     fn country_pack_authored_columns_are_exactly_scoped() {
         for (table, definition) in [
             (
@@ -1516,7 +1533,7 @@ mod tests {
         );
         assert_eq!(
             (ledger.pending_version, ledger.pending_name.as_str()),
-            (51, "0051_durable_projection_delta")
+            (64, "0064_durable_projection_delta")
         );
     }
     #[test]

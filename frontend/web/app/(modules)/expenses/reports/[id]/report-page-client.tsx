@@ -43,7 +43,8 @@ import {
 } from '@lumiere/query-hooks/hooks/expenses';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
 import { accountMoveHref } from '@lumiere/erp-shared/record-links';
-import { expenseVariantTag, mapExpenseRow, mapExpenseSheetRow } from '@/lib/expense-state';
+import { expenseSheetState } from '@lumiere/erp-shared/state-registry';
+import { mapExpenseRow, mapExpenseSheetRow } from '@/lib/expense-state';
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
 import { useExpensesModuleSubscription } from '@/lib/module-subscription-hooks';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
@@ -159,7 +160,7 @@ function ExpenseReportPageLoaded({
   }
 
   const id = BigInt(sheetId);
-  const state = expenseVariantTag(sheet.state);
+  const state = expenseSheetState.id(sheet.state);
   const label = entityScalarText(sheet.name) ?? `#${sheetId}`;
   const status = expenseReportStatusBar(sheet, t);
   const moves = reportMoveIds(sheet);

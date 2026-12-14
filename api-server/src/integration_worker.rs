@@ -177,6 +177,7 @@ fn service_permits(service_name: &str, reducer: &str) -> bool {
                 | "worker_heartbeat"
                 | "register_queue_worker"
                 | "fire_workflow_timer"
+                | "dispatch_cycle_count_rotation"
                 | "record_workflow_outbox_result"
         ),
         crate::service_identity::EXPENSE_WORKER_SERVICE => {

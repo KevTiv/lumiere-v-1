@@ -5,11 +5,8 @@ use std::{
 };
 
 use axum::{
-    body::Body,
     extract::{DefaultBodyLimit, Query, State},
-    http::{header::CACHE_CONTROL, HeaderValue, Request},
-    middleware::{self, Next},
-    response::Response,
+    middleware,
     routing::get,
     Json, Router,
 };
@@ -38,15 +35,7 @@ pub(super) fn router() -> Router<Arc<AppState>> {
         )
         .route("/ai/harness/privacy-policy/effective", get(get_effective))
         .layer(DefaultBodyLimit::max(40_960))
-        .route_layer(middleware::from_fn(no_store))
-}
-
-async fn no_store(request: Request<Body>, next: Next) -> Response {
-    let mut response = next.run(request).await;
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
+        .route_layer(middleware::from_fn(crate::middleware::no_store))
 }
 
 #[derive(Serialize)]
