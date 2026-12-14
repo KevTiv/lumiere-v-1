@@ -4,6 +4,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { LeaveApprovalTimelinePanel } from "./hr-panels"
 import { readFileSync } from "node:fs"
+import { canCancelContract, canCancelPayslip, contractState, isPendingLeave, payslipState } from "./hr-states"
 import { headcountHistory, hrDateMs, leaveInHistory } from "./hr-history"
 
 const stamp = (date: string) => Date.parse(date) * 1000
@@ -85,4 +86,17 @@ test("cancelled and deleted leave do not add to usage", () => {
   assert.equal(leaveInHistory({ dateFrom, state: "Validated" }, period), true)
   assert.equal(leaveInHistory({ dateFrom, state: { tag: "Cancelled" } }, period), false)
   assert.equal(leaveInHistory({ dateFrom, state: "Validated", deleted_at: 4n }, period), false)
+})
+
+test("HR action and submission gates share the same wire states", () => {
+  assert.equal(isPendingLeave({ state: { validated_one: [] } }), true)
+  assert.equal(contractState({ State: { open: [] } }), "Open")
+  assert.equal(canCancelContract({ state: { tag: "New" } }), true)
+  assert.equal(payslipState({ state: { tag: "Draft" } }), "Draft")
+  assert.equal(canCancelPayslip({ state: { verify: [] } }), true)
+  for (const state of ["Unknown", "Done", "Cancelled", "Expired", { tag: "Draft", Done: [] }, { new: [1] }, null]) {
+    assert.equal(canCancelContract({ state }), false)
+    assert.equal(canCancelPayslip({ state }), false)
+    assert.equal(isPendingLeave({ state }), false)
+  }
 })

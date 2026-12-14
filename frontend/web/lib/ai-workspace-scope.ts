@@ -80,3 +80,16 @@ export function resolveAiWorkspaceScope(
     usesCurrentPage,
   }
 }
+
+/** The resolved, permission-filtered context determines a new thread's topic. */
+export function assistantThreadTopic(
+  scope: ReturnType<typeof resolveAiWorkspaceScope>,
+  currentModule: string | null | undefined,
+  currentTab: string | null | undefined,
+) {
+  return {
+    route: scope.pathname,
+    module: scope.usesCurrentPage ? currentModule ?? undefined : scope.pathname.split("/")[1] || undefined,
+    activeTab: scope.usesCurrentPage ? currentTab ?? undefined : undefined,
+  }
+}

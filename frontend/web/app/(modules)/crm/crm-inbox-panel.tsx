@@ -1,5 +1,6 @@
 "use client"
 
+import { contactIdentityKind, contactVerificationState, crmConversationChannel } from "@lumiere/erp-shared/state-registry"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { MessageCircleIcon, SendIcon } from "lucide-react"
@@ -55,19 +56,12 @@ function useInboxRows(resource: InboxResource, organizationId: number, companyId
   })
 }
 
-function channelTag(value: unknown): string {
-  if (value != null && typeof value === "object" && "tag" in value) {
-    return String((value as { tag: unknown }).tag)
-  }
-  return String(value ?? "")
-}
-
 function isPhoneIdentityUsable(row: Row, contactId: bigint): boolean {
   if (asId(row.contactId ?? row.contact_id) !== contactId) return false
   if (optionValue(row.archivedAt ?? row.archived_at) != null) return false
-  const kind = channelTag(row.kind)
-  const state = channelTag(row.verificationState ?? row.verification_state)
-  return (kind === "WhatsApp" || kind === "Primary") && state !== "OptedOut"
+  const kind = contactIdentityKind.id(row.kind)
+  const state = contactVerificationState.id(row.verificationState ?? row.verification_state)
+  return (kind === "WhatsApp" || kind === "Primary") && state !== undefined && state !== "OptedOut"
 }
 
 export interface CrmInboxPanelProps {
@@ -229,7 +223,7 @@ function ScopedCrmInboxPanel({ organizationId, companyId, contactId }: CrmInboxP
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <Badge variant="secondary">{channelTag(conversation.channel)}</Badge>
+              <Badge variant="secondary">{crmConversationChannel.id(conversation.channel) ?? "—"}</Badge>
               <Badge variant="outline">{String(conversation.status)}</Badge>
               <Button
                 type="button"

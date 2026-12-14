@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { assistantSurfaceNavigationKey, getAssistantCapability } from "@lumiere/query-hooks/assistant-actions"
 import { getProductSurface } from "@lumiere/ui/lib/product-surface-catalog"
-import { AI_WORKSPACE_SCOPES, aiWorkspaceScopesForProfile, resolveAiWorkspaceScope } from "./ai-workspace-scope"
+import { AI_WORKSPACE_SCOPES, aiWorkspaceScopesForProfile, assistantThreadTopic, resolveAiWorkspaceScope } from "./ai-workspace-scope"
 
 const selectedOrder = {
   entityType: "sale_order",
@@ -84,4 +84,20 @@ test("every Alpha module offered as context has typed navigation with the same r
       action: "read",
     })
   }
+})
+
+test("new history records use the selected authorized module without the old page tab", () => {
+  const scope = resolveAiWorkspaceScope("module:inventory", "/accounting", selectedOrder)
+  assert.deepEqual(assistantThreadTopic(scope, "accounting", "bills"), {
+    route: "/inventory", module: "inventory", activeTab: undefined,
+  })
+  const restricted = AI_WORKSPACE_SCOPES.filter(option => option.value !== "module:inventory")
+  const fallback = resolveAiWorkspaceScope("module:inventory", "/accounting", null, restricted)
+  assert.deepEqual(assistantThreadTopic(fallback, "accounting", "bills"), {
+    route: "/accounting", module: "accounting", activeTab: "bills",
+  })
+  const group = resolveAiWorkspaceScope("group:operations", "/accounting", null)
+  assert.deepEqual(assistantThreadTopic(group, "accounting", "bills"), {
+    route: "/", module: undefined, activeTab: undefined,
+  })
 })

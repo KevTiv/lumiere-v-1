@@ -1,4 +1,4 @@
-import { normalizedTag } from '@lumiere/erp-workflows';
+import { isPurchaseOrderSendable, isRequisitionApprovable, isRequisitionConvertible } from '@lumiere/erp-workflows';
 
 type Row = Record<string, unknown>;
 
@@ -15,7 +15,7 @@ function identityHex(value: unknown): string {
 
 /** An in-progress requisition must be decided by someone other than its requester. */
 export function requisitionCanApprove(requisition: Row, actorIdentity: unknown): boolean {
-  if (normalizedTag(requisition.state) !== 'inprogress') return false;
+  if (!isRequisitionApprovable(requisition)) return false;
   const requester = identityHex(requisition.userId ?? requisition.user_id);
   const actor = identityHex(actorIdentity);
   return requester !== '' && actor !== '' && requester !== actor;
@@ -23,7 +23,7 @@ export function requisitionCanApprove(requisition: Row, actorIdentity: unknown):
 
 /** `create_purchase_rfq` rejects a requisition that is not Approved. */
 export function requisitionCanCreateRfq(requisition: Row): boolean {
-  return normalizedTag(requisition.state) === 'approved';
+  return isRequisitionConvertible(requisition);
 }
 
 /**
@@ -34,5 +34,5 @@ export function purchaseOrderLineCanBeRemoved(line: Row, orders: readonly Row[])
   const orderId = line.orderId ?? line.order_id;
   if (orderId == null) return true;
   const order = orders.find((candidate) => String(candidate.id) === String(orderId));
-  return order == null || normalizedTag(order.state) === 'draft';
+  return order == null || isPurchaseOrderSendable(order);
 }

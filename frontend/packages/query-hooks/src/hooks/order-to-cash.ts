@@ -105,7 +105,7 @@ export function stateName(value: unknown): string {
   return ""
 }
 
-function inScope(row: OrderToCashProjection, scope: OrderToCashScope): boolean {
+export function inOrderScope(row: OrderToCashProjection, scope: OrderToCashScope): boolean {
   return (
     parseStrictU64(row.organizationId ?? row.organization_id) === scope.organizationId
     && parseStrictU64(row.companyId ?? row.company_id) === scope.companyId
@@ -145,7 +145,7 @@ export function reconciledPaymentHandoffs(
   let paymentNotice: OrderHandoffs["paymentNotice"]
   const seenPayments = new Set<bigint>()
   for (const payment of payments) {
-    if (!inScope(payment, scope)) continue
+    if (!inOrderScope(payment, scope)) continue
     const raw = payment.reconciledInvoiceIds ?? payment.reconciled_invoice_ids
     if (!Array.isArray(raw)) {
       paymentNotice = "relation_unavailable"
@@ -184,7 +184,7 @@ export function orderHandoffs(
   const deliveries: PickingHandoff[] = []
   for (const picking of pickings) {
     const id = parseStrictU64(picking.id)
-    if (id == null || !inScope(picking, scope)) continue
+    if (id == null || !inOrderScope(picking, scope)) continue
     if (parseStrictU64(picking.saleId ?? picking.sale_id) !== orderId) continue
     if (picking.isReturn === true || picking.is_return === true) continue
     const state = stateName(picking.state)
@@ -194,7 +194,7 @@ export function orderHandoffs(
   const invoices: InvoiceHandoff[] = []
   for (const move of moves) {
     const id = parseStrictU64(move.id)
-    if (id == null || !inScope(move, scope)) continue
+    if (id == null || !inOrderScope(move, scope)) continue
     if (parseStrictU64(move.saleOrderId ?? move.sale_order_id) !== orderId) continue
     if (stateName(move.moveType ?? move.move_type) !== "outinvoice") continue
     const state = stateName(move.state)
@@ -212,7 +212,7 @@ export function orderHandoffs(
   const linkedReturns: ReturnHandoff[] = []
   for (const returned of returns) {
     const id = parseStrictU64(returned.id)
-    if (id == null || !inScope(returned, scope)) continue
+    if (id == null || !inOrderScope(returned, scope)) continue
     if (parseStrictU64(returned.saleOrderId ?? returned.sale_order_id) !== orderId) continue
     const state = stateName(returned.state)
     if (state === "cancel" || state === "cancelled") continue
@@ -236,7 +236,7 @@ function partnerOnHold(
   if (partnerId == null) return false
   return holds.some(
     (hold) =>
-      inScope(hold, scope)
+      inOrderScope(hold, scope)
       && parseStrictU64(hold.partnerId ?? hold.partner_id) === partnerId
       && (hold.paymentHold === true || hold.payment_hold === true),
   )
@@ -259,7 +259,7 @@ export function orderToCashRows(
   const rows: OrderToCashRow[] = []
   for (const order of orders) {
     const orderId = parseStrictU64(order.id)
-    if (orderId == null || !inScope(order, scope)) continue
+    if (orderId == null || !inOrderScope(order, scope)) continue
     const state = stateName(order.state)
     if (state !== "sale" && state !== "done") continue
     const partnerId = parseStrictU64(order.partnerId ?? order.partner_id) ?? null

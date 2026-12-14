@@ -1,5 +1,6 @@
 "use client"
 
+import { ticketIsClosable, ticketIsReopenable } from "@/lib/helpdesk-display"
 import { useTranslation } from "@lumiere/i18n"
 import {
   Button,
@@ -38,8 +39,8 @@ export function HelpdeskTicketDialog({
   discussion,
 }: HelpdeskTicketDialogProps) {
   const { t } = useTranslation()
-  const canClose = stateTag !== "Closed" && stateTag !== "Cancelled"
-  const canReopen = stateTag === "Closed" || stateTag === "Cancelled"
+  const canClose = ticketIsClosable({ state: stateTag })
+  const canReopen = ticketIsReopenable({ state: stateTag })
 
   const HeaderIcon = LifeBuoy
 

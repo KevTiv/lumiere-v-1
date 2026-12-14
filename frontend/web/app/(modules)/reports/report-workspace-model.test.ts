@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { reportAccountingBasis, reportBasisKey, reportDisplayName, reportPeriod, reportWorkspaceHref, reportCanDownload, reportTag, scopedReports, selectedReport, vatReportColumns, vatReportDates } from "./report-workspace-model"
+import { reportAccountingBasis, reportBasisKey, reportDisplayName, reportPeriod, reportWorkspaceHref, reportCanDownload, reportCanChange, reportStateValue, reportTag, scopedReports, selectedReport, vatReportColumns, vatReportDates } from "./report-workspace-model"
 
 const report = { id: "9007199254740993", organizationId: "7", companyId: "8", state: { tag: "Generated" } }
 
@@ -94,4 +94,15 @@ test("VAT date ranges keep the final microsecond and exact locked period", () =>
   })
   const locked = { dateFrom: "2026-03-01T13:15:00.000032Z", dateTo: "2026-03-20T14:00:00.000056Z" }
   assert.deepEqual(vatReportDates("2026-03-01", "2026-03-31", locked), locked)
+})
+
+test("report filters remain lowercase and unknown states cannot trigger changes or downloads", () => {
+  assert.equal(reportStateValue({ Generated: [] }), "generated")
+  assert.equal(reportCanChange({ state: "generated" }), true)
+  assert.equal(reportCanChange({ state: { tag: "Archived" } }), false)
+  for (const state of ["Gen-erated", "Exporté", { exported: [1] }, { tag: "Generated", metadata: [] }, undefined]) {
+    assert.equal(reportStateValue(state), "")
+    assert.equal(reportCanDownload({ state }), false)
+    assert.equal(reportCanChange({ state }), false)
+  }
 })

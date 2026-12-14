@@ -3,6 +3,7 @@ use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::wire_decode::clean_json_response;
 use crate::{
     ai_agent::{
         enforce_chargeable_limits, ensure_allowed_action, ensure_model_allowed,
@@ -179,14 +180,6 @@ const ACTION_CATALOG: &[ActionCatalogEntry] = &[
         keywords: &["purchase", "rfq", "vendor", "buy"],
     },
 ];
-
-fn clean_json_response(text: &str) -> &str {
-    text.trim()
-        .trim_start_matches("```json")
-        .trim_start_matches("```")
-        .trim_end_matches("```")
-        .trim()
-}
 
 fn catalog_schema_json(entries: &[&ActionCatalogEntry]) -> String {
     let schema: Vec<Value> = entries

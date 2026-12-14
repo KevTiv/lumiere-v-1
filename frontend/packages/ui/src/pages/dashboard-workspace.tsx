@@ -11,6 +11,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "../co
 import { useTheme, type Density, type Theme } from "../components/theme-provider"
 import { readPreference, writePreference } from "../lib/theme-storage"
 import { cn } from "../lib/utils"
+import { AssistantDockResizer } from "./assistant-dock-resizer"
 import { HeaderTrailingProvider } from "./dashboard-header"
 import { CompanySwitcher } from "../settings/company-switcher"
 import { useRBAC } from "../lib/rbac-context"
@@ -21,6 +22,7 @@ import { Breadcrumb } from "../components/breadcrumb"
 /** Allows the sidebar to remain usable outside the application shell (e.g. previews). */
 export const DashboardWorkspaceContext = createContext(false)
 
+const ASSISTANT_WIDTH_KEY = "lumiere-assistant-width"
 const CONTENT_WIDTH_KEY = "lumiere-content-width"
 type ContentWidth = "centered" | "full"
 type WorkspaceTool = "assistant" | "notebook"
@@ -213,7 +215,8 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
   const [shortcutLabel, setShortcutLabel] = useState("⌘K")
   const shell = useRef<HTMLDivElement>(null)
   const [dockContainer, setDockContainer] = useState<HTMLDivElement | null>(null)
-  const [availableRem, setAvailableRem] = useState(0)
+  const [space, setSpace] = useState({ available: 0, root: 16, viewport: 0 })
+  const [preferredWidth, setPreferredWidth] = useState(0)
   const managesTools = typeof overlays === "function"
 
   const handleWidthChange = (next: ContentWidth) => {
@@ -236,19 +239,29 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
       const contentWidth = element.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight)
       // Reserve the gutters between the sidebar, workspace, and prospective dock.
       const panelGap = parseFloat(styles.columnGap) || 0
-      setAvailableRem((contentWidth - 2 * panelGap - 4) / rootSize)
+      setSpace({ available: contentWidth - 2 * panelGap - 4, root: rootSize, viewport: window.innerWidth })
     }
     measure()
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure)
     observer?.observe(element)
-    if (!observer) window.addEventListener("resize", measure)
+    window.addEventListener("resize", measure)
     return () => {
       observer?.disconnect()
-      if (!observer) window.removeEventListener("resize", measure)
+      window.removeEventListener("resize", measure)
     }
   }, [managesTools])
 
-  const canDock = (tool: WorkspaceTool) => availableRem >= WORKSPACE_MIN_REM + DOCK_MIN_REM[tool]
+  const room = Math.floor(space.available - WORKSPACE_MIN_REM * space.root)
+  const minWidth = Math.ceil(DOCK_MIN_REM.assistant * space.root)
+  const maxWidth = Math.min(room, Math.floor(space.viewport / 2))
+  const canDock = (tool: WorkspaceTool) => tool === "assistant" ? maxWidth >= minWidth : room >= DOCK_MIN_REM[tool] * space.root
+  const clampWidth = (value: number) => Math.max(minWidth, Math.min(maxWidth, Math.round(value)))
+  const assistantWidth = clampWidth(preferredWidth)
+  const resizeAssistant = (value: number, commit: boolean) => {
+    const next = clampWidth(value)
+    setPreferredWidth(next)
+    if (commit) writePreference(ASSISTANT_WIDTH_KEY, String(next))
+  }
   const docked = dockRequest && canDock(dockRequest) ? dockRequest : null
   const collapseNavigation = forceCollapsed || docked !== null
 
@@ -256,6 +269,8 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
     // SidebarProvider already owns the sidebar cookie; read the same preference.
     const persistedSidebar = document.cookie.split("; ").find((entry) => entry.startsWith("sidebar_state="))
     if (persistedSidebar) setSidebarOpen(persistedSidebar.split("=")[1] !== "false")
+    const assistant = Number(readPreference(ASSISTANT_WIDTH_KEY))
+    if (Number.isSafeInteger(assistant) && assistant > 0) setPreferredWidth(assistant)
     const persistedWidth = readPreference(CONTENT_WIDTH_KEY)
     if (persistedWidth === "centered" || persistedWidth === "full") setWidth(persistedWidth)
   }, [])
@@ -298,6 +313,9 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
               </div>
             </HeaderTrailingProvider>
           </SidebarInset>
+          {docked === "assistant" && maxWidth > minWidth ? (
+            <AssistantDockResizer min={minWidth} max={maxWidth} width={assistantWidth} onResize={resizeAssistant} />
+          ) : null}
         </div>
         {managesTools && <div
           ref={setDockContainer}
@@ -307,7 +325,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
             "min-h-0 min-w-0",
             docked ? "relative flex-none overflow-hidden bg-background md:rounded-2xl md:border md:border-border/70 md:shadow-sm" : "contents",
           )}
-          style={docked ? { width: `${DOCK_MIN_REM[docked]}rem` } : undefined}
+          style={docked ? { width: docked === "assistant" ? assistantWidth : `${DOCK_MIN_REM[docked]}rem` } : undefined}
         />}
         {typeof overlays === "function" ? overlays({ container: dockContainer, docked, canDock }) : overlays}
       </SidebarProvider>

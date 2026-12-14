@@ -21,6 +21,7 @@ use crate::error::ApiError;
 use crate::query_exec::{execute_authorized_resource_record, resolve_membership_company_id};
 use crate::session::{load_field_access_context, normalize_identity_hex_for_sql};
 use crate::trusted_context::TrustedOperationContext;
+use crate::wire_format::decimal_id;
 use actions::{has_sod_conflict, work_actions, ActionContext};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -269,16 +270,6 @@ pub(crate) struct WorkBoardPage {
     pub rows: Vec<Value>,
     pub next_cursor: Option<String>,
     pub command_evidence: Option<Value>,
-}
-
-fn decimal_id(value: &str) -> Option<u64> {
-    if value.is_empty()
-        || !value.bytes().all(|byte| byte.is_ascii_digit())
-        || (value.len() > 1 && value.starts_with('0'))
-    {
-        return None;
-    }
-    value.parse().ok()
 }
 
 fn cell<'a>(row: &'a Value, camel: &str, snake: &str) -> Option<&'a Value> {

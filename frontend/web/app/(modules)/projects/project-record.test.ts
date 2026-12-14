@@ -3,7 +3,11 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createInstance } from 'i18next';
-import { newProjectIntegrationIntentForm, queueProjectDeliveryForm } from '@lumiere/ui/lib/projects-form-configs';
+import { projectTaskState } from '@lumiere/erp-shared/state-registry';
+import { buildTaskStateCommand } from '@lumiere/query-hooks/hooks/task-state-command';
+import { TASK_BOARD_STATES } from '@lumiere/ui/lib/project-task-state';
+import { tasksTableConfig } from '@lumiere/ui/lib/projects-entity-configs';
+import { newProjectIntegrationIntentForm, queueProjectDeliveryForm, taskStateForm } from '@lumiere/ui/lib/projects-form-configs';
 
 import { companyReviewRows } from '../../../lib/company-review-queue';
 import { capacityPeriod } from './capacity-view';
@@ -182,6 +186,8 @@ test('edit-form defaults come from the project row', () => {
 });
 
 test('taskBoardState reads the state tag and defaults to InProgress', () => {
+  assert.equal(taskBoardState({ state: { changes_requested: [] } }), 'ChangesRequested');
+  assert.equal(taskBoardState({ state: { tag: 'Done', Cancelled: [] } }), 'InProgress');
   assert.equal(taskBoardState({ state: { tag: 'Done' } }), 'Done');
   assert.equal(taskBoardState({ state: 'ChangesRequested' }), 'ChangesRequested');
   assert.equal(taskBoardState({}), 'InProgress');
@@ -219,4 +225,24 @@ test('capacity recovery is available only with permission and cannot be submitte
   assert.match(ready, /Still booked/);
   assert.match(ready, /18.0h/);
   assert.match(panel(true, true), /disabled=""[^>]*>Refreshing/);
+});
+
+test('task form, board and filters share dispatchable IDs regardless of translated labels', async () => {
+  const t = await createInstance().init({
+    lng: 'nl',
+    resources: { nl: { translation: { projects: { tasks: { states: { Done: 'Gereed' } } } } } },
+  });
+  const field = taskStateForm(t).sections.flatMap((section) => section.fields).find((field) => field.name === 'state');
+  assert.ok(field?.type === 'select');
+  const { view } = tasksTableConfig(t);
+  assert.ok(view.mode === 'table');
+  assert.deepEqual(view.filters?.find(({ key }) => key === 'state')?.options, field.options);
+  assert.deepEqual(field.options.map(({ value }) => value), TASK_BOARD_STATES);
+  assert.deepEqual(new Set(TASK_BOARD_STATES), new Set(projectTaskState.ids));
+  assert.equal(field.options.find(({ value }) => value === 'Done')?.label, 'Gereed');
+  for (const { value } of field.options) {
+    assert.equal(taskBoardState({ state: value }), value);
+    assert.doesNotThrow(() => buildTaskStateCommand('42', value));
+  }
+  assert.throws(() => buildTaskStateCommand('42', 'Gereed'), /Invalid task state/);
 });

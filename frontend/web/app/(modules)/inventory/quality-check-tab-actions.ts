@@ -1,7 +1,8 @@
 'use client';
+import { recordIdFromForm, requiredFormId } from '@lumiere/erp-shared/u64';
 import { useTranslation } from '@lumiere/i18n';
 import { newQualityCheckForm, mergeSelectOptionsForFields } from '@lumiere/ui';
-import { formNumber, formText, useFormDialog } from '@lumiere/ui';
+import { formText, useFormDialog } from '@lumiere/ui';
 import type { EntityTableConfig, SelectField } from '@lumiere/ui';
 import { useWorkflowSurface } from '@/hooks/use-workflow-surface';
 import { useQualityCheckFailWorkflow } from '@lumiere/query-hooks/hooks/quality-check-fail-workflow';
@@ -247,7 +248,7 @@ export function useQualityCheckTabActions({
                       },
                     ],
                   });
-                  const deviceId = formNumber(values?.deviceId);
+                  const deviceId = recordIdFromForm(values?.deviceId);
                   if (deviceId == null) return;
                   await linkDeviceToQualityCheck.mutateAsync({
                     deviceId,
@@ -322,7 +323,7 @@ export function useQualityCheckTabActions({
                   });
                   if (!values) return;
                   await updateQualityAlertReason.mutateAsync({
-                    reasonId: Number(values.recordId),
+                    reasonId: requiredFormId(values.recordId),
                     params: { name: formText(values.name) ?? null },
                   });
                 },
@@ -351,7 +352,7 @@ export function useQualityCheckTabActions({
                   });
                   if (!values) return;
                   await deleteQualityAlertReason.mutateAsync(
-                    Number(values.recordId),
+                    requiredFormId(values.recordId),
                   );
                 },
               },
@@ -388,7 +389,7 @@ export function useQualityCheckTabActions({
                   });
                   if (!values) return;
                   await addMemberToQualityTeam.mutateAsync({
-                    teamId: Number(values.teamId),
+                    teamId: requiredFormId(values.teamId),
                     memberIdentityHex: String(values.member).trim(),
                   });
                 },
@@ -435,7 +436,7 @@ export function useQualityCheckTabActions({
                   const testType = formText(values.testType);
                   if (name == null && testType == null) return;
                   await updateQualityPoint.mutateAsync({
-                    pointId: Number(values.recordId),
+                    pointId: requiredFormId(values.recordId),
                     params: { name, testType },
                   });
                 },
@@ -484,7 +485,7 @@ export function useQualityCheckTabActions({
                   const email = formText(values.email);
                   if (name == null && email == null) return;
                   await updateQualityTeam.mutateAsync({
-                    teamId: Number(values.teamId),
+                    teamId: requiredFormId(values.teamId),
                     params: { name, email },
                   });
                 },
@@ -524,7 +525,7 @@ export function useQualityCheckTabActions({
                   });
                   if (!values) return;
                   await removeMemberFromQualityTeam.mutateAsync({
-                    teamId: Number(values.teamId),
+                    teamId: requiredFormId(values.teamId),
                     memberIdentityHex: String(values.member).trim(),
                   });
                 },

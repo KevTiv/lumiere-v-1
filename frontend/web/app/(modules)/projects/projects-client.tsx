@@ -54,6 +54,10 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { projectTaskState } from "@lumiere/erp-shared/state-registry"
+import { taskStateChanges } from "@lumiere/query-hooks/hooks/task-state-command"
+import { taskStateForm } from "@lumiere/ui/lib/projects-form-configs"
+import { taskStateBadges } from "@lumiere/ui/lib/project-task-state"
 import { getProjectFieldValue, projectHref } from "./project-record"
 import { useProjectsModuleSubscription } from "@/lib/module-subscription-hooks"
 import {
@@ -184,33 +188,6 @@ type LifecycleModalState =
   | { type: "changeOrder"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "subcontractorCost"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "integrationIntent" | "queueDelivery"; rows: EntityRow[]; form: FormConfig }
-
-const taskStateForm: FormConfig = {
-  id: "projects-update-task-state",
-  title: "Update Task State",
-  submitLabel: "Update state",
-  sections: [
-    {
-      id: "state",
-      fields: [
-        {
-          id: "state",
-          type: "select",
-          name: "state",
-          label: "State",
-          required: true,
-          width: "full",
-          options: [
-            { value: "normal", label: "Normal" },
-            { value: "blocked", label: "Blocked" },
-            { value: "done", label: "Done" },
-            { value: "cancelled", label: "Cancelled" },
-          ],
-        },
-      ],
-    },
-  ],
-}
 
 const rejectTimesheetsForm: FormConfig = {
   id: "projects-reject-timesheets",
@@ -1122,6 +1099,7 @@ function ProjectsClientLoaded({
         if (w.id === "proj-milestones-table") {
           const nowMs = Date.now()
           const fourteenDaysMs = nowMs + 14 * 86400000
+          const { badgeLabels } = taskStateBadges(t)
           const upcomingTasks = tasks
             .filter((tk) => {
               if (tk.isClosed) return false
@@ -1134,12 +1112,13 @@ function ProjectsClientLoaded({
               const deadlineMs = Number(tk.dateDeadline ?? 0) / 1000
               const dueStr = new Date(deadlineMs).toLocaleDateString("en", { month: "short", day: "numeric" })
               const proj = projects.find((p) => p.id === tk.projectId)
+              const state = projectTaskState.id(tk.state)
               return {
                 milestone: String(tk.name ?? ""),
                 project: String(proj?.name ?? "—"),
                 owner: "—",
                 due: dueStr,
-                status: String(tk.state ?? "Open"),
+                status: state ? badgeLabels[state] : "—",
               }
             })
           return { ...w, data: { ...(w.data as Record<string, unknown>), rows: upcomingTasks } }
@@ -1297,9 +1276,10 @@ function ProjectsClientLoaded({
                   label: "Update state",
                   requiresSelection: true,
                   selection: "multiple",
+                  isApplicable: (rows) => rows.every((row) => projectTaskState.id(row.state) !== undefined),
                   onClick: (rows) => {
                     setLifecycleError(null)
-                    setLifecycleModal({ type: "taskState", rows, form: taskStateForm })
+                    setLifecycleModal({ type: "taskState", rows, form: taskStateForm(t) })
                   },
                 },
                 {
@@ -1486,7 +1466,7 @@ function ProjectsClientLoaded({
   const data = useMemo(
     () => ({
       projects: projects as unknown as Record<string, unknown>[],
-      tasks: tasks as unknown as Record<string, unknown>[],
+      tasks: tasks.map((row) => ({ ...row, state: projectTaskState.id(row.state) })),
       timesheets: timesheets as unknown as Record<string, unknown>[],
       "rate-cards": rateCards as unknown as Record<string, unknown>[],
       resources: employees as unknown as Record<string, unknown>[],
@@ -1733,14 +1713,9 @@ function ProjectsClientLoaded({
             try {
               const ids = selectedIds(lifecycleModal.rows)
               if (lifecycleModal.type === "taskState") {
-                await Promise.all(
-                  ids.map((taskId) =>
-                    updateTaskState.mutateAsync({
-                      taskId,
-                      state: formData.state,
-                    }),
-                  ),
-                )
+                const changes = taskStateChanges(tasks, lifecycleModal.rows.map((row) => row.id), formData.state)
+                if (!changes) throw new Error(t("tasks.board.moveFailed"))
+                await Promise.all(changes.map((change) => updateTaskState.mutateAsync(change)))
               } else if (lifecycleModal.type === "taskParent") {
                 const parentRaw = formData.parentId
                 const parentId =

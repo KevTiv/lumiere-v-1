@@ -10,7 +10,13 @@ import type {
   ModuleConfigInput,
 } from "@lumiere/stdb/types"
 
-import { formValue as field, optionalBigIntU64, u64IdArrayFromForm, unwrapSome } from "./form-coercion"
+import {
+  finiteNumberFromForm as num,
+  formValue as field,
+  optionalBigIntU64,
+  u64IdArrayFromForm,
+  unwrapSome,
+} from "./form-coercion"
 import { parseStrictU64 } from "./u64"
 
 function requiredBigIntU64(v: unknown): bigint | null {
@@ -31,11 +37,6 @@ function requiredBigIntU64(v: unknown): bigint | null {
   const b = parseStrictU64(v)
   if (b === undefined) throw new RangeError("invalid required u64")
   return b
-}
-
-function num(v: unknown, fallback = 0): number {
-  const n = Number(v)
-  return Number.isFinite(n) ? n : fallback
 }
 
 const DEFAULT_MODULE_CONFIG: ModuleConfigInput = {

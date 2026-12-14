@@ -2,8 +2,8 @@
 use super::adapter::{
     dispatch_allowlisted, outbox_record_idempotency_key, run_external_adapter, OutboxPayload,
 };
-use super::timers::instance_revision;
-use super::{now_micros, u64_field, BATCH_SIZE, JOB_TYPE, QUEUE_NAME};
+use super::timers::{instance_revision, timestamp_value_micros};
+use super::{now_micros, BATCH_SIZE, JOB_TYPE, QUEUE_NAME};
 use crate::{integration_worker::ScheduledService, state::AppState};
 use serde::Deserialize;
 use serde_json::json;
@@ -18,6 +18,42 @@ pub(super) struct QueueJobRow {
     pub(super) revision: u64,
     pub(super) payload: String,
     pub(super) status: String,
+    #[serde(alias = "availableAt")]
+    pub(super) available_at: serde_json::Value,
+    #[serde(alias = "leaseExpiresAt")]
+    pub(super) lease_expires_at: Option<serde_json::Value>,
+    #[serde(alias = "attemptCount")]
+    pub(super) attempt_count: u32,
+    #[serde(alias = "maxAttempts")]
+    pub(super) max_attempts: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Delivery {
+    id: u64,
+    revision: u64,
+    company_id: u64,
+    instance_id: u64,
+    action_key: String,
+    status: String,
+    payload: String,
+    delivery_guarantee: String,
+}
+
+impl Delivery {
+    fn accepts(&self, job: &QueueJobRow, envelope: &OutboxPayload) -> bool {
+        self.status == "AwaitingDelivery"
+            && self.payload == job.payload
+            && self.company_id == envelope.company_id
+            && envelope.action_key.as_deref() == Some(self.action_key.as_str())
+            && envelope.outbox_id.is_none_or(|id| id == self.id)
+            && matches!(
+                self.delivery_guarantee.as_str(),
+                "ExternallyIdempotent" | "NonIdempotent"
+            )
+            && (self.delivery_guarantee != "NonIdempotent" || job.max_attempts == 1)
+    }
 }
 
 pub(super) async fn dispatch_external_jobs(
@@ -30,7 +66,7 @@ pub(super) async fn dispatch_external_jobs(
     let organization_id = service.organization_id();
     let rows = source_stdb
         .query_sql(&format!(
-            "SELECT id, organization_id, revision, payload, status FROM queue_job \
+            "SELECT id, organization_id, revision, payload, status, available_at, lease_expires_at, attempt_count, max_attempts FROM queue_job \
              WHERE organization_id = {organization_id} \
              AND queue_name = '{QUEUE_NAME}' AND job_type = '{JOB_TYPE}'"
         ))
@@ -46,7 +82,7 @@ pub(super) async fn dispatch_external_jobs(
         };
         jobs.push(job);
     }
-    for job in select_pending_jobs(jobs, organization_id) {
+    for job in select_pending_jobs(jobs, organization_id, now_micros()) {
         if shutting_down.load(Ordering::Relaxed) {
             break;
         }
@@ -71,12 +107,29 @@ pub(super) async fn dispatch_external_jobs(
             continue;
         }
 
+        // Never trust a queue envelope on its own. Only an authoritative,
+        // company-scoped outbox can grant an external action its association.
+        let delivery = resolve_delivery(source_stdb, &job, &preview).await?;
+        let Some(delivery) = delivery else {
+            continue;
+        };
+        let Ok(instance_revision) = instance_revision(
+            source_stdb,
+            organization_id,
+            delivery.company_id,
+            delivery.instance_id,
+        )
+        .await
+        else {
+            continue;
+        };
         let lease_token = fresh_lease_token(job.id, worker_id);
-        let lease_expires = now_micros()
-            + state
+        let lease_expires = now_micros().saturating_add(
+            state
                 .config
                 .workflow_worker_lease_ttl_secs
-                .saturating_mul(1_000_000);
+                .saturating_mul(1_000_000),
+        );
         if let Err(error) = service
             .call(
                 "claim_queue_job",
@@ -97,35 +150,27 @@ pub(super) async fn dispatch_external_jobs(
             continue;
         }
 
+        // A successful reclaim of an exhausted lease dead-letters the job.
+        // In particular a non-idempotent remote request must never be replayed.
+        if job.attempt_count >= job.max_attempts {
+            continue;
+        }
+        service.revalidate().await?;
         let mut payload = preview;
-        let outbox_id = match resolve_outbox_id(source_stdb, &payload, job.id).await {
-            Ok(id) => id,
+        let outbox_id = delivery.id;
+        payload.outbox_id = Some(outbox_id);
+        let adapter_result = run_external_adapter(state, &payload).await;
+        let (result_kind, fingerprint, error_summary) = match adapter_result {
+            Ok(fp) => ("Succeeded", Some(fp), None),
             Err(error) => {
-                tracing::error!(job_id = job.id, %error, "outbox id unresolved");
-                let _ = complete_failed(
-                    organization_id,
-                    service,
-                    job.id,
-                    worker_id,
-                    &lease_token,
-                    1,
-                    "outbox id unresolved",
-                )
-                .await;
-                continue;
+                let kind = if delivery.delivery_guarantee == "NonIdempotent" {
+                    "Ambiguous"
+                } else {
+                    "RetryableFailure"
+                };
+                (kind, None, Some(error.to_string()))
             }
         };
-        payload.outbox_id = Some(outbox_id);
-
-        let adapter_result = run_external_adapter(state, &payload).await;
-        let (result_kind, fingerprint, error_summary, outcome) = match adapter_result {
-            Ok(fp) => ("Succeeded", Some(fp), None, "Succeeded"),
-            Err(error) => ("RetryableFailure", None, Some(error.to_string()), "Failed"),
-        };
-
-        let instance_revision = instance_revision_for_outbox(source_stdb, outbox_id)
-            .await
-            .unwrap_or(1);
         let record_key = outbox_record_idempotency_key(&payload);
         if let Err(error) = service
             .call(
@@ -135,7 +180,7 @@ pub(super) async fn dispatch_external_jobs(
                     {
                         "companyId": payload.company_id,
                         "outboxId": outbox_id,
-                        "expectedOutboxRevision": 0,
+                        "expectedOutboxRevision": delivery.revision,
                         "expectedInstanceRevision": instance_revision,
                         "queueJobId": job.id,
                         "workerId": worker_id,
@@ -153,25 +198,6 @@ pub(super) async fn dispatch_external_jobs(
         {
             tracing::error!(job_id = job.id, %error, "record_workflow_outbox_result failed");
         }
-
-        let _ = service
-            .call(
-                "complete_queue_job",
-                json!([
-                    organization_id,
-                    job.id,
-                    {
-                        "expectedRevision": 1,
-                        "workerId": worker_id,
-                        "leaseToken": lease_token,
-                        "outcome": outcome,
-                        "errorSummary": error_summary,
-                        "responseFingerprint": fingerprint,
-                        "retryJitterMicros": 0,
-                    }
-                ]),
-            )
-            .await;
     }
     Ok(())
 }
@@ -179,77 +205,44 @@ pub(super) async fn dispatch_external_jobs(
 pub(super) fn select_pending_jobs(
     mut rows: Vec<QueueJobRow>,
     organization_id: u64,
+    now: u64,
 ) -> Vec<QueueJobRow> {
-    rows.retain(|row| row.organization_id == organization_id && row.status == "Pending");
+    rows.retain(|row| {
+        row.organization_id == organization_id
+            && match row.status.as_str() {
+                "Pending" => timestamp_value_micros(&row.available_at).is_some_and(|at| at <= now),
+                "Leased" => row
+                    .lease_expires_at
+                    .as_ref()
+                    .and_then(timestamp_value_micros)
+                    .is_some_and(|at| at <= now),
+                _ => false,
+            }
+    });
     rows.sort_by_key(|row| row.id);
     rows.truncate(BATCH_SIZE);
     rows
 }
 
-async fn complete_failed(
-    organization_id: u64,
-    service: &ScheduledService,
-    job_id: u64,
-    worker_id: u64,
-    lease_token: &str,
-    expected_revision: u64,
-    summary: &str,
-) -> anyhow::Result<()> {
-    service
-        .call(
-            "complete_queue_job",
-            json!([
-                organization_id,
-                job_id,
-                {
-                    "expectedRevision": expected_revision,
-                    "workerId": worker_id,
-                    "leaseToken": lease_token,
-                    "outcome": "Failed",
-                    "errorSummary": summary,
-                    "responseFingerprint": null,
-                    "retryJitterMicros": 0,
-                }
-            ]),
-        )
-        .await?;
-    Ok(())
-}
-
-async fn instance_revision_for_outbox(
+async fn resolve_delivery(
     client: &stdb_client::StdbClient,
-    outbox_id: u64,
-) -> anyhow::Result<u64> {
-    let rows = client
-        .query_sql(&format!(
-            "SELECT workflow_instance_id FROM workflow_outbox WHERE id = {outbox_id} LIMIT 1"
-        ))
-        .await?;
-    let instance_id = rows
+    job: &QueueJobRow,
+    envelope: &OutboxPayload,
+) -> anyhow::Result<Option<Delivery>> {
+    let rows = client.query_sql(&format!(
+        "SELECT id, revision, company_id, instance_id, action_key, status, payload, delivery_guarantee \
+         FROM workflow_outbox WHERE queue_job_id = {} AND organization_id = {} AND company_id = {} LIMIT 2",
+        job.id, job.organization_id, envelope.company_id
+    )).await?;
+    if rows.len() != 1 {
+        return Ok(None);
+    }
+    let delivery = rows
         .into_iter()
         .next()
-        .and_then(|row| u64_field(&row, "workflowInstanceId", "workflow_instance_id"))
-        .ok_or_else(|| anyhow::anyhow!("outbox {outbox_id} missing"))?;
-    instance_revision(client, instance_id).await
-}
-
-async fn resolve_outbox_id(
-    client: &stdb_client::StdbClient,
-    payload: &OutboxPayload,
-    queue_job_id: u64,
-) -> anyhow::Result<u64> {
-    if let Some(id) = payload.outbox_id {
-        return Ok(id);
-    }
-    let rows = client
-        .query_sql(&format!(
-            "SELECT id FROM workflow_outbox WHERE queue_job_id = {queue_job_id} LIMIT 1"
-        ))
-        .await?;
-    rows.into_iter()
-        .next()
-        .and_then(|row| u64_field(&row, "id", "id"))
-        .ok_or_else(|| anyhow::anyhow!("workflow_outbox missing for queue_job {queue_job_id}"))
+        .map(serde_json::from_value::<Delivery>)
+        .transpose()?;
+    Ok(delivery.filter(|row| row.accepts(job, envelope)))
 }
 
 fn fresh_lease_token(job_id: u64, worker_id: u64) -> String {
@@ -262,4 +255,49 @@ pub(super) fn fresh_lease_token_at(job_id: u64, worker_id: u64, now_micros: u64)
     hasher.update(worker_id.to_le_bytes());
     hasher.update(now_micros.to_le_bytes());
     format!("lease:{:x}", hasher.finalize())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_linked_awaiting_outbox_can_authorize_delivery() {
+        let payload =
+            json!({"company_id":7,"action_key":"notify","payload":{"record":73}}).to_string();
+        let envelope = serde_json::from_str::<OutboxPayload>(&payload).unwrap();
+        let mut job = QueueJobRow {
+            id: 1,
+            organization_id: 3,
+            revision: 4,
+            payload: payload.clone(),
+            status: "Pending".into(),
+            available_at: json!(0),
+            lease_expires_at: None,
+            attempt_count: 0,
+            max_attempts: 1,
+        };
+        let delivery = Delivery {
+            id: 9,
+            revision: 0,
+            company_id: 7,
+            instance_id: 34,
+            action_key: "notify".into(),
+            status: "AwaitingDelivery".into(),
+            payload,
+            delivery_guarantee: "NonIdempotent".into(),
+        };
+        assert!(delivery.accepts(&job, &envelope));
+        job.max_attempts = 2;
+        assert!(!delivery.accepts(&job, &envelope));
+        job.max_attempts = 1;
+        job.payload = "{}".into();
+        assert!(!delivery.accepts(&job, &envelope));
+        job.payload = delivery.payload.clone();
+        let cancelled = Delivery {
+            status: "Cancelled".into(),
+            ..delivery
+        };
+        assert!(!cancelled.accepts(&job, &envelope));
+    }
 }

@@ -12,13 +12,12 @@ use lumiere_auth_context::ACTOR_TOKEN_HEADER;
 use std::{sync::Arc, time::Duration};
 
 use axum::{
-    body::Body,
     extract::State,
     http::{
-        header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_DISPOSITION},
-        HeaderMap, HeaderValue, Request, StatusCode,
+        header::{CACHE_CONTROL, CONTENT_DISPOSITION},
+        HeaderMap, HeaderValue, StatusCode,
     },
-    middleware::{self, Next},
+    middleware,
     response::{IntoResponse, Response},
     routing::post,
     Json, Router,
@@ -27,9 +26,12 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::{
-    error::ApiError, query_exec::resolve_membership_company_id,
-    routes::ai_capabilities::resolve_effective_capability_grants, state::AppState,
-    trusted_context::TrustedOperationContext, web_session::OrgSession,
+    error::ApiError,
+    query_exec::resolve_membership_company_id,
+    routes::ai_capabilities::resolve_effective_capability_grants,
+    state::AppState,
+    trusted_context::TrustedOperationContext,
+    web_session::{presented_api_token, OrgSession},
 };
 
 const INSPECT_CAPABILITY: &str = "ai.evidence.inspect";
@@ -184,30 +186,6 @@ fn gateway_secret() -> Result<String, ApiError> {
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
         .ok_or_else(|| ApiError::Unavailable("Evidence inspection is unavailable".into()))
-}
-
-// OrgSession has verified this presented credential. The gateway calls the
-// API to recheck grants, so it must receive the API credential, not the
-// native SpacetimeDB token resolved inside the API's WorkOS binding.
-fn presented_api_token(
-    headers: &HeaderMap,
-    cookies: &tower_cookies::Cookies,
-) -> Result<String, ApiError> {
-    if let Some(value) = headers.get(AUTHORIZATION) {
-        return value
-            .to_str()
-            .ok()
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .map(str::trim)
-            .filter(|token| !token.is_empty())
-            .map(str::to_owned)
-            .ok_or(ApiError::Unauthorized);
-    }
-    cookies
-        .get("stdb_token")
-        .map(|cookie| cookie.value().trim().to_owned())
-        .filter(|token| !token.is_empty())
-        .ok_or(ApiError::Unauthorized)
 }
 
 async fn inspect_evidence(
@@ -438,14 +416,6 @@ async fn forward_evidence_read(
     Ok((status, headers, Json(payload)).into_response())
 }
 
-async fn no_store(request: Request<Body>, next: Next) -> Response {
-    let mut response = next.run(request).await;
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
-}
-
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/ai/evidence/inspect", post(inspect_evidence))
@@ -454,12 +424,13 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/ai/evidence/runs/history", post(run_history))
         .route("/ai/evidence/review-queue", post(review_queue))
         .route("/ai/evidence/rag-outcomes", post(rag_outcomes))
-        .route_layer(middleware::from_fn(no_store))
+        .route_layer(middleware::from_fn(crate::middleware::no_store))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::http::header::AUTHORIZATION;
 
     #[test]
     fn inspection_forwards_the_verified_api_credential_for_grant_readback() {

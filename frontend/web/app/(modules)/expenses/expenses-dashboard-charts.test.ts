@@ -35,6 +35,8 @@ test('spend by category uses the product name, else the line kind', () => {
       expense({ productId: 5n, totalAmount: 100, date: at(2026, 8, 3) }),
       expense({ lineKind: { tag: 'Mileage' }, totalAmount: 40 }),
       expense({ state: { tag: 'Draft' }, totalAmount: 999 }),
+      expense({ state: { tag: 'Approved', invalid: true } as HrExpense['state'], totalAmount: 900 }),
+      expense({ state: { tag: 'Approuvé' } as unknown as HrExpense['state'], totalAmount: 800 }),
     ],
     products,
     october,
@@ -70,6 +72,7 @@ test('approval backlog lists in-flight reports oldest first', () => {
   ] as unknown as HrExpenseSheet[];
   const rows = approvalBacklog(sheets, new Map([['7', 'Ada']]), new Map([['1', 'USD']]), now.getTime());
   assert.deepEqual(rows.map((row) => row.report), ['Dinner', 'Trip']);
+  assert.deepEqual(rows.map((row) => row.status), ['Submitted', 'Approved']);
   assert.deepEqual(rows[0]!.tabIds, ['all', 'awaiting-approval']);
   assert.equal(rows[0]!.ageDays, 17);
   assert.equal(rows[1]!.employee, 'Ada');

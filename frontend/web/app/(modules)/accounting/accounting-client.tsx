@@ -1,4 +1,5 @@
 "use client"
+import { accountAssetState, accountMoveState, accountMoveType, accountPaymentState } from "@lumiere/erp-shared/state-registry"
 import { buildManualInvoiceCatalog, manualInvoiceAccountChoices, manualInvoiceJournalChoices, manualInvoiceTaxChoices } from "./features/manual-invoice-catalog"
 import { journalImportReadinessAction, journalLineImportReadinessAction } from "./journal-import-readiness"
 import { useTaxDeadlineAdministration } from "./features/use-tax-deadline-administration"
@@ -164,6 +165,7 @@ import {
   toCreateFiscalYearParams,
   toUpdateFiscalYearParams,
   accountPeriodStateTag,
+  canEditAccountPeriod,
   accountPeriodRowToFormDefaults,
   toCreateAccountPeriodParams,
   toUpdateAccountPeriodParams,
@@ -189,7 +191,7 @@ import {
   toCreateAmortizationScheduleParamsFromForm,
 } from "@/lib/accounting-create-params"
 import type { ClearablePatch } from "@/lib/accounting-create-params"
-import { optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
+import { optionalBigIntU64, optionalTrimmedString as optionalText } from "@lumiere/erp-shared/form-coercion"
 import {
   ACCOUNT_MOVE_BUNDLE_COLUMNS,
   ACCOUNT_MOVE_IMPORT_BUNDLE,
@@ -417,7 +419,7 @@ import { toast } from "sonner"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 import { useWorkflowSurface } from "@/hooks/use-workflow-surface"
 import { useInvoiceToPaymentWorkflow } from "@lumiere/query-hooks/hooks/accounting/invoice-workflow"
-import { isPaymentRegistrable, variantTag } from "@lumiere/erp-workflows"
+import { canPresentFiscalYearAction, isPaymentRegistrable, variantTag } from "@lumiere/erp-workflows"
 import { withNone } from "./tax-setup-wire"
 import {
   ASSET_TYPES,
@@ -502,7 +504,7 @@ function copyAsRecords<T extends object>(rows: readonly T[]): Record<string, unk
 }
 
 function moveTypeTag(row: Record<string, unknown>): string {
-  return enumTag(row.moveType ?? row.move_type)
+  return accountMoveType.id(row.moveType ?? row.move_type) ?? ""
 }
 
 function paymentTermValueTag(
@@ -512,12 +514,6 @@ function paymentTermValueTag(
   if (s === "Percent") return { tag: "Percent" }
   if (s === "Fixed") return { tag: "Fixed" }
   return { tag: "Balance" }
-}
-
-function moveStateStr(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
 }
 
 /** SpacetimeDB timestamp JSON → milliseconds since epoch. */
@@ -534,12 +530,6 @@ function dateInputToStdbTimestamp(value: unknown, fallback = new Date()) {
     if (!Number.isNaN(d.getTime())) return stbTimestampFromDate(d)
   }
   return stbTimestampFromDate(fallback)
-}
-
-function optionalText(value: unknown): string | undefined {
-  if (value == null) return undefined
-  const text = String(value).trim()
-  return text === "" ? undefined : text
 }
 
 function toUpdateBudgetParams(
@@ -570,24 +560,6 @@ function toUpdateBudgetLineParams(
     dateTo: formData.dateTo ? dateInputToStdbTimestamp(formData.dateTo) : undefined,
     metadata: formData.metadata == null ? undefined : optionalText(formData.metadata) ?? null,
   }
-}
-
-function budgetStateStr(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
-
-function assetStateTag(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
-
-function paymentStateTag(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
 }
 
 function paymentTermIsActive(row: Record<string, unknown>): boolean {
@@ -1680,7 +1652,7 @@ function AccountingClientReady({
 
   const draftMoveSelectOptions = useMemo(() => {
     const drafts = (allMoves as Record<string, unknown>[]).filter(
-      (m) => moveStateStr(m) === "Draft",
+      (m) => accountMoveState.id(m.state) === "Draft",
     )
     if (drafts.length === 0) {
       return [{ value: "", label: t("accounting.forms.addAccountMoveLine.fields.noDraftMoves"), disabled: true }]
@@ -1763,7 +1735,7 @@ function AccountingClientReady({
 
   const postedPaymentMoveSelectOptions = useMemo(() => {
     const posted = (allMoves as Record<string, unknown>[]).filter(
-      (m) => moveStateStr(m) === "Posted" && moveTypeTag(m) === "Entry",
+      (m) => accountMoveState.id(m.state) === "Posted" && moveTypeTag(m) === "Entry",
     )
     const fromApi = accountMoveRowsToSelectOptions(posted)
     if (fromApi.length > 0) return fromApi
@@ -1780,7 +1752,7 @@ function AccountingClientReady({
     const open = (allMoves as Record<string, unknown>[]).filter((m) => {
       const mt = moveTypeTag(m)
       if (mt !== "OutInvoice" && mt !== "InInvoice") return false
-      if (moveStateStr(m) !== "Posted") return false
+      if (accountMoveState.id(m.state) !== "Posted") return false
       return Number(m.amountResidual ?? 0) > 0.001
     })
     const fromApi = accountMoveRowsToSelectOptions(open)
@@ -2489,11 +2461,11 @@ function AccountingClientReady({
             label: t("accounting.entities.fiscalYears.actions.openSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => fiscalYearStateTag(row as Record<string, unknown>) === "Draft"),
+            isApplicable: (rows) => rows.some((row) => canPresentFiscalYearAction(row, "open")),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fiscalYears.actions.openSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (fiscalYearStateTag(r as Record<string, unknown>) === "Draft") {
+                if (canPresentFiscalYearAction(r, "open")) {
                   await openFiscalYear.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -2504,11 +2476,11 @@ function AccountingClientReady({
             label: t("accounting.entities.fiscalYears.actions.closeSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => fiscalYearStateTag(row as Record<string, unknown>) === "Running"),
+            isApplicable: (rows) => rows.some((row) => canPresentFiscalYearAction(row, "close")),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fiscalYears.actions.closeSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (fiscalYearStateTag(r as Record<string, unknown>) === "Running") {
+                if (canPresentFiscalYearAction(r, "close")) {
                   await closeFiscalYear.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -2520,11 +2492,11 @@ function AccountingClientReady({
             requiresSelection: true,
             selection: "multiple",
             variant: "destructive",
-            isApplicable: (rows) => rows.some((row) => fiscalYearStateTag(row as Record<string, unknown>) === "Draft"),
+            isApplicable: (rows) => rows.some((row) => canPresentFiscalYearAction(row, "delete")),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fiscalYears.actions.deleteSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (fiscalYearStateTag(r as Record<string, unknown>) === "Draft") {
+                if (canPresentFiscalYearAction(r, "delete")) {
                   await deleteFiscalYear.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -2925,11 +2897,11 @@ function AccountingClientReady({
             label: t("accounting.entities.accountPeriods.actions.openSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => accountPeriodStateTag(row as Record<string, unknown>) === "Draft"),
+            isApplicable: (rows) => rows.some((row) => accountPeriodStateTag(row) === "Draft"),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.accountPeriods.actions.openSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (accountPeriodStateTag(r as Record<string, unknown>) === "Draft") {
+                if (accountPeriodStateTag(r) === "Draft") {
                   await openAccountPeriod.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -2962,11 +2934,11 @@ function AccountingClientReady({
             label: t("accounting.entities.accountPeriods.actions.closeSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => accountPeriodStateTag(row as Record<string, unknown>) === "Open"),
+            isApplicable: (rows) => rows.some((row) => accountPeriodStateTag(row) === "Open"),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.accountPeriods.actions.closeSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (accountPeriodStateTag(r as Record<string, unknown>) === "Open") {
+                if (accountPeriodStateTag(r) === "Open") {
                   await closeAccountPeriod.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -2978,11 +2950,11 @@ function AccountingClientReady({
             requiresSelection: true,
             selection: "multiple",
             variant: "destructive",
-            isApplicable: (rows) => rows.some((row) => accountPeriodStateTag(row as Record<string, unknown>) !== "Closed"),
+            isApplicable: (rows) => rows.some((row) => canEditAccountPeriod(row)),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.accountPeriods.actions.deleteSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (accountPeriodStateTag(r as Record<string, unknown>) !== "Closed") {
+                if (canEditAccountPeriod(r)) {
                   await deleteAccountPeriod.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -3254,11 +3226,11 @@ function AccountingClientReady({
             label: t("accounting.entities.fixedAssets.actions.confirmSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => assetStateTag(row as Record<string, unknown>) === "Draft"),
+            isApplicable: (rows) => rows.some((row) => accountAssetState.id(row.state) === "Draft"),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.confirmSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (assetStateTag(r as Record<string, unknown>) === "Draft") {
+                if (accountAssetState.id(r.state) === "Draft") {
                   await confirmAccountAsset.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -3269,11 +3241,11 @@ function AccountingClientReady({
             label: t("accounting.entities.fixedAssets.actions.closeSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => assetStateTag(row as Record<string, unknown>) === "Running"),
+            isApplicable: (rows) => rows.some((row) => accountAssetState.id(row.state) === "Running"),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.closeSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (assetStateTag(r as Record<string, unknown>) === "Running") {
+                if (accountAssetState.id(r.state) === "Running") {
                   await closeAccountAsset.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -3288,12 +3260,12 @@ function AccountingClientReady({
               rows.length > 0 &&
               rows.every(
                 (row) =>
-                  assetStateTag(row as EntityRow) === "Running",
+                  accountAssetState.id(row.state) === "Running",
               ),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.computeDepreciation") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (assetStateTag(r as EntityRow) === "Running") {
+                if (accountAssetState.id(r.state) === "Running") {
                   await computeDepreciationBoard.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -3308,13 +3280,13 @@ function AccountingClientReady({
             isApplicable: (rows) =>
               rows.length > 0 &&
               rows.every((row) => {
-                const state = assetStateTag(row as EntityRow)
+                const state = accountAssetState.id(row.state)
                 return state === "Running" || state === "Close"
               }),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.disposeSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                const state = assetStateTag(r as EntityRow)
+                const state = accountAssetState.id(r.state)
                 if (state === "Running" || state === "Close") {
                   await disposeAccountAsset.mutateAsync({
                     assetId: BigInt(String(r.id)),
@@ -3330,11 +3302,11 @@ function AccountingClientReady({
             requiresSelection: true,
             selection: "multiple",
             variant: "destructive",
-            isApplicable: (rows) => rows.some((row) => assetStateTag(row as Record<string, unknown>) === "Draft"),
+            isApplicable: (rows) => rows.some((row) => accountAssetState.id(row.state) === "Draft"),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.deleteSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (assetStateTag(r as Record<string, unknown>) === "Draft") {
+                if (accountAssetState.id(r.state) === "Draft") {
                   await deleteAccountAsset.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -3391,13 +3363,13 @@ function AccountingClientReady({
             selection: "multiple",
             variant: "destructive",
             isApplicable: (rows) => rows.some((row) => {
-              const st = paymentStateTag(row as Record<string, unknown>)
+              const st = accountPaymentState.id(row.state)
               return st === "NotPaid" || st === "Paid"
             }),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.payments.actions.cancelSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                const st = paymentStateTag(r as Record<string, unknown>)
+                const st = accountPaymentState.id(r.state)
                 if (st === "NotPaid" || st === "Paid") {
                   await cancelAccountPayment.mutateAsync(BigInt(String((r as Record<string, unknown>).id)))
                 }
@@ -3822,7 +3794,7 @@ function AccountingClientReady({
   const postDraft = useCallback(
     (move: unknown) => {
       const row = move as Record<string, unknown>
-      if (!row.id) return
+      if (!row.id || accountMoveState.id(row.state) !== "Draft") return
       const id = row.id as string | number | bigint
       const mt = moveTypeTag(row)
       if (isInvoiceLikeMoveType(mt)) {
@@ -5625,7 +5597,7 @@ function AccountingClientReady({
       "analytic-lines": analyticLines,
       "analytic-distribution": analyticDistribution,
       "reconciliation-widgets": reconciliationWidgets,
-      "fixed-assets": fixedAssets,
+      "fixed-assets": fixedAssets.map((asset) => ({ ...asset, state: accountAssetState.id(asset.state) })),
       "fiscal-years": fiscalYearsDisplay,
       "account-periods": accountPeriodsDisplay,
       "intercompany-rules": intercompanyRules,
@@ -5678,11 +5650,9 @@ function AccountingClientReady({
     else if (tabId === "analytic-distribution") setAnalyticDistEdit(row)
     else if (tabId === "reconciliation-widgets") setReconciliationWidgetEdit(row)
     else if (tabId === "fiscal-years") {
-      const st = fiscalYearStateTag(row)
-      if (st === "Draft" || st === "Running") setFiscalYearEdit(row)
+      if (canPresentFiscalYearAction(row, "edit")) setFiscalYearEdit(row)
     } else if (tabId === "account-periods") {
-      const st = accountPeriodStateTag(row)
-      if (st === "Draft" || st === "Open") setAccountPeriodEdit(row)
+      if (canEditAccountPeriod(row)) setAccountPeriodEdit(row)
     } else if (tabId === "payment-term-lines") {
       setPaymentTermLineEdit(row)
     } else if (tabId === "account-journals") {
@@ -6075,7 +6045,7 @@ function AccountingClientReady({
         onCreateCreditNote={
           selectedInvoice &&
             moveTypeTag(selectedInvoice as Record<string, unknown>) === "OutInvoice" &&
-            moveStateStr(selectedInvoice as Record<string, unknown>) === "Posted"
+            accountMoveState.id(selectedInvoice.state) === "Posted"
             ? () => {
               setCreditNoteSource(selectedInvoice)
               setSelectedInvoice(null)
@@ -6085,7 +6055,7 @@ function AccountingClientReady({
         onDownloadPdf={selectedInvoice ? () => void handleInvoiceDownloadPdf() : undefined}
         onArchivePdf={selectedInvoice ? () => void handleInvoiceArchivePdf() : undefined}
         onSendEmail={selectedInvoice && ["OutInvoice", "OutRefund"].includes(selectedInvoiceMoveType)
-          && enumTag(selectedInvoice.state) === "Posted"
+          && accountMoveState.id(selectedInvoice.state) === "Posted"
           && checkPermission("mail_template", "read").allowed && checkPermission("mail_template", "write").allowed
           ? handleInvoiceSendEmail : undefined}
         onRecalculateTotals={

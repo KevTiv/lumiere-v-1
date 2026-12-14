@@ -13,7 +13,7 @@ export interface LineAmounts {
 
 type LineRow = Record<string, unknown>
 
-function figure(row: LineRow, ...keys: string[]): number {
+export function lineNumber(row: LineRow, ...keys: string[]): number {
   for (const key of keys) {
     const value = Number(row[key])
     if (row[key] != null && Number.isFinite(value)) return value
@@ -32,14 +32,14 @@ export function roundMoney(value: number): number {
  * is decided on the server; a line with no saved subtotal has no known rate and so no tax.
  */
 export function lineAmounts(row: LineRow, edit?: LineEdit): LineAmounts {
-  const savedSubtotal = figure(row, "priceSubtotal", "price_subtotal")
-  const savedTax = figure(row, "priceTax", "price_tax")
+  const savedSubtotal = lineNumber(row, "priceSubtotal", "price_subtotal")
+  const savedTax = lineNumber(row, "priceTax", "price_tax")
   if (!edit || (edit.quantity == null && edit.priceUnit == null && edit.discount == null)) {
     return { subtotal: savedSubtotal, tax: savedTax, total: savedSubtotal + savedTax }
   }
-  const quantity = edit.quantity ?? figure(row, "productUomQty", "product_uom_qty")
-  const priceUnit = edit.priceUnit ?? figure(row, "priceUnit", "price_unit")
-  const discount = edit.discount ?? figure(row, "discount")
+  const quantity = edit.quantity ?? lineNumber(row, "productUomQty", "product_uom_qty")
+  const priceUnit = edit.priceUnit ?? lineNumber(row, "priceUnit", "price_unit")
+  const discount = edit.discount ?? lineNumber(row, "discount")
   const subtotal = roundMoney(quantity * priceUnit * (1 - discount / 100))
   const rate = savedSubtotal > 0 ? savedTax / savedSubtotal : 0
   const tax = roundMoney(subtotal * rate)

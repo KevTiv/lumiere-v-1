@@ -1,5 +1,6 @@
 "use client"
 
+import { identityToHex as identityHex } from "../lib/identity-label"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
@@ -46,16 +47,6 @@ import {
 import { DatePicker } from "@/components/ui/date-picker"
 
 const FOLLOW_SUBTYPES = ["comment", "note"] as const
-
-function identityHex(v: unknown): string {
-  if (v == null) return ""
-  if (typeof v === "string") return v.toLowerCase()
-  if (typeof v === "object" && v !== null && "toHex" in v) {
-    const th = (v as { toHex: () => { toString: () => string } }).toHex
-    if (typeof th === "function") return th.call(v).toString().toLowerCase()
-  }
-  return String(v).toLowerCase()
-}
 
 function messageTypeLabel(v: unknown): string {
   const s = String(v ?? "").toLowerCase()

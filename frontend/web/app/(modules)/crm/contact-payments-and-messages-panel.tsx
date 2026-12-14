@@ -1,5 +1,6 @@
 "use client"
 
+import { messageBatchStatus, operationalMessageChannel, operationalMessageStatus, paymentDirection, paymentTransactionStatus } from "@lumiere/erp-shared/state-registry"
 import { useMemo } from "react"
 import { ArrowLeftRightIcon, CircleDollarSignIcon, MessageSquareMoreIcon } from "lucide-react"
 
@@ -54,12 +55,6 @@ function totalsLabel(rows: readonly Row[], keys: readonly string[], format: Curr
   const labels = [...totals].map(([code, amount]) => moneyLabel(amount, code, format, unavailable))
   if (incomplete) labels.push(unavailable)
   return labels.join(" · ")
-}
-
-function enumName(value: unknown): string {
-  return value != null && typeof value === "object" && "tag" in value
-    ? String((value as { tag: unknown }).tag)
-    : String(value ?? "")
 }
 
 function timestamp(value: unknown): number {
@@ -151,11 +146,11 @@ export function ContactPaymentsAndMessagesPanel({ organizationId, contactId }: {
             const id = String(transaction.id)
             const allocations = reconciliationsByTransaction.get(id) ?? []
             const transactionFees = feesByTransaction.get(id) ?? []
-            const status = enumName(transaction.status)
+            const status = paymentTransactionStatus.id(transaction.status) ?? ""
             return <div key={id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3">
               <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-center gap-2"><p className="min-w-0 font-medium">{String(scalar(transaction.externalReference) ?? t("crm.paymentHistory.payment", { id }))}</p><Badge variant={statusVariant(status)}>{status || t("crm.paymentHistory.statusUnavailable")}</Badge></div>
-                <p className="mt-1 text-sm text-muted-foreground tabular-nums">{enumName(transaction.direction)} · {moneyLabel(numeric(transaction.settlementAmount), format.codeFor(transaction.currencyId), format, unavailable)} · {formatTimestamp(transaction.occurredAt, i18n.language)}</p>
+                <p className="mt-1 text-sm text-muted-foreground tabular-nums">{paymentDirection.id(transaction.direction) ?? unavailable} · {moneyLabel(numeric(transaction.settlementAmount), format.codeFor(transaction.currencyId), format, unavailable)} · {formatTimestamp(transaction.occurredAt, i18n.language)}</p>
                 {allocations.length > 0 ? <p className="mt-1 text-xs text-muted-foreground tabular-nums">{t("crm.paymentHistory.allocated", { count: allocations.length, amount: totalsLabel(allocations, ["allocatedAmount"], format, unavailable) })}</p> : <p className="mt-1 text-xs text-muted-foreground">{t("crm.paymentHistory.unmatched")}</p>}
                 {transactionFees.length > 0 ? <p className="mt-1 text-xs text-muted-foreground tabular-nums">{t("crm.paymentHistory.fees", { count: transactionFees.length, amount: totalsLabel(transactionFees, ["amount", "taxAmount"], format, unavailable) })}</p> : null}
               </div>
@@ -177,12 +172,12 @@ export function ContactPaymentsAndMessagesPanel({ organizationId, contactId }: {
           {messageState.status === "loading" ? <p role="status">{t("common.loading")}</p> : null}
           {messageState.status === "ready" ? messageRows.length > 0 ? messageRows.map((message) => {
             const batch = batchById.get(String(message.messageBatchId))
-            const status = enumName(message.status)
-            const batchStatus = enumName(batch?.status) || t("crm.paymentHistory.approvalUnavailable")
+            const status = operationalMessageStatus.id(message.status) ?? ""
+            const batchStatus = messageBatchStatus.id(batch?.status) ?? t("crm.paymentHistory.approvalUnavailable")
             return <div key={String(message.id)} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3">
               <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-center gap-2"><p className="min-w-0 font-medium">{String(scalar(message.renderedSubject) ?? message.subjectModel ?? t("crm.paymentHistory.message"))}</p><Badge variant={statusVariant(status)}>{status || t("crm.paymentHistory.statusUnavailable")}</Badge></div>
-                <p className="mt-1 text-sm text-muted-foreground">{enumName(message.channel)} · {t("crm.paymentHistory.batch", { id: String(message.messageBatchId), status: batchStatus })}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{operationalMessageChannel.id(message.channel) ?? unavailable} · {t("crm.paymentHistory.batch", { id: String(message.messageBatchId), status: batchStatus })}</p>
                 <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{String(message.renderedBody ?? "")}</p>
               </div>
               <p className="text-xs text-muted-foreground">{formatTimestamp(message.sentAt ?? message.createdAt, i18n.language)}</p>

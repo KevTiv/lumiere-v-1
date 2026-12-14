@@ -1,17 +1,12 @@
 //! Read back one actor-owned simulation of the selected workflow revision.
 
-use super::{allowed_company_ids, row_optional_company_allowed, row_u64};
+use super::{allowed_company_ids, row_optional_company_allowed, row_u64, WorkflowReadback};
 use crate::{error::ApiError, trusted_context::TrustedOperationContext};
 use serde_json::{json, Value};
 use stdb_auth::identity_sql_literal;
 use stdb_client::StdbClient;
 
 const MAX_TRACE_STEPS: u64 = 4096;
-
-pub(crate) struct WorkflowSimulationReadback {
-    pub company_id: Option<u64>,
-    pub response: Value,
-}
 
 fn simulation_key(raw: Option<&str>) -> Result<&str, ApiError> {
     raw.filter(|key| {
@@ -35,7 +30,7 @@ pub(crate) async fn read_workflow_simulation_trace(
     workflow_version_id: Option<u64>,
     expected_revision: Option<u64>,
     raw_simulation_key: Option<&str>,
-) -> Result<WorkflowSimulationReadback, ApiError> {
+) -> Result<WorkflowReadback, ApiError> {
     let version = workflow_version_id
         .filter(|id| *id > 0)
         .ok_or_else(|| ApiError::BadRequest("A workflow version is required".into()))?;
@@ -113,7 +108,7 @@ pub(crate) async fn read_workflow_simulation_trace(
         }
     }
 
-    Ok(WorkflowSimulationReadback {
+    Ok(WorkflowReadback {
         company_id: row_u64(result, "companyId"),
         response: json!({
             "workflowVersionId": version.to_string(),

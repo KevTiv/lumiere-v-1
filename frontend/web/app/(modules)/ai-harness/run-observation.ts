@@ -1,4 +1,4 @@
-import type { JsonObject } from '@lumiere/api-client/json-object'
+import { record } from "./harness-values"
 
 export interface RunObservationView {
   runId: number
@@ -47,12 +47,6 @@ const MAX_STEPS = 200
 function visibleIds(value: unknown): number[] {
   if (!Array.isArray(value)) return []
   return [...new Set(value.slice(0, MAX_STEPS).filter((id): id is number => positiveInteger(id) !== null))]
-}
-
-function record(value: unknown): JsonObject | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as JsonObject
-    : null
 }
 
 function positiveInteger(value: unknown): number | null {

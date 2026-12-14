@@ -34,6 +34,47 @@ pub struct ColumnMapping {
     pub required: bool,
 }
 
+/// Field IDs are scoped to this result's target entity. The original source
+/// header stays available even when two columns have the same spelling.
+#[derive(Debug, Serialize)]
+pub struct MappingChoice {
+    pub source_column: String,
+    pub column_index: usize,
+    pub reason: ChoiceReason,
+    pub candidate_fields: Vec<&'static str>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChoiceReason {
+    AmbiguousAlias,
+    StaleTarget,
+    ReadOnlyState,
+    DuplicateTarget,
+    DuplicateHeader,
+}
+
+impl MappingChoice {
+    fn message(&self) -> String {
+        match self.reason {
+            ChoiceReason::AmbiguousAlias => format!(
+                "Choose one matching field from {}.",
+                self.candidate_fields.join(", ")
+            ),
+            ChoiceReason::StaleTarget => {
+                "Choose a supported field to replace the saved mapping.".into()
+            }
+            ChoiceReason::ReadOnlyState => SALE_ORDER_STATE_READ_ONLY.into(),
+            ChoiceReason::DuplicateTarget => {
+                "Only one source column can supply each target field.".into()
+            }
+            ChoiceReason::DuplicateHeader => {
+                "Rename duplicate source columns or explicitly skip them.".into()
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MetadataMappingSuggestion {
     pub source_column: String,
@@ -78,6 +119,7 @@ pub struct ImportBundleHint {
 
 #[derive(Debug, Serialize)]
 pub struct ImportAnalyzeResponse {
+    pub mapping_choices: Vec<MappingChoice>,
     pub target_entity: String,
     pub mappings: Vec<ColumnMapping>,
     pub unmapped_source_columns: Vec<String>,
@@ -110,6 +152,7 @@ pub struct ImportPreviewError {
 
 #[derive(Debug, Serialize)]
 pub struct ImportPreviewResponse {
+    pub mapping_choices: Vec<MappingChoice>,
     pub target_entity: String,
     pub rows: Vec<Map<String, Value>>,
     pub validation_errors: Vec<ImportPreviewError>,
@@ -435,39 +478,145 @@ fn normalize_name(value: &str) -> String {
         .collect()
 }
 
-fn infer_mapping_for_header<'a>(
-    header: &str,
-    specs: &'a [FieldSpec],
-    prior: Option<&str>,
-) -> Result<Option<(&'a FieldSpec, f32)>, String> {
-    if let Some(target) = prior {
-        return match specs.iter().find(|spec| spec.name == target) {
-            Some(spec) => Ok(Some((spec, 0.95))),
-            None => Err("Choose a supported field to replace the saved mapping.".into()),
-        };
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MappingMode {
+    Suggest,
+    Preview,
+}
+
+enum ColumnDecision<'a> {
+    Mapped(&'a FieldSpec, f32),
+    Metadata(&'a str),
+    Choice(ChoiceReason, Vec<&'static str>),
+    Skipped,
+    Unmapped,
+}
+
+impl<'a> ColumnDecision<'a> {
+    fn target(&self) -> Option<&'a str> {
+        match self {
+            Self::Mapped(spec, _) => Some(spec.name),
+            Self::Metadata(key) => Some(key),
+            _ => None,
+        }
     }
+}
+
+fn infer_mapping_for_header<'a>(header: &str, specs: &'a [FieldSpec]) -> ColumnDecision<'a> {
     let normalized = normalize_name(header);
     if let Some(spec) = specs
         .iter()
         .find(|spec| normalize_name(spec.name) == normalized)
     {
-        return Ok(Some((spec, 0.92)));
+        return ColumnDecision::Mapped(spec, 0.92);
     }
     let candidates: Vec<_> = specs
         .iter()
         .filter(|spec| spec.aliases.contains(&normalized.as_str()))
         .collect();
     match candidates.as_slice() {
-        [] => Ok(None),
-        [spec] => Ok(Some((spec, 0.82))),
-        _ => Err(format!(
-            "Choose one matching field from {}.",
-            candidates
-                .iter()
-                .map(|spec| spec.name)
-                .collect::<Vec<_>>()
-                .join(", ")
-        )),
+        [] => ColumnDecision::Unmapped,
+        [spec] => ColumnDecision::Mapped(spec, 0.82),
+        _ => ColumnDecision::Choice(
+            ChoiceReason::AmbiguousAlias,
+            candidates.iter().map(|spec| spec.name).collect(),
+        ),
+    }
+}
+
+/// A preview must never fill unselected fields by inference. A deliberately
+/// skipped column stays skipped, including when a saved template is reused.
+fn resolve_columns<'a>(
+    headers: &[String],
+    specs: &'a [FieldSpec],
+    supplied: &'a Map<String, Value>,
+    sales: bool,
+    mode: MappingMode,
+) -> Vec<ColumnDecision<'a>> {
+    let mut seen = HashSet::new();
+    let repeated: HashSet<_> = headers
+        .iter()
+        .filter(|header| !seen.insert(header.as_str()))
+        .collect();
+    let mut targets = HashSet::new();
+    let mut duplicate_targets = HashSet::new();
+    let mut decisions = Vec::with_capacity(headers.len());
+    for header in headers {
+        let target = supplied
+            .get(header)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let decision = if target == Some("__skip__") {
+            ColumnDecision::Skipped
+        } else if repeated.contains(header) {
+            ColumnDecision::Choice(ChoiceReason::DuplicateHeader, vec![])
+        } else if sales && is_sale_order_state(target.unwrap_or(header)) {
+            if mode == MappingMode::Preview && target.is_none() {
+                ColumnDecision::Skipped
+            } else {
+                ColumnDecision::Choice(ChoiceReason::ReadOnlyState, vec![])
+            }
+        } else if let Some(target) = target {
+            if let Some(spec) = specs.iter().find(|spec| spec.name == target) {
+                ColumnDecision::Mapped(spec, 0.95)
+            } else if target
+                .strip_prefix("metadata.extra.")
+                .is_some_and(|key| !key.is_empty())
+            {
+                // The guided importer transforms metadata separately, but
+                // two sources for the same key would still lose a value.
+                ColumnDecision::Metadata(target)
+            } else {
+                ColumnDecision::Choice(ChoiceReason::StaleTarget, vec![])
+            }
+        } else {
+            match infer_mapping_for_header(header, specs) {
+                ColumnDecision::Mapped(..) if mode == MappingMode::Preview => {
+                    ColumnDecision::Unmapped
+                }
+                inferred => inferred,
+            }
+        };
+        if let Some(target) = decision.target() {
+            if !targets.insert(target) {
+                duplicate_targets.insert(target);
+            }
+        }
+        decisions.push(decision);
+    }
+    // Hold every contender. Header order is not authority to select a winner.
+    for decision in &mut decisions {
+        if decision
+            .target()
+            .is_some_and(|target| duplicate_targets.contains(target))
+        {
+            let candidates = match decision {
+                ColumnDecision::Mapped(spec, _) => vec![spec.name],
+                _ => vec![],
+            };
+            *decision = ColumnDecision::Choice(ChoiceReason::DuplicateTarget, candidates);
+        }
+    }
+    decisions
+}
+
+fn column_mapping(header: &str, spec: &FieldSpec, confidence: f32) -> ColumnMapping {
+    ColumnMapping {
+        source_column: header.to_string(),
+        target_field: spec.name.to_string(),
+        confidence,
+        transform: Some(
+            match spec.field_type {
+                FieldType::String => "trim",
+                FieldType::Number => "trim_parse_number",
+                FieldType::Integer => "trim_parse_integer",
+                FieldType::Identifier => "trim_parse_id",
+                FieldType::Bool => "trim_parse_bool",
+            }
+            .into(),
+        ),
+        required: spec.required,
     }
 }
 
@@ -593,48 +742,44 @@ fn analyze_mapping(req: &ImportAnalyzeRequest) -> Result<ImportAnalyzeResponse, 
     let mut excluded = HashSet::new();
     let sales = normalize_name(&req.target_entity) == "saleorder";
 
-    for (index, header) in req.headers.iter().take(MAX_ANALYZE_HEADERS).enumerate() {
-        let prior = req.prior_mappings.get(header).and_then(Value::as_str);
-        if prior == Some("__skip__") {
-            excluded.insert(header.as_str());
-            unmapped_source_columns.push(header.clone());
-            continue;
-        }
-        let suggestion = if sales && is_sale_order_state(prior.unwrap_or(header)) {
-            Err(SALE_ORDER_STATE_READ_ONLY.into())
-        } else {
-            infer_mapping_for_header(header, specs, prior)
-        };
-        let inferred = match suggestion {
-            Ok(value) => value,
-            Err(reason) => {
-                warnings.push(format!("Column {}. {reason}", index + 1));
-                excluded.insert(header.as_str());
-                None
+    let mut mapping_choices = Vec::new();
+    let decisions = resolve_columns(
+        &req.headers,
+        specs,
+        &req.prior_mappings,
+        sales,
+        MappingMode::Suggest,
+    );
+    for (column_index, (header, decision)) in req
+        .headers
+        .iter()
+        .zip(decisions)
+        .take(MAX_ANALYZE_HEADERS)
+        .enumerate()
+    {
+        match decision {
+            ColumnDecision::Mapped(spec, confidence) => {
+                mapped_targets.insert(spec.name);
+                mappings.push(column_mapping(header, spec, confidence));
+                continue;
             }
-        };
-
-        if let Some((spec, confidence)) = inferred {
-            if mapped_targets.insert(spec.name) {
-                mappings.push(ColumnMapping {
+            ColumnDecision::Choice(reason, candidate_fields) => {
+                let choice = MappingChoice {
                     source_column: header.clone(),
-                    target_field: spec.name.to_string(),
-                    confidence,
-                    transform: Some(match spec.field_type {
-                        FieldType::String => "trim".to_string(),
-                        FieldType::Number => "trim_parse_number".to_string(),
-                        FieldType::Integer => "trim_parse_integer".to_string(),
-                        FieldType::Identifier => "trim_parse_id".to_string(),
-                        FieldType::Bool => "trim_parse_bool".to_string(),
-                    }),
-                    required: spec.required,
-                });
-            } else {
-                unmapped_source_columns.push(header.clone());
+                    column_index,
+                    reason,
+                    candidate_fields,
+                };
+                warnings.push(format!("Column {}. {}", column_index + 1, choice.message()));
+                mapping_choices.push(choice);
+                excluded.insert(header.as_str());
             }
-        } else {
-            unmapped_source_columns.push(header.clone());
+            ColumnDecision::Metadata(_) | ColumnDecision::Skipped => {
+                excluded.insert(header.as_str());
+            }
+            ColumnDecision::Unmapped => {}
         }
+        unmapped_source_columns.push(header.clone());
     }
 
     let unmapped_target_fields = specs
@@ -691,6 +836,7 @@ fn analyze_mapping(req: &ImportAnalyzeRequest) -> Result<ImportAnalyzeResponse, 
     );
 
     Ok(ImportAnalyzeResponse {
+        mapping_choices,
         target_entity: req.target_entity.clone(),
         mappings,
         unmapped_source_columns,
@@ -730,21 +876,11 @@ fn detect_import_bundle(
         if excluded.contains(header.as_str()) {
             continue;
         }
-        if let Ok(Some((spec, confidence))) = infer_mapping_for_header(header, line_specs, None) {
+        if let ColumnDecision::Mapped(spec, confidence) =
+            infer_mapping_for_header(header, line_specs)
+        {
             if mapped_line_targets.insert(spec.name) {
-                line_mappings.push(ColumnMapping {
-                    source_column: (*header).clone(),
-                    target_field: spec.name.to_string(),
-                    confidence,
-                    transform: Some(match spec.field_type {
-                        FieldType::String => "trim".to_string(),
-                        FieldType::Number => "trim_parse_number".to_string(),
-                        FieldType::Integer => "trim_parse_integer".to_string(),
-                        FieldType::Identifier => "trim_parse_id".to_string(),
-                        FieldType::Bool => "trim_parse_bool".to_string(),
-                    }),
-                    required: spec.required,
-                });
+                line_mappings.push(column_mapping(header, spec, confidence));
             }
         }
     }
@@ -870,20 +1006,39 @@ fn preview_rows(req: &ImportPreviewRequest) -> Result<ImportPreviewResponse, Str
         .collect::<HashMap<_, _>>();
     let mapping = parse_mapping(&req.mapping);
     let sales = normalize_name(&req.target_entity) == "saleorder";
+    let decisions = resolve_columns(
+        &req.headers,
+        specs,
+        &req.mapping,
+        sales,
+        MappingMode::Preview,
+    );
     let mut header_index = HashMap::new();
-    let mut duplicate_headers = HashSet::new();
-    for (index, header) in req.headers.iter().enumerate() {
-        if header_index.insert(header.as_str(), index).is_some() {
-            duplicate_headers.insert(header.as_str());
+    let mut mapping_choices = Vec::new();
+    let mut validation_errors = Vec::new();
+    let mut held = HashSet::new();
+    for (column_index, (header, decision)) in req.headers.iter().zip(decisions).enumerate() {
+        header_index.insert(header.as_str(), column_index);
+        if let ColumnDecision::Choice(reason, candidate_fields) = decision {
+            let choice = MappingChoice {
+                source_column: header.clone(),
+                column_index,
+                reason,
+                candidate_fields,
+            };
+            // A mapping correction applies to the whole preview, not each row.
+            if held.insert(header.as_str()) && !req.rows.is_empty() {
+                validation_errors.push(ImportPreviewError {
+                    row_index: 0,
+                    field: mapping.get(header).unwrap_or(header).clone(),
+                    message: choice.message(),
+                    severity: "error".into(),
+                    requires_correction: true,
+                });
+            }
+            mapping_choices.push(choice);
         }
     }
-    let mut mapped_targets = HashSet::new();
-    let duplicate_targets = mapping
-        .values()
-        .filter(|target| !mapped_targets.insert(target.as_str()))
-        .collect::<HashSet<_>>();
-
-    let mut validation_errors = Vec::new();
     let mut normalized_rows = Vec::new();
     let max_rows = req.max_rows.unwrap_or(25).clamp(1, MAX_PREVIEW_ROWS);
 
@@ -891,15 +1046,7 @@ fn preview_rows(req: &ImportPreviewRequest) -> Result<ImportPreviewResponse, Str
         let mut normalized = Map::new();
 
         for (source, target) in &mapping {
-            if duplicate_headers.contains(source.as_str()) || duplicate_targets.contains(target) {
-                validation_errors.push(ImportPreviewError {
-                    row_index,
-                    field: target.clone(),
-                    message: "each mapped column and target field must identify a single value"
-                        .to_string(),
-                    severity: "error".to_string(),
-                    requires_correction: true,
-                });
+            if held.contains(source.as_str()) {
                 continue;
             }
             let Some(spec) = spec_by_name.get(target.as_str()) else {
@@ -969,6 +1116,7 @@ fn preview_rows(req: &ImportPreviewRequest) -> Result<ImportPreviewResponse, Str
     };
 
     Ok(ImportPreviewResponse {
+        mapping_choices,
         target_entity: req.target_entity.clone(),
         rows: normalized_rows,
         validation_errors,
@@ -1010,6 +1158,115 @@ mod tests {
             let selected = analyze_mapping(&request).unwrap();
             assert_eq!(selected.mappings[0].target_field, target);
         }
+    }
+
+    #[test]
+    fn conflicting_suggestions_are_not_resolved_by_header_order() {
+        let mut request = ImportAnalyzeRequest {
+            target_entity: "product".into(),
+            headers: ["SKU", "Code", "Price", "Price", "Old"]
+                .map(str::to_string)
+                .to_vec(),
+            sample_rows: vec![],
+            prior_mappings: Map::from_iter([("Old".into(), json!("discontinued"))]),
+            bundle_key: None,
+        };
+        let held = analyze_mapping(&request).unwrap();
+        assert!(held.mappings.is_empty());
+        assert!(held.metadata_suggestions.is_empty());
+        assert_eq!(
+            held.mapping_choices
+                .iter()
+                .map(|choice| choice.reason)
+                .collect::<Vec<_>>(),
+            [
+                ChoiceReason::DuplicateTarget,
+                ChoiceReason::DuplicateTarget,
+                ChoiceReason::DuplicateHeader,
+                ChoiceReason::DuplicateHeader,
+                ChoiceReason::StaleTarget
+            ]
+        );
+        assert_eq!(held.mapping_choices[0].candidate_fields, ["default_code"]);
+        request.prior_mappings = Map::from_iter([
+            ("SKU".into(), json!("__skip__")),
+            ("Price".into(), json!("__skip__")),
+            ("Old".into(), json!("name")),
+        ]);
+        let selected = analyze_mapping(&request).unwrap();
+        assert!(selected.mapping_choices.is_empty());
+        assert_eq!(selected.mappings.len(), 2);
+        assert_eq!(selected.mappings[0].source_column, "Code");
+        assert_eq!(selected.mappings[0].target_field, "default_code");
+        assert_eq!(selected.mappings[1].target_field, "name");
+    }
+
+    #[test]
+    fn a_stale_mapping_cannot_supply_a_field_or_bypass_correction() {
+        let result = preview_rows(&ImportPreviewRequest {
+            target_entity: "product".into(),
+            headers: ["Name", "Price", "Price 2", "Old", "Region"]
+                .map(str::to_string)
+                .to_vec(),
+            rows: vec![["Egg", "10", "20", "x", "East"]
+                .map(str::to_string)
+                .to_vec()],
+            mapping: Map::from_iter([
+                ("Name".into(), json!("name")),
+                ("Price".into(), json!("list_price")),
+                ("Price 2".into(), json!("list_price")),
+                ("Old".into(), json!("unknown_field")),
+                ("Region".into(), json!("metadata.extra.region")),
+            ]),
+            max_rows: None,
+        })
+        .unwrap();
+        assert_eq!(
+            result.rows[0],
+            Map::from_iter([("name".into(), json!("Egg"))])
+        );
+        assert_eq!(result.mapping_choices.len(), 3);
+        assert_eq!(
+            result
+                .validation_errors
+                .iter()
+                .filter(|error| error.requires_correction)
+                .count(),
+            3
+        );
+        assert!(result
+            .validation_errors
+            .iter()
+            .any(|error| error.field == "metadata.extra.region" && !error.requires_correction));
+    }
+
+    #[test]
+    fn matching_metadata_keys_cannot_silently_overwrite_each_other() {
+        let mut req = ImportPreviewRequest {
+            target_entity: "product".into(),
+            headers: ["Name", "Region", "Area"].map(str::to_string).to_vec(),
+            rows: vec![["Egg", "East", "West"].map(str::to_string).to_vec()],
+            mapping: Map::from_iter([
+                ("Name".into(), json!("name")),
+                ("Region".into(), json!("metadata.extra.region")),
+                ("Area".into(), json!("metadata.extra.region")),
+            ]),
+            max_rows: None,
+        };
+        let held = preview_rows(&req).unwrap();
+        assert_eq!(held.mapping_choices.len(), 2);
+        assert!(held
+            .mapping_choices
+            .iter()
+            .all(|choice| choice.reason == ChoiceReason::DuplicateTarget
+                && choice.candidate_fields.is_empty()));
+        req.mapping.insert("Area".into(), json!("__skip__"));
+        let resumed = preview_rows(&req).unwrap();
+        assert!(resumed.mapping_choices.is_empty());
+        assert!(!resumed
+            .validation_errors
+            .iter()
+            .any(|error| error.requires_correction));
     }
 
     #[test]

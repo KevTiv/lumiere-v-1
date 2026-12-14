@@ -763,7 +763,7 @@ pub(crate) fn json_u64(value: Option<&Value>) -> Option<u64> {
         Some(value) => value,
         None => value,
     };
-    value.as_u64().or_else(|| value.as_str()?.parse().ok())
+    crate::wire_decode::unsigned(value)
 }
 
 use crate::wire_decode::snake_to_camel;

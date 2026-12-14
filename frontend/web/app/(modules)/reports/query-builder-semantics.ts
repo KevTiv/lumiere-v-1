@@ -18,7 +18,7 @@ function camelToSnake(key: string): string {
   return key.replace(/[A-Z]/g, (match) => `_${match.toLowerCase()}`)
 }
 
-function humanize(name: string): string {
+export function humanize(name: string): string {
   return name
     .replace(/[_-]+/g, " ")
     .replace(/\b\w/g, (character) => character.toUpperCase())

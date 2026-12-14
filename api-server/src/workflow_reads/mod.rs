@@ -13,13 +13,21 @@ pub(crate) mod bounded_windows;
 mod candidate_scope;
 mod company_scope;
 mod definitions;
+mod draft;
 mod human_tasks;
 mod operations;
 mod simulation;
 mod work_boards;
 
 pub(crate) use company_scope::allowed_company_ids;
+pub(crate) use draft::{read_workflow_draft, DRAFT_RESOURCES};
 pub(crate) use simulation::read_workflow_simulation_trace;
+
+pub(crate) struct WorkflowReadback {
+    pub company_id: Option<u64>,
+    pub response: Value,
+}
+
 pub(crate) use work_boards::{
     read_work_board, work_source_for_model, WorkBoardRequest, WorkScope, WorkSource,
     WorkTaskReadbackRequest,

@@ -1,9 +1,10 @@
+import { hrLeaveState, type HrLeaveStateId } from "@lumiere/erp-shared/state-registry"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 
 import { optionalProjection } from "./optional-projection"
 import { AmbiguousOperationEffectError, type CanonicalRecordRef } from "./operation-effect"
 
-export type HrLeaveStateTag = "Draft" | "Confirm" | "ValidatedOne" | "Validated" | "Refused" | "Cancelled"
+export type HrLeaveStateTag = HrLeaveStateId
 
 export type HrLeaveEffectProjection = {
   readonly id?: unknown
@@ -21,14 +22,8 @@ export type HrLeaveEffectProjection = {
 }
 
 /** Normalise a SATS enum cell (`"Confirm"`, `{ tag: "Confirm" }`, `{ confirm: [] }`). */
-export function hrLeaveStateTag(state: unknown): string {
-  if (typeof state === "string") return state
-  if (state && typeof state === "object" && !Array.isArray(state)) {
-    if ("tag" in state && typeof state.tag === "string") return state.tag
-    const keys = Object.keys(state)
-    if (keys.length === 1) return keys[0]!.charAt(0).toUpperCase() + keys[0]!.slice(1)
-  }
-  return ""
+export function hrLeaveStateTag(state: unknown): HrLeaveStateTag | "" {
+  return hrLeaveState.id(state) ?? ""
 }
 
 export function isDeletedLeave(row: HrLeaveEffectProjection) {
@@ -74,9 +69,10 @@ export function resolveLeaveStateEffect(
   const matches = rows.filter((row) => parseStrictU64(row.id) === leaveId)
   if (matches.length > 1) throw new AmbiguousOperationEffectError(`Expected one leave request, found ${matches.length}`)
   const row = matches[0]
+  const state = hrLeaveState.id(row?.state)
   if (!row || isDeletedLeave(row)
     || parseStrictU64(row.organizationId ?? row.organization_id) !== organizationId
     || parseStrictU64(row.companyId ?? row.company_id) !== companyId
-    || !(expected as readonly string[]).includes(hrLeaveStateTag(row.state))) return null
+    || !state || !expected.includes(state)) return null
   return { resource: "leave-requests", id: leaveId.toString() }
 }

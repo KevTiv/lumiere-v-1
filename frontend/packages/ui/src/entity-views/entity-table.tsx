@@ -271,10 +271,14 @@ export function EntityTable({
     }
   }, [config.listViewKey, loadedSavedKey, savedFilters])
 
-  const filters = useMemo(
-    () => ({ ...persistedFilters, ...initialFilters }),
-    [initialFilters, persistedFilters],
-  )
+  const filters = useMemo(() => {
+    const active = { ...persistedFilters, ...initialFilters }
+    for (const { key, normalizeValue } of config.filters ?? []) {
+      const value = active[key]
+      if (normalizeValue && value && value !== "__all__") active[key] = normalizeValue(value)
+    }
+    return active
+  }, [config.filters, initialFilters, persistedFilters])
 
   const permittedColumns = useMemo(
     () => filterEntitySurface(config.columns, checkPermission),

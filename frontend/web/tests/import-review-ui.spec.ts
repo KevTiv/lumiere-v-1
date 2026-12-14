@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { createHash } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { parseCsvText } from "@lumiere/erp-shared/csv-import-safety"
-import { mockCsvInspection, SOURCE_ADMISSION_ID } from "./import-inspection-fixture"
+import { mockCsvInspection, mockProductVocabulary, SOURCE_ADMISSION_ID } from "./import-inspection-fixture"
 import type {
   ReviewDetail,
   ReviewHistory,
@@ -1164,6 +1164,7 @@ async function importHandoffFixture(
   page: Page,
   options: { deferAnalysis?: boolean; startOnly?: boolean } = {},
 ) {
+  await mockProductVocabulary(page)
   await mockCsvInspection(page, "draft-products.csv", "name,price,cost\nDraft product,12.50,8.25")
   const item: ReviewRow = {
     ...source(),
@@ -1192,6 +1193,12 @@ async function importHandoffFixture(
     targetEntity: string
     headers: string[]
     csvText: string
+  }> = []
+  const previews: Array<{
+    targetEntity: string
+    headers: string[]
+    rows: string[][]
+    mapping: Record<string, string>
   }> = []
   const imports: Array<{
     requestId: string
@@ -1298,12 +1305,8 @@ async function importHandoffFixture(
     })
   })
   await page.route("**/api/ai/import/preview", (route) => {
-    const body = route.request().postDataJSON() as {
-      targetEntity: string
-      headers: string[]
-      rows: string[][]
-      mapping: Record<string, string>
-    }
+    const body = route.request().postDataJSON() as (typeof previews)[number]
+    previews.push(body)
     return route.fulfill({
       json: {
         target_entity: body.targetEntity,
@@ -1368,6 +1371,7 @@ async function importHandoffFixture(
     sourceName,
     continuation,
     analyses,
+    previews,
     imports,
     lookups,
     releaseAnalysis,
@@ -1536,19 +1540,31 @@ test("review handoff keeps the selected file and edited mapping on cancel, and r
     await expect(confirmation).toBeHidden()
     await expect(sourceName("draft-products.csv")).toBeVisible()
     await expect(price).toContainText("metadata")
-    const previewRequest = page.waitForRequest(
-      (request) => new URL(request.url()).pathname === "/api/ai/import/preview",
-    )
-    await wizard
-      .getByRole("button", { name: "Preview import", exact: true })
-      .click()
-    expect((await previewRequest).postDataJSON()).toMatchObject({
-      headers: ["name", "price", "cost"],
-      rows: [["Draft product", "12.50", "8.25"]],
-      mapping: { price: "metadata" },
+    const previewButton = wizard.getByRole("button", {
+      name: "Preview import",
+      exact: true,
     })
+    await previewButton.click()
+    await expect(
+      wizard.getByText("Map one distinct source column each to sale_price and cost_price."),
+    ).toBeVisible()
+    expect(fixture.previews).toHaveLength(0)
+
+    await price.click()
+    await page.getByRole("option", { name: "sale_price", exact: true }).click()
+    await previewButton.click()
     const preview = wizard.getByTestId("guided-import-preview")
     await expect(preview).toBeVisible()
+    expect(fixture.previews).toMatchObject([
+      {
+        targetEntity: "product",
+        headers: ["name", "price", "cost"],
+        rows: [["Draft product", "12.50", "8.25"]],
+        mapping: { name: "name", price: "list_price", cost: "__skip__" },
+      },
+    ])
+    await expect(preview.getByText("12.50", { exact: true })).toBeVisible()
+    await expect(preview.getByText("8.25", { exact: true })).toBeVisible()
     expect(fixture.analyses).toHaveLength(1)
     expect(fixture.imports).toEqual([])
 

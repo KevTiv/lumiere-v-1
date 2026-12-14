@@ -13,6 +13,7 @@ import {
 import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import {
   orderHandoffs,
+  inOrderScope,
   reconciledPaymentHandoffs,
   stateName,
   type OrderToCashProjection,
@@ -96,14 +97,6 @@ const recordHref = {
 
 const nodeId = (kind: RelatedRecordKind, id: bigint) => `${kind}:${id}`;
 
-function inScope(row: OrderToCashProjection, scope: OrderToCashScope) {
-  return (
-    parseStrictU64(row.organizationId ?? row.organization_id) ===
-      scope.organizationId &&
-    parseStrictU64(row.companyId ?? row.company_id) === scope.companyId
-  );
-}
-
 function scopedRecords<T extends OrderToCashProjection>(
   rows: readonly T[],
   scope: OrderToCashScope,
@@ -112,7 +105,7 @@ function scopedRecords<T extends OrderToCashProjection>(
   const ambiguous = new Set<bigint>();
   for (const row of rows) {
     const id = parseStrictU64(row.id);
-    if (!id || !inScope(row, scope) || ambiguous.has(id)) continue;
+    if (!id || !inOrderScope(row, scope) || ambiguous.has(id)) continue;
     if (found.has(id)) {
       found.delete(id);
       ambiguous.add(id);
@@ -152,7 +145,7 @@ export function projectSaleOrderRelatedRecords(
     !orderId ||
     !scope.organizationId ||
     !scope.companyId ||
-    !inScope(order, scope)
+    !inOrderScope(order, scope)
   ) {
     return { records: [], edges: [], handoffs: { pickings: [], invoices: [] } };
   }
@@ -165,7 +158,7 @@ export function projectSaleOrderRelatedRecords(
   const incompleteInvoices = sources.moves.some((row) => {
     if (
       parseStrictU64(row.saleOrderId ?? row.sale_order_id) !== orderId ||
-      !inScope(row, scope) ||
+      !inOrderScope(row, scope) ||
       !activeRecord(row)
     )
       return false;

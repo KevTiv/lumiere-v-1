@@ -20,6 +20,7 @@ import {
   type ProjectProject,
   type ProjectTask,
 } from "@lumiere/query-hooks/hooks/projects"
+import { taskStateChanges } from "@lumiere/query-hooks/hooks/task-state-command"
 import { agendaItems, myWorkTasks, projectProgress, recentNotes } from "./productivity-data"
 import { moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import { ProductivityCalendar, ProductivityNotes } from "../components/productivity-source-widgets"
@@ -65,7 +66,9 @@ export function useProductivitySections({
     const now = Date.now()
     const toggleDone = async (taskId: string, done: boolean) => {
       try {
-        await updateTaskState.mutateAsync({ taskId, state: done ? "Done" : "InProgress" })
+        const changes = taskStateChanges(tasks, [taskId], done ? "Done" : "InProgress")
+        if (!changes) throw new Error(t("tasks.board.moveFailed"))
+        if (changes[0]) await updateTaskState.mutateAsync(changes[0])
         setTicked((prev) => new Set(prev).add(taskId))
       } catch (error) {
         showWorkflowToast({

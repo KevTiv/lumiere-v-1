@@ -26,6 +26,16 @@ class OwnershipGuardrailTests(unittest.TestCase):
                 path.touch()
             self.assertEqual(CHECKER.check_repo(root), [])
 
+    def test_shared_contract_owners_are_required(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            errors = CHECKER.check_repo(Path(directory))
+            for path in (
+                "api-server/src/sats.rs",
+                "spacetimedb/src/workflow/encoding.rs",
+                "frontend/packages/erp-shared/src/u64.ts",
+            ):
+                self.assertIn(f"required module owner is missing: {path}", errors)
+
     def test_retired_flat_owner_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

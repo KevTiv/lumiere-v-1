@@ -3,6 +3,7 @@
  * Used by seed-test-user.mjs and e2e-seed-fixture.mjs.
  */
 
+import { isLocalStdbHost } from '../../../scripts/lib/stdb-host.mjs'
 import { readFileSync, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -52,16 +53,6 @@ const TOKEN_PLACEHOLDERS = new Set([
   'replace-me',
   'replace_me',
 ])
-
-function isLocalStdbHost(hostUrl) {
-  try {
-    const u = new URL(hostUrl.startsWith('http') ? hostUrl : `https://${hostUrl}`)
-    const h = u.hostname.toLowerCase()
-    return h === 'localhost' || h === '127.0.0.1' || h === '::1'
-  } catch {
-    return false
-  }
-}
 
 function readSpacetimeCliTomlToken() {
   const p = join(homedir(), '.config', 'spacetime', 'cli.toml')

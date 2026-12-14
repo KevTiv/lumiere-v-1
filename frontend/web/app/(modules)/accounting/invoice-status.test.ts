@@ -58,3 +58,11 @@ test('the move type decides the kind of document', () => {
   assert.equal(invoiceKind({ moveType: tag('InRefund') }), 'vendorCredit');
   assert.equal(invoiceKind({ moveType: tag('Entry') }), 'entry');
 });
+
+test('unavailable invoice states do not imply a posted or paid document', () => {
+  for (const state of [null, 'Future', { tag: 'Posted', other: [] }]) {
+    const status = invoiceStatus({ state, paymentState: tag('Paid') }, t, NOW);
+    assert.equal(status.current, '');
+    assert.equal(status.badge.label, 'Status unavailable');
+  }
+});

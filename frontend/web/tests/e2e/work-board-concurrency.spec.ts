@@ -1,3 +1,4 @@
+import { humanTaskDecision } from "@lumiere/erp-shared/state-registry"
 import { expect, test, type Request } from "@playwright/test"
 import type { DecideHumanTaskInput } from "@lumiere/query-hooks/hooks/approvals"
 import { newHumanTaskAttempt } from "@lumiere/query-hooks/hooks/human-task-command"
@@ -19,8 +20,7 @@ function capturedDecisionInput(request: Request): DecideHumanTaskInput {
     if ("some" in value) return optional(value.some)
     return "none" in value ? null : value
   }
-  const wireDecision = approvalTaskStatus({ status: params.decision })?.toLowerCase()
-  const decision = wireDecision === "approve" ? "Approve" : wireDecision === "reject" ? "Reject" : wireDecision === "complete" ? "Complete" : null
+  const decision = humanTaskDecision.id(params.decision)
   if (!decision) throw new Error("Malformed captured decision")
   return {
     companyId: Number(params.company_id), taskId: Number(params.task_id),

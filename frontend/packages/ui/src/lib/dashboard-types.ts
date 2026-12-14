@@ -118,13 +118,15 @@ export interface BarChartWidget extends BaseWidget {
 export interface DonutChartWidget extends BaseWidget {
   type: "donut-chart"
   data: {
-    segments: Array<{ name: string; value: number; color?: string }>
+    segments: Array<{ id?: string; name: string; value: number; color?: string }>
     /** Pixels or percentage string (e.g. "62%"). Defaults to "62%". */
     innerRadius?: number | string
     /** Small caption rendered under the total in the donut hole. */
     centerLabel?: string
     /** Message shown when there are no segments. Defaults to "No data". */
     emptyLabel?: string
+    /** Prefer the stable ID when provided. Segments without an ID are then display-only. */
+    onSegmentIdClick?: (id: string) => void
     onSegmentClick?: (name: string) => void
   }
 }

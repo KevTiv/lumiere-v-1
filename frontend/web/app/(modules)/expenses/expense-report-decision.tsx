@@ -9,7 +9,7 @@ import { Textarea } from "@lumiere/ui/components/textarea"
 import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
 import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { useApproveExpenseSheet, useRefuseExpenseSheet, useSubmitExpenseSheet } from "@lumiere/query-hooks/hooks/expenses"
-import { expenseVariantTag } from "../../../lib/expense-state"
+import { expenseSheetState } from "@lumiere/erp-shared/state-registry"
 import type { ExpenseWorkflowRow } from "./expense-workflow-model"
 
 export type ExpenseReportDecision = "submit" | "approve" | "refuse"
@@ -31,7 +31,7 @@ export function useExpenseReportDecision(orgId: bigint, companyId: bigint, enabl
 
   const open = (kind: ExpenseReportDecision, row: ExpenseWorkflowRow) => {
     if (!enabled || !can(kind) || inFlight.current || !row.id || companyWorkflowRows([row], orgId, companyId).length === 0) return
-    if (expenseVariantTag(row.state) !== (kind === "submit" ? "Draft" : "Submitted")) return
+    if (expenseSheetState.id(row.state) !== (kind === "submit" ? "Draft" : "Submitted")) return
     setError(null); setReason(""); setActive({ kind, row })
   }
   const close = () => { if (!inFlight.current) { setActive(null); setReason("") } }

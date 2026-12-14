@@ -21,7 +21,7 @@ import { EntityTable } from "./entity-table"
 import { EntityDetail } from "./entity-detail"
 import { EntityBoardView } from "./entity-board"
 import { EntityPivotView } from "./entity-pivot"
-import { ALL_FILTER_VALUE, matchesSearch, rowFilterValue } from "../lib/entity-table-engine"
+import { ALL_FILTER_VALUE, matchesSearch, prepareSearch, rowFilterValue } from "../lib/entity-table-engine"
 import { formatEntityFieldValue, getRowField } from "../lib/entity-row-utils"
 import { useCurrencyFormat } from "../lib/currency-context"
 import { useEntityLabels } from "../lib/entity-labels-context"
@@ -389,14 +389,28 @@ export function EntityView({
         ? boardColumns
         : deriveBoardColumns(hybrid.table, hybrid.board.groupKey)
       const searchKeys = tableConfig.searchKeys ?? []
+      const boardQuery = prepareSearch(tableConfig.columns, boardSearch.trim())
       const boardFilterDefs = (tableConfig.filters ?? []).filter(
         (filter) => filter.type === "select" && filter.options && filter.options.length > 0,
       )
+      // Honor linked single-select values when restoring a saved board layout.
+      const linkedKeys = new Set<string>()
+      const activeBoardFilters = { ...boardFilters }
+      for (const { key, normalizeValue, faceted } of boardFilterDefs) {
+        const value = initialFilters?.[key]
+        if (faceted || !value || value === ALL_FILTER_VALUE) continue
+        linkedKeys.add(key)
+        activeBoardFilters[key] = normalizeValue?.(value) ?? value
+      }
+      const activeKeys = Object.keys(activeBoardFilters).filter(
+        (key) => activeBoardFilters[key] && activeBoardFilters[key] !== ALL_FILTER_VALUE,
+      )
+      const canClearBoard = boardSearch.trim() !== "" || activeKeys.some((key) => !linkedKeys.has(key) || onInitialFilterClear)
       const boardRowFilter = (row: Record<string, unknown>) =>
         (boardFilterItem ? boardFilterItem(row) : true) &&
-        matchesSearch(row, searchKeys, boardSearch.trim()) &&
+        matchesSearch(row, searchKeys, boardQuery) &&
         boardFilterDefs.every((filter) => {
-          const chosen = boardFilters[filter.key]
+          const chosen = activeBoardFilters[filter.key]
           return (
             !chosen ||
             chosen === ALL_FILTER_VALUE ||
@@ -440,14 +454,18 @@ export function EntityView({
               {!onBoardMove && (searchKeys.length > 0 || boardFilterDefs.length > 0) ? (
                 <ListToolbar>
                   <ListToolbarFields
-                    activeFilterCount={Object.values(boardFilters).filter((value) => value && value !== ALL_FILTER_VALUE).length}
+                    activeFilterCount={activeKeys.length}
                     actions={
                       <ListToolbarActions>
                         <Button
                           variant="ghost"
                           size="sm"
-                          disabled={!boardSearch.trim() && !Object.values(boardFilters).some((value) => value && value !== ALL_FILTER_VALUE)}
-                          onClick={() => { setBoardSearch(""); setBoardFilters({}) }}
+                          disabled={!canClearBoard}
+                          onClick={() => {
+                            setBoardSearch("")
+                            setBoardFilters({})
+                            for (const key of linkedKeys) onInitialFilterClear?.(key)
+                          }}
                         >
                           {t("common.entityView.noResults.clear", { defaultValue: "Clear filters" })}
                         </Button>
@@ -469,7 +487,14 @@ export function EntityView({
                   >
                     {boardFilterDefs.map((filter) => (
                       <ListToolbarField key={filter.key} label={filter.label}>
-                      <Select value={boardFilters[filter.key] ?? ALL_FILTER_VALUE} onValueChange={(value) => setBoardFilters((prev) => ({ ...prev, [filter.key]: value }))}>
+                      <Select
+                        value={activeBoardFilters[filter.key] ?? ALL_FILTER_VALUE}
+                        disabled={linkedKeys.has(filter.key) && !onInitialFilterClear}
+                        onValueChange={(value) => {
+                          if (linkedKeys.has(filter.key)) onInitialFilterClear?.(filter.key)
+                          setBoardFilters((prev) => ({ ...prev, [filter.key]: value }))
+                        }}
+                      >
                         <SelectTrigger
                           aria-label={filter.label}
                           data-testid={`entity-board-filter-${filter.key}`}

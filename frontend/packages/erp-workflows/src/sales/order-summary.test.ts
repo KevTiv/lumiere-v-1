@@ -89,8 +89,10 @@ test("a posted invoice moves through unpaid, partial and paid from its residual"
 })
 
 test("cancelled documents are ignored and a full posted credit note marks the invoice credited", () => {
-  const cancelled = summarizeOrderToCash(sale, { lines: [], moves: [invoice("Cancel", 100, 100)] })
-  assert.equal(cancelled.invoice, "none")
+  for (const state of ["Cancel", "Cancelled", "Future"]) {
+    const ignored = summarizeOrderToCash(sale, { lines: [], moves: [invoice(state, 100, 100)] })
+    assert.equal(ignored.invoice, "none")
+  }
   const credited = summarizeOrderToCash(sale, {
     lines: [],
     moves: [invoice("Posted", 100, 0), invoice("Posted", 100, 0, "OutRefund")],

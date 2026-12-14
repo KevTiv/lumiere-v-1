@@ -18,7 +18,8 @@ import {
 } from "@lumiere/ui"
 import type { EntityTableConfig } from "@lumiere/ui"
 import { Archive, FileDown, FileSpreadsheet, PlayCircle } from "lucide-react"
-import { reportTag, vatReportColumns, vatReportDates } from "./report-workspace-model"
+import { reportState } from "@lumiere/erp-shared/state-registry"
+import { reportStateValue, reportTag, vatReportColumns, vatReportDates } from "./report-workspace-model"
 import { formatStatementAmount } from "./statement-tree"
 import { toast } from "sonner"
 import { currencyOptionsFromRows } from "@/lib/form-lookup"
@@ -44,11 +45,11 @@ type VatReportPanelProps = {
 }
 
 function vatRowIsExportable(row: Record<string, unknown>): boolean {
-  return reportTag(row.state) === "generated"
+  return reportState.id(row.state) === "Generated"
 }
 
 function vatRowIsArchivable(row: Record<string, unknown>): boolean {
-  return reportTag(row.state) === "exported"
+  return reportState.id(row.state) === "Exported"
 }
 
 function mutationErrorMessage(error: unknown, fallback: string): string {
@@ -80,7 +81,7 @@ export function VatReportPanel({ organizationId, companyId, companyCurrencyId, f
         .filter((row) => ["vatreturn", "euvatreturn"].includes(reportTag(row.reportType ?? row.report_type)))
         .map((row) => ({
           ...row,
-          state: reportTag(row.state),
+          state: reportStateValue(row.state),
           ...vatReportColumns(row.reportData ?? row.report_data),
         })),
     [financialReports],
@@ -166,8 +167,7 @@ export function VatReportPanel({ organizationId, companyId, companyCurrencyId, f
           isApplicable: (rows) => rows.some((row) => vatRowIsArchivable(row)),
           onClick: (rows) => {
             for (const r of rows) {
-              const st = reportTag(r.state)
-              if (st === "archived") {
+              if (reportState.id(r.state) === "Archived") {
                 toast.error(t("reports.vat.errors.archiveBlocked"), {
                   description: t("reports.vat.errors.alreadyArchived"),
                 })

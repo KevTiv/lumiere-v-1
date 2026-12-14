@@ -1,4 +1,32 @@
 {
+  "productVocabulary": {
+    "history": "Vocabulary history",
+    "published": "Revision {{revision}} · Published",
+    "revoked": "Revision {{revision}} · Revoked",
+    "impact": "Review rows using this term and product · {{reviews}}. Unsaved rows affected by revocation · {{drafts}}.",
+    "older": "Show earlier changes",
+    "prepareRestore": "Restore in editor",
+    "restoreDraft": "Restoring the term removed in revision {{revision}}. Check the product and enter a new reason before saving. Previous reviews stay unchanged.",
+    "retryHistory": "Retry history",
+    "historyUnavailable": "History or usage counts could not be verified. Reload the vocabulary to check for changes.",
+    "title": "Vocabulary",
+    "description": "Match exact product names in future Shop Sales imports. Existing reviews and sales stay unchanged.",
+    "evidence": "Product #{{product}} suggested by vocabulary revision {{revision}}.",
+    "remember": "Remember for this company",
+    "scope": "Company #{{company}} · Revision {{revision}} · {{used}}/100 terms",
+    "term": "Exact wording in the source",
+    "product": "Catalog product",
+    "choose": "Select an active product",
+    "reason": "Reason for this change",
+    "publish": "Save company term",
+    "revoke": "Revoke company term",
+    "search": "Search wording or product",
+    "saved": "Vocabulary updated.",
+    "conflict": "The term or product conflicts with current data. Check the latest entry before trying again.",
+    "unverified": "Could not verify the change. Check the current vocabulary before trying again.",
+    "unavailable": "Company vocabulary or products unavailable.",
+    "refresh": "Reload vocabulary"
+  },
   "operationalWorkspaces": {
     "availability": {
       "salesTitle": "Sales history",
@@ -401,6 +429,7 @@
     "recheck": "Check again"
   },
   "moduleRecords": {
+    "companyCatalogProductWording": "Company wording · {{product}} · Revision {{revision}}",
     "shopSales": "Shop sales",
     "saleDate": "Sale date",
     "savedShopSale": "Saved shop sale",
@@ -910,6 +939,15 @@
       "fileLabel": "CSV file"
     },
     "importAssistant": {
+      "mappingChoice": {
+        "choose": "Choose a field or skip",
+        "required": "Resolve the highlighted columns before continuing.",
+        "ambiguous_alias": "Several fields match this header.",
+        "stale_target": "The saved field is no longer available.",
+        "read_only_state": "The workflow sets this status. Skip this column.",
+        "duplicate_target": "Only one column can use this field.",
+        "duplicate_header": "Skip all copies or give each column a unique header in the file."
+      },
       "description": "Upload a CSV, review AI-suggested column mappings, preview transformed rows, then import into ERP.",
       "stepUpload": "Upload",
       "stepMap": "Map columns",
@@ -2498,6 +2536,13 @@
         "lineFormTitle": "Budget line",
         "lineFormDescription": "Add or edit a budget line for this analytic account.",
         "newLine": "New line"
+      },
+      "states": {
+        "Draft": "Draft",
+        "Confirm": "Confirmed",
+        "Validate": "Validated",
+        "Done": "Done",
+        "Cancel": "Cancelled"
       }
     },
     "fxRevaluation": {
@@ -2941,18 +2986,14 @@
         },
         "filters": {
           "state": {
-            "label": "Status",
-            "options": {
-              "Draft": "Draft",
-              "Open": "Running",
-              "Close": "Closed"
-            }
+            "label": "Status"
           }
         },
         "states": {
           "Draft": "Draft",
-          "Open": "Running",
-          "Close": "Closed"
+          "Running": "Running",
+          "Close": "Closed",
+          "Removed": "Removed"
         },
         "actions": {
           "confirmSelected": "Confirm Selected",
@@ -3226,13 +3267,7 @@
         },
         "filters": {
           "state": {
-            "label": "Status",
-            "options": {
-              "Draft": "Draft",
-              "Running": "Running",
-              "Closed": "Closed",
-              "Locked": "Locked"
-            }
+            "label": "Status"
           }
         },
         "states": {
@@ -3240,6 +3275,10 @@
           "Running": "Running",
           "Closed": "Closed",
           "Locked": "Locked"
+        },
+        "stateChoices": {
+          "Closed": "Fiscal year closed",
+          "Locked": "Changes locked"
         },
         "actions": {
           "openSelected": "Open (draft → running)",
@@ -3265,12 +3304,7 @@
         },
         "filters": {
           "state": {
-            "label": "Status",
-            "options": {
-              "Draft": "Draft",
-              "Open": "Open",
-              "Closed": "Closed"
-            }
+            "label": "Status"
           }
         },
         "states": {
@@ -3298,8 +3332,17 @@
         "currency": "Currency",
         "journal": "Accounting journal",
         "primary": "Primary account",
-        "cash": "Cash",
-        "bank": "Bank"
+        "providers": {
+          "Mtn": "MTN Mobile Money",
+          "Orange": "Orange Money",
+          "Airtel": "Airtel Money",
+          "Mpesa": "M-Pesa",
+          "Moov": "Moov Money",
+          "Wave": "Wave",
+          "Cash": "Cash",
+          "Bank": "Bank",
+          "Other": "Other"
+        }
       },
       "operationalPaymentTransaction": {
         "title": "Record payment transaction",
@@ -3308,8 +3351,6 @@
         "submit": "Record transaction",
         "account": "Payment account",
         "direction": "Direction",
-        "inbound": "Money received",
-        "outbound": "Money paid",
         "partnerType": "Partner type",
         "customer": "Customer",
         "supplier": "Supplier",
@@ -3319,7 +3360,17 @@
         "gross": "Gross external amount",
         "settlement": "Settlement amount",
         "net": "Net account amount",
-        "currency": "Currency"
+        "currency": "Currency",
+        "directions": {
+          "Inbound": "Money received",
+          "Outbound": "Money paid"
+        },
+        "status": {
+          "Draft": "Draft",
+          "Posted": "Posted",
+          "Reversed": "Reversed",
+          "Voided": "Voided"
+        }
       },
       "allocateOperationalPayment": {
         "title": "Allocate payment",
@@ -5914,14 +5965,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Confirm": "To Approve",
-            "ValidatedOne": "Second Approval",
-            "Validated": "Approved",
-            "Refused": "Refused"
-          }
+          "label": "Status"
         }
       },
       "states": {
@@ -5956,13 +6000,7 @@
       "compensationTimeline": "Compensation history",
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "New": "New",
-            "Open": "Running",
-            "Expired": "Expired",
-            "Cancelled": "Cancelled"
-          }
+          "label": "Status"
         }
       },
       "states": {
@@ -6001,13 +6039,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Verify": "Waiting",
-            "Done": "Done",
-            "Cancelled": "Cancelled"
-          }
+          "label": "Status"
         }
       },
       "states": {
@@ -6558,6 +6590,46 @@
     }
   },
   "inventory": {
+    "countPlan": {
+      "automate": "Schedule reminders and repeat counts",
+      "policy": "Each draft gets one in-app reminder at the chosen local time. If the count is still open 24 hours later, you get a reminder. Posting a count creates the next draft. Stock changes always require review.",
+      "at": "Reminder time",
+      "zone": "Time zone (IANA)",
+      "occurrences": "Counts per batch, including the first (1–12)",
+      "requirements": "Select a person, a daily, weekly or monthly interval, a valid local time and time zone, and 1–12 counts.",
+      "rotations": "Scheduled counts",
+      "pause": "Pause",
+      "resume": "Resume",
+      "localDate": "First count date (local)",
+      "location": "All products at one location",
+      "product": "Selected products",
+      "category": "Product categories",
+      "rotation": "Staggered counts",
+      "manual": "One time",
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "quarterly": "Quarterly",
+      "yearly": "Yearly",
+      "owner": "Assignee or quality team",
+      "unassigned": "Unassigned",
+      "due": "First count date (UTC)",
+      "capacity": "Products per location per day (1–100)",
+      "window": "Planning window in days (1–31)",
+      "weekdays": "Monday to Friday only",
+      "preview": "Choose a date, up to 20 locations and up to 500 products. Each selected product is planned at each location. Save up to 50 drafts at once. Future counts need a new plan.",
+      "history": "A complete list of counts is needed to preview the rotation.",
+      "coverage": "{{count}} drafts · {{blocked}} already open · {{overflow}} over capacity · {{upcoming}} due later",
+      "create": "Create drafts ({{count}})",
+      "saving": "Saving drafts ({{count}} submitted)…",
+      "saved": "Verified draft IDs · {{ids}}",
+      "interrupted": "Stopped after {{count}} submissions. Check existing drafts before retrying.",
+      "unverified": "Could not verify every saved draft.",
+      "invalid": "Check the date, selection and tolerances.",
+      "noOptions": "No matching records",
+      "lot": "Lot",
+      "addLine": "Record another line"
+    },
     "ops": {
       "shortAtp": "Stock shortages",
       "expiredLots": "Expired lots",
@@ -8059,6 +8131,58 @@
     }
   },
   "purchasing": {
+    "checks": {
+      "title": "Import checks",
+      "allocations": "Shipments on this line",
+      "remaining": "Unallocated quantity",
+      "initialPort": "First port date",
+      "removeSplit": "Remove from scenario",
+      "overAllocated": "These shipments exceed the outstanding quantity. Reduce the split or update the existing booking.",
+      "note": "Manual scenarios in UTC. Results last while this view stays open. No automatic checks or ERP updates.",
+      "fx": "Currency exposure",
+      "shipment": "Shipment arrival",
+      "source": "Source name",
+      "published": "Source update (UTC)",
+      "age": "Maximum age (h)",
+      "baseline": "Reference rate",
+      "rate": "Latest quote",
+      "amount": "Open commitment",
+      "direction": "Direction",
+      "up": "Increase",
+      "down": "Decrease",
+      "either": "Either direction",
+      "threshold": "Threshold",
+      "cooldownHours": "Minimum interval (h)",
+      "line": "Order line",
+      "booking": "Container or booking",
+      "vessel": "Vessel (optional)",
+      "quantity": "Quantity on this shipment",
+      "promised": "Promised delivery (UTC)",
+      "eta": "Estimated arrival",
+      "customs": "Customs (h)",
+      "inland": "Inland transit (h)",
+      "cover": "Stock lasts until (optional, UTC)",
+      "evaluate": "Check now",
+      "impact": "Estimated cost change",
+      "ready": "Estimated warehouse readiness",
+      "delay": "Delay",
+      "shortage": "Stockout risk",
+      "crossed": "New threshold breach",
+      "ongoing": "Still outside limits",
+      "clear": "Within limits",
+      "resolved": "Resolved and rearmed",
+      "cooldown": "Limit reached during the minimum interval",
+      "scope": "Check the order, company and source.",
+      "invalid": "Check values, date order and quote precision (up to six decimal places).",
+      "stale": "Outdated source. Enter a more recent update.",
+      "duplicate": "Already checked at this time. Enter a newer source update.",
+      "older": "A later update is already available.",
+      "pair": "Check the currency pair and quote direction.",
+      "vesselOnly": "Vessel positions cannot confirm cargo milestones.",
+      "milestone": "Port milestone",
+      "actual": "Actual arrival",
+      "time": "Port time (UTC)"
+    },
     "relatedRecords": {
       "title": "Related records",
       "requisition": "Purchase agreement",
@@ -8130,25 +8254,16 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Sent": "Sent",
-            "ToApprove": "To Approve",
-            "Approved": "Purchase Order",
-            "Done": "Done",
-            "Cancelled": "Cancelled"
-          }
+          "label": "Status"
         }
       },
       "states": {
         "Draft": "Draft",
         "Sent": "Sent",
         "ToApprove": "To Approve",
-        "Approved": "Purchase Order",
+        "Purchase": "Purchase order",
         "Done": "Done",
-        "Cancelled": "Cancelled",
-        "Purchase": "Purchase order"
+        "Cancelled": "Cancelled"
       },
       "fulfillment": {
         "dropship": "Dropship",
@@ -8251,15 +8366,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Sent": "Sent",
-            "InProgress": "In Progress",
-            "Approved": "Approved",
-            "Cancelled": "Cancelled",
-            "Closed": "Closed"
-          }
+          "label": "Status"
         }
       },
       "states": {
@@ -8299,6 +8406,11 @@
         "state": "Status",
         "amountTotal": "Total",
         "vendorBillId": "Vendor Bill"
+      },
+      "states": {
+        "Draft": "Draft",
+        "Posted": "Posted",
+        "Cancelled": "Cancelled"
       }
     },
     "supplierIntakes": {
@@ -8314,6 +8426,15 @@
         "companyName": "Company",
         "contactName": "Contact",
         "email": "Email"
+      },
+      "states": {
+        "Draft": "Draft",
+        "Submitted": "Submitted",
+        "UnderReview": "Under review",
+        "Approved": "Approved",
+        "Rejected": "Rejected",
+        "OnHold": "On hold",
+        "Onboarded": "Onboarded"
       }
     },
     "tabs": {
@@ -9369,15 +9490,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Sent": "Sent",
-            "ToApprove": "To Approve",
-            "Sale": "Confirmed",
-            "Done": "Done",
-            "Cancel": "Cancelled"
-          }
+          "label": "Status"
         }
       },
       "states": {
@@ -10290,20 +10403,13 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Confirmed": "Confirmed",
-            "Progress": "In Progress",
-            "ToClose": "To Close",
-            "Done": "Done",
-            "Cancelled": "Cancelled"
-          }
+          "label": "Status"
         }
       },
       "states": {
         "Draft": "Draft",
         "Confirmed": "Confirmed",
+        "Planned": "Planned",
         "Progress": "In Progress",
         "ToClose": "To Close",
         "Done": "Done",
@@ -10379,14 +10485,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Pending": "Pending",
-            "Ready": "Ready",
-            "Progress": "In Progress",
-            "Done": "Done",
-            "Cancel": "Cancelled"
-          }
+          "label": "Status"
         }
       },
       "states": {
@@ -12209,23 +12308,10 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "New": "New",
-            "InProgress": "In progress",
-            "OnHold": "On hold",
-            "Closed": "Closed",
-            "Cancelled": "Cancelled"
-          }
+          "label": "Status"
         },
         "priority": {
-          "label": "Priority",
-          "options": {
-            "low": "Low",
-            "normal": "Normal",
-            "high": "High",
-            "urgent": "Urgent"
-          }
+          "label": "Priority"
         }
       },
       "states": {
@@ -13222,15 +13308,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Submitted": "Submitted",
-            "Approved": "Approved",
-            "Posted": "Posted",
-            "Done": "Done",
-            "Refused": "Refused"
-          }
+          "label": "Status"
         }
       },
       "states": {
@@ -13262,15 +13340,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Draft": "Draft",
-            "Submitted": "Submitted",
-            "Approved": "Approved",
-            "Posted": "Posted",
-            "Done": "Done",
-            "Refused": "Refused"
-          }
+          "label": "Status"
         }
       },
       "states": {
@@ -13809,6 +13879,68 @@
     }
   },
   "workflows": {
+    "builder": {
+      "fromChat": "Draft a workflow",
+      "choose": "Choose…",
+      "path": "Path",
+      "openBuilder": "Review in Builder",
+      "preview": {
+        "signal": "Start manually and advance each step with a signal.",
+        "wait": "Start manually, wait once, then finish.",
+        "state": "Notify the person who starts the workflow if the status matches. Otherwise, finish."
+      },
+      "Action": "Notify initiator",
+      "title": "Builder",
+      "Start": "Start",
+      "Decision": "Decision",
+      "Timer": "Delay",
+      "End": "End",
+      "signal": "Manual path",
+      "wait": "Wait then finish",
+      "state": "Branch by status",
+      "subject": "Record type",
+      "sale_order": "Sales order",
+      "purchase_order": "Purchase order",
+      "account_move": "Journal entry",
+      "account_payment": "Payment",
+      "stock_picking": "Stock transfer",
+      "add": "Find a step",
+      "layout": "Arrange",
+      "fallback": "Otherwise",
+      "guard": "Status equals",
+      "connect": "Connect to…",
+      "disconnect": "Remove connection",
+      "delay": "Wait time in seconds",
+      "open": "Open a saved draft",
+      "save": "Save draft",
+      "review": "Test and review",
+      "unsaved": "Unsaved draft",
+      "saved": "Saved revision {{revision}}",
+      "undo": "Undo",
+      "redo": "Redo",
+      "copy": "Duplicate step",
+      "remove": "Remove step",
+      "up": "Move up",
+      "down": "Move down",
+      "discard": "Discard unsaved changes?",
+      "replace": "Discard changes",
+      "signalHint": "Each connection waits for a signal. Publishing is a separate step.",
+      "autoHint": "Steps advance automatically after a manual start. Review before publishing.",
+      "conflict": "The draft changed. Reopen the latest revision to continue.",
+      "unavailable": "This revision cannot be edited here. Review it in Versions.",
+      "saveError": "Could not verify the saved draft. Your edits are still here.",
+      "errors": {
+        "title": "Enter a workflow name.",
+        "limit": "Use at most 64 steps and 128 connections.",
+        "step": "Name each step and keep one start and at least one end.",
+        "delay": "Enter a delay of 1 second to 365 days.",
+        "connection": "Connect forward only. Starts and delays have one automatic exit.",
+        "signal": "Use distinct signal keys on each outgoing path.",
+        "branch": "Use one blank fallback and distinct statuses for the other paths.",
+        "missing": "Connect this step to a path from start to finish.",
+        "state": "Choose a valid status code."
+      }
+    },
     "diagram": {
       "title": "Diagram",
       "label": "Workflow version diagram",
@@ -13897,16 +14029,7 @@
       },
       "filters": {
         "state": {
-          "label": "Status",
-          "options": {
-            "Active": "Active",
-            "Complete": "Complete",
-            "Exception": "Exception",
-            "Running": "Running",
-            "Completed": "Completed",
-            "Cancelled": "Cancelled",
-            "Error": "Error"
-          }
+          "label": "Status"
         },
         "stateLabel": "Status"
       },
@@ -13917,7 +14040,8 @@
         "Running": "Running",
         "Completed": "Completed",
         "Cancelled": "Cancelled",
-        "Error": "Error"
+        "Error": "Error",
+        "Failed": "Failed"
       }
     },
     "forms": {
@@ -14054,6 +14178,38 @@
       },
       "title": "Versions"
     }
+  },
+  "workflowRun": {
+    "inspect": "Review decisions, receipts and pending work.",
+    "inspectDelivery": "Review delivery evidence before taking action.",
+    "started": "Started",
+    "ended": "Ended",
+    "seconds": "{{seconds}} s",
+    "history": "Decision history",
+    "empty": "No decisions are available for this run.",
+    "revision": "Version {{version}} · rev. {{revision}}",
+    "receipt": "Receipt recorded on event #{{id}}",
+    "denied": "Authorization denied",
+    "more": "Show older decisions",
+    "unavailable": "Some run details are unavailable.",
+    "loading": "Loading run details…",
+    "reason": "Reason for cancellation",
+    "uncertain": "The change could not be confirmed. Refresh and check its status before trying again.",
+    "back": "Go back",
+    "confirm": "Confirm",
+    "timer": "Timer #{{id}} · Run #{{run}}",
+    "due": "Due",
+    "fire": "Fire timer",
+    "firePreview": "Trigger timer #{{id}} once. The next workflow step may run immediately.",
+    "cancelTimer": "Cancel timer",
+    "cancelTimerPreview": "Stop only timer #{{id}}. The run may remain waiting.",
+    "cancelRun": "Cancel run",
+    "cancelRunPreview": "Stop active steps of run #{{id}}. Completed ERP changes and external deliveries remain in effect.",
+    "deliveryRef": "Run #{{run}} · Delivery #{{id}} · Job #{{job}}",
+    "reconcile": "Delivery needs reconciliation",
+    "exhausted": "Delivery retries exhausted",
+    "verify": "The provider may have processed this action. Check its receipt against the delivery ID before any resend.",
+    "checkProvider": "Check the provider and queue job with an administrator. This delivery has stopped retrying."
   },
   "proposals": {
     "proposals": {
@@ -14402,6 +14558,30 @@
         "contact_unavailable": "The customer contact is unavailable."
       },
       "failureUnavailable": "The provider failure reason is unavailable."
+    },
+    "batchStatus": {
+      "Draft": "Draft",
+      "PendingApproval": "Pending approval",
+      "Approved": "Approved",
+      "Rejected": "Rejected",
+      "Partial": "Partial",
+      "Completed": "Completed",
+      "Cancelled": "Cancelled"
+    },
+    "deliveryStatus": {
+      "Draft": "Draft",
+      "Copied": "Copied",
+      "Queued": "Queued",
+      "Sent": "Sent",
+      "Delivered": "Delivered",
+      "Failed": "Failed",
+      "Cancelled": "Cancelled"
+    },
+    "channels": {
+      "Sms": "SMS",
+      "WhatsApp": "WhatsApp",
+      "Email": "Email",
+      "InApp": "In app"
     }
   },
   "pos": {
@@ -14614,7 +14794,14 @@
       "title": "Orders",
       "denied": "You do not have access to receipts.",
       "hourlySales": "Hourly sales",
-      "details": "Order details"
+      "details": "Order details",
+      "states": {
+        "Draft": "Draft",
+        "Paid": "Paid",
+        "Done": "Done",
+        "Invoiced": "Invoiced",
+        "Cancelled": "Cancelled"
+      }
     },
     "register": {
       "allTerminals": "Show all terminals",
@@ -14736,6 +14923,7 @@
       "invalid": "Choose up to 3 non-empty text files (.txt, .md, .csv, .tsv, .json), up to 4 KB each."
     },
     "workspace": {
+      "resize": "Resize assistant",
       "context": "Workspace context",
       "modules": "Modules",
       "files": "Files",
@@ -14752,6 +14940,29 @@
       "dockBesideErp": "Dock beside ERP"
     },
     "deck": {
+      "workflow": "Draft workflow",
+      "stock": "Low-stock scan",
+      "stockDescription": "Read current inventory across this company. This check uses no AI model and changes no records.",
+      "stockThreshold": "Quantity at or below",
+      "stockQuestion": "Find products with {{threshold}} units or fewer on hand.",
+      "stockStandalone": "Run this check on its own. Remove other skills, text and files first.",
+      "stockAccess": "Open a company where you can read inventory.",
+      "stockContext": "Use a managed agent and remove selected records, imports and conversation references.",
+      "stockDenied": "The stock check could not be verified. Check your company and access before trying again.",
+      "stockResult": "Products with at most {{threshold}} units on hand · {{total}}",
+      "stockLimited": "Showing the first 10 products.",
+      "add": "Add to message",
+      "reference": "Mention an ERP topic",
+      "search": "Find a skill",
+      "close": "Close skills",
+      "new": "New skill",
+      "personal": "Personal instruction",
+      "name": "Skill name",
+      "instructions": "What should the assistant do?",
+      "storage": "Saved in this browser for this company. Selected text is sent with your message. Leave out secrets and record IDs.",
+      "storageError": "Check browser storage and the limit of 32 personal skills.",
+      "changed": "A selected skill changed or is unavailable. Remove it and review the current options.",
+      "confirmDelete": "Confirm deletion",
       "hint": "Type / to find skills",
       "previous": "Previous skill",
       "next": "Next skill",
@@ -14829,6 +15040,26 @@
       "resumeInspection": "Resume inspection",
       "inspectionTitle": "Inspect saved source files",
       "inspectionDescription": "Review the source evidence. This action does not prepare business records."
+    },
+    "output": {
+      "format": "Reply format",
+      "answer": "Answer",
+      "document": "Document",
+      "html": "HTML report",
+      "missing": "The reply has no complete document in the requested format. Ask again or revise the request.",
+      "downloadHtml": "Download static HTML",
+      "archive": "Save Markdown to Documents",
+      "openFile": "Open saved file",
+      "exportFailed": "Could not export this draft. Your edits are retained.",
+      "refine": "Revise",
+      "compare": "Compare versions",
+      "current": "Current text",
+      "previous": "Previous revision",
+      "proposed": "Suggested revision",
+      "apply": "Use this revision",
+      "back": "Back to my text",
+      "undo": "Undo revision",
+      "tooLarge": "Shorten the request or draft so the assistant can revise the entire text."
     },
     "guide": {
       "ask": "Ask about this document",
@@ -14980,6 +15211,16 @@
     },
     "requestFailed": "The assistant request failed. Review the error and your message before sending again.",
     "history": {
+      "sort": "Sort conversations",
+      "newest": "Last message",
+      "created": "Date created",
+      "byModule": "By module",
+      "byTitle": "Title A–Z",
+      "general": "General",
+      "pinned": "Pinned",
+      "pin": "Pin {{title}} on this device",
+      "unpin": "Unpin {{title}}",
+      "pinLimit": "You can pin up to {{limit}} conversations on this device.",
       "allModules": "All modules",
       "archive": "Archive",
       "archived": "Archived",
@@ -16501,6 +16742,39 @@
       "description": "Manage your account and system configuration"
     },
     "import": {
+      "vocabularyUnavailable": "The company vocabulary is unavailable. Check again before importing.",
+      "duplicatesUnavailable": "Waiting for records to check for duplicates.",
+      "duplicatesPending": "Choose an action for each possible duplicate. Remaining rows {{total}}.",
+      "duplicatesChanged": "The matches changed. Review them before importing.",
+      "duplicatesRetry": "Check again",
+      "duplicateReview": "Review match",
+      "duplicateRowAction": "Action for row {{row}}",
+      "duplicateReason": {
+        "repeated_sku": "Repeated SKU in this file",
+        "vocabulary": "Company vocabulary",
+        "sku": "SKU",
+        "barcode": "Barcode",
+        "email": "Email",
+        "external_ref": "External reference",
+        "name_phone": "Name and phone",
+        "name": "Same name only",
+        "conflict": "Conflicting details",
+        "unverified": "Unverified details",
+        "multiple": "Multiple possible matches",
+        "missing_id": "Missing or invalid record ID"
+      },
+      "duplicateField": {
+        "record": "Record",
+        "organization": "Organization",
+        "company": "Company",
+        "name": "Name",
+        "phone": "Phone",
+        "variant": "Product variant",
+        "variantId": "Variant ID",
+        "pack": "Pack size",
+        "cut": "Cut",
+        "unit": "Unit"
+      },
       "formulaReview": {
         "title": "Review saved workbook results",
         "explanation": "These results are stored in the workbook and may predate the latest edits. Compare them with the formulas before importing.",
@@ -18512,13 +18786,7 @@
       },
       "filters": {
         "state": {
-          "label": "State",
-          "options": {
-            "draft": "Draft",
-            "generated": "Generated",
-            "exported": "Exported",
-            "archived": "Archived"
-          }
+          "label": "State"
         }
       },
       "states": {
@@ -20744,7 +21012,17 @@
       "department": "Department #{{id}}"
     },
     "assigned": "Assigned",
-    "moduleAssignment": "{{module}} assignment"
+    "moduleAssignment": "{{module}} assignment",
+    "assignments": {
+      "AnyCandidate": "Any candidate",
+      "SingleCandidate": "Single candidate",
+      "AllCandidates": "All candidates"
+    },
+    "decisions": {
+      "Approve": "Approval",
+      "Reject": "Rejection",
+      "Complete": "Completion"
+    }
   },
   "approvals": {
     "errors": {

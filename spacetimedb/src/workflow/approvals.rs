@@ -4,7 +4,7 @@
 //! Task policy comes from an immutable workflow version, while authorization and
 //! subject freshness are re-evaluated when a decision is committed.
 
-use sha2::{Digest, Sha256};
+use super::encoding::hash_fields;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::permissions::{effective_roles, role};
@@ -1886,15 +1886,6 @@ fn decision_input_hash(
         identity_text(params.acting_for),
         comment.unwrap_or_default().to_string(),
     ])
-}
-
-pub(super) fn hash_fields(fields: &[String]) -> String {
-    let mut hasher = Sha256::new();
-    for field in fields {
-        hasher.update((field.len() as u64).to_be_bytes());
-        hasher.update(field.as_bytes());
-    }
-    format!("sha256:{:x}", hasher.finalize())
 }
 
 fn command_tag(kind: &WorkflowHumanTaskCommandKind) -> &'static str {

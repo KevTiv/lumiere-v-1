@@ -1,3 +1,5 @@
+import { type ContactIdentityKindId } from "@lumiere/erp-shared/state-registry"
+import { contactIdentityKindLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import type { FormConfig, FormField } from "./form-types"
 
@@ -1166,7 +1168,7 @@ export const mergeContactsForm = (
 
 export type ContactIdentityFormOptions = {
   mode?: "create" | "edit"
-  kind?: "Primary" | "WhatsApp" | "MobileMoney"
+  kind?: ContactIdentityKindId
   isPreferred?: boolean
 }
 
@@ -1208,11 +1210,7 @@ export const contactIdentityForm = (
                   type: "select" as const,
                   label: t("crm.forms.contactIdentity.fields.kind"),
                   defaultValue: options.kind ?? "Primary",
-                  options: [
-                    { value: "Primary", label: t("crm.forms.contactIdentity.kinds.primary") },
-                    { value: "WhatsApp", label: t("crm.forms.contactIdentity.kinds.whatsApp") },
-                    { value: "MobileMoney", label: t("crm.forms.contactIdentity.kinds.mobileMoney") },
-                  ],
+                  options: contactIdentityKindLabels.options(t),
                   width: "full" as const,
                 },
               ]

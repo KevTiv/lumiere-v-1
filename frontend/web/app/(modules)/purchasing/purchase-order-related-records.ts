@@ -7,6 +7,7 @@ import {
 import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import type { CrossRecordLinks } from '@lumiere/query-hooks/hooks/cross-record-links';
 import {
+  inOrderScope,
   reconciledPaymentHandoffs,
   type OrderToCashProjection,
   type OrderToCashScope,
@@ -33,14 +34,6 @@ type Sources = {
   payments: readonly OrderToCashProjection[];
 };
 
-function isScoped(row: OrderToCashProjection, scope: OrderToCashScope) {
-  return (
-    parseStrictU64(row.organizationId ?? row.organization_id) ===
-      scope.organizationId &&
-    parseStrictU64(row.companyId ?? row.company_id) === scope.companyId
-  );
-}
-
 export function projectPurchaseOrderRelatedRecords(
   order: OrderToCashProjection,
   scope: OrderToCashScope,
@@ -53,7 +46,7 @@ export function projectPurchaseOrderRelatedRecords(
     !orderId ||
     !scope.organizationId ||
     !scope.companyId ||
-    !isScoped(order, scope)
+    !inOrderScope(order, scope)
   ) {
     return { records: [...records.values()], edges, paymentNotice: undefined };
   }
@@ -84,7 +77,7 @@ export function projectPurchaseOrderRelatedRecords(
   const requisitionsById = new Map<bigint, Requisition | null>();
   for (const requisition of sources.requisitions) {
     const id = parseStrictU64(requisition.id);
-    if (!id || !isScoped(requisition, scope)) continue;
+    if (!id || !inOrderScope(requisition, scope)) continue;
     requisitionsById.set(id, requisitionsById.has(id) ? null : requisition);
   }
   for (const [id, requisition] of requisitionsById) {

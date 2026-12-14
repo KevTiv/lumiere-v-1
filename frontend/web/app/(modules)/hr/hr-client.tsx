@@ -14,6 +14,7 @@ import { withDetailInlineEdits, withInlineEdits } from "@lumiere/ui/lib/with-inl
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
+import { hrLeaveLabels } from "@lumiere/i18n/state-labels"
 import { useErpSession } from "@lumiere/erp-session"
 import { useRouter } from "next/navigation"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
@@ -47,14 +48,13 @@ import {
   employeeStatusBadges,
   leaveRequestStatusBadges,
   contractStatusBadges,
-  isTimestampInRange,
+  dashboardActivityRanges,
   percentChange,
-  previousPeriodMs,
-  timeRangeToMs,
 } from "@lumiere/ui"
 import { useHistoryPeriod } from "@/lib/use-history-period"
 import { InvalidHistoryPeriod } from "../../../components/invalid-history-period"
-import { cancellableLeaveId, cancellationReason, hrLeaveStateTag } from "@lumiere/query-hooks/hooks/hr-leave-approval"
+import { cancellableLeaveId, cancellationReason } from "@lumiere/query-hooks/hooks/hr-leave-approval"
+import { canCancelContract, canCancelPayslip, contractState, isPendingLeave, leaveRowState, payslipState } from "./hr-states"
 import { headcountHistory, leaveInHistory } from "./hr-history"
 import { allocationOptionalColumns, mapAllocationRows } from "@lumiere/query-hooks/hooks/hr-allocations"
 import { HrOffboardingPanel } from "./hr-offboarding-panel"
@@ -185,31 +185,6 @@ type HrRowAction =
   | { action: "postPayslip"; rows: Record<string, unknown>[]; form: FormConfig }
   | { action: HrUpdateAction; row: Record<string, unknown>; form: FormConfig }
   | null
-
-const PENDING_LEAVE_STATES = new Set(["Confirm", "ValidatedOne"])
-
-interface LeaveStateRow {
-  state?: unknown
-  State?: unknown
-}
-
-function leaveRowState(row: LeaveStateRow): string {
-  return hrLeaveStateTag(row.state ?? row.State)
-}
-
-function isPendingLeave(row: LeaveStateRow): boolean {
-  return PENDING_LEAVE_STATES.has(leaveRowState(row))
-}
-
-function payslipState(row: Record<string, unknown>): string {
-  return String(row.state ?? row.State ?? "")
-}
-
-function hrRowState(row: Record<string, unknown>): string {
-  const value = row.state ?? row.State
-  if (value && typeof value === "object" && "tag" in value) return String((value as { tag: unknown }).tag)
-  return String(value ?? "")
-}
 
 function employeeRowId(row: Record<string, unknown>): number {
   return Number(row.id ?? row.Id ?? 0)
@@ -366,14 +341,6 @@ const postPayslipForm: FormConfig = {
       ],
     },
   ],
-}
-
-function recordTimestampMs(row: Record<string, unknown>): number {
-  const raw = row.writeDate ?? row.write_date ?? row.createDate ?? row.create_date
-  if (raw == null) return 0
-  const n = Number(raw)
-  if (!Number.isFinite(n) || n <= 0) return 0
-  return n > 1e15 ? n / 1000 : n
 }
 
 function attachEmptyStateAction(
@@ -981,16 +948,11 @@ function HrClientLoaded({
   )
 
   const liveSections = useMemo(() => {
-    const { startMs, endMs } = timeRangeToMs(dashboardTimeRange)
-    const previousRange = previousPeriodMs(dashboardTimeRange)
-    const inCurrentRange = (row: Record<string, unknown>) =>
-      isTimestampInRange(recordTimestampMs(row), startMs, endMs)
-    const inPreviousRange = (row: Record<string, unknown>) =>
-      previousRange != null && isTimestampInRange(recordTimestampMs(row), previousRange.startMs, previousRange.endMs)
+    const { previousRange, inCurrentRange, inPreviousRange } = dashboardActivityRanges(dashboardTimeRange)
 
     const activeEmployees = employees.filter((e) => e.isActive)
     const payslipExportQueue = payslipsToExport.length
-    const runningContracts = contracts.filter((c) => String(c.state) === "Open").length
+    const runningContracts = contracts.filter((c) => contractState(c) === "Open").length
     const openPositions = jobPositions.filter((j) => String(j.state) === "recruit").length
 
     const visibleLeaves = leaves.filter(l => leaveInHistory(l, dashboardTimeRange))
@@ -1358,7 +1320,7 @@ function HrClientLoaded({
                   label: "Open",
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.every((row) => ["New"].includes(hrRowState(row))),
+                  isApplicable: (rows) => rows.every((row) => contractState(row) === "New"),
                   successMessage: t("common.actionCompleted", { action: "Open" }),
                   onClick: (rows) => runSelectedRows(rows, "contract", (row) => openContract.mutateAsync(Number(row.id))),
                 },
@@ -1367,7 +1329,7 @@ function HrClientLoaded({
                   label: "Expire",
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.every((row) => ["Open"].includes(hrRowState(row))),
+                  isApplicable: (rows) => rows.every((row) => contractState(row) === "Open"),
                   successMessage: t("common.actionCompleted", { action: "Expire" }),
                   onClick: (rows) => runSelectedRows(rows, "contract", (row) => expireContract.mutateAsync({ contractId: Number(row.id) })),
                 },
@@ -1376,7 +1338,7 @@ function HrClientLoaded({
                   label: "Cancel",
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.every((row) => ["New", "Open"].includes(hrRowState(row))),
+                  isApplicable: (rows) => rows.every(canCancelContract),
                   successMessage: t("common.actionCompleted", { action: "Cancel" }),
                   onClick: (rows) => runSelectedRows(rows, "contract", (row) => cancelContract.mutateAsync(Number(row.id))),
                 },
@@ -1416,7 +1378,7 @@ function HrClientLoaded({
                   label: "Approve for export",
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((row) => hrRowState(row) === "Draft"),
+                  isApplicable: (rows) => rows.some((row) => payslipState(row) === "Draft"),
                   onClick: (rows) => {
                     setToolbarError(null)
                     const draftRows = rows.filter((row) => payslipState(row) === "Draft")
@@ -1434,7 +1396,7 @@ function HrClientLoaded({
                   label: "STP unavailable",
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((row) => hrRowState(row) === "Verify"),
+                  isApplicable: (rows) => rows.some((row) => payslipState(row) === "Verify"),
                   onClick: (rows) => {
                     setToolbarError(null)
                     const verifyRows = rows.filter((row) => payslipState(row) === "Verify")
@@ -1451,7 +1413,7 @@ function HrClientLoaded({
                   label: "Create export intent",
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((row) => hrRowState(row) === "Verify"),
+                  isApplicable: (rows) => rows.some((row) => payslipState(row) === "Verify"),
                   successMessage: t("common.actionCompleted", { action: "Create export intent" }),
                   onClick: async (rows) => {
                     setToolbarError(null)
@@ -1485,7 +1447,7 @@ function HrClientLoaded({
                   label: "Post to GL",
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((row) => hrRowState(row) === "Verify"),
+                  isApplicable: (rows) => rows.some((row) => payslipState(row) === "Verify"),
                   onClick: (rows) => {
                     setToolbarError(null)
                     const verifyRows = rows.filter((row) => payslipState(row) === "Verify")
@@ -1503,7 +1465,7 @@ function HrClientLoaded({
                   label: "Cancel",
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.every((row) => !["Cancelled", "Done"].includes(hrRowState(row))),
+                  isApplicable: (rows) => rows.every(canCancelPayslip),
                   successMessage: t("common.actionCompleted", { action: "Cancel" }),
                   onClick: (rows) => runSelectedRows(rows, "payslip", (row) => cancelPayslip.mutateAsync(Number(row.id))),
                 },
@@ -1699,10 +1661,10 @@ function HrClientLoaded({
     () => ({
       employees: employees as unknown as Record<string, unknown>[],
       departments: departments as unknown as Record<string, unknown>[],
-      leaves: leaves as unknown as Record<string, unknown>[],
-      "leave-review": leavesToApprove,
-      contracts: contracts as unknown as Record<string, unknown>[],
-      payslips: payslips as unknown as Record<string, unknown>[],
+      leaves: leaves.map((row) => ({ ...row, state: leaveRowState(row) })),
+      "leave-review": leavesToApprove.map((row) => ({ ...row, state: leaveRowState(row) })),
+      contracts: contracts.map((row) => ({ ...row, state: contractState(row) })),
+      payslips: payslips.map((row) => ({ ...row, state: payslipState(row) })),
       "job-positions": jobPositions as unknown as Record<string, unknown>[],
       recruitment: recruitmentPositions as unknown as Record<string, unknown>[],
       "leave-types": leaveTypes as unknown as Record<string, unknown>[],
@@ -1727,7 +1689,7 @@ function HrClientLoaded({
       },
       {
         key: "validated",
-        label: t("hr.leaveRequests.filters.state.options.Validated"),
+        label: hrLeaveLabels.label("Validated", t),
         value: data.leaves.filter((row) => leaveRowState(row) === "Validated").length,
         tone: "success",
         matches: (row) => leaveRowState(row) === "Validated",

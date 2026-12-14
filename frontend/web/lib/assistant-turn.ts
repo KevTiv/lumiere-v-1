@@ -260,13 +260,16 @@ function assistantVerification(value: unknown): AssistantVerification | undefine
   return { outcome: raw.outcome as AssistantVerification["outcome"], methods: raw.methods, limitations, reason: raw.reason }
 }
 
+export function assistantOutputWithheld(verification?: AssistantVerification): boolean {
+  return verification?.outcome === "blocked" || verification?.outcome === "requires_review"
+}
+
 /** Persist the verdict rather than treating a successful transport as an admitted answer.
  * This browser-authored history metadata is not independent evidence or review authority.
  */
 export function assistantHistoryResult(verification: AssistantVerification | undefined, metadata: string | null) {
-  const withheld = verification?.outcome === "blocked" || verification?.outcome === "requires_review"
   return {
-    status: withheld ? "failed" : "completed",
+    status: assistantOutputWithheld(verification) ? "failed" : "completed",
     metadata: verification
       ? JSON.stringify({ ...(metadata ? JSON.parse(metadata) : {}), answerVerification: verification })
       : metadata,

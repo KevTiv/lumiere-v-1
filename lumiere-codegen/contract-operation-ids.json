@@ -1198,6 +1198,7 @@
     "save_personal_page_layout": "erp.save_personal_page_layout",
     "save_presentation_module": "erp.save_presentation_module",
     "save_proposal_version": "erp.save_proposal_version",
+    "save_workflow_builder_draft": "erp.save_workflow_builder_draft",
     "schedule_document_retention_purge": "erp.schedule_document_retention_purge",
     "schedule_replenishment_run": "erp.schedule_replenishment_run",
     "schedule_sales_sla_escalation": "erp.schedule_sales_sla_escalation",
@@ -1545,6 +1546,8 @@
     "review_pos_session_close": "erp.review_pos_session_close",
     "queue_project_delivery": "erp.queue_project_delivery",
     "claim_project_delivery": "erp.claim_project_delivery",
-    "record_project_delivery": "erp.record_project_delivery"
+    "record_project_delivery": "erp.record_project_delivery",
+    "dispatch_cycle_count_rotation": "erp.dispatch_cycle_count_rotation",
+    "set_cycle_count_rotation_paused": "erp.set_cycle_count_rotation_paused"
   }
 }

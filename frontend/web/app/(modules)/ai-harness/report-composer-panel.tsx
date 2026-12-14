@@ -27,7 +27,7 @@ import { Alert, AlertDescription, AlertTitle } from "@lumiere/ui/components/aler
 import { Separator } from "@lumiere/ui/components/separator"
 import { moduleQueryState } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
-import { Skeleton } from "@lumiere/ui/components/skeleton"
+import { HarnessPanelSkeleton } from "./harness-panel-skeleton"
 import { DatePicker } from "@lumiere/ui/components/date-picker"
 import {
   AlertCircle,
@@ -39,7 +39,7 @@ import {
 
 import { useReportCatalog } from "@lumiere/query-hooks/hooks/owner-reports"
 import { useAiReportComposer } from "@lumiere/query-hooks/hooks/ai-report-composer"
-import type { DecisionOutcome } from "@lumiere/erp-shared/ai-policy-schemas"
+import { decisionBadgeVariant } from "./harness-values"
 import type { ReportComposerResult } from "@lumiere/erp-shared/ai-report-composer-schemas"
 import { companyRowsToSelectOptions } from "@/lib/form-lookup"
 import { zonedCalendarDay } from "@lumiere/erp-shared/calendar-timezone"
@@ -53,19 +53,6 @@ interface ReportComposerPanelProps {
   organizationId: bigint
   companies: Record<string, unknown>[]
   defaultCompanyId?: number
-}
-
-function decisionBadgeVariant(outcome: DecisionOutcome): "default" | "secondary" | "destructive" {
-  switch (outcome) {
-    case "allow":
-      return "default"
-    case "draft_only":
-      return "secondary"
-    case "deny":
-      return "destructive"
-    default:
-      return "secondary"
-  }
 }
 
 export function ReportComposerPanel({
@@ -119,7 +106,7 @@ export function ReportComposerPanel({
   }
 
   if (catalogState.status === "loading") {
-    return <ReportComposerPanelSkeleton />
+    return <HarnessPanelSkeleton />
   }
   if (catalogState.status !== "ready") {
     return <ModuleDataNotice state={{
@@ -238,7 +225,7 @@ export function ReportComposerPanel({
         </CardContent>
       </Card>
 
-      {compose.isPending && <ReportComposerPanelSkeleton />}
+      {compose.isPending && <HarnessPanelSkeleton />}
 
       {compose.error && !compose.isPending && (
         <Alert variant="destructive">
@@ -363,16 +350,6 @@ function ReportComposerResultView({ result }: { result: ReportComposerResult }) 
         {decision.reasons.map((reason) => <p key={reason.code} className="text-sm"><code>{reason.code}</code>{" "}{reason.message}</p>)}
       </HarnessInspector>
       <HarnessAuditTrailCard audit={result.audit} />
-    </div>
-  )
-}
-
-function ReportComposerPanelSkeleton() {
-  return (
-    <div className="flex flex-col gap-(--section-gap)">
-      <Skeleton className="h-8 w-64" />
-      <Skeleton className="h-24 w-full" />
-      <Skeleton className="h-48 w-full" />
     </div>
   )
 }

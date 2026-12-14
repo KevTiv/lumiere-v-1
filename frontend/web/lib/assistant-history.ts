@@ -1,3 +1,4 @@
+import type { AiChatSessionRow } from "@lumiere/query-hooks/hooks/ai-memory"
 import { WITHHELD_VERIFICATION_OUTCOMES, isWithheldAnswerNotice } from "@lumiere/erp-shared/ai-withheld-notice"
 
 export type AssistantHistoryResult = "saved" | "failed" | "scope-changed"
@@ -66,4 +67,26 @@ export function reclassifyWithheldHistoryRow<T extends HistoryRow>(row: T): T {
     } catch { /* Unreadable metadata cannot establish a withheld verdict. */ }
   }
   return blocked || isWithheldAnswerNotice(row.content) ? { ...row, status: "failed" } : row
+}
+
+export const MAX_ASSISTANT_PINS = 20
+
+export function assistantPinKey(scope: string) {
+  return `lumiere:erp-ai-pins:v1:${scope}`
+}
+
+export function readAssistantPins(value: string | null): string[] {
+  return [...new Set(value?.split(",").filter(key => /^[a-zA-Z0-9_-]{1,150}$/.test(key)))].slice(0, MAX_ASSISTANT_PINS)
+}
+
+export function assistantSessionDate(row: AiChatSessionRow, byCreation: boolean): Date | undefined {
+  const created = row.createDate ?? row.create_date
+  const raw: unknown = byCreation ? created : Number(row.lastMessageMicros) || row.writeDate || row.write_date || created
+  const micros = typeof raw === "object" && raw && "microsSinceUnixEpoch" in raw ? raw.microsSinceUnixEpoch : raw
+  if (micros == null || micros === "") return
+  const value = Number(micros)
+  const date = Number.isFinite(value)
+    ? new Date(value > 10_000_000_000_000 ? value / 1000 : value)
+    : new Date(String(micros))
+  return Number.isNaN(date.getTime()) ? undefined : date
 }

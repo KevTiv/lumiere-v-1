@@ -1,8 +1,8 @@
 /// HR Attendance — punch records with approved-leave conflict guard.
+use crate::hr::relations::assert_employee_in_company;
 use spacetimedb::{reducer, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
-use crate::hr::employees::hr_employee;
 use crate::hr::leaves::{hr_leave, HrLeave};
 use crate::hr::wfm::refresh_existing_hr_forecasts;
 use crate::projects::capacity::refresh_employee_schedule;
@@ -71,24 +71,6 @@ pub struct CreateWorkScheduleParams {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-fn assert_employee_in_company(
-    ctx: &ReducerContext,
-    organization_id: u64,
-    company_id: u64,
-    employee_id: u64,
-) -> Result<(), String> {
-    let employee = ctx
-        .db
-        .hr_employee()
-        .id()
-        .find(&employee_id)
-        .ok_or("Employee not found")?;
-    if employee.organization_id != organization_id || employee.company_id != company_id {
-        return Err("Employee does not belong to this company".to_string());
-    }
-    Ok(())
-}
 
 fn timestamps_overlap(
     a_start: Timestamp,

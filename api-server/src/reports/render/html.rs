@@ -1,4 +1,5 @@
 //! Shared HTML escaping, shell, tables, and money formatting.
+pub(super) use crate::document_render::escape;
 use crate::reports::common::ReportScope;
 use crate::reports::daily_business_summary::MoneyAmount;
 
@@ -106,15 +107,6 @@ pub(super) fn format_money(amount: &MoneyAmount) -> String {
         return format!("{sign}{major}");
     }
     format!("{sign}{major}.{minor:0width$}", width = scale as usize)
-}
-
-pub(super) fn escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
 }
 
 #[cfg(test)]

@@ -5061,6 +5061,16 @@
       },
       "evidence": "spacetimedb/tests/workflow/mod.rs: test reducer executes assertions; retry classification is not applicable"
     },
+    "save_workflow_builder_draft": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "workflow/definitions/builder.rs: company, draft revision and last request fingerprint protect atomic graph saves"
+    },
     "save_import_mapping_template": {
       "semantic_kind": "command",
       "client_facing": true,

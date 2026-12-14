@@ -1,15 +1,16 @@
+import { reportLabels } from "@lumiere/i18n/state-labels"
 import { entityColumnLayouts } from "./entity-column-layouts"
 import type { TFunction } from "i18next"
 import type { EntityViewConfig } from "./entity-view-types"
 
+// Existing report URLs and saved filters store lowercase IDs.
+const reportOptions = (t: TFunction) =>
+  reportLabels.options(t).map(({ value, label }) => ({ value: value.toLowerCase(), label }))
+
 const reportStateBadges = (t: TFunction) => ({
   badgeVariants: { draft: "secondary", generated: "default", exported: "outline", archived: "destructive" },
-  badgeLabels: {
-    draft: t("reports.financialReports.states.draft"),
-    generated: t("reports.financialReports.states.generated"),
-    exported: t("reports.financialReports.states.exported"),
-    archived: t("reports.financialReports.states.archived"),
-  },
+  badgeLabels: Object.fromEntries(reportOptions(t).map(({ value, label }) => [value, label])),
+  searchValues: (query: string) => reportLabels.searchValues(query).map((id) => id.toLowerCase()),
 }) as const
 
 // ── Financial Reports ─────────────────────────────────────────────────────────
@@ -28,12 +29,7 @@ export const financialReportsTableConfig = (t: TFunction): EntityViewConfig => (
         key: "state",
         label: t("reports.financialReports.filters.state.label"),
         type: "select",
-        options: [
-          { value: "draft", label: t("reports.financialReports.filters.state.options.draft") },
-          { value: "generated", label: t("reports.financialReports.filters.state.options.generated") },
-          { value: "exported", label: t("reports.financialReports.filters.state.options.exported") },
-          { value: "archived", label: t("reports.financialReports.filters.state.options.archived") },
-        ],
+        options: reportOptions(t),
       },
     ],
     columns: [

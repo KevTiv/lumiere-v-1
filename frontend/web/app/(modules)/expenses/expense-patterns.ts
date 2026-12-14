@@ -1,6 +1,6 @@
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { moduleHistoryTimestampMs } from "@lumiere/ui/lib/module-history-filter"
-import { expenseVariantTag } from "@/lib/expense-state"
+import { expenseState } from "@lumiere/erp-shared/state-registry"
 import { companyWorkflowRows, type ExpenseWorkflowRow } from "./expense-workflow-model"
 
 interface ReviewExpense extends ExpenseWorkflowRow {
@@ -47,7 +47,8 @@ export function expensePatterns(
   }
 
   for (const expense of companyWorkflowRows(expenses, orgId, companyId)) {
-    if (!["Posted", "Done"].includes(expenseVariantTag(expense.state))) continue
+    const state = expenseState.id(expense.state)
+    if (state !== "Posted" && state !== "Done") continue
     const id = parseStrictU64(expense.id)
     const employee = parseStrictU64(expense.employeeId)
     const currency = parseStrictU64(expense.currencyId)

@@ -204,6 +204,56 @@ pub async fn post_preview(
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn alias_choices_are_identical_for_direct_analysis_and_preview() {
+        let request = serde_json::json!({
+            "target_entity": "contact",
+            "headers": ["Vendor", "Contact name"],
+            "sample_rows": [["yes", "Acme"]]
+        });
+        let Json(analysis) = post_analyze(Json(serde_json::from_value(request.clone()).unwrap()))
+            .await
+            .unwrap();
+        let data = serde_json::to_value(analysis).unwrap();
+        assert_eq!(
+            data["mapping_choices"],
+            serde_json::json!([{
+                "source_column":"Vendor", "column_index":0, "reason":"ambiguous_alias",
+                "candidate_fields":["name","is_vendor"]
+            }])
+        );
+        let mut preview = serde_json::json!({
+            "target_entity":request["target_entity"],
+            "headers":request["headers"],
+            "rows":request["sample_rows"],
+            "mapping":{"Contact name":"name"}
+        });
+        let Json(held) = post_preview(Json(serde_json::from_value(preview.clone()).unwrap()))
+            .await
+            .unwrap();
+        let held = serde_json::to_value(held).unwrap();
+        assert_eq!(held["mapping_choices"], data["mapping_choices"]);
+        assert_eq!(held["validation_errors"][0]["requires_correction"], true);
+        preview["mapping"]["Vendor"] = Value::from("is_vendor");
+        let Json(chosen) = post_preview(Json(serde_json::from_value(preview.clone()).unwrap()))
+            .await
+            .unwrap();
+        assert!(chosen.preview.validation_errors.is_empty());
+        assert!(chosen.preview.mapping_choices.is_empty());
+        assert_eq!(chosen.preview.rows[0]["is_vendor"], true);
+        assert_eq!(
+            chosen.inspection_receipt.dataset_sha256,
+            data["inspection_receipt"]["dataset_sha256"]
+        );
+        preview["mapping"]["Vendor"] = Value::from("__skip__");
+        let Json(skipped) = post_preview(Json(serde_json::from_value(preview).unwrap()))
+            .await
+            .unwrap();
+        assert!(skipped.preview.validation_errors.is_empty());
+        assert!(skipped.preview.mapping_choices.is_empty());
+        assert!(!skipped.preview.rows[0].contains_key("is_vendor"));
+    }
+
     #[test]
     fn json_and_csv_paths_inspect_later_rows_and_never_attest_to_an_unseen_file() {
         let headers = vec!["notes".into()];

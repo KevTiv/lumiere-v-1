@@ -3,17 +3,13 @@
 import { useTranslation } from "@lumiere/i18n"
 import {
   canRollbackImportJob,
+  importJobCounts,
   type ImportJobRow,
 } from "@lumiere/query-hooks/hooks/import-jobs"
 import { Loader2, Undo2 } from "lucide-react"
 
 import { Badge } from "../components/badge"
 import { Button } from "../components/button"
-
-function readCount(row: ImportJobRow, camel: keyof ImportJobRow, snake: keyof ImportJobRow): number {
-  const value = row[camel] ?? row[snake]
-  return typeof value === "number" ? value : Number(value ?? 0)
-}
 
 export type ImportJobHistoryPanelProps = {
   jobs: ImportJobRow[]
@@ -37,8 +33,7 @@ export function ImportJobHistoryPanel({
         {jobs.map((job) => {
           const id = String(job.id ?? "")
           const status = String(job.status ?? "pending")
-          const importedRows = readCount(job, "importedRows", "imported_rows")
-          const errorRows = readCount(job, "errorRows", "error_rows")
+          const { importedRows, errorRows } = importJobCounts(job)
           const canRollback = canRollbackImportJob(job)
           const isRollingBack = rollingBackJobId === id
 

@@ -54,8 +54,9 @@ import type {
   MrpWorkorder,
 } from "@lumiere/query-hooks/hooks/manufacturing"
 import Link from "next/link"
-import { manufacturingCompletionTrend, manufacturingOrderDate, manufacturingOrderHref, producedPercent } from "./manufacturing-order"
-import { variantTag } from "@lumiere/erp-workflows"
+import { manufacturingOrderState, manufacturingWorkorderState } from "@lumiere/erp-shared/state-registry"
+import { manufacturingOrderLabels } from "@lumiere/i18n/state-labels"
+import { productionPlanningState, manufacturingCompletionTrend, manufacturingOrderDate, manufacturingOrderHref, producedPercent } from "./manufacturing-order"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { ManufacturingRowDialog } from "./manufacturing-row-dialog"
 import { createBomComponentsField } from "./bom-components-field"
@@ -288,6 +289,7 @@ function ManufacturingClientLoaded({
     () =>
       productions.map((p) => ({
         ...p,
+        state: manufacturingOrderState.id(p.state),
         name: (p as Record<string, unknown>).name ?? `MO-${String(p.id).slice(-6)}`,
         plannedStartDate: manufacturingOrderDate(p.datePlannedStart)?.toISOString().slice(0, 10) ?? "",
         productName: (() => {
@@ -310,6 +312,7 @@ function ManufacturingClientLoaded({
     () =>
       workorders.map((wo) => ({
         ...wo,
+        state: manufacturingWorkorderState.id(wo.state),
         workcenterName: (() => {
           const workcenter = workcenters.find((wc) => String(wc.id) === String(wo.workcenterId))
           return workcenter != null ? String(workcenter.name ?? wo.workcenterId) : String(wo.workcenterId ?? "—")
@@ -354,10 +357,10 @@ function ManufacturingClientLoaded({
 
   const liveSections = useMemo(() => {
     const activeOrders = enrichedProductions.filter((order) =>
-      ["confirmed", "planned", "progress", "toclose"].includes(variantTag(order.state).toLowerCase()),
+      productionPlanningState(order.state) === "open",
     )
     const completedWithDates = enrichedProductions.flatMap((order) => {
-      if (variantTag(order.state).toLowerCase() !== "done") return []
+      if (order.state !== "Done") return []
       const expected = manufacturingOrderDate(order.datePlannedFinished)
       const actual = manufacturingOrderDate(order.dateFinished)
       return expected && actual ? [actual <= expected] : []
@@ -368,7 +371,7 @@ function ManufacturingClientLoaded({
     const avgOee = workcenters.length
       ? Math.round(workcenters.reduce((sum, center) => sum + Number(center.oee ?? 0), 0) / workcenters.length)
       : null
-    const readyWorkorders = workorders.filter((order) => variantTag(order.state).toLowerCase() === "ready").length
+    const readyWorkorders = enrichedWorkorders.filter((order) => order.state === "Ready").length
 
     return mapDashboardWidgets(moduleConfig, (w) => {
       if (w.type === "stat-cards") {
@@ -439,7 +442,7 @@ function ManufacturingClientLoaded({
             qty: typeof order.productQty === "number" ? order.productQty : "—",
             progress: progress == null ? "—" : `${progress}%`,
             due: manufacturingOrderDate(order.datePlannedFinished)?.toISOString().slice(0, 10) ?? "—",
-            status: variantTag(order.state),
+            status: manufacturingOrderState.isId(order.state) ? manufacturingOrderLabels.label(order.state, t) : "—",
           }
         })
         return { ...w, data: { ...w.data, rows } }
@@ -448,7 +451,7 @@ function ManufacturingClientLoaded({
     })
   }, [
     enrichedProductions,
-    workorders,
+    enrichedWorkorders,
     workcenters,
     t,
     moduleConfig,

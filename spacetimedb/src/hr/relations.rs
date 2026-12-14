@@ -14,6 +14,38 @@ pub(crate) fn require_employee_in_scope(
     company_id: u64,
     employee_id: u64,
 ) -> Result<(), String> {
+    check_employee_scope(
+        ctx,
+        organization_id,
+        company_id,
+        employee_id,
+        "Employee belongs to a different organization",
+    )
+}
+
+/// Attendance and workforce planning report the same error for either scope mismatch.
+pub(super) fn assert_employee_in_company(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    employee_id: u64,
+) -> Result<(), String> {
+    check_employee_scope(
+        ctx,
+        organization_id,
+        company_id,
+        employee_id,
+        "Employee does not belong to this company",
+    )
+}
+
+fn check_employee_scope(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    employee_id: u64,
+    organization_error: &str,
+) -> Result<(), String> {
     let emp = ctx
         .db
         .hr_employee()
@@ -21,7 +53,7 @@ pub(crate) fn require_employee_in_scope(
         .find(&employee_id)
         .ok_or("Employee not found")?;
     if emp.organization_id != organization_id {
-        return Err("Employee belongs to a different organization".to_string());
+        return Err(organization_error.to_string());
     }
     if emp.company_id != company_id {
         return Err("Employee does not belong to this company".to_string());

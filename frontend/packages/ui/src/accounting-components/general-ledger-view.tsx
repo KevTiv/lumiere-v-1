@@ -1,5 +1,6 @@
 "use client"
 
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -49,9 +50,9 @@ import { TablePager, usePagedRows } from "../components/table-pager"
 import {
   entityScalarText,
   formatEntityReference,
-  formatTimestampLike,
 } from "../lib/entity-row-values"
 import {
+  ledgerDate,
   accountingMovePartner,
   accountingMovePayment,
   accountingMoveState,
@@ -118,10 +119,6 @@ export function GeneralLedgerView({
 }: GeneralLedgerViewProps) {
   const { t } = useTranslation()
   const currency = useCurrencyFormat()
-  const formatTimestamp = (value: unknown): string => {
-    const date = formatTimestampLike(value)
-    return date ? currency.date(date.getTime()) : "—"
-  }
   const formatCurrency = (
     value: number | null | undefined,
     currencyId?: unknown,
@@ -208,6 +205,10 @@ export function GeneralLedgerView({
     )
     const row = m as unknown as RowValueMap
     const matchesUrlFilters = activeUrlFilters.every(([key, value]) => {
+      if (key === "state") {
+        const expected = accountMoveState.id(value)
+        return expected !== undefined && expected === accountMoveState.id(m.state)
+      }
       const field = getRowField(row, key)
       const actual = stbEnumTag(field) || entityScalarText(field)
       return (
@@ -243,18 +244,17 @@ export function GeneralLedgerView({
 
   const stats = {
     total: filtered.length,
-    posted: filtered.filter((m) => stbEnumTag(m.state) === "Posted").length,
-    pending: filtered.filter((m) => stbEnumTag(m.state) === "Draft").length,
+    posted: filtered.filter((m) => accountMoveState.id(m.state) === "Posted").length,
+    pending: filtered.filter((m) => moveStateIsDraft(m.state)).length,
   }
 
   const movesPager = usePagedRows(filtered)
+  const draft = moveStateIsDraft(selectedMove?.state)
   const selected = selectedMove && {
     state: accountingMoveState(selectedMove.state, t),
     type: accountingMoveType(selectedMove.moveType, t),
-    draft: moveStateIsDraft(selectedMove.state),
-    cancellable:
-      ["Draft", "Posted"].includes(stbEnumTag(selectedMove.state)) &&
-      Boolean(onCancelMove),
+    draft,
+    cancellable: draft && Boolean(onCancelMove),
     paymentApplies: moveTypeIsInvoiceOrRefund(selectedMove.moveType),
     partner: accountingMovePartner(selectedMove, t, partnerLabels),
     lines:
@@ -415,7 +415,7 @@ export function GeneralLedgerView({
                           {move.name || `#${move.id}`}
                         </button>
                       </TableCell>
-                      <TableCell>{formatTimestamp(move.date)}</TableCell>
+                      <TableCell>{ledgerDate(move.date, currency.date)}</TableCell>
                       <TableCell className="whitespace-normal text-muted-foreground [overflow-wrap:anywhere]">
                         {ledgerReference(move.ref, move.ref_) ?? "—"}
                       </TableCell>
@@ -466,7 +466,7 @@ export function GeneralLedgerView({
                 <dl className="grid grid-cols-1 gap-x-4 gap-y-3 @xs:grid-cols-2 @lg:grid-cols-3">
                   <LedgerDetail
                     label={t("accounting.journalEntries.date")}
-                    value={formatTimestamp(selectedMove.date)}
+                    value={ledgerDate(selectedMove.date, currency.date)}
                   />
                   <LedgerDetail
                     label={t("accounting.journalEntries.ref")}

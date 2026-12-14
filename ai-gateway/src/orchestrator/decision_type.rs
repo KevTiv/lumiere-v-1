@@ -35,6 +35,7 @@ use stdb_client::{ReducerCall, StdbClient};
 use super::graduation::GraduationPolicy;
 use super::intelligence::{DecisionKind, DecisionRequest, DecisionResponse, DecisionTypeRef};
 use super::precedent::{DecisionCaseStatus, PrecedentPolicy};
+use crate::wire_decode::{row_bool, row_string, row_string_list, row_u64_by_key as row_u64};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum RiskClass {
@@ -351,7 +352,7 @@ impl DecisionTypeRegistry for StdbDecisionTypeRegistry<'_> {
                         "decision_type_name": definition.decision_type.name,
                         "decision_type_version": definition.decision_type.version,
                         "description": definition.description,
-                        "kind": decision_kind_label(definition.kind),
+                        "kind": definition.kind.wire_label(),
                         "input_schema_json": encode_structural_schema(&definition.input_schema).to_string(),
                         "output_schema_json": encode_structural_schema(&definition.output_schema).to_string(),
                         "required_evidence_kinds": definition.required_evidence_kinds,
@@ -557,66 +558,8 @@ fn parse_json_string(row: &Value, key: &str) -> Result<Value> {
     serde_json::from_str(&raw).with_context(|| format!("parse JSON field '{key}'"))
 }
 
-fn row_string(row: &Value, key: &str) -> Option<String> {
-    let snake = camel_to_snake(key);
-    row.get(key)
-        .or_else(|| row.get(&snake))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-}
-
-fn row_u64(row: &Value, key: &str) -> Option<u64> {
-    let snake = camel_to_snake(key);
-    row.get(key)
-        .or_else(|| row.get(&snake))
-        .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
-}
-
-fn row_bool(row: &Value, key: &str) -> Option<bool> {
-    let snake = camel_to_snake(key);
-    row.get(key)
-        .or_else(|| row.get(&snake))
-        .and_then(Value::as_bool)
-}
-
-fn row_string_list(row: &Value, key: &str) -> Vec<String> {
-    let snake = camel_to_snake(key);
-    row.get(key)
-        .or_else(|| row.get(&snake))
-        .and_then(Value::as_array)
-        .map(|values| {
-            values
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn camel_to_snake(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 4);
-    for ch in value.chars() {
-        if ch.is_ascii_uppercase() {
-            out.push('_');
-            out.push(ch.to_ascii_lowercase());
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
 fn sql_escape(value: &str) -> String {
     value.replace('\'', "''")
-}
-
-fn decision_kind_label(kind: DecisionKind) -> &'static str {
-    match kind {
-        DecisionKind::Choice => "choice",
-        DecisionKind::Score => "score",
-        DecisionKind::Probability => "probability",
-    }
 }
 
 fn risk_class_label(risk: RiskClass) -> &'static str {

@@ -55,6 +55,10 @@ pub(crate) struct OrgQuery {
     chat_archived: Option<bool>,
     #[serde(rename = "module")]
     chat_module: Option<String>,
+    #[serde(rename = "chatSort")]
+    chat_sort: Option<stdb_client::ChatSessionOrder>,
+    #[serde(rename = "pinnedKeys")]
+    chat_pins: Option<String>,
     #[serde(rename = "operationKey", alias = "operation_key")]
     operation_key: Option<String>,
     limit: Option<u32>,
@@ -163,14 +167,35 @@ fn require_owner_read_access(resource: &str, access: &FieldAccessContext) -> Res
     }
 }
 
-fn require_workflow_trace_access(access: &FieldAccessContext) -> Result<(), ApiError> {
-    const RESOURCE: &str = "workflow-versions";
-    if stdb_auth::resource_read_denied(access, RESOURCE) {
-        return Err(ApiError::Forbidden(format!(
-            "Read permission denied for resource '{RESOURCE}'"
-        )));
+fn require_workflow_detail_access(
+    access: &FieldAccessContext,
+    draft: bool,
+) -> Result<(), ApiError> {
+    let resources = if draft {
+        crate::workflow_reads::DRAFT_RESOURCES
+    } else {
+        &[("workflow-versions", "")][..]
+    };
+    for &(resource, fields) in resources {
+        if stdb_auth::resource_read_denied(access, resource)
+            || fields
+                .split(", ")
+                .filter(|field| !field.is_empty())
+                .any(|field| {
+                    !stdb_auth::has_resource_field_projection_permission(
+                        Some(access),
+                        resource,
+                        field,
+                    )
+                })
+        {
+            return Err(ApiError::Forbidden(format!(
+                "Read permission denied for resource '{resource}'"
+            )));
+        }
+        require_owner_read_access(resource, access)?;
     }
-    require_owner_read_access(RESOURCE, access)
+    Ok(())
 }
 
 pub(crate) async fn get_query(
@@ -305,35 +330,48 @@ pub(crate) async fn get_query(
         return Ok(Json(response));
     }
 
-    if resource == "workflow-simulation-trace" {
-        require_workflow_trace_access(context.field_access())?;
-        let trace = crate::workflow_reads::read_workflow_simulation_trace(
-            &state.stdb,
-            &context,
-            q.workflow_version_id,
-            q.workflow_draft_revision,
-            q.operation_key.as_deref(),
-        )
-        .await?;
+    if matches!(
+        resource.as_str(),
+        "workflow-simulation-trace" | "workflow-draft-detail"
+    ) {
+        let draft = resource == "workflow-draft-detail";
+        require_workflow_detail_access(context.field_access(), draft)?;
+        let readback = if draft {
+            crate::workflow_reads::read_workflow_draft(
+                &state.stdb,
+                &context,
+                q.company_id,
+                q.workflow_version_id,
+                q.workflow_draft_revision,
+            )
+            .await?
+        } else {
+            crate::workflow_reads::read_workflow_simulation_trace(
+                &state.stdb,
+                &context,
+                q.workflow_version_id,
+                q.workflow_draft_revision,
+                q.operation_key.as_deref(),
+            )
+            .await?
+        };
         let actor =
             parse_stdb_identity_hex(context.actor_identity()).ok_or(ApiError::Unauthorized)?;
         let fresh = load_field_access_context(&state.stdb, &actor, org_id)
             .await
             .map_err(ApiError::Internal)?
             .ok_or(ApiError::Unauthorized)?;
-        require_workflow_trace_access(&fresh)?;
-        if let Some(company) = trace.company_id {
+        require_workflow_detail_access(&fresh, draft)?;
+        if let Some(company) = readback.company_id {
             let companies =
                 crate::workflow_reads::allowed_company_ids(&state.stdb, org_id, Some(&fresh))
                     .await?;
             if !companies.contains(&company) {
-                return Err(ApiError::NotFound(
-                    "Workflow simulation trace not found".into(),
-                ));
+                return Err(ApiError::NotFound("Workflow revision not found".into()));
             }
         }
         context.require_current_placement(&state.organization_placements)?;
-        return Ok(Json(trace.response));
+        return Ok(Json(readback.response));
     }
 
     if let Some(data) = record_creations::read_record_creation(

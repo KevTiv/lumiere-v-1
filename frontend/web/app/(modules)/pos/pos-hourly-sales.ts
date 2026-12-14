@@ -1,5 +1,5 @@
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
-import { variantTag } from "@lumiere/erp-workflows"
+import { ticketState } from "./pos-order-state"
 import { stdbTimestampToDate } from "@lumiere/erp-shared/timestamp-values"
 import { kpiDate } from "@lumiere/ui/lib/kpi-tiles"
 import type { PosOrderRow } from "@lumiere/query-hooks/hooks/pos-orders-pages"
@@ -47,9 +47,9 @@ export function posHourlySales(orders: readonly PosOrderRow[], scope: Scope): Ho
   const seen = new Set<bigint>()
   for (const order of orders) {
     if (!inPosScope(order, scope)) return null
-    const state = variantTag(order.state).toLowerCase()
-    if (["draft", "cancel", "cancelled"].includes(state)) continue
-    if (!["paid", "done", "invoiced"].includes(state)) return null
+    const { group } = ticketState(order.state)
+    if (group === "inactive") continue
+    if (group === "unknown") return null
     // The reducer also assigns Paid to partially paid tickets.
     const partial = order.isPartiallyPaid ?? order.is_partially_paid
     if (partial === true) continue

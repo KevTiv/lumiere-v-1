@@ -1,10 +1,10 @@
-import { variantTag } from '@lumiere/erp-workflows';
+import { isRequisitionSubmittable } from '@lumiere/erp-workflows';
 
 type Row = Record<string, unknown>;
 
 /** `add_purchase_requisition_line` accepts lines only while the requisition is a draft. */
 export function requisitionCanAddLine(requisition: Row): boolean {
-  return variantTag(requisition.state) === 'Draft';
+  return isRequisitionSubmittable(requisition);
 }
 
 export type RequisitionLineInput = {

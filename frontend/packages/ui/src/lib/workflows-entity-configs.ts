@@ -1,3 +1,4 @@
+import { workflowInstanceLabels, workflowVersionLabels } from "@lumiere/i18n/state-labels"
 import { entityColumnLayouts } from "./entity-column-layouts"
 import type { TFunction } from "i18next"
 import type { EntityViewConfig } from "./entity-view-types"
@@ -10,12 +11,8 @@ const instanceStateBadges = (t: TFunction) =>
       Cancelled: "outline",
       Failed: "destructive",
     },
-    badgeLabels: {
-      Active: t("workflows.instances.states.Active", { defaultValue: "Active" }),
-      Completed: t("workflows.instances.states.Complete", { defaultValue: "Completed" }),
-      Cancelled: t("workflows.instances.states.Cancelled", { defaultValue: "Cancelled" }),
-      Failed: t("workflows.instances.states.Exception", { defaultValue: "Failed" }),
-    },
+    badgeLabels: workflowInstanceLabels.badges(t),
+    searchValues: workflowInstanceLabels.searchValues,
   }) as const
 
 const versionStatusBadges = (t: TFunction) =>
@@ -25,11 +22,8 @@ const versionStatusBadges = (t: TFunction) =>
       Published: "default",
       Retired: "secondary",
     },
-    badgeLabels: {
-      Draft: t("workflows.versions.states.Draft", { defaultValue: "Draft" }),
-      Published: t("workflows.versions.states.Published", { defaultValue: "Published" }),
-      Retired: t("workflows.versions.states.Retired", { defaultValue: "Retired" }),
-    },
+    badgeLabels: workflowVersionLabels.badges(t),
+    searchValues: workflowVersionLabels.searchValues,
   }) as const
 
 export const workflowsTableConfig = (t: TFunction): EntityViewConfig => ({
@@ -87,11 +81,7 @@ export const workflowVersionsTableConfig = (t: TFunction): EntityViewConfig => (
         key: "statusTag",
         label: t("workflows.versions.filters.statusLabel", { defaultValue: "Status" }),
         type: "select",
-        options: [
-          { value: "Draft", label: "Draft" },
-          { value: "Published", label: "Published" },
-          { value: "Retired", label: "Retired" },
-        ],
+        options: workflowVersionLabels.options(t),
       },
     ],
     columns: [
@@ -122,18 +112,13 @@ export const workflowInstancesTableConfig = (t: TFunction): EntityViewConfig => 
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("workflows.instances.searchPlaceholder"),
-    searchKeys: ["subjectModel", "subject_model", "stateTag"],
+    searchKeys: ["id", "workflowId", "workflowVersionId", "subjectId", "subjectModel", "subject_model", "stateTag"],
     filters: [
       {
         key: "stateTag",
         label: t("workflows.instances.filters.stateLabel"),
         type: "select",
-        options: [
-          { value: "Active", label: "Active" },
-          { value: "Completed", label: "Completed" },
-          { value: "Cancelled", label: "Cancelled" },
-          { value: "Failed", label: "Failed" },
-        ],
+        options: workflowInstanceLabels.options(t),
       },
     ],
     columns: [

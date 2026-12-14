@@ -1,14 +1,16 @@
 "use client"
 
+import { manufacturingWorkorderState } from "@lumiere/erp-shared/state-registry"
 import { decodeOperationDispatch } from "@lumiere/api-client"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { parseStrictU64, scalarToU64, type ScalarId } from "@lumiere/erp-shared/u64"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import type { CreateWorkcenterProductivityParams } from "@lumiere/stdb/types"
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { apiFetch, fetchQueryList, rqBigIntKey } from "../http"
-import { invalidateResourceQueries } from "../subscription-query"
+import { apiFetch, fetchQueryList } from "../http"
+import { refreshResources } from "./manufacturing-resources"
+import { numeric, workorderIds } from "./manufacturing-values"
 import {
   executeOperationWithCanonicalReadback,
   requireResolvedOperationEffect,
@@ -16,8 +18,6 @@ import {
   type CanonicalRecordRef,
   type ResolvedOperationEffectOutcome,
 } from "./operation-effect"
-
-const WORKORDER_AFFECTS = ["mrp-workorders", "mrp-workcenters", "mrp-productions"] as const
 
 export interface WorkorderExecutionProjection {
   readonly id?: unknown
@@ -91,37 +91,6 @@ export interface FinishSnapshot {
   readonly workcenterProgressCount: number
 }
 
-function numeric(value: unknown): number | undefined {
-  if (typeof value === "number") return Number.isFinite(value) ? value : undefined
-  if (typeof value === "bigint") return Number(value)
-  if (typeof value === "string" && value.trim() !== "") {
-    const parsed = Number(value)
-    return Number.isFinite(parsed) ? parsed : undefined
-  }
-  return undefined
-}
-
-function stateTag(value: unknown): string {
-  if (value == null) return ""
-  if (typeof value === "string") return value.toLowerCase()
-  if (typeof value === "object" && !Array.isArray(value) && "tag" in value) {
-    return String((value as { tag?: unknown }).tag ?? "").toLowerCase()
-  }
-  return String(value).toLowerCase()
-}
-
-function parseIdList(value: unknown): string[] | null {
-  if (!Array.isArray(value)) return null
-  const ids: string[] = []
-  for (const item of value) {
-    const id = parseStrictU64(item)
-    if (id == null || id === 0n) return null
-    ids.push(id.toString())
-  }
-  if (new Set(ids).size !== ids.length) return null
-  return ids
-}
-
 function sameNumber(left: number, right: number): boolean {
   return Math.abs(left - right) <= 1e-9
 }
@@ -179,10 +148,10 @@ function resolveExecutionContext(
   )
   if (!production || !workcenter) return null
 
-  const parentIds = parseIdList(
+  const parentIds = workorderIds(
     production.workorderIds ?? production.workorder_ids,
   )
-  const centerOrderIds = parseIdList(workcenter.orderIds ?? workcenter.order_ids)
+  const centerOrderIds = workorderIds(workcenter.orderIds ?? workcenter.order_ids)
   if (
     parentIds == null ||
     centerOrderIds == null ||
@@ -203,6 +172,9 @@ export function resolveWorkorderStateEffect(
   companyId: bigint,
   expectedState: "progress" | "done",
 ): WorkorderEffectRef | null {
+  const expected = manufacturingWorkorderState.id(expectedState)
+  if (expected === undefined) return null
+
   const context = resolveExecutionContext(
     workorders,
     productions,
@@ -210,7 +182,7 @@ export function resolveWorkorderStateEffect(
     workorderId,
     companyId,
   )
-  if (!context || stateTag(context.workorder.state) !== expectedState) return null
+  if (!context || manufacturingWorkorderState.id(context.workorder.state) !== expected) return null
 
   return {
     resource: "mrp-workorders",
@@ -241,15 +213,15 @@ export function resolveProductivityEffect(
   if (
     !context ||
     context.workcenterId !== expectedWorkcenterId ||
-    stateTag(context.workorder.state) !== "progress"
+    manufacturingWorkorderState.id(context.workorder.state) !== "Progress"
   ) {
     return null
   }
 
-  const timeIds = parseIdList(
+  const timeIds = workorderIds(
     context.workorder.timeIds ?? context.workorder.time_ids,
   )
-  const productivityIds = parseIdList(
+  const productivityIds = workorderIds(
     context.workcenter.productivityIds ?? context.workcenter.productivity_ids,
   )
   const duration = numeric(context.workorder.duration)
@@ -309,9 +281,9 @@ export function resolveWorkorderFinishedEffect(
     workorderId,
     companyId,
   )
-  if (!context || stateTag(context.workorder.state) !== "done") return null
+  if (!context || manufacturingWorkorderState.id(context.workorder.state) !== "Done") return null
 
-  const timeIds = parseIdList(
+  const timeIds = workorderIds(
     context.workorder.timeIds ?? context.workorder.time_ids,
   )
   const duration = numeric(context.workorder.duration)
@@ -362,19 +334,6 @@ async function readExecutionRows(): Promise<{
   return { workorders, productions, workcenters }
 }
 
-async function refreshResources(
-  qc: QueryClient,
-  organizationId: bigint,
-): Promise<void> {
-  invalidateResourceQueries(qc, organizationId, WORKORDER_AFFECTS)
-  const orgKey = rqBigIntKey(organizationId)
-  await Promise.all(
-    WORKORDER_AFFECTS.map((resource) =>
-      qc.invalidateQueries({ queryKey: [resource, orgKey] }),
-    ),
-  )
-}
-
 export function useStartWorkorder(
   organizationId: bigint,
   companyId: bigint,
@@ -411,7 +370,7 @@ export function useStartWorkorder(
             "Failed to start workorder",
           )
         },
-        afterDispatch: () => refreshResources(qc, organizationId),
+        afterDispatch: () => refreshResources(qc, organizationId, "workorder"),
         readbackAttempts: 6,
         readbackDelayMs: 150,
       })
@@ -463,10 +422,10 @@ export function useLogWorkcenterProductivity(
         throw new Error("Workorder/workcenter execution context is invalid")
       }
 
-      const beforeTimeIds = parseIdList(
+      const beforeTimeIds = workorderIds(
         beforeContext.workorder.timeIds ?? beforeContext.workorder.time_ids,
       )
-      const beforeProductivityIds = parseIdList(
+      const beforeProductivityIds = workorderIds(
         beforeContext.workcenter.productivityIds ??
           beforeContext.workcenter.productivity_ids,
       )
@@ -517,7 +476,7 @@ export function useLogWorkcenterProductivity(
             "Failed to log workcenter productivity",
           )
         },
-        afterDispatch: () => refreshResources(qc, organizationId),
+        afterDispatch: () => refreshResources(qc, organizationId, "workorder"),
         readbackAttempts: 6,
         readbackDelayMs: 150,
       })
@@ -549,11 +508,11 @@ export function useFinishWorkorder(
         workorderId,
         companyId,
       )
-      if (!context || stateTag(context.workorder.state) !== "progress") {
+      if (!context || manufacturingWorkorderState.id(context.workorder.state) !== "Progress") {
         throw new Error("Workorder must be in Progress state")
       }
 
-      const timeIds = parseIdList(
+      const timeIds = workorderIds(
         context.workorder.timeIds ?? context.workorder.time_ids,
       )
       const duration = numeric(context.workorder.duration)
@@ -601,7 +560,7 @@ export function useFinishWorkorder(
             "Failed to finish workorder",
           )
         },
-        afterDispatch: () => refreshResources(qc, organizationId),
+        afterDispatch: () => refreshResources(qc, organizationId, "workorder"),
         readbackAttempts: 6,
         readbackDelayMs: 150,
       })

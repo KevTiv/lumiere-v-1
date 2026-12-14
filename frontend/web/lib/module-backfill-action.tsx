@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { useTranslation } from "@lumiere/i18n"
@@ -18,6 +18,7 @@ import {
   type ShopSaleMappingChange,
   type ShopSaleProductCandidate,
 } from "./module-backfill-record"
+import { ShopSaleProductChoices } from "./shop-sale-product-choices"
 import { apiFetch } from "./api-fetch"
 import { chatImportReceiptKey } from "./chat-import-task"
 import {
@@ -166,7 +167,6 @@ function BackfillAction({
 }) {
   const { t, i18n } = useTranslation()
   const cache = useQueryClient()
-  const productMatchId = useId()
   const [overrides, setOverrides] = useState<Record<string, string>>({})
   const [productOverrides, setProductOverrides] = useState<
     Record<string, { revision: number; choice: ShopSaleProductCandidate }>
@@ -345,19 +345,15 @@ function BackfillAction({
           const item = itemById.get(row.itemId)
           if (!item) return []
           const selected = selectedProduct(item)
-          const options = new Map(
-            (row.productCandidates ?? []).map((candidate) => [
-              productChoiceKey(candidate),
-              candidate,
-            ]),
-          )
-          if (selected) options.set(productChoiceKey(selected), selected)
-          if (!options.size) return []
-          const hasSuggestions = [...options.values()].some(candidate => candidate.reason === "similar_wording")
-          const sourceProduct = hasSuggestions
-            ? item.source.fields.find(field => field.key === "product_label")?.sourceValue
-            : undefined
-          return [{ item, options, selected, hasSuggestions, sourceProduct }]
+          const candidates = row.productCandidates ?? []
+          if (!candidates.length && !selected) return []
+          const heldForProduct =
+            preview.receipt.catalogAvailable !== false &&
+            row.status === "held" &&
+            !row.recordId &&
+            !row.mappingChange &&
+            !row.duplicateReview
+          return [{ item, candidates, selected, heldForProduct }]
         })
       : []
   const duplicateReviews =
@@ -499,47 +495,22 @@ function BackfillAction({
         )
       ) : null}
       {productMatches.length ? (
-        <div className="grid max-h-60 gap-2 overflow-y-auto sm:grid-cols-2">
-          {productMatches.map(({ item, options, selected, hasSuggestions, sourceProduct }) => {
-            const sourceProductId = `${productMatchId}-${item.id}`
-            return (
-              <div className="grid min-w-0 gap-1" key={item.id}>
-                <label className="grid min-w-0 gap-1">
-                  {t("moduleRecords.chooseCatalogProduct", {
-                    source: item.source.label,
-                  })}
-                  <select
-                    className="w-full rounded border bg-background p-1"
-                    aria-describedby={sourceProduct ? sourceProductId : undefined}
-                    value={selected ? productChoiceKey(selected) : ""}
-                    disabled={disabled || write.isPending || scheduledPreview === key}
-                    onChange={(event) => {
-                      const choice = options.get(event.currentTarget.value)
-                      setProductOverrides((current) => {
-                        const next = { ...current }
-                        if (choice) next[item.id] = { revision: item.revision, choice }
-                        else delete next[item.id]
-                        return next
-                      })
-                      setConfirmedSharedMappings(false)
-                    }}
-                  >
-                    <option value="">{hasSuggestions ? t("moduleRecords.chooseCatalogMatch") : t("moduleRecords.matchBySource")}</option>
-                    {[...options].map(([id, choice]) => {
-                      const product = choice.sku ? `${choice.name} · ${choice.sku}` : choice.name
-                      return <option key={id} value={id}>
-                        {choice.reason === "similar_wording" ? t("moduleRecords.similarCatalogProductWording", { product }) : product}
-                      </option>
-                    })}
-                  </select>
-                </label>
-                {sourceProduct ? <p id={sourceProductId} className="whitespace-pre-wrap break-words text-muted-foreground">
-                  {t("moduleRecords.sourceProduct")}{" · "}{sourceProduct}
-                </p> : null}
-              </div>
-            )
-          })}
-        </div>
+        <ShopSaleProductChoices
+          matches={productMatches}
+          organizationId={organizationId}
+          companyId={companyId}
+          actor={actor}
+          disabled={disabled || write.isPending || scheduledPreview === key}
+          onSelect={(item, choice) => {
+            setProductOverrides((current) => {
+              const next = { ...current }
+              if (choice) next[item.id] = { revision: item.revision, choice }
+              else delete next[item.id]
+              return next
+            })
+            setConfirmedSharedMappings(false)
+          }}
+        />
       ) : null}
       {duplicateReviews.length ? (
         <div className="space-y-2">
@@ -707,8 +678,4 @@ function BackfillAction({
       ) : null}
     </div>
   )
-}
-
-function productChoiceKey({ productId, variantId }: ShopSaleProductCandidate) {
-  return variantId == null ? productId : `${productId}:${variantId}`
 }

@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createInstance } from 'i18next';
 
 import { manufacturingCompletionTrend, manufacturingOrderHref, manufacturingOrderStatusBar, producedPercent, workordersOfOrder } from './manufacturing-order';
 
-const t = (_key: string, options?: Record<string, unknown>) => String(options?.defaultValue ?? _key);
+const i18n = createInstance();
+void i18n.init({
+  lng: 'fr',
+  initAsync: false,
+  resources: { fr: { translation: { manufacturing: { manufacturingOrders: { states: { Planned: 'Planifié', Cancelled: 'Annulé' } } } } } },
+});
+const t = i18n.t.bind(i18n);
 const stateOf = (state: string) => ({ state: { tag: state } });
 
 test('an order links to its own page', () => {
@@ -22,6 +29,8 @@ test('the status bar runs draft to done, with planned only while planned', () =>
   const planned = manufacturingOrderStatusBar(stateOf('Planned'), t);
   assert.deepEqual(planned.steps.map((s) => s.id).slice(1, 4), ['Confirmed', 'Planned', 'Progress']);
   assert.equal(planned.current, 'Planned');
+  assert.equal(planned.steps[2]?.label, 'Planifié');
+  assert.equal(manufacturingOrderStatusBar({ state: 'Planifié' }, t).current, '');
   assert.equal(manufacturingOrderStatusBar(stateOf('ToClose'), t).current, 'ToClose');
 });
 
@@ -29,7 +38,7 @@ test('a cancelled order is outside the flow', () => {
   const bar = manufacturingOrderStatusBar(stateOf('Cancelled'), t);
 
   assert.equal(bar.current, '');
-  assert.equal(bar.terminal?.label, 'Cancelled');
+  assert.equal(bar.terminal?.label, 'Annulé');
 });
 
 test('the produced share is capped and empty when nothing is planned', () => {

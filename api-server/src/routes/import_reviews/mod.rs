@@ -580,6 +580,10 @@ pub fn router() -> Router<Arc<AppState>> {
             "/import-product-vocabulary",
             get(product_vocabulary::read).post(product_vocabulary::publish),
         )
+        .route(
+            "/import-product-vocabulary/history",
+            get(product_vocabulary::history::read),
+        )
         .merge(recipes::router())
         .merge(workflow::router())
         .layer(axum::middleware::map_response(

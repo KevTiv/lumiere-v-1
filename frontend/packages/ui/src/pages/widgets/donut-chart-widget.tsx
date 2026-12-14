@@ -28,8 +28,17 @@ export function DonutChartWidget({ data }: { data: DonutChartWidgetType["data"] 
     color ?? FALLBACK_COLORS[index % FALLBACK_COLORS.length]
 
   const percentOf = (value: number) => `${((value / total) * 100).toFixed(1)}%`
+  const canSelect = (segment: (typeof segments)[number]) =>
+    data.onSegmentIdClick ? Boolean(segment.id) : Boolean(data.onSegmentClick)
+  const select = (segment: (typeof segments)[number]) => {
+    if (data.onSegmentIdClick) {
+      if (segment.id) data.onSegmentIdClick(segment.id)
+    } else {
+      data.onSegmentClick?.(segment.name)
+    }
+  }
   const config: ChartConfig = {}
-  for (const segment of segments) config[segment.name] = { label: segment.name }
+  for (const segment of segments) config[segment.id ?? segment.name] = { label: segment.name }
 
   return (
     <div className="flex h-[300px] w-full flex-col">
@@ -46,15 +55,17 @@ export function DonutChartWidget({ data }: { data: DonutChartWidgetType["data"] 
               outerRadius="90%"
               paddingAngle={2}
               stroke="none"
-              onClick={(segment) => {
-                if (data.onSegmentClick && segment?.name) {
-                  data.onSegmentClick(String(segment.name))
-                }
+              onClick={(_, index) => {
+                const segment = segments[index]
+                if (segment) select(segment)
               }}
-              style={{ cursor: data.onSegmentClick ? "pointer" : "default" }}
             >
               {segments.map((segment, index) => (
-                <Cell key={segment.name} fill={segmentColor(segment.color, index)} />
+                <Cell
+                  key={segment.id ?? segment.name}
+                  fill={segmentColor(segment.color, index)}
+                  cursor={canSelect(segment) ? "pointer" : "default"}
+                />
               ))}
             </Pie>
             <ChartTooltip
@@ -103,17 +114,17 @@ export function DonutChartWidget({ data }: { data: DonutChartWidgetType["data"] 
             </>
           )
 
-          return data.onSegmentClick ? (
+          return canSelect(segment) ? (
             <button
-              key={segment.name}
+              key={segment.id ?? segment.name}
               type="button"
               className="flex items-center gap-1.5 rounded hover:opacity-70"
-              onClick={() => data.onSegmentClick?.(segment.name)}
+              onClick={() => select(segment)}
             >
               {item}
             </button>
           ) : (
-            <span key={segment.name} className="flex items-center gap-1.5">
+            <span key={segment.id ?? segment.name} className="flex items-center gap-1.5">
               {item}
             </span>
           )

@@ -235,6 +235,12 @@ test.describe("Gate UI — workflows and approvals", { tag: ["@gate-ui", "@p0"] 
     await expect(instanceRow).toBeVisible({ timeout: 30_000 })
     await instanceRow.click()
     await expect(page.getByTestId("workflow-row-dialog-instances")).toBeVisible()
+    const decisions = page.getByTestId("workflow-instance-decision-history")
+    await expect(decisions.getByRole("listitem").first()).toContainText("Start")
+    await page.getByTestId("workflow-instance-cancel").click()
+    await expect(page.getByTestId("workflow-instance-cancel-confirm")).toBeDisabled()
+    await page.getByRole("button", { name: "Go back", exact: true }).click()
+    await expect(page.getByTestId("workflow-instance-cancel-confirm")).toHaveCount(0)
     await chooseSelectOptionByTriggerValue(page, page.getByTestId("workflow-instance-signal-key"), "complete")
 
     const signalSnapshotWait = page.waitForResponse(
