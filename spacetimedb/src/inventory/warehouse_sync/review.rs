@@ -307,12 +307,11 @@ pub(super) fn decide(
         metadata: None,
     };
     ctx.db.warehouse_sync_intent().id().update(intent);
-    let operation = if approve {
-        "apply_warehouse_sync_intent"
+    if approve {
+        write_business_audit(ctx, org, "apply_warehouse_sync_intent", audit)
     } else {
-        "fail_warehouse_sync_intent"
-    };
-    write_business_audit(ctx, org, operation, audit)
+        write_business_audit(ctx, org, "fail_warehouse_sync_intent", audit)
+    }
 }
 
 #[cfg(test)]
