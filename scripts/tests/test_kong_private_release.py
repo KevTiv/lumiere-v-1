@@ -149,7 +149,7 @@ class PrivateReleaseTests(unittest.TestCase):
         for name, origin, methods, allowed in [
             ('api-offline', 'http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__', ['GET'],
              ['/api/offline/product-categories/' + action for action in ('scope', 'pull', 'snapshot', 'grant')]
-             + ['/api/offline/warehouse/receipts']),
+             + ['/api/offline/warehouse/receipts', '/api/offline/warehouse/reviews']),
             ('whatsapp-meta-callback', 'http://__API_SERVER_UPSTREAM_HOST__:__API_SERVER_UPSTREAM_PORT__',
              ['GET', 'POST'], ['/v1/webhooks/whatsapp/meta']),
         ]:

@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   canReviewWhatsApp,
   matchesWhatsAppReview,
+  reminderTemplateParameters,
   renderWhatsAppTemplate,
   whatsappOptionsSchema,
   whatsappRequest,
@@ -24,15 +25,16 @@ import {
 interface Props {
   companyId: string
   messageId: string
-  onUseTemplate: (body: string) => void
+  onUseTemplate?: (body: string) => void
+  expectedBody?: string
 }
 
 export function WhatsAppDispatchAction(props: Props) {
   // A review token and any in-flight reconciliation belong to a single queued message.
-  return <ScopedDispatch key={JSON.stringify([props.companyId, props.messageId])} {...props} />
+  return <ScopedDispatch key={JSON.stringify([props.companyId, props.messageId, props.expectedBody])} {...props} />
 }
 
-function ScopedDispatch({ companyId, messageId, onUseTemplate }: Props) {
+function ScopedDispatch({ companyId, messageId, onUseTemplate, expectedBody }: Props) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [options, setOptions] = useState<WhatsAppOptions | null>(null)
@@ -86,7 +88,7 @@ function ScopedDispatch({ companyId, messageId, onUseTemplate }: Props) {
       },
     )
       .then((value) => {
-        if (value.messageId !== messageId) throw new Error(changedMessage)
+        if (value.messageId !== messageId || (expectedBody && value.body !== expectedBody)) throw new Error(changedMessage)
         if (!controller.signal.aborted) setOptions(value)
       })
       .catch((cause: unknown) => {
@@ -94,9 +96,12 @@ function ScopedDispatch({ companyId, messageId, onUseTemplate }: Props) {
           setError(cause instanceof Error ? cause.message : "WhatsApp is unavailable")
       })
     return () => controller.abort()
-  }, [open, base, companyId, messageId, changedMessage])
+  }, [open, base, companyId, messageId, changedMessage, expectedBody])
 
-  const template = options?.templates.find((item) => item.id === templateId)
+  const templates = expectedBody
+    ? options?.templates.filter((item) => reminderTemplateParameters(item, expectedBody) !== null)
+    : options?.templates
+  const template = templates?.find((item) => item.id === templateId)
   const rendered = template ? renderWhatsAppTemplate(template.body, parameters) : null
   const choice: WhatsAppChoice = template
     ? { mode: "template", templateId: template.id, parameters }
@@ -208,6 +213,7 @@ function ScopedDispatch({ companyId, messageId, onUseTemplate }: Props) {
       {!options && !error && <p role="status">{t("common.loading", "Loading…")}</p>}
       {options && (
         <>
+          {expectedBody && <p className="break-words text-sm">{expectedBody}</p>}
           <p className="text-sm">
             {options.senderName} → {options.recipient}
           </p>
@@ -241,9 +247,13 @@ function ScopedDispatch({ companyId, messageId, onUseTemplate }: Props) {
                 value={templateId ? `template:${templateId}` : "reply"}
                 disabled={busy}
                 onValueChange={(value) => {
-                  const selected = options.templates.find((item) => `template:${item.id}` === value)
+                  const selected = templates?.find((item) => `template:${item.id}` === value)
                   setTemplateId(selected?.id ?? "")
-                  setParameters(Array.from({ length: selected?.parameterCount ?? 0 }, () => ""))
+                  setParameters(
+                    selected && expectedBody
+                      ? reminderTemplateParameters(selected, expectedBody) ?? []
+                      : Array.from({ length: selected?.parameterCount ?? 0 }, () => ""),
+                  )
                   setReview(null)
                 }}
               >
@@ -254,7 +264,7 @@ function ScopedDispatch({ companyId, messageId, onUseTemplate }: Props) {
                   <SelectItem value="reply">
                     {t("crm.whatsapp.reply", "Reply within the customer service window")}
                   </SelectItem>
-                  {options.templates.map((item) => (
+                  {templates?.map((item) => (
                     <SelectItem key={item.id} value={`template:${item.id}`}>
                       {item.name} · {item.language}
                     </SelectItem>
@@ -269,7 +279,7 @@ function ScopedDispatch({ companyId, messageId, onUseTemplate }: Props) {
                   )}
                 </p>
               )}
-              {template &&
+              {template && !expectedBody &&
                 parameters.map((value, index) => (
                   <div key={index} className="space-y-1">
                     <Label htmlFor={`wa-param-${messageId}-${index}`}>
@@ -293,7 +303,7 @@ function ScopedDispatch({ companyId, messageId, onUseTemplate }: Props) {
                   {rendered ?? template.body}
                 </p>
               )}
-              {template && rendered && !matching && (
+              {onUseTemplate && template && rendered && !matching && (
                 <div className="space-y-2">
                   <p className="text-sm">
                     {t(

@@ -234,7 +234,7 @@ pub fn import_task_csv(
         imported += 1;
     }
 
-    finish_import_job(ctx, job, imported, errors);
+    super::import_tracker::finish_assistant_import(ctx, job, imported, errors, &csv_data);
     log::info!(
         "Import project_task: imported={}, errors={}",
         imported,

@@ -1,4 +1,4 @@
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { parseRecordId, parseStrictU64 } from "@lumiere/erp-shared/u64"
 
 import { AmbiguousOperationEffectError, type CanonicalRecordRef } from "./operation-effect"
 
@@ -112,6 +112,46 @@ function jobSha256(metadata: unknown): string | null {
   return null
 }
 
+function importJobRef(id: bigint): ImportJobRecordRef {
+  return { resource: "import-jobs", id: id.toString(), href: `/settings/import-jobs/${id}` }
+}
+
+/**
+ * Legacy imports can accept identical files more than once. Only a new,
+ * unambiguous job can belong to this dispatch. Include rejected rows in the
+ * comparison so a failed submission cannot select a concurrent success.
+ */
+export function resolveAssistantImportJob(
+  before: readonly ImportJobEffectProjection[],
+  after: readonly ImportJobEffectProjection[],
+  organizationId: bigint,
+  tableName: string,
+  sha256: string,
+): (ImportJobRecordRef & { status: "success" | "partial" | "failed" }) | null {
+  const previous = new Set(before.map((job) => parseRecordId(job.id)))
+  if (previous.has(undefined) || !/^[a-f0-9]{64}$/.test(sha256)) return null
+  // The job history is bounded. If its whole window rolled over, another
+  // submission of the same file may be the only one still visible.
+  if (previous.size && !after.some((job) => previous.has(parseRecordId(job.id)))) return null
+  const candidates = after.filter((job) =>
+    !previous.has(parseRecordId(job.id)) &&
+    parseRecordId(job.organizationId ?? job.organization_id) === organizationId &&
+    (job.tableName ?? job.table_name) === tableName,
+  )
+  let match: ImportJobEffectProjection | undefined
+  for (const job of candidates) {
+    const digest = jobSha256(job.metadata)
+    if (!digest || !/^[a-f0-9]{64}$/.test(digest)) return null
+    if (digest !== sha256) continue
+    if (match) return null
+    match = job
+  }
+  const id = parseRecordId(match?.id)
+  const status = match?.status
+  if (!id || (status !== "success" && status !== "partial" && status !== "failed")) return null
+  return { ...importJobRef(id), status }
+}
+
 /**
  * COV-22: an import commit is proven by the job stamped with the file's SHA-256
  * for this entity. Jobs that imported nothing (`failed`) are not a commit.
@@ -132,8 +172,6 @@ export function resolveImportCommitEffect(
   if (matches.length > 1) {
     throw new AmbiguousOperationEffectError(`Expected one import job, found ${matches.length}`)
   }
-  const id = parseStrictU64(matches[0]?.id)
-  return !id
-    ? null
-    : { resource: "import-jobs", id: id.toString(), href: `/settings/import-jobs/${id}` }
+  const id = parseRecordId(matches[0]?.id)
+  return id ? importJobRef(id) : null
 }

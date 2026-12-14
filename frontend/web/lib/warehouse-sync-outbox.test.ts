@@ -7,6 +7,7 @@ import {
   quarantineLegacyWarehouseOutbox,
   readWarehouseOutbox,
   syncWarehouseOutboxItem,
+  warehouseChangeSet,
   type WarehouseOutboxDraft,
   type WarehouseSyncTransport,
 } from "./warehouse-sync-outbox"
@@ -114,6 +115,7 @@ function browser(t: TestContext) {
   })
   return {
     local,
+    data,
     failCommit: (fail: boolean) => {
       quota = fail
     },
@@ -134,7 +136,7 @@ function transport() {
         createUid: scope.actorIdentity,
         warehouseId: params.warehouseId.toString(),
         id: "9007199254740997",
-        status: "pending",
+        status: params.metadata ? "awaiting_approval" : "pending",
       })
       throw new Error("response lost after creation")
     },
@@ -276,4 +278,127 @@ test("a changed payload or ambiguous receipt is held before apply", async (t) =>
     assert.equal(result.syncState, "conflict")
     assert.deepEqual(actions, ["create"])
   }
+})
+
+const chatOrigin = { sessionKey: "inventory_1", messageId: "18446744073709551615" }
+const reviewed = { ...count, requestReview: true, chatOrigin } satisfies WarehouseOutboxDraft
+
+test("the captured proposal binds its scope, baseline, review and optional chat origin to one request", async (t) => {
+  browser(t)
+  const item = await enqueueWarehouseOutboxItem(scope, reviewed)
+  assert.deepEqual(warehouseChangeSet(item), {
+    ...scope,
+    idempotencyKey: reviewed.idempotencyKey,
+    targetId: reviewed.warehouseId,
+    createdAt: item.createdAt,
+    opType: reviewed.opType,
+    baseRevision: reviewed.payload.base_cycle_updated_at_micros,
+    payload: JSON.stringify(reviewed.payload),
+    requestReview: true,
+    metadata: JSON.stringify({ review: "manager", chatOrigin }),
+  })
+  for (const draft of [
+    count,
+    { ...count, requestReview: true },
+    {
+      ...reviewed,
+      chatOrigin: { ...chatOrigin, messageId: "33" },
+    },
+  ]) {
+    await assert.rejects(enqueueWarehouseOutboxItem(scope, draft), /different observation/)
+  }
+  const withoutChat = await enqueueWarehouseOutboxItem(scope, {
+    ...count,
+    idempotencyKey: "no-chat",
+    requestReview: true,
+  })
+  assert.equal(warehouseChangeSet(withoutChat).metadata, JSON.stringify({ review: "manager" }))
+})
+
+test("invalid origins and counts without the original revision and quantity never enter the queue", async (t) => {
+  browser(t)
+  for (const draft of [
+    { ...count, chatOrigin },
+    { ...reviewed, chatOrigin: { ...chatOrigin, sessionKey: "other/tenant" } },
+    { ...reviewed, chatOrigin: { ...chatOrigin, messageId: "18446744073709551616" } },
+    { ...reviewed, chatOrigin: { ...chatOrigin, messageId: "01" } },
+    { ...count, payload: { ...count.payload, base_cycle_updated_at_micros: undefined } },
+    { ...count, payload: { ...count.payload, base_cycle_updated_at_micros: "9223372036854775808" } },
+    { ...count, payload: { ...count.payload, base_expected_qty: undefined } },
+  ])
+    await assert.rejects(enqueueWarehouseOutboxItem(scope, draft))
+  const invalidScan = { ...scan, requestReview: true }
+  await assert.rejects(enqueueWarehouseOutboxItem(scope, invalidScan))
+  assert.deepEqual(await readWarehouseOutbox(scope), [])
+})
+
+test("a legacy count missing its original baseline stays reviewable and never dispatches", async (t) => {
+  const { data } = browser(t)
+  const item = await enqueueWarehouseOutboxItem(scope, count)
+  for (const key of data.keys()) {
+    data.set(key, { ...item, payload: { ...count.payload, base_expected_qty: undefined } })
+  }
+  const { api, actions } = transport()
+  assert.equal((await syncWarehouseOutboxItem(scope, item.idempotencyKey, api)).syncState, "conflict")
+  assert.deepEqual(actions, [])
+  assert.equal((await readWarehouseOutbox(scope))[0]?.syncState, "conflict")
+})
+
+test("manager review waits for a verified decision and recovers a lost apply receipt without dispatching twice", async (t) => {
+  browser(t)
+  const item = await enqueueWarehouseOutboxItem(scope, reviewed)
+  const { api, rows, actions } = transport()
+  const sync = () => syncWarehouseOutboxItem(scope, item.idempotencyKey, api)
+  const submitted = await sync()
+  assert.equal(submitted.syncState, "awaiting_approval")
+  assert.equal(rows[0]!.metadata, JSON.stringify({ review: "manager", chatOrigin }))
+  assert.deepEqual(await readWarehouseOutbox(scope), [submitted])
+  assert.equal((await sync()).syncState, "awaiting_approval")
+  assert.deepEqual(actions, ["create"])
+
+  rows[0]!.status = "approved"
+  const lookup = api.lookup
+  api.lookup = async (key) => {
+    if (rows[0]!.status === "applied") throw new Error("offline after commit")
+    return lookup(key)
+  }
+  const uncertain = await sync()
+  assert.equal(uncertain.syncState, "unknown")
+  assert.equal(uncertain.intentId, submitted.intentId)
+  api.lookup = lookup
+  assert.equal((await sync()).syncState, "synced")
+  assert.deepEqual(actions, ["create", "apply"])
+})
+
+test("review rejection, policy downgrade and mismatched chat correlation never dispatch", async (t) => {
+  browser(t)
+  for (const [key, change] of Object.entries({
+    rejection: { status: "failed", lastError: "Manager rejected the count" },
+    downgrade: { status: "pending" },
+    missing: { status: "approved", metadata: null },
+    changed: { status: "approved", metadata: JSON.stringify({ review: "manager" }) },
+    other: { status: "approved", id: "77" },
+  })) {
+    await enqueueWarehouseOutboxItem(scope, { ...reviewed, idempotencyKey: key })
+    const { api, rows, actions } = transport()
+    const sync = () => syncWarehouseOutboxItem(scope, key, api)
+    assert.equal((await sync()).syncState, "awaiting_approval")
+    Object.assign(rows[0]!, change)
+    assert.equal((await sync()).syncState, key === "rejection" ? "failed" : "conflict")
+    await sync()
+    assert.deepEqual(actions, ["create"])
+  }
+})
+
+test("apply cannot start before the receipt ID commits locally", async (t) => {
+  const storage = browser(t)
+  const item = await enqueueWarehouseOutboxItem(scope, scan)
+  const { api, rows, actions } = transport()
+  const lookup = api.lookup
+  api.lookup = async (key) => {
+    if (rows.length) storage.failCommit(true)
+    return lookup(key)
+  }
+  await assert.rejects(syncWarehouseOutboxItem(scope, item.idempotencyKey, api), /storage failed/)
+  assert.deepEqual(actions, ["create"])
 })

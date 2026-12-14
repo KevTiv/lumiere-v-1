@@ -5,6 +5,9 @@ use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Times
 use crate::documents::knowledge_guides::require_company_membership;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 
+mod count_receipt;
+pub(crate) use count_receipt::{append_count_receipt, validate_count_chat_origin};
+
 // ── Tables ───────────────────────────────────────────────────────────────────
 
 #[derive(Clone)]
@@ -344,12 +347,23 @@ pub fn append_ai_chat_message(
     if session.archived {
         return Err("Restore this AI chat session before sending a message".into());
     }
+    persist_message(ctx, session, params, turn_id.unwrap_or_default());
+    Ok(())
+}
 
+fn persist_message(
+    ctx: &ReducerContext,
+    session: AiChatSession,
+    params: AppendAiChatMessageParams,
+    turn_id: String,
+) {
+    let organization_id = session.organization_id;
+    let company_id = session.company_id;
     let message = ctx.db.ai_chat_message().insert(AiChatMessage {
         id: 0,
         organization_id,
         company_id,
-        session_key,
+        session_key: session.session_key.clone(),
         role: params.role,
         content: params.content,
         sources_json: params.sources_json,
@@ -360,7 +374,7 @@ pub fn append_ai_chat_message(
         created_by: ctx.sender(),
         create_date: ctx.timestamp,
         metadata: params.metadata,
-        turn_id: turn_id.unwrap_or_default(),
+        turn_id,
     });
     ctx.db.ai_chat_session().id().update(AiChatSession {
         write_uid: ctx.sender(),
@@ -386,8 +400,6 @@ pub fn append_ai_chat_message(
             metadata: None,
         },
     );
-
-    Ok(())
 }
 
 #[reducer]

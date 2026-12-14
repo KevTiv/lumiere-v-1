@@ -256,7 +256,7 @@ pub(crate) fn require_workflow_subject_read(
 }
 
 /// Use the initiating identity for automatic work resumed by a timer service.
-pub(super) fn require_actor_permission(
+pub(crate) fn require_actor_permission(
     ctx: &ReducerContext,
     organization_id: u64,
     actor: Identity,

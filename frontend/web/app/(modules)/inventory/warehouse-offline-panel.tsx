@@ -1,6 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  aiChatMessagesQueryKey,
+  aiChatSessionsQueryKey,
+} from "@lumiere/query-hooks/hooks/ai-memory";
+import { WhatsAppReviewReminder } from "../../../components/whatsapp-review-reminder";
+import { WarehouseCountReviews } from "./warehouse-count-reviews";
 import { useTranslation } from "@lumiere/i18n";
 import { identityHex } from "@lumiere/query-hooks/hooks/identity-hex";
 import { useWarehouseSyncTransport } from "@lumiere/query-hooks/hooks/inventory";
@@ -45,6 +53,8 @@ export function WarehouseOfflinePanel(props: Props) {
   const { t } = useTranslation();
   const { checkPermission, permissionsReady, currentUser } = useRBAC();
   const actor = identityHex(props.actorIdentity);
+  const canReview = checkPermission("stock_cycle_count", "write").allowed &&
+    checkPermission("stock_picking", "write").allowed;
   const scan = checkPermission("barcode_scan", "create").allowed;
   const count =
     checkPermission("stock_count_sheet", "create").allowed &&
@@ -60,7 +70,7 @@ export function WarehouseOfflinePanel(props: Props) {
     !props.allowCapture ||
     !permissionsReady ||
     !currentUser ||
-    (!scan && !count) ||
+    (!scan && !count && !canReview) ||
     !checkPermission("warehouse", "read").allowed ||
     !checkPermission("warehouse_sync_intent", "read").allowed
   ) {
@@ -72,15 +82,24 @@ export function WarehouseOfflinePanel(props: Props) {
   }
   // Never reuse a previous user's rows, inputs or pending callbacks across access changes.
   return (
-    <ScopedCapture
-      key={[actor, props.organizationId, props.companyId, scan, count].join(
-        ":",
+    <div className="space-y-4" key={[actor, props.organizationId, props.companyId].join(":")}>
+      {canReview && (
+        <WarehouseCountReviews
+          actorIdentity={actor}
+          organizationId={props.organizationId}
+          companyId={props.companyId}
+        />
       )}
-      {...props}
-      actorIdentity={actor}
-      scan={scan}
-      count={count}
-    />
+      {(scan || count) && (
+        <ScopedCapture
+          key={[scan, count].join(":")}
+          {...props}
+          actorIdentity={actor}
+          scan={scan}
+          count={count}
+        />
+      )}
+    </div>
   );
 }
 
@@ -117,6 +136,20 @@ function Picker({
 function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
   const { organizationId, companyId, actorIdentity, scan, count } = props;
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const search = useSearchParams();
+  const sessionKey = search.get("assistantThread");
+  const messageId = search.get("assistantMessage");
+  const origin =
+    search.get("countOrigin") === "chat" &&
+    search.get("assistantCompany") === String(companyId) &&
+    sessionKey && /^[A-Za-z0-9_-]{1,150}$/.test(sessionKey) &&
+    messageId && /^[1-9][0-9]{0,19}$/.test(messageId)
+      ? { sessionKey, messageId }
+      : undefined;
+  const [requestReview, setRequestReview] = useState(false);
+  const [returnAddress, setReturnAddress] = useState("");
+  const address = origin ? JSON.stringify(origin) : "";
   const transport = useWarehouseSyncTransport(
     organizationId,
     companyId,
@@ -135,7 +168,7 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
   const [sessionId, setSessionId] = useState("");
   const [productId, setProductId] = useState("");
   const [opType, setType] = useState<WarehouseOutboxOpType>(
-    scan ? "barcode_scan" : "cycle_count_line",
+    scan && !(count && origin) ? "barcode_scan" : "cycle_count_line",
   );
   const [value, setValue] = useState("");
   const active = useRef<AbortController | null>(null);
@@ -210,6 +243,7 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
     submitting: t("inventory.offlineWarehouse.submitting"),
     unknown: t("inventory.offlineWarehouse.unknown"),
     pending: t("inventory.offlineWarehouse.pending"),
+    awaiting_approval: t("inventory.offlineWarehouse.awaitingApproval"),
     synced: t("inventory.offlineWarehouse.synced"),
     conflict: t("inventory.offlineWarehouse.conflict"),
     failed: t("inventory.offlineWarehouse.failed"),
@@ -236,6 +270,10 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
           value,
         });
         if (!draft) return setError("invalid");
+        if (draft.opType === "cycle_count_line" && requestReview) {
+          draft.requestReview = true;
+          if (origin && returnAddress === address) draft.chatOrigin = origin;
+        }
         const stored = await enqueueWarehouseOutboxItem(scope, draft);
         if (signal.aborted) return;
         setItems((previous) => [stored, ...previous]);
@@ -268,6 +306,13 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
           ),
         );
         if (result.syncState === "unknown") setError("sync");
+        if (result.syncState === "synced" && result.opType === "cycle_count_line" && result.chatOrigin) {
+          const org = Number(organizationId);
+          void queryClient.invalidateQueries({ queryKey: aiChatSessionsQueryKey(org) });
+          void queryClient.invalidateQueries({
+            queryKey: aiChatMessagesQueryKey(org, result.chatOrigin.sessionKey),
+          });
+        }
       }
     } catch {
       if (!signal.aborted) setError(action === "sync" ? "sync" : "storage");
@@ -393,6 +438,24 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
               {t("inventory.offlineWarehouse.save")}
             </Button>
           </fieldset>
+          {counting && (
+            <fieldset disabled={!!busy} className="space-y-2">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={requestReview} onChange={(event) => {
+                  setRequestReview(event.target.checked);
+                  setReturnAddress("");
+                }} />
+                {t("inventory.offlineWarehouse.requestReview")}
+              </label>
+              {requestReview && origin && (
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={returnAddress === address}
+                    onChange={(event) => setReturnAddress(event.target.checked ? address : "")} />
+                  {t("inventory.offlineWarehouse.returnToChat")}
+                </label>
+              )}
+            </fieldset>
+          )}
           {counting &&
             warehouseId &&
             (!sessions.length || (session && !products.length)) && (
@@ -476,6 +539,14 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
                   </>
                 ) : (
                   <>
+                    {online && item.syncState === "awaiting_approval" && item.intentId && (
+                      <WhatsAppReviewReminder
+                        kind="warehouse"
+                        id={item.intentId}
+                        companyId={String(companyId)}
+                        organizationId={String(organizationId)}
+                      />
+                    )}
                     {canSyncObservation(item) && (
                       <Button
                         type="button"
@@ -486,7 +557,9 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
                       >
                         {item.syncState === "queued"
                           ? t("inventory.offlineWarehouse.sync")
-                          : t("inventory.offlineWarehouse.retry")}
+                          : item.syncState === "awaiting_approval"
+                            ? t("inventory.offlineWarehouse.checkApproval")
+                            : t("inventory.offlineWarehouse.retry")}
                       </Button>
                     )}
                     {item.syncState === "queued" && (

@@ -3,6 +3,7 @@ import test from "node:test"
 
 import {
   formConfigVersion,
+  resolveAssistantImportJob,
   resolveFormPublishEffect,
   resolveImportCommitEffect,
   sha256Hex,
@@ -123,4 +124,28 @@ test("contact receipts use only the submitted hash even if another import appear
     id: "9007199254740993",
     href: "/settings/import-jobs/9007199254740993",
   })
+})
+
+test("legacy assistant receipts require a new, scoped job for the exact submitted bytes", async () => {
+  const csv = "name\r\nÉlectricité  \r\n"
+  const hash = await sha256Hex(csv)
+  const other = await sha256Hex(csv.trim())
+  for (const entity of ["lead", "opportunity", "product", "project_task", "sale_order", "sale_order_line"]) {
+    const old = job(2n, 1n, entity, "success", hash)
+    const fresh = job(9007199254740993n, 1n, entity, "partial", hash)
+    const after = [old, job(4n, 1n, entity, "success", other), job(6n, 2n, entity, "success", hash),
+      job(9n, 1n, "unrelated", "success", hash), fresh]
+    assert.deepEqual(resolveAssistantImportJob([old], after, 1n, entity, hash), {
+      resource: "import-jobs", id: "9007199254740993", href: "/settings/import-jobs/9007199254740993", status: "partial",
+    })
+    assert.equal(resolveAssistantImportJob(after, after, 1n, entity, hash), null)
+    assert.equal(resolveAssistantImportJob([old], [fresh], 1n, entity, hash), null)
+    assert.equal(resolveAssistantImportJob([old], [...after, job(7n, 1n, entity, "success", null)], 1n, entity, hash), null)
+    const failed = job(12n, 1n, entity, "failed", hash)
+    assert.equal(resolveAssistantImportJob([old], [old, failed], 1n, entity, hash)?.status, "failed")
+    assert.equal(resolveAssistantImportJob([old], [...after, failed], 1n, entity, hash), null)
+    for (const change of [{ id: "0" }, { id: "1 2" }, { metadata: null }, { status: "pending" }, { status: "rolled_back" }]) {
+      assert.equal(resolveAssistantImportJob([old], [old, { ...fresh, ...change }], 1n, entity, hash), null)
+    }
+  }
 })

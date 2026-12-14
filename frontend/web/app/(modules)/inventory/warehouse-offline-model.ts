@@ -191,7 +191,7 @@ export function prepareObservation(
 export function canSyncObservation(
   item: Pick<WarehouseOutboxItem, "syncState">,
 ) {
-  return ["queued", "submitting", "unknown", "pending"].includes(
+  return ["queued", "submitting", "unknown", "pending", "awaiting_approval"].includes(
     item.syncState,
   );
 }

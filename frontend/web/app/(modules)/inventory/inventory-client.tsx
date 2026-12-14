@@ -4104,9 +4104,10 @@ function InventoryClientLoaded({
           if ('onRetry' in locationsRead.state) locationsRead.state.onRetry?.();
         } : undefined}
       />}
-      {workspace === 'warehouse' && (activeTab === 'stock' || activeTab === 'cycle-counts')
+      {workspace === 'warehouse' && (activeTab === 'stock' || activeTab === 'cycle-counts' || (activeTab === 'cycle-wizard' && searchParams.has('countOrigin')))
         && identity && sessionOrganizationId === organizationId && operatingCompanyId > 0n && (
-        <details className="mb-3 rounded-lg border bg-background" key={catalogScope}>
+        <details className="mb-3 rounded-lg border bg-background" key={catalogScope}
+          open={searchParams.has('reviewIntent') || searchParams.has('countOrigin') || undefined}>
           <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
             {t('inventory.offlineWarehouse.title')}
           </summary>

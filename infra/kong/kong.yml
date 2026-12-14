@@ -328,7 +328,7 @@ services:
       - name: api-offline
         paths:
           - ~/api/offline/product-categories/(?:scope|snapshot|pull|grant)$
-          - ~/api/offline/warehouse/receipts$
+          - ~/api/offline/warehouse/(?:receipts|reviews)$
         methods: [GET]
         strip_path: false
     plugins: *domain_plugins

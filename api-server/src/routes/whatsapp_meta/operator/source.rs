@@ -57,7 +57,16 @@ pub(super) async fn context(
     let session = resolve_session(state, headers, cookies)
         .await?
         .ok_or(ApiError::Unauthorized)?;
-    let context = TrustedOperationContext::for_resource_read(state, &session)?;
+    session_context(state, &session, company, sending).await
+}
+
+pub(super) async fn session_context(
+    state: &AppState,
+    session: &crate::session::ApiSession,
+    company: u64,
+    sending: bool,
+) -> Result<TrustedOperationContext, ApiError> {
+    let context = TrustedOperationContext::for_resource_read(state, session)?;
     if company == 0 {
         return Err(ApiError::BadRequest("company is required".into()));
     }
@@ -248,6 +257,9 @@ pub(super) async fn load(
             "recipient or canonical message is no longer eligible".into(),
         ));
     }
+    // Re-resolve the assignment at preview and on both authorization checks.
+    super::reminders::revalidate(state, &context, company, &message, &conversation, &identity)
+        .await?;
     let accounts = state
         .stdb
         .query_sql(&format!(

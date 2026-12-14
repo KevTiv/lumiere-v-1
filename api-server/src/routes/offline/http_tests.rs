@@ -15,6 +15,8 @@ const ACTOR: &str = "abababababababababababababababababababababababababababababa
 struct Fixture {
     revoke_on_snapshot: AtomicBool,
     revoked: AtomicBool,
+    can_review: AtomicBool,
+    revoke_on_review: AtomicBool,
 }
 
 async fn sql(
@@ -46,11 +48,14 @@ async fn sql(
             ]
         }
         "role" => {
-            let permissions = if fixture.revoked.load(Ordering::SeqCst) {
+            let mut permissions = if fixture.revoked.load(Ordering::SeqCst) {
                 vec![]
             } else {
                 vec!["product_category:read", "warehouse_sync_intent:read"]
             };
+            if fixture.can_review.load(Ordering::SeqCst) {
+                permissions.extend(["stock_cycle_count:write", "stock_picking:write"]);
+            }
             vec![
                 json!({"id":2,"organization_id":7,"name":"Inventory","is_active":true,"permissions":permissions}),
             ]
@@ -76,16 +81,45 @@ async fn sql(
                 json!({"id":4,"organization_id":7,"company_id":9,"name":"Deleted","parent_id":null,"sequence":3,"deleted_at":{"some":123}}),
             ]
         }
+        "warehouse_sync_intent" if predicate.contains("op_type = 'cycle_count_line'") => {
+            let filter = predicate.strip_prefix("warehouse_sync_intent WHERE organization_id = 7 AND company_id = 9 AND op_type = 'cycle_count_line' AND ").unwrap();
+            assert!(!selected.contains("device_id"));
+            assert!(!selected.contains("idempotency_key"));
+            if fixture.revoke_on_review.load(Ordering::SeqCst) {
+                fixture.can_review.store(false, Ordering::SeqCst);
+            }
+            let proposal = |id: u64, reviewer: &str| {
+                json!({
+                    "id": id, "organization_id":7,"company_id":9,
+                    "warehouse_id":3,"op_type":"cycle_count_line","create_uid":"cd".repeat(32),
+                    "payload":"{\"qty_counted\":8}","status":"awaiting_approval",
+                    "metadata":{"some":json!({"review":"manager","reviewer":reviewer,"private":"secret"}).to_string()}
+                })
+            };
+            match filter {
+                "status = 'awaiting_approval' LIMIT 200" => {
+                    vec![proposal(10, &"ef".repeat(32)), proposal(11, ACTOR)]
+                }
+                "id = 10 LIMIT 2" => vec![proposal(10, &"ef".repeat(32))],
+                "id = 11 LIMIT 2" => {
+                    let mut row = proposal(11, ACTOR);
+                    row["status"] = json!("approved");
+                    vec![row]
+                }
+                other => panic!("unexpected review filter {other}"),
+            }
+        }
         "warehouse_sync_intent" => {
             assert!(predicate.contains(&format!(
                 "organization_id = 7 AND company_id = 9 AND create_uid = 0x{ACTOR} AND idempotency_key = 'scan:123' LIMIT 2"
             )));
-            assert!(!selected.contains("metadata"));
+            assert!(selected.contains("metadata"));
             vec![json!({
                 "id": u64::MAX,"organization_id":7,"company_id":9,
                 "warehouse_id":3,"op_type":"barcode_scan","create_uid":ACTOR,
                 "idempotency_key":"scan:123","device_id":{"some":"phone-1"},
-                "payload":"{}","status":"pending","last_error":null
+                "payload":"{}","status":"pending","last_error":null,
+                "metadata":{"some":"unrelated metadata"}
             })]
         }
         other => panic!("unexpected SQL table {other}"),
@@ -158,6 +192,7 @@ async fn warehouse_receipts_require_verified_membership_and_device() {
     let receipt: Value = serde_json::from_slice(&receipt).unwrap();
     assert_eq!(receipt[0]["id"], u64::MAX.to_string());
     assert_eq!(receipt[0]["createUid"], ACTOR);
+    assert!(receipt[0].get("metadata").is_none());
     request(
         &app,
         &path.replace("phone-1", "phone-2"),
@@ -178,6 +213,52 @@ async fn warehouse_receipts_require_verified_membership_and_device() {
     .await;
     fixture.revoked.store(true, Ordering::SeqCst);
     request(&app, path, StatusCode::FORBIDDEN).await;
+    server.abort();
+}
+
+#[tokio::test]
+async fn warehouse_reviews_require_current_grants_and_exact_assignment() {
+    let (fixture, app, server) = fixture_app().await;
+    let path = "warehouse/reviews?companyId=9";
+    request(&app, path, StatusCode::FORBIDDEN).await;
+    fixture.can_review.store(true, Ordering::SeqCst);
+    request(&app, "warehouse/reviews?companyId=8", StatusCode::FORBIDDEN).await;
+    request(
+        &app,
+        "warehouse/reviews?companyId=09",
+        StatusCode::BAD_REQUEST,
+    )
+    .await;
+    request(
+        &app,
+        &format!("{path}&reviewer={ACTOR}"),
+        StatusCode::BAD_REQUEST,
+    )
+    .await;
+    let response = request(&app, path, StatusCode::OK).await;
+    assert_eq!(
+        serde_json::from_slice::<Value>(&response).unwrap(),
+        json!([{
+            "id":"11","warehouseId":"3","organizationId":"7","companyId":"9",
+            "payload":"{\"qty_counted\":8}","createUid":"cd".repeat(32),"status":"awaiting_approval"
+        }])
+    );
+    request(
+        &app,
+        &format!("{path}&intentId=01"),
+        StatusCode::BAD_REQUEST,
+    )
+    .await;
+    let other = request(&app, &format!("{path}&intentId=10"), StatusCode::OK).await;
+    assert_eq!(other, b"[]");
+    let exact = request(&app, &format!("{path}&intentId=11"), StatusCode::OK).await;
+    let exact: Value = serde_json::from_slice(&exact).unwrap();
+    assert_eq!(exact[0]["id"], "11");
+    assert_eq!(exact[0]["status"], "approved");
+    assert!(exact[0].get("metadata").is_none());
+    fixture.revoke_on_review.store(true, Ordering::SeqCst);
+    let response = request(&app, path, StatusCode::FORBIDDEN).await;
+    assert!(!String::from_utf8_lossy(&response).contains("qty_counted"));
     server.abort();
 }
 

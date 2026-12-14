@@ -2136,7 +2136,15 @@ pub fn test_documents_wave_d_hold_ocr_drive_esign_presence(
             ..initial.clone()
         };
         sync_external_file_to_document(ctx, org_id, manual.clone())?;
-        sync_external_file_to_document(ctx, org_id, manual)?;
+        // A delayed copy without an ETag must not overwrite the current name.
+        sync_external_file_to_document(
+            ctx,
+            org_id,
+            SyncExternalFileToDocumentParams {
+                name: "Stale name".into(),
+                ..manual
+            },
+        )?;
     }
     let ids: std::collections::BTreeSet<_> = ctx
         .db
@@ -2145,9 +2153,19 @@ pub fn test_documents_wave_d_hold_ocr_drive_esign_presence(
         .filter(|r| r.organization_id == org_id && r.external_id == initial.external_id)
         .map(|r| r.document_id)
         .collect();
-    if ids.len() != 4 || read()?.version_count != 3 {
+    if ids.len() != 4
+        || read()?.version_count != 3
+        || ids.iter().any(|id| {
+            ctx.db
+                .document()
+                .id()
+                .find(id)
+                .is_none_or(|d| d.name == "Stale name")
+        })
+    {
         return Err("manual imports were conflated with a connected source".into());
     }
+    test_drive_deltas(ctx, org_id, &initial)?;
     // Fail closed on ambiguous historical bindings, including a no-op replay.
     let duplicate = ctx
         .db
@@ -2166,6 +2184,82 @@ pub fn test_documents_wave_d_hold_ocr_drive_esign_presence(
     )?;
     reject(latest)?;
 
+    Ok(())
+}
+
+fn test_drive_deltas(
+    ctx: &ReducerContext,
+    org_id: u64,
+    initial: &SyncExternalFileToDocumentParams,
+) -> Result<(), String> {
+    for (provider, connection_id, external_id) in [
+        ("google_drive", initial.connection_id, "delta-file"),
+        ("onedrive", None, "b!drive/item"),
+        ("sharepoint", None, "b!drive/item"),
+    ] {
+        let bind = SyncExternalFileToDocumentParams {
+            provider: provider.into(),
+            connection_id,
+            external_id: external_id.into(),
+            metadata: Some(r#"{"driveDelta":{"op":"bind"}}"#.into()),
+            ..initial.clone()
+        };
+        sync_external_file_to_document(ctx, org_id, bind.clone())?;
+        sync_external_file_to_document(ctx, org_id, bind.clone())?;
+        let read = || {
+            let mut links = ctx
+                .db
+                .document_external_ref()
+                .external_ref_by_external_id()
+                .filter(&bind.external_id)
+                .filter(|r| {
+                    r.organization_id == org_id
+                        && r.provider == provider
+                        && r.connection_id == connection_id
+                });
+            let link = links.next().ok_or("missing staged link")?;
+            if links.next().is_some() {
+                return Err("duplicate staged link");
+            }
+            let doc = ctx
+                .db
+                .document()
+                .id()
+                .find(&link.document_id)
+                .ok_or("missing staged document")?;
+            Ok((link, doc))
+        };
+        let (link, doc) = read()?;
+        let change = SyncExternalFileToDocumentParams {
+            etag: Some("new-revision".into()),
+            checksum: "c".repeat(64),
+            url: format!("/api/documents/blobs/object/{org_id}/default/{:032x}", doc.id),
+            metadata: Some(serde_json::json!({"driveDelta":{
+                "op": "replace", "documentId": doc.id.to_string(),
+                "versionId": doc.current_version_id.ok_or("missing staged version")?.to_string(),
+                "baseName": doc.name, "baseEtag": link.etag,
+            }}).to_string()),
+            ..bind.clone()
+        };
+        sync_external_file_to_document(ctx, org_id, change.clone())?;
+        sync_external_file_to_document(ctx, org_id, change.clone())?;
+        let stale = SyncExternalFileToDocumentParams {
+            etag: Some("stale-revision".into()),
+            name: "Stale rename".into(),
+            ..change.clone()
+        };
+        if sync_external_file_to_document(ctx, org_id, stale).is_ok() {
+            return Err("a stale delta replaced the accepted revision".into());
+        }
+        let (latest, updated) = read()?;
+        if latest.etag != change.etag
+            || updated.version_count != 2
+            || updated.name != doc.name
+            || updated.checksum.as_ref() != Some(&change.checksum)
+        {
+            return Err(format!("invalid {provider} delta readback"));
+        }
+    }
     Ok(())
 }
 

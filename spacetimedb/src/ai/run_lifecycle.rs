@@ -13,6 +13,9 @@ use crate::ai::evidence_common::is_sha256_hex;
 use crate::ai::skills::{ai_agent_run, AiAgentRun};
 use crate::helpers::check_permission;
 
+mod approval;
+pub(super) use approval::record_runtime_wait;
+
 const MAX_KEY_LEN: usize = 200;
 const MAX_TEXT_LEN: usize = 32_000;
 const MAX_JSON_LEN: usize = 256_000;
@@ -308,6 +311,9 @@ pub fn advance_ai_run_checkpoint(
     )?;
     if params.next_cursor < state.cursor {
         return Err("checkpoint cursor cannot move backwards".into());
+    }
+    if state.state == "waiting_approval" {
+        return Err("cannot replace an outstanding approval checkpoint".into());
     }
     mutate_state(
         ctx,
@@ -1063,6 +1069,16 @@ pub(crate) fn transition_state_and_run(
     if run_is_terminal(&run.status, run.completed_at.is_some()) {
         return Err("run is already terminal".into());
     }
+    let payload = if run.status == "awaiting_approval" {
+        // An interrupt or a reply cannot turn an approval into a different
+        // kind of wait and then resume without checking the execution.
+        if kind != "resumed" || state.state != "waiting_approval" {
+            return Err("approval must be resolved through checked resume".into());
+        }
+        Some(approval::verified_execution(ctx, &run, &state)?)
+    } else {
+        None
+    };
     let from = state.concurrency_version;
     state.concurrency_version = from.checked_add(1).ok_or("lifecycle version overflow")?;
     state.state = lifecycle_state.into();
@@ -1078,7 +1094,7 @@ pub(crate) fn transition_state_and_run(
         write_date: ctx.timestamp,
         ..run
     });
-    append_event(ctx, &state, event_key, kind, request_hash, from, None);
+    append_event(ctx, &state, event_key, kind, request_hash, from, payload);
     Ok(())
 }
 

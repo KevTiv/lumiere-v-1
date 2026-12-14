@@ -60,7 +60,7 @@ export async function forwardToApiServerIfEnabled(request: NextRequest): Promise
 
   // These preconditions only narrow the authenticated scope. Never forward a
   // caller-supplied actor identity or tenant routing header to another service.
-  if (path.startsWith("/v1/operations/") || path === "/v1/offline/warehouse/receipts") {
+  if (path.startsWith("/v1/operations/") || /^\/v1\/offline\/warehouse\/(receipts|reviews)$/.test(path)) {
     for (const name of ["x-lumiere-organization-id", "x-lumiere-expected-actor"]) {
       const expected = request.headers.get(name)
       if (expected !== null) headers.set(name, expected)

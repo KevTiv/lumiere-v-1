@@ -15,6 +15,8 @@ use policy::{payload, validate, FreshAuthorization, ReviewedMessage};
 pub(super) struct MetaTransport {
     http: reqwest::Client,
     version: String,
+    #[cfg(test)]
+    respond: Box<dyn Fn(reqwest::Request) -> reqwest::Response + Send + Sync>,
 }
 
 impl MetaTransport {
@@ -38,6 +40,8 @@ impl MetaTransport {
                 .timeout(Duration::from_secs(30))
                 .build()?,
             version: version.to_owned(),
+            #[cfg(test)]
+            respond: Box::new(|_| panic!("unexpected WhatsApp send")),
         })
     }
 }
@@ -97,13 +101,11 @@ pub(super) async fn send_once(
         "https://graph.facebook.com/{}/{}/messages",
         transport.version, message.phone_number_id
     );
-    let response = transport
-        .http
-        .post(endpoint)
-        .bearer_auth(token)
-        .json(&body)
-        .send()
-        .await;
+    let request = transport.http.post(endpoint).bearer_auth(token).json(&body);
+    #[cfg(not(test))]
+    let response = request.send().await;
+    #[cfg(test)]
+    let response = request.build().map(&transport.respond);
     let outcome = match response {
         Ok(response) => response_outcome(response).await,
         Err(_) => SendOutcome::Unknown,

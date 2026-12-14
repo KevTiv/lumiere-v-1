@@ -213,6 +213,83 @@ pub(super) fn test_warehouse_guards(ctx: &ReducerContext) -> Result<(), String> 
             "base_expected_qty": expected,
         })
     };
+    fixture.seed_additional_admin(ctx)?;
+    let reviewed = |key: &str| CreateWarehouseSyncIntentParams {
+        metadata: Some(r#"{"review":"manager"}"#.into()),
+        ..command(key, "cycle_count_line", count(90.0, 100.0, revision))
+    };
+    let proposal = reviewed("review");
+    create(proposal.clone())?;
+    let waiting = receipt("review")?;
+    create(proposal.clone())?;
+    if waiting.status != "awaiting_approval"
+        || apply(waiting.id).is_ok()
+        || fail(waiting.id, "self reject").is_ok()
+        || create(CreateWarehouseSyncIntentParams {
+            metadata: None,
+            ..proposal.clone()
+        })
+        .is_ok()
+        || create(CreateWarehouseSyncIntentParams {
+            metadata: waiting.metadata.clone(),
+            ..reviewed("forged")
+        })
+        .is_ok()
+        || create(CreateWarehouseSyncIntentParams {
+            device_id: None,
+            ..reviewed("no-device")
+        })
+        .is_ok()
+    {
+        return Err("unreviewed or forged count was accepted".into());
+    }
+    // A harness reducer has a fixed sender. Model a second employee's
+    // pending row to exercise the real manager decision with that sender.
+    let other = Identity::__dummy();
+    let assigned_to_caller = |mut row: WarehouseSyncIntent| {
+        row.create_uid = other;
+        row.write_uid = other;
+        row.metadata = Some(
+            json!({"review":"manager","reviewer":ctx.sender().to_hex().to_string()}).to_string(),
+        );
+        ctx.db.warehouse_sync_intent().id().update(row);
+    };
+    create(reviewed("rejected"))?;
+    let rejected = receipt("rejected")?;
+    let rejected_id = rejected.id;
+    assigned_to_caller(rejected);
+    fail(rejected_id, "Rejected by manager")?;
+    fail(rejected_id, "Rejected by manager")?;
+    if receipt("rejected")?.status != "failed" || apply(rejected_id).is_ok() {
+        return Err("rejected count could be approved".into());
+    }
+    assigned_to_caller(waiting.clone());
+    apply(waiting.id)?;
+    apply(waiting.id)?;
+    let decision = receipt("review")?;
+    if decision.status != "approved"
+        || decision.write_uid != ctx.sender()
+        || decision.applied_at.is_some()
+        || decision.attempt_count != 0
+        || ctx
+            .db
+            .stock_count_sheet()
+            .count_sheet_by_cycle()
+            .filter(cycle_id)
+            .next()
+            .is_some()
+    {
+        return Err("manager approval wrote a count or lost the decision".into());
+    }
+    // Restore the requester's perspective, preserving the manager's decision.
+    ctx.db
+        .warehouse_sync_intent()
+        .id()
+        .update(WarehouseSyncIntent {
+            status: decision.status,
+            write_uid: other,
+            ..waiting
+        });
     let mut invalid_lot = count(90.0, 100.0, revision);
     invalid_lot["lot_id"] = json!("invalid");
     if create(command("invalid", "cycle_count_line", invalid_lot)).is_ok() {
@@ -221,16 +298,20 @@ pub(super) fn test_warehouse_guards(ctx: &ReducerContext) -> Result<(), String> 
     for (key, body) in [
         ("stale-time", count(90.0, 100.0, revision - 1)),
         ("stale-qty", count(90.0, 101.0, revision)),
-        ("accepted", count(90.0, 100.0, revision)),
+        ("review", count(90.0, 100.0, revision)),
         ("competing", count(80.0, 100.0, revision)),
     ] {
-        let params = command(key, "cycle_count_line", body);
+        let params = if key == "review" {
+            proposal.clone()
+        } else {
+            command(key, "cycle_count_line", body)
+        };
         create(params.clone())?;
         let id = receipt(key)?.id;
         apply(id)?;
         create(params)?;
         let result = receipt(key)?;
-        if key == "accepted" {
+        if key == "review" {
             apply(id)?;
             if result.status != "applied" || fail(id, "overwrite").is_ok() {
                 return Err(format!(

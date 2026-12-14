@@ -38,7 +38,7 @@
     },
     {
       "path": "docs/evidence/cov-00a-operation-census.json",
-      "sha256": "75df7abf26345b7bc284b9694b6b035a10f50eeb6fa87b88a130c9315a5612a7"
+      "sha256": "dc1d69d98d9024432c478d042f7e64cc930d0ce341f96d09841bbc58575c24bd"
     },
     {
       "path": "lumiere-codegen/operation-contracts/finance-commercial.json",
@@ -4951,7 +4951,7 @@
     {"operation":"update_contact_details","operation_id":"erp.update_contact_details","modules":["CRM"],"source":"spacetimedb/src/crm/contacts.rs","line":598,"exposure":"session","audit_signal":"call-only","params":["UpdateContactDetailsParams"],"proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"update_contact_identity","operation_id":"erp.update_contact_identity","modules":["CRM"],"source":"spacetimedb/src/crm/contact_identities.rs","line":503,"exposure":"session","audit_signal":"before-and-after","params":["UpdateContactIdentityParams"],"proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"update_contact_parent","operation_id":"erp.update_contact_parent","modules":["CRM"],"source":"spacetimedb/src/crm/contacts.rs","line":1138,"exposure":"session","audit_signal":"before-and-after","proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
-    {"operation":"update_crm_conversation","operation_id":"erp.update_crm_conversation","modules":["CRM"],"source":"spacetimedb/src/crm/inbox.rs","line":1232,"exposure":"session","audit_signal":"call-only","params":["UpdateCrmConversationParams"],"proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
+    {"operation":"update_crm_conversation","operation_id":"erp.update_crm_conversation","modules":["CRM"],"source":"spacetimedb/src/crm/inbox.rs","line":1264,"exposure":"session","audit_signal":"call-only","params":["UpdateCrmConversationParams"],"proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"update_crossovered_budget","operation_id":"erp.update_crossovered_budget","modules":["Accounting"],"source":"spacetimedb/src/accounting/budgeting.rs","line":283,"exposure":"session","audit_signal":"before-and-after","params":["UpdateCrossoveredBudgetParams"],"proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"update_expense","operation_id":"erp.update_expense","modules":["Expenses"],"source":"spacetimedb/src/expenses/expenses.rs","line":1006,"exposure":"session","audit_signal":"call-only","params":["UpdateExpenseParams"],"proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"update_financial_report","operation_id":"erp.update_financial_report","modules":["Accounting"],"source":"spacetimedb/src/accounting/financial_statements.rs","line":542,"exposure":"session","audit_signal":"after-only","params":["UpdateFinancialReportParams"],"proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
