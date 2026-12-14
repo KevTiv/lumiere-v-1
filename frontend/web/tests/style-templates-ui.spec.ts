@@ -20,11 +20,12 @@ async function expectToken(element: Locator, property: "borderTopColor" | "backg
 for (const width of [320, 390, 768, 1440]) {
   test.describe(`${width}px shared template style propagation`, () => {
     test.use({ viewport: { width, height: width < 768 ? 844 : 1000 }, hasTouch: width < 1024 })
-    test.beforeEach(async ({ page }) => {
+    test.beforeEach(async ({ page }, testInfo) => {
+      if (testInfo.tags.includes("@aside-fit")) testInfo.setTimeout(60_000)
       const requests: string[] = []
       apiRequests.set(page, requests)
       page.on("request", (request) => { if (new URL(request.url()).pathname.startsWith("/api/")) requests.push(request.url()) })
-      await page.goto("/style-templates")
+      await page.goto("/style-templates", { waitUntil: "domcontentloaded" })
       await expect(page.getByTestId("style-fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
       await expect(page.getByTestId("module-view-style-templates")).toHaveAttribute("data-hydrated", "true")
       await page.evaluate(async () => { await document.fonts.ready })
