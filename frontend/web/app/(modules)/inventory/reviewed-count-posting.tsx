@@ -7,7 +7,7 @@ import { apiFetch } from "@lumiere/query-hooks/http"
 import { aiChatMessagesQueryKey, aiChatSessionsQueryKey } from "@lumiere/query-hooks/hooks/ai-memory"
 import { useCycleCountAdjustmentWorkflow } from "@lumiere/query-hooks/hooks/cycle-count-adjustment-workflow"
 import { identityHex } from "@lumiere/query-hooks/hooks/identity-hex"
-import { useValidateCycleCount, useWarehouseSyncTransport } from "@lumiere/query-hooks/hooks/inventory"
+import { useValidateCycleCount } from "@lumiere/query-hooks/hooks/inventory"
 import { Button } from "@lumiere/ui/components/button"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { watchOfflineRevocation } from "../../../lib/offline-lifecycle"
@@ -23,6 +23,7 @@ import {
 } from "./reviewed-count-posting-model"
 
 interface Props {
+  lookup(deviceId: string, key: string, signal: AbortSignal): Promise<unknown[]>
   item: WarehouseOutboxItem
   organizationId: bigint
   companyId: bigint
@@ -49,10 +50,9 @@ export function ReviewedCountPosting(props: Props) {
   return <ScopedPosting key={JSON.stringify(item)} {...props} item={item} />
 }
 
-function ScopedPosting({ item, actorIdentity, organizationId, companyId }: Props & { item: ReviewedCount }) {
+function ScopedPosting({ item, lookup, organizationId, companyId }: Props & { item: ReviewedCount }) {
   const { t } = useTranslation()
   const client = useQueryClient()
-  const transport = useWarehouseSyncTransport(organizationId, companyId, actorIdentity)
   const validate = useValidateCycleCount(organizationId, companyId)
   const adjustment = useCycleCountAdjustmentWorkflow(organizationId, companyId)
   const active = useRef<AbortController | null>(null)
@@ -84,7 +84,7 @@ function ScopedPosting({ item, actorIdentity, organizationId, companyId }: Props
     }
     const read = async () => {
       assertScope()
-      const receipts = await transport.lookup(item.deviceId, item.idempotencyKey, signal)
+      const receipts = await lookup(item.deviceId, item.idempotencyKey, signal)
       if (!matchesReviewedReceipt(item, receipts)) throw new Error("Receipt changed")
       const response = await apiFetch(
         `/api/authoritative/stock-cycle-counts/${count.cycle_count_id}?companyId=${companyId}&includeRelations=true`,

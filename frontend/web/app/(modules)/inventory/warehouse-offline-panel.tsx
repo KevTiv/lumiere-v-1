@@ -53,6 +53,18 @@ interface Props extends WarehouseSources {
 export function WarehouseOfflinePanel(props: Props) {
   const { t } = useTranslation();
   const { checkPermission, permissionsReady, currentUser } = useRBAC();
+  const search = useSearchParams();
+  const sessionKey = search.get("assistantThread");
+  const messageId = search.get("assistantMessage");
+  const origin =
+    search.get("countOrigin") === "chat" &&
+    search.get("assistantCompany") === String(props.companyId) &&
+    sessionKey &&
+    /^[A-Za-z0-9_-]{1,150}$/.test(sessionKey) &&
+    messageId &&
+    /^[1-9][0-9]{0,19}$/.test(messageId)
+      ? { sessionKey, messageId }
+      : undefined;
   const actor = identityHex(props.actorIdentity);
   const canReview =
     checkPermission("stock_cycle_count", "write").allowed &&
@@ -97,7 +109,8 @@ export function WarehouseOfflinePanel(props: Props) {
       )}
       {(scan || count) && (
         <ScopedCapture
-          key={[scan, count].join(":")}
+          key={[scan, count, origin?.sessionKey, origin?.messageId].join(":")}
+          origin={origin}
           {...props}
           actorIdentity={actor}
           scan={scan}
@@ -138,25 +151,19 @@ function Picker({
   );
 }
 
-function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
-  const { organizationId, companyId, actorIdentity, scan, count } = props;
+function ScopedCapture(
+  props: Props & {
+    scan: boolean;
+    count: boolean;
+    origin?: { sessionKey: string; messageId: string };
+  },
+) {
+  const { organizationId, companyId, actorIdentity, scan, count, origin } =
+    props;
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const search = useSearchParams();
-  const sessionKey = search.get("assistantThread");
-  const messageId = search.get("assistantMessage");
-  const origin =
-    search.get("countOrigin") === "chat" &&
-    search.get("assistantCompany") === String(companyId) &&
-    sessionKey &&
-    /^[A-Za-z0-9_-]{1,150}$/.test(sessionKey) &&
-    messageId &&
-    /^[1-9][0-9]{0,19}$/.test(messageId)
-      ? { sessionKey, messageId }
-      : undefined;
   const [requestReview, setRequestReview] = useState(false);
-  const [returnAddress, setReturnAddress] = useState("");
-  const address = origin ? JSON.stringify(origin) : "";
+  const [returnToChat, setReturnToChat] = useState(false);
   const transport = useWarehouseSyncTransport(
     organizationId,
     companyId,
@@ -279,12 +286,13 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
         if (!draft) return setError("invalid");
         if (draft.opType === "cycle_count_line" && requestReview) {
           draft.requestReview = true;
-          if (origin && returnAddress === address) draft.chatOrigin = origin;
+          if (origin && returnToChat) draft.chatOrigin = origin;
         }
         const stored = await enqueueWarehouseOutboxItem(scope, draft);
         if (signal.aborted) return;
         setItems((previous) => [stored, ...previous]);
         setValue("");
+        setReturnToChat(false);
         setSaved(true);
       } else if (item && action === "discard") {
         if (item.syncState !== "queued") return;
@@ -459,7 +467,7 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
                   checked={requestReview}
                   onChange={(event) => {
                     setRequestReview(event.target.checked);
-                    setReturnAddress("");
+                    setReturnToChat(false);
                   }}
                 />
                 {t("inventory.offlineWarehouse.requestReview")}
@@ -468,10 +476,8 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
                 <label className="flex items-center gap-2">
                   <input
                     type="checkbox"
-                    checked={returnAddress === address}
-                    onChange={(event) =>
-                      setReturnAddress(event.target.checked ? address : "")
-                    }
+                    checked={returnToChat}
+                    onChange={(event) => setReturnToChat(event.target.checked)}
                   />
                   {t("inventory.offlineWarehouse.returnToChat")}
                 </label>
@@ -567,6 +573,7 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
                       item.requestReview &&
                       item.intentId && (
                         <ReviewedCountPosting
+                          lookup={transport.lookup}
                           item={item}
                           organizationId={organizationId}
                           companyId={companyId}
