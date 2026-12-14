@@ -27,19 +27,19 @@ test.describe("Owner reports e2e", { tag: "@dev-fixture" }, () => {
     return { date, timezone }
   }
 
-  test("catalog exposes all eleven owner-report previews", async ({ page }) => {
+  test("catalog exposes the typed owner-report previews", async ({ page }) => {
     const res = await page.request.get("/api/reports/catalog")
     expect(res.ok()).toBeTruthy()
     const catalog = (await res.json()) as {
       reports: Array<{ key: string; availability: string }>
     }
     const preview = catalog.reports.filter((entry) => entry.availability === "preview")
-    expect(preview).toHaveLength(11)
     expect(preview.map((entry) => entry.key).sort()).toEqual(
       [
         "cash_mobile_money_v1",
         "customer_balances_v1",
         "daily_business_summary_v1",
+        "expense_posting_review_v1",
         "low_stock_v1",
         "stock_movement_v1",
         "supplier_payables_v1",

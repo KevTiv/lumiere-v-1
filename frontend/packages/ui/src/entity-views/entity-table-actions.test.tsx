@@ -31,7 +31,7 @@ const rows = [
   { id: "3", reference: "SO-003", state: "closed" },
 ]
 
-function renderTable(actions: EntityAction[]) {
+function renderTable(actions: EntityAction[], options: Partial<EntityTableConfig> = {}) {
   const config: EntityTableConfig = {
     mode: "table",
     rowKey: "id",
@@ -40,6 +40,7 @@ function renderTable(actions: EntityAction[]) {
       { key: "reference", label: "Reference" },
     ],
     actions,
+    ...options,
   }
   return render(
     <RBACProvider>
@@ -56,6 +57,28 @@ afterEach(() => {
 })
 
 describe("EntityTable selection", () => {
+  it("only exposes one checked, filtered record to page shortcuts and clears it on unmount", () => {
+    const changed = vi.fn()
+    const table = renderTable([], {
+      searchable: true,
+      searchKeys: ["reference"],
+      onSingleSelectionChange: changed,
+    })
+    selectRow("1")
+    expect(changed).toHaveBeenLastCalledWith("1")
+    selectRow("2")
+    expect(changed).toHaveBeenLastCalledWith(null)
+    selectRow("1")
+    expect(changed).toHaveBeenLastCalledWith("2")
+    const search = screen.getByRole("textbox")
+    fireEvent.change(search, { target: { value: "SO-003" } })
+    expect(changed).toHaveBeenLastCalledWith(null)
+    fireEvent.change(search, { target: { value: "" } })
+    expect(changed).toHaveBeenLastCalledWith("2")
+    table.unmount()
+    expect(changed).toHaveBeenLastCalledWith(null)
+  })
+
   it("keeps grouped actions behind a menu and preserves confirmation", async () => {
     const onClick = vi.fn()
     renderTable([{

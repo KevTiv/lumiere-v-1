@@ -10,7 +10,6 @@ import { scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u
 // ── Shared helpers ───────────────────────────────────────────────────────────
 import {
   companyScopeParams,
-  mergeReducerParams,
   CREATE_PRODUCT_DEFAULTS,
   CREATE_STOCK_QUANT_DEFAULTS,
   CREATE_STOCK_PICKING_DEFAULTS,

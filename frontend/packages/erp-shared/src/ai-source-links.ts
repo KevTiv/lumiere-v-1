@@ -1,6 +1,16 @@
 /** Map RAG / activity source identifiers to in-app ERP routes (metadata only). */
 
-import { accountMoveDetailHref, fleetVehicleHref, moduleTabHref, reportWorkspaceHref, stockTransferRecordPageHref } from "./record-links"
+import {
+  accountMoveDetailHref,
+  fleetVehicleHref,
+  manufacturingOrderRecordPageHref,
+  moduleTabHref,
+  posSessionRecordPageHref,
+  projectRecordPageHref,
+  reportWorkspaceHref,
+  stockTransferRecordPageHref,
+  workflowVersionHref,
+} from "./record-links"
 import { parseStrictU64, type ScalarId } from "./u64"
 
 export type AiSourceLinkInput = {
@@ -50,7 +60,10 @@ const SOURCE_ROUTE_MAP: Record<string, SourceRouteTarget> = {
   sale_order: { kind: "module_tab", module: "sales", tab: "orders" },
   return_order: { kind: "module_tab", module: "sales", tab: "returns" },
   project_task: { kind: "module_tab", module: "projects", tab: "tasks" },
-  project_project: { kind: "module_tab", module: "projects", tab: "projects" },
+  project_project: { kind: "module_tab", module: "projects", tab: "projects", recordHref: projectRecordPageHref },
+  project_timesheet: { kind: "module_tab", module: "projects", tab: "timesheets" },
+  workflow_version: { kind: "module_tab", module: "workflows", tab: "versions", recordHref: workflowVersionHref },
+  pos_session: { kind: "module_tab", module: "pos", tab: "admin", recordHref: posSessionRecordPageHref },
   hr_leave: { kind: "module_tab", module: "hr", tab: "leaves" },
   iot_telemetry: { kind: "module_tab", module: "iot", tab: "iot-telemetry" },
   account_move: { kind: "module_tab", module: "accounting", tab: "journal-entries", recordHref: accountMoveDetailHref },
@@ -67,14 +80,14 @@ const SOURCE_ROUTE_MAP: Record<string, SourceRouteTarget> = {
   fleet_inspection: { kind: "module_tab", module: "fleet", tab: "fleet-inspections" },
   fleet_service_record: { kind: "module_tab", module: "fleet", tab: "fleet-service-records" },
   calendar_event: { kind: "module_tab", module: "calendar", tab: "calendar", recordPrefix: "/calendar/events" },
-  mrp_production: { kind: "module_tab", module: "manufacturing", tab: "orders" },
+  mrp_production: { kind: "module_tab", module: "manufacturing", tab: "orders", recordHref: manufacturingOrderRecordPageHref },
   purchase_order: { kind: "module_tab", module: "purchasing", tab: "orders" },
   purchase_requisition: { kind: "module_tab", module: "purchasing", tab: "requisitions" },
   stock_picking: { kind: "module_tab", module: "inventory", tab: "transfers", recordHref: stockTransferRecordPageHref },
   stock_quant: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "stock" },
   stock_production_serial: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "serials" },
   stock_production_lot: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "lots" },
-  stock_move: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "stock-moves" },
+  stock_move: { kind: "module_tab", module: "inventory", tab: "stock-moves" },
   stock_location: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "locations" },
   warehouse: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "warehouses" },
   inventory_adjustment: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "adjustments" },

@@ -86,19 +86,51 @@ export function useWorkflowVersions(organizationId: bigint, initialData?: QueryR
   })
 }
 
-export function useWorkflowNodes(organizationId: bigint, initialData?: QueryRows) {
-  return useQuery<QueryRows>({
+export interface WorkflowDefinitionRow {
+  workflowVersionId?: unknown
+  workflow_version_id?: unknown
+  sequence?: unknown
+}
+
+export interface WorkflowNodeReadRow extends WorkflowDefinitionRow {
+  nodeKey?: unknown
+  node_key?: unknown
+  name?: unknown
+  kind?: unknown
+  splitKind?: unknown
+  split_kind?: unknown
+  joinKind?: unknown
+  join_kind?: unknown
+}
+
+export interface WorkflowEdgeReadRow extends WorkflowDefinitionRow {
+  edgeKey?: unknown
+  edge_key?: unknown
+  fromNodeKey?: unknown
+  from_node_key?: unknown
+  toNodeKey?: unknown
+  to_node_key?: unknown
+  signalKey?: unknown
+  signal_key?: unknown
+  hasCondition?: unknown
+  has_condition?: unknown
+}
+
+export function useWorkflowNodes(organizationId: bigint, initialData?: WorkflowNodeReadRow[]) {
+  return useQuery<WorkflowNodeReadRow[]>({
     queryKey: ["workflow-nodes", wfKeys(organizationId)],
-    queryFn: () => fetchQueryList("/api/query/workflow-nodes", "Failed to fetch workflow nodes"),
+    queryFn: (): Promise<WorkflowNodeReadRow[]> =>
+      fetchQueryList("/api/query/workflow-nodes", "Failed to fetch workflow nodes") as Promise<WorkflowNodeReadRow[]>,
     staleTime: 30_000,
     ...(initialData != null ? { initialData } : {}),
   })
 }
 
-export function useWorkflowEdges(organizationId: bigint, initialData?: QueryRows) {
-  return useQuery<QueryRows>({
+export function useWorkflowEdges(organizationId: bigint, initialData?: WorkflowEdgeReadRow[]) {
+  return useQuery<WorkflowEdgeReadRow[]>({
     queryKey: ["workflow-edges", wfKeys(organizationId)],
-    queryFn: () => fetchQueryList("/api/query/workflow-edges", "Failed to fetch workflow edges"),
+    queryFn: (): Promise<WorkflowEdgeReadRow[]> =>
+      fetchQueryList("/api/query/workflow-edges", "Failed to fetch workflow edges") as Promise<WorkflowEdgeReadRow[]>,
     staleTime: 30_000,
     ...(initialData != null ? { initialData } : {}),
   })

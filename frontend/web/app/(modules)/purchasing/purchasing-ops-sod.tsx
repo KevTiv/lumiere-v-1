@@ -16,20 +16,13 @@ import {
   approvalSelection,
   resolveApprovalActor,
 } from '@lumiere/query-hooks/hooks/approval-controls'
+import { purchaseOrderState } from '@lumiere/erp-shared/state-registry'
 import { useOperatingCompanyId } from '@lumiere/query-hooks/hooks/use-operating-company'
 import { Button, formText, useFormDialog } from '@lumiere/ui'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 
 function rowId(row: Record<string, unknown>): string {
   return String(row.id ?? '')
-}
-
-function poState(row: Record<string, unknown>): string {
-  const raw = row.state
-  if (raw && typeof raw === 'object' && 'tag' in (raw as object)) {
-    return String((raw as { tag: string }).tag)
-  }
-  return String(raw ?? '')
 }
 
 function normalizeIdentityHex(v: unknown): string {
@@ -124,7 +117,7 @@ export function PurchasingOpsSod({
       ).map((task) => String(humanTaskSubjectId(task))))
       // Guarded send/confirm leaves the PO in its original state. Include the
       // exact task subjects, not only the historical ToApprove worklist.
-      const queued = new Map((ordersToApprove ?? orders.filter((order) => poState(order) === 'ToApprove'))
+      const queued = new Map((ordersToApprove ?? orders.filter((order) => purchaseOrderState.id(order.state) === 'ToApprove'))
         .map((order) => [rowId(order), order]))
       for (const order of orders) if (pendingOrderIds.has(rowId(order))) queued.set(rowId(order), order)
       return [...queued.values()]

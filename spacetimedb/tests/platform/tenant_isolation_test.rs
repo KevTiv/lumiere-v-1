@@ -53,6 +53,7 @@ pub fn test_cross_tenant_company_scope_blocked(ctx: &ReducerContext) -> Result<(
             currency_id: None,
             metadata: Some("{\"test\":\"tenant_a\"}".to_string()),
         },
+        Default::default(),
     )?;
 
     let (org_b, _) = insert_organization_with_owner(
@@ -72,6 +73,7 @@ pub fn test_cross_tenant_company_scope_blocked(ctx: &ReducerContext) -> Result<(
             currency_id: None,
             metadata: Some("{\"test\":\"tenant_b\"}".to_string()),
         },
+        Default::default(),
     )?;
 
     let org_b_currency = seed_currency_for_organization(ctx, org_b.id, "USD")?;
@@ -433,6 +435,7 @@ pub fn test_audit_log_append_only(ctx: &ReducerContext) -> Result<(), String> {
             currency_id: None,
             metadata: None,
         },
+        Default::default(),
     )?;
 
     let audit_currency = seed_currency_for_organization(ctx, org.id, "USD")?;
@@ -491,6 +494,7 @@ pub fn test_platform_bindings_and_reference_isolation(ctx: &ReducerContext) -> R
             currency_id: None,
             metadata: Some(r#"{"c0_fixture":"org_a"}"#.to_string()),
         },
+        Default::default(),
     )?;
     let (org_b, owner_role_b) = insert_organization_with_owner(
         ctx,
@@ -509,6 +513,7 @@ pub fn test_platform_bindings_and_reference_isolation(ctx: &ReducerContext) -> R
             currency_id: None,
             metadata: Some(r#"{"c0_fixture":"org_b"}"#.to_string()),
         },
+        Default::default(),
     )?;
 
     // The owner identity has a profile in both orgs. Mark both copies as

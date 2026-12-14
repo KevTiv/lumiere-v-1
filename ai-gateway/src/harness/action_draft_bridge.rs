@@ -14,6 +14,7 @@ use super::{
     audit::ActionDraftProposal,
     manifest::Capability,
     policy_engine::{PlannedToolCall, PolicyControlledRequest},
+    red_action_drafts::validate_draft_selection,
 };
 
 #[derive(Clone, Debug, thiserror::Error)]
@@ -290,6 +291,8 @@ pub fn build_proposal(
             "action draft requires nonzero organization and company ids".to_string(),
         ));
     }
+    validate_draft_selection(&reducer_name, &request.execution.input)
+        .map_err(BridgeError::InvalidInput)?;
     let mut params = match request.execution.input.as_object() {
         Some(obj) => obj.clone(),
         None => {
@@ -365,6 +368,37 @@ mod tests {
         let params: Value = serde_json::from_str(&proposal.params_json).unwrap();
         assert_eq!(params["company_id"], 8);
         assert_eq!(params["partner_id"], 123);
+    }
+
+    #[test]
+    fn sale_order_requires_selected_ids_and_leaves_state_to_the_reducer() {
+        let mut request = red_request();
+        for input in [
+            json!({"partner_id": "Acme"}),
+            json!({"partner_id": [7, 9]}),
+            json!({"partner_id": 0}),
+            json!({"partner_id": 7, "partner_invoice_id": "Acme HQ"}),
+            json!({"partner_id": 7, "state": "sale"}),
+            json!({"partner_id": 7, "Status": "Confirmé"}),
+            json!({"partner_id": 7, "order_lines": [{"product_id": "Poulet"}]}),
+            json!({"partner_id": 7, "order_lines": [{"product_id": 11, "state": "Done"}]}),
+            json!({"partner_id": 7, "order_lines": [{"product_id": 3, "product_variant_id": [1,2]}]}),
+        ] {
+            request.execution.input = input;
+            assert!(matches!(
+                build_proposal(&request),
+                Err(BridgeError::InvalidInput(_))
+            ));
+        }
+        request.execution.input = json!({
+            "partner_id": 7, "note": "Confirmé",
+            "order_lines": [{"product_id": 11, "uom_id": 3}]
+        });
+        let proposal = build_proposal(&request).unwrap();
+        let params: Value = serde_json::from_str(&proposal.params_json).unwrap();
+        assert_eq!(params["order_lines"][0]["product_id"], 11);
+        assert_eq!(params["note"], "Confirmé");
+        assert!(proposal.elevated);
     }
 
     #[test]

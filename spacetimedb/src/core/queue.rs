@@ -571,6 +571,14 @@ pub fn claim_queue_job(
             Some("lease expired before completion".to_string()),
         );
         if job.attempt_count >= job.max_attempts {
+            if job.queue_name == WORKFLOW_EXTERNAL_QUEUE {
+                crate::workflow::delivery::reconcile_expired_outbox(
+                    ctx,
+                    &job,
+                    expired_worker_id,
+                    &expired_token,
+                )?;
+            }
             ctx.db.queue_job().id().update(QueueJob {
                 status: QueueJobStatus::DeadLettered,
                 revision: job.revision + 1,

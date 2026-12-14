@@ -763,7 +763,7 @@ fn required_id(row: &Value) -> Result<u64> {
 /// Rows must be in the viewer's organization; company-owned records must be in
 /// its company. A row that fails is reported as absent, not as forbidden, so
 /// the inspector does not confirm that an id exists elsewhere.
-fn owned_by(row: &Value, viewer: Viewer) -> bool {
+pub(super) fn owned_by(row: &Value, viewer: Viewer) -> bool {
     number(row, "organizationId") == Some(viewer.organization_id)
         && number(row, "companyId") == Some(viewer.company_id)
 }
@@ -1807,6 +1807,23 @@ mod tests {
         company_id: 10,
         actor_identity: None,
     };
+
+    #[test]
+    fn inspector_and_queue_require_both_numeric_scope_ids() {
+        assert!(owned_by(
+            &json!({"organizationId": 1, "companyId": 10}),
+            VIEWER
+        ));
+        for row in [
+            json!({"organizationId": 1}),
+            json!({"organizationId": 2, "companyId": 10}),
+            json!({"organizationId": 1, "companyId": 11}),
+            json!({"organizationId": 1, "companyId": "10"}),
+            json!({"organizationId": 1, "companyId": null, "company_id": 10}),
+        ] {
+            assert!(!owned_by(&row, VIEWER));
+        }
+    }
 
     #[derive(Default)]
     struct FakeRows {

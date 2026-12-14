@@ -6,11 +6,8 @@
 use std::sync::Arc;
 
 use axum::{
-    body::Body,
     extract::{Query, State},
-    http::{header::CACHE_CONTROL, HeaderValue, Request},
-    middleware::{self, Next},
-    response::Response,
+    middleware,
     routing::{get, post},
     Json, Router,
 };
@@ -32,15 +29,7 @@ pub(super) fn router() -> Router<Arc<AppState>> {
         .route("/ai/index-jobs/claim", post(claim))
         .route("/ai/index-jobs/report", post(report))
         .route("/ai/index-jobs/status", get(status))
-        .route_layer(middleware::from_fn(no_store))
-}
-
-async fn no_store(request: Request<Body>, next: Next) -> Response {
-    let mut response = next.run(request).await;
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
+        .route_layer(middleware::from_fn(crate::middleware::no_store))
 }
 
 fn pool() -> Result<&'static deadpool_postgres::Pool, ApiError> {

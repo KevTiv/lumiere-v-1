@@ -77,7 +77,19 @@ export function useReportPreview(organizationId: bigint) {
   })
 }
 
-export function useReportPdf() {
+export function exactReportId(id: string | number | undefined): string | undefined {
+  if (typeof id === "number") return Number.isSafeInteger(id) && id > 0 ? String(id) : undefined
+  return id && /^[1-9]\d{0,19}$/.test(id) && BigInt(id) <= 18446744073709551615n ? id : undefined
+}
+
+async function generatedPdf(response: Response, onGenerated?: (id: string) => void): Promise<Blob> {
+  const blob = await response.blob()
+  const id = exactReportId(response.headers.get("X-Lumiere-Owner-Report-Id") ?? undefined)
+  if (id) onGenerated?.(id)
+  return blob
+}
+
+export function useReportPdf(onGenerated?: (id: string) => void) {
   return useMutation<Blob, Error, ReportPreviewInput>({
     mutationFn: async (input) => {
       const response = await apiFetch(`/api/reports/${encodeURIComponent(input.reportKey)}/pdf`, {
@@ -86,17 +98,29 @@ export function useReportPdf() {
         body: JSON.stringify({ companyId: input.companyId, date: input.date, timezone: input.timezone, scenario: input.scenario }),
       })
       if (!response.ok) throw new Error(await response.text())
-      return response.blob()
+      return generatedPdf(response, onGenerated)
     },
   })
 }
 
-export function useGeneratedOwnerReportHistory(organizationId: bigint, companyId?: number) {
+export function useRerunOwnerReport(onGenerated?: (id: string) => void) {
+  return useMutation<Blob, Error, string>({
+    mutationFn: async (id) => {
+      const response = await apiFetch(`/api/reports/history/${id}/rerun`, { method: "POST" })
+      if (!response.ok) throw await httpResponseError(response, "Could not rerun this report")
+      return generatedPdf(response, onGenerated)
+    },
+  })
+}
+
+export function useGeneratedOwnerReportHistory(organizationId: bigint, companyId?: number, preferredReportId?: string) {
   return useQuery<GeneratedOwnerReportHistoryRow[]>({
-    queryKey: [OWNER_REPORTS_QUERY_KEY, "history", rqBigIntKey(organizationId), companyId ?? 0],
+    queryKey: [OWNER_REPORTS_QUERY_KEY, "history", rqBigIntKey(organizationId), companyId ?? 0, preferredReportId ?? ""],
     enabled: Boolean(companyId && companyId > 0),
     queryFn: async () => {
-      const response = await apiFetch(`/api/reports/history?companyId=${companyId}`)
+      const params = new URLSearchParams({ companyId: String(companyId) })
+      if (preferredReportId) params.set("preferredReportId", preferredReportId)
+      const response = await apiFetch(`/api/reports/history?${params}`)
       if (!response.ok) throw new Error("Failed to fetch generated report history")
       return response.json() as Promise<GeneratedOwnerReportHistoryRow[]>
     },
@@ -181,9 +205,10 @@ export function useUpdateOwnerReportSchedule() {
   })
 }
 
-export function useOwnerReportScheduleRecipients(organizationId: bigint) {
+export function useOwnerReportScheduleRecipients(organizationId: bigint, enabled = true) {
   return useQuery<Array<{ userIdentity?: string; user_identity?: string }>>({
     queryKey: [OWNER_REPORTS_QUERY_KEY, "schedule-recipients", rqBigIntKey(organizationId)],
+    enabled,
     queryFn: async () => {
       const response = await apiFetch("/api/reports/schedules/recipients")
       if (!response.ok) throw new Error("Failed to fetch owner-report recipients")

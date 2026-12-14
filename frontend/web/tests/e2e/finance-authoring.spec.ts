@@ -57,7 +57,7 @@ test.describe("Finance authoring previews", { tag: "@dev-fixture" }, () => {
 
   test("shows the report structure as the title is edited", async ({ page }) => {
     await gotoModule(page, "/reports?tab=dashboard", "reports")
-    await page.getByTestId("report-start").getByRole("button", { name: "Run Trial balance", exact: true }).click()
+    await page.getByTestId("report-start").getByRole("button", { name: "Trial balance", exact: true }).click()
     await page.getByTestId("form-field-name").fill("October review")
     const preview = page.getByTestId("report-authoring-preview-report")
     await expect(preview).toContainText("October review")

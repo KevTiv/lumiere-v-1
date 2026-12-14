@@ -67,6 +67,7 @@ chrono-tz = "0.10"
 cookie = "0.18"
 base64.workspace = true
 dotenvy.workspace = true
+flate2 = "1"
 hex.workspace = true
 rand.workspace = true
 serde.workspace = true
@@ -89,6 +90,7 @@ printpdf = "0.7"
 rust_xlsxwriter = "0.79"
 tracing.workspace = true
 tracing-subscriber.workspace = true
+unicode-normalization = "0.1"
 urlencoding = "2"
 futures-util = "0.3"
 # Must match `spacetimedb` in `spacetimedb/Cargo.toml` and the `spacetime` CLI used for `spacetime generate`.

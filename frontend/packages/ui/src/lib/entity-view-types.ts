@@ -76,6 +76,8 @@ export interface EntityColumnLayout {
 export interface EntityColumn extends EntityPermissioned {
   key: string
   label: string
+  /** Short table heading. Keep label for accessibility, settings and exports. */
+  shortLabel?: string
   type?: ColumnType
   align?: "left" | "center" | "right"
   /** Tailwind min-width class e.g. "min-w-32" */
@@ -88,6 +90,8 @@ export interface EntityColumn extends EntityPermissioned {
   badgeVariants?: Record<string, string>
   /** Map raw value → display label for type="badge" */
   badgeLabels?: Record<string, string>
+  /** Additional exact cell values to match for a free-text query. Never changes the selected filter. */
+  searchValues?: (query: string) => readonly string[]
   /**
    * For `type: "currency"`: the row field holding the row's currency, an ISO 4217 code (e.g. "EUR")
    * or a currency id that the surrounding `CurrencyFormatProvider` can look up. Falls back to the
@@ -131,6 +135,8 @@ export interface EntityFilter {
   label: string
   type: "select" | "text"
   options?: Array<{ value: string; label: string }>
+  /** Resolve older saved and linked values when reading this field, without rewriting the saved view. */
+  normalizeValue?: (value: string) => string
   placeholder?: string
   /**
    * Shows the options as a multi-select facet (checkboxes with row counts) instead of a single
@@ -201,6 +207,8 @@ export interface EntityTableConfig {
   columns: EntityColumn[]
   /** Key used for row identity (for selection) */
   rowKey?: string
+  /** Expose one checked record to page actions. Clears on hidden, multiple or unmounted selections. */
+  onSingleSelectionChange?: (key: unknown) => void
   /** When set, filter UI state is persisted in localStorage under this key. */
   listViewKey?: string
   /** Explicitly enable export for a reviewed list. Defaults to false. */

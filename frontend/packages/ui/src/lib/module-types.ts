@@ -70,7 +70,7 @@ export interface ModuleTab {
   primaryAction?: ReactNode
   /** For type='dashboard': sections rendered by DashboardGrid */
   sections?: DashboardSection[]
-  /** Optional widgets for a collection or workbench. They appear only when added. */
+  /** Optional widgets. Sections with a shortcut can also open directly from the header. */
   insightSections?: readonly DashboardSection[]
   /** For type='entity': EntityView config */
   entityConfig?: EntityViewConfig

@@ -1,9 +1,11 @@
 import {
   ASSISTANT_PAGE_MODULES,
   assistantActionHref,
+  canPresentAssistantCapability,
   decodeAssistantAction,
   getAssistantCapability,
   isAssistantPageAction,
+  sameAssistantScope,
   type AssistantAction,
   type AssistantActionScope,
   type AssistantCapability,
@@ -39,6 +41,7 @@ type PresentationContext = Pick<
   actionScope: AssistantActionScope | null
   scopeKey: string | null
   allowedModules: readonly string[]
+  distributorEnabled?: boolean
 }
 
 type PresentationPorts = {
@@ -76,10 +79,27 @@ function hasPermission(
 ): boolean {
   return Boolean(
     context.permissionsReady &&
-    context.checkPermission(
-      capability.permission.resource,
-      capability.permission.action,
-    ).allowed,
+    canPresentAssistantCapability(
+      capability,
+      (resource, action) => context.checkPermission(resource, action).allowed,
+      context.distributorEnabled,
+    ),
+  )
+}
+
+export function canDisplayAssistantAction(
+  context: PresentationContext,
+  action: AssistantAction | undefined,
+): boolean {
+  const capability = action && getAssistantCapability(action.capabilityKey)
+  return Boolean(
+    action &&
+    context.actionScope &&
+    sameAssistantScope(action.scope, context.actionScope) &&
+    capability &&
+    (isAssistantPageAction(action) ||
+      context.allowedModules.includes(capability.module)) &&
+    hasPermission(context, capability),
   )
 }
 

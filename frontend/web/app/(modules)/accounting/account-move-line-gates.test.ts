@@ -17,3 +17,12 @@ test('a line whose move is not loaded is left to the server', () => {
   assert.equal(accountMoveLineCanBeDeleted({ moveId: 9 }, moves), true);
   assert.equal(accountMoveLineCanBeDeleted({}, moves), true);
 });
+
+test('loaded parent must carry an unambiguous draft state', () => {
+  const applies = (state: unknown) => accountMoveLineCanBeDeleted({ moveId: 1 }, [{ id: 1, state }]);
+  assert.equal(applies({ Draft: [] }), true);
+  assert.equal(applies({ tag: 'Draft' }), true);
+  for (const state of [null, 'Unposted', { Draft: [1] }, { tag: 'Draft', Posted: [] }, { Posted: [] }]) {
+    assert.equal(applies(state), false);
+  }
+});

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { orderHandoffs, orderToCashRows, stateName, timestampMicros, type OrderToCashScope } from "./order-to-cash"
+import { inOrderScope, orderHandoffs, orderToCashRows, stateName, timestampMicros, type OrderToCashScope } from "./order-to-cash"
 
 const scope: OrderToCashScope = { organizationId: 1n, companyId: 3n }
 const NOW = 2_000_000_000_000_000n
@@ -218,4 +218,12 @@ test("only confirmed or locked orders of the company are order-to-cash", () => {
 test("orders are ordered by id", () => {
   const rows = orderToCashRows([order(9n), order(2n), order(5n)], [], [], [], scope, NOW)
   assert.deepEqual(rows.map((row) => row.orderId), [2n, 5n, 9n])
+})
+
+test("related order rows require both scoped IDs and respect alias precedence", () => {
+  const row = { organization_id: "1", company_id: 3n }
+  assert.equal(inOrderScope(row, scope), true)
+  assert.equal(inOrderScope({ ...row, organizationId: 2n }, scope), false)
+  assert.equal(inOrderScope({ ...row, companyId: 4n }, scope), false)
+  assert.equal(inOrderScope({ organizationId: 1n }, scope), false)
 })

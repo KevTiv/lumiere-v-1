@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::escape;
 use crate::error::ApiError;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -778,15 +779,6 @@ pub(crate) fn project_invoice(
         legacy,
         internal_record,
     })
-}
-
-pub(crate) fn escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
 }
 
 fn money(amount: Option<f64>, document: &InvoiceDocument) -> String {

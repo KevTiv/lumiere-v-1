@@ -32,6 +32,7 @@ struct Rows {
     embedding_jobs: Vec<Value>,
     embeddings: Vec<Value>,
     field_permissions: Vec<Value>,
+    feature_flags: Vec<String>,
     restrict_after_versions: bool,
 }
 
@@ -55,6 +56,7 @@ impl Default for Rows {
             embedding_jobs: Vec::new(),
             embeddings: Vec::new(),
             field_permissions: Vec::new(),
+            feature_flags: Vec::new(),
             restrict_after_versions: false,
         }
     }
@@ -99,6 +101,10 @@ async fn sql(State(rows): State<Arc<Mutex<Rows>>>, headers: HeaderMap, query: St
             json!({"id":10, "organization_id":7, "name":"staff",
                 "permissions": rows.other_permissions, "is_active":true}),
         ]
+    } else if query.contains(" FROM organization_settings ") {
+        assert_eq!(token, "Bearer authority-token");
+        assert!(query.contains("organization_id = 7"));
+        vec![json!({"feature_flags": rows.feature_flags})]
     } else if query.contains(" FROM field_permission ") {
         rows.field_permissions.clone()
     } else if query.contains(" FROM record_creation_receipt ") {
@@ -1633,4 +1639,41 @@ async fn bill_submission_provenance_is_server_owned_and_survives_recovery() {
             .await
             .expect_status(StatusCode::UNPROCESSABLE_ENTITY);
     }
+}
+
+#[tokio::test]
+async fn privacy_policy_blocks_network_import_before_sending_the_url() {
+    use lumiere_policy_core::tenant_privacy::{
+        PrivacyPolicyDocument, PrivacyPreset, TenantPrivacyPolicy,
+    };
+
+    let fixture = Fixture::new().await;
+    let sentinel = "protected-network-import-url-fixture";
+    let document = PrivacyPolicyDocument {
+        revision: 1,
+        policy: TenantPrivacyPolicy {
+            preset: PrivacyPreset::Strict,
+            ..Default::default()
+        },
+    };
+    fixture.rows.lock().unwrap().feature_flags = vec![document.encode_flag().unwrap()];
+    let reply = fixture
+        .request(
+            "actor-token",
+            "POST",
+            "/api/documents/blobs/import-network",
+            serde_json::to_vec(&json!({
+                "companyId": 3,
+                "sourceUrl": format!("https://example.invalid/document?query={sentinel}"),
+            }))
+            .unwrap(),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    let response = std::str::from_utf8(&reply.bytes).unwrap();
+    assert!(
+        response.contains("privacy policy blocks network document imports"),
+        "{response}"
+    );
+    assert!(!response.contains(sentinel));
 }

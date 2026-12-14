@@ -22,7 +22,11 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::harness::LiveSnapshot;
-use crate::{config::Config, providers::Providers, qdrant_client::SemanticIndexRecord};
+use crate::{
+    config::Config,
+    providers::Providers,
+    qdrant_client::{payload_string, semantic_record_from_payload, SemanticIndexRecord},
+};
 
 // A reserved non-identity namespace gives shared points disjoint Qdrant IDs.
 pub(crate) const COMPANY_REINDEX_SCOPE: &str = "company-reindex-v1";
@@ -498,57 +502,11 @@ impl RigContext {
     }
 }
 
-fn payload_string(
-    payload: &HashMap<String, qdrant_client::qdrant::Value>,
-    key: &str,
-) -> Option<String> {
-    payload
-        .get(key)?
-        .as_str()
-        .cloned()
-        .filter(|value| !value.is_empty())
-}
-
-fn payload_u64(payload: &HashMap<String, qdrant_client::qdrant::Value>, key: &str) -> Option<u64> {
-    u64::try_from(payload.get(key)?.as_integer()?).ok()
-}
-
-fn payload_strings(
-    payload: &HashMap<String, qdrant_client::qdrant::Value>,
-    key: &str,
-) -> Option<Vec<String>> {
-    payload
-        .get(key)?
-        .clone()
-        .into_json()
-        .as_array()?
-        .iter()
-        .map(|value| value.as_str().map(str::to_string))
-        .collect()
-}
-
 fn activity_record_from_payload(
     payload: &HashMap<String, qdrant_client::qdrant::Value>,
 ) -> Option<ActivityIndexRecord> {
-    if ["text", "text_snippet", "content", "filename", "source"]
-        .iter()
-        .any(|key| payload.contains_key(*key))
-    {
-        return None;
-    }
-
     Some(ActivityIndexRecord {
-        semantic: SemanticIndexRecord {
-            organization_id: payload_u64(payload, "organization_id")?,
-            company_id: payload_u64(payload, "company_id")?,
-            resource_kind: payload_string(payload, "resource_kind")?,
-            resource_id: payload_string(payload, "resource_id")?,
-            resource_version: payload_string(payload, "resource_version")?,
-            source_fingerprint: payload_string(payload, "source_fingerprint")?,
-            embedding_model: payload_string(payload, "embedding_model")?,
-            indexed_at: payload_string(payload, "indexed_at")?,
-            tags: payload_strings(payload, "tags")?,
-        },
+        semantic: semantic_record_from_payload(payload)?,
         activity_timestamp: payload.get("activity_timestamp")?.as_integer()?,
         actor_identity: payload_string(payload, "actor_identity")?,
     })
@@ -849,6 +807,23 @@ mod tests {
             .collect::<Vec<_>>();
 
         assert_eq!(accepted, vec![(7, 11)]);
+    }
+
+    #[test]
+    fn activity_hits_require_valid_semantic_fields_and_actor_identity() {
+        for key in ["resource_id", "actor_identity"] {
+            let mut row = payload(7, 11);
+            row.insert(key.into(), "".into());
+            assert!(activity_record_from_payload(&row).is_none());
+        }
+        let mut row = payload(7, 11);
+        row.insert("tags".into(), serde_json::json!(["valid", 42]).into());
+        assert!(activity_record_from_payload(&row).is_none());
+        row.insert("tags".into(), serde_json::json!([]).into());
+        let record = activity_record_from_payload(&row).expect("empty tag list is valid");
+        assert!(record.semantic.tags.is_empty());
+        assert_eq!(record.actor_identity, "test-actor");
+        assert_eq!(record.activity_timestamp, 123);
     }
 
     #[test]

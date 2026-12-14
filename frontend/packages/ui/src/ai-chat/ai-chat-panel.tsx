@@ -2,7 +2,9 @@
 
 import { Fragment, useState, useRef, useEffect, useCallback, useId, type SetStateAction } from "react"
 import { cn } from "@/lib/utils"
+import { workspaceStyles } from "../lib/workspace-styles"
 import { Button } from "@/components/ui/button"
+import { Input } from "../components/input"
 import { Textarea } from "@/components/ui/textarea"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
@@ -35,24 +37,27 @@ import {
   SlidersHorizontal,
   Search,
   History,
+  SquarePen,
   ArrowDown,
   Building2,
   ChevronRight,
   Paperclip,
   Square,
 } from "lucide-react"
-import type { ChatMessage, AtCommand, AIChatConfig, ChatMessageSourceRef, ChatContext, ChatAction, ChatActionDraftPayload, ChatSkill } from "@/lib/ai-chat-types"
+import type { ChatMessage, AtCommand, AIChatConfig, ChatMessageSourceRef, ChatContext, ChatAction, ChatActionDraftPayload, ChatSkill, ChatSkillTurn } from "@/lib/ai-chat-types"
 import { defaultAtCommands } from "@/lib/ai-chat-types"
 import { AiActionDraftCard } from "./ai-action-draft-card"
 import { AiNativeActionCard, type NativeActionPresentation } from "./ai-native-action-card"
-import { Dialog, DialogContent, DialogTitle } from "../components/dialog"
+import { Dialog, DialogTitle } from "../components/dialog"
+import { ErpModalBody, ErpModalContent } from "../components/erp-modal"
 import { FileIdentity } from "../components/file-identity"
 import { FileUploadField } from "../components/file-upload-field"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../components/popover"
-import { AssistantGuideCard } from "./assistant-guide-viewer"
+import { OutputCards, OutputSelector } from "./chat-output-controls"
+import { chatOutputs, type ChatOutputFormat, type ChatOutputRequest } from "../lib/chat-outputs"
 import { ImportTaskStatusCard } from "./import-task-status-card"
 import type { ChatImportTaskStatus } from "../lib/import-task-status"
-import { extractGuideHtmlDerivative, safeGuideHref } from "../lib/assistant-guide-types"
+import { safeGuideHref } from "../lib/assistant-guide-types"
 import type { GuideReference, OpenGuideRequest } from "../lib/assistant-guide-types"
 import { aiChatCategoryPillClass } from "@/lib/theme-colors"
 import { useTranslation } from "@lumiere/i18n"
@@ -60,7 +65,9 @@ import { followUpAnchorLabels } from "../lib/follow-up-anchors"
 import { chatImportInstructionMode, validateChatImportFiles, type ChatImportInitialMode } from "../lib/chat-import-files"
 import { assistantStarterIds, assistantStarters } from "./assistant-starters"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from "../components/select"
-import { ActionSkillList } from "./action-skill-list"
+import { ActionSkillList, SelectedSkills } from "./action-skill-list"
+import { ComposerAddMenu } from "./composer-add-menu"
+import { isLowStockChoice, selectionUnavailable, stockThreshold, useChatSkillDraft, usePersonalInstructions, type ComposerSkill } from "./use-chat-skills"
 import { matchingChatSkills, slashSkillToken } from "../lib/chat-skill-search"
 import { WorkspaceToolSurface } from "../pages/workspace-tool-surface"
 import { CHAT_FILE_ACCEPT, CHAT_FILE_LIMIT, isChatAttachmentFile } from "@lumiere/erp-shared/ai-chat-attachments"
@@ -69,6 +76,8 @@ import { ChatAnswerMarkdown } from "./chat-answer-markdown"
 interface ChatReply {
   content: string
   attachmentsConsumed?: boolean
+  outputRequest?: ChatOutputRequest
+  outputUnavailable?: boolean
   stopped?: boolean
   recoveryPath?: ChatMessage["recoveryPath"]
   contextRecovery?: ChatMessage["contextRecovery"]
@@ -110,7 +119,7 @@ function projectedMessages(turn: ChatTurnProjection, companyId?: number): LocalC
       importTasks: final?.importTasks,
       importTaskIds: final?.importTaskIds,
       stopped: reply?.stopped,
-      metadata: { companyId, turnId: id, runId: final?.runId },
+      metadata: { companyId, turnId: id, runId: final?.runId, outputRequest: final?.outputRequest, outputUnavailable: !final || final.outputUnavailable },
     },
   ]
 }
@@ -118,6 +127,7 @@ function projectedMessages(turn: ChatTurnProjection, companyId?: number): LocalC
 export type AIChatHistory = {
   open: boolean
   onToggle: () => void
+  onNewChat?: () => void
   content: React.ReactNode
   title?: string
   actions?: React.ReactNode
@@ -164,6 +174,8 @@ interface AIChatPanelProps {
   renderMessageActions?: (message: ChatMessage) => React.ReactNode
   renderCitation?: (source: ChatMessageSourceRef) => React.ReactNode
   composerContext?: React.ReactNode
+  onPrepareWorkflow?: (draft: string) => void
+  allowOutputRequests?: boolean
   /** A user-requested question is appended once without replacing unsent work or sending it. */
   composerRequest?: { id: string; text: string } | null
   onComposerRequestApplied?: (id: string) => void
@@ -172,7 +184,12 @@ interface AIChatPanelProps {
   /** History persistence is separate from obtaining an answer or executing an action. */
   historySaveFailed?: boolean
   /** When set, user messages are answered via this hook (e.g. BFF → ai-gateway RAG). */
-  onSendMessage?: (userText: string, turnId?: string, files?: readonly File[], retryOfTurnId?: string) => Promise<ChatReply>
+  onSendMessage?: (userText: string, turnId?: string, files?: readonly File[], retryOfTurnId?: string, outputRequest?: ChatOutputRequest) => Promise<ChatReply>
+  /** Only a host with a governed adapter may offer this executable skill. */
+  lowStock?: {
+    unavailableReason?: string
+    run: (turn: ChatSkillTurn, turnId: string) => Promise<ChatReply>
+  }
   /** Opt in only when the host sends text-file contents to the answer route. */
   enableChatAttachments?: boolean
   /** File intake can use an explicit draft instruction without sending or replacing it. */
@@ -194,6 +211,7 @@ interface AIChatPanelProps {
       onDelta: (delta: string) => void
       turnId: string
       retryOfTurnId?: string
+      outputRequest?: ChatOutputRequest
       onSources: (sources: ChatMessageSourceRef[]) => void
       onActions?: (actions: ChatAction[]) => void
     },
@@ -253,7 +271,14 @@ function selectionSummaryFromContext(context?: ChatContext): string | null {
 }
 
 export function AIChatPanel(props: AIChatPanelProps) {
-  return <AIChatConversation key={props.conversationKey} {...props} />
+  const scope = props.config?.actionDraftScopeKey || props.importScopeKey
+  return <ScopedChatPanel key={JSON.stringify([scope, props.context?.companyId, props.context?.currentUser])} {...props} />
+}
+
+function ScopedChatPanel(props: AIChatPanelProps) {
+  const skillDraft = useChatSkillDraft(props.conversationKey ?? "")
+  const personal = usePersonalInstructions(props.config?.actionDraftScopeKey)
+  return <AIChatConversation key={props.conversationKey} {...props} skillDraft={skillDraft} personal={personal} />
 }
 
 function AIChatConversation({
@@ -284,11 +309,14 @@ function AIChatConversation({
   renderMessageActions,
   renderCitation,
   composerContext,
+  onPrepareWorkflow,
+  allowOutputRequests = true,
   composerRequest,
   onComposerRequestApplied,
   modal = false,
   historySaveFailed,
   onSendMessage,
+  lowStock,
   enableChatAttachments = false,
   onImportFiles,
   onOpenSavedImports,
@@ -301,7 +329,12 @@ function AIChatConversation({
   showWorkbench,
   importScopeKey,
   onStreamMessage,
-}: AIChatPanelProps) {
+  skillDraft,
+  personal,
+}: AIChatPanelProps & {
+  skillDraft: ReturnType<typeof useChatSkillDraft>
+  personal: ReturnType<typeof usePersonalInstructions>
+}) {
   const { t } = useTranslation()
   const [dismissedAnchorMessages, setDismissedAnchorMessages] = useState<ReadonlySet<string>>(() => new Set())
   const docked = requestedDocked && !modal
@@ -339,7 +372,10 @@ function AIChatConversation({
   const importFilesRef = useRef<HTMLElement>(null)
   const [composerCaret, setComposerCaret] = useState(0)
   const [dismissedSlash, setDismissedSlash] = useState<string | null>(null)
-  const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([])
+  const [skillQuery, setSkillQuery] = useState("")
+  const [pickingReference, setPickingReference] = useState(false)
+  const attachmentRef = useRef<HTMLElement>(null)
+  const skillsRef = useRef<HTMLDivElement>(null)
   const [activeSkillId, setActiveSkillId] = useState("draft")
   const pendingCaret = useRef<number | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -348,6 +384,7 @@ function AIChatConversation({
   const [stopping, setStopping] = useState(false)
   const [showJumpToLatest, setShowJumpToLatest] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
+  const [outputFormat, setOutputFormat] = useState<ChatOutputFormat>("answer")
   const [guideError, setGuideError] = useState<string | null>(null)
   const fileImportEnabled = config?.enableFileUpload === true && onImportFiles != null && !readOnly
   const fileScope = JSON.stringify([importScopeKey, context?.currentUser, context?.companyId, fileImportEnabled, enableChatAttachments])
@@ -431,8 +468,31 @@ function AIChatConversation({
       prompt: t("aiChat.quickActions.explainPagePrompt"),
     },
   ]
-  const skills = Array.from(new Map([...builtInSkills, ...(config?.skills ?? [])].map(skill => [skill.id, skill])).values())
-  const selectedSkills = skills.filter(skill => selectedSkillIds.includes(skill.id))
+  const catalog = new Map<string, ComposerSkill>()
+  for (const skill of [...builtInSkills, ...(config?.skills ?? [])]) {
+    if (skill.id !== "low_stock" && !skill.id.startsWith("personal:")) catalog.set(skill.id, skill)
+  }
+  if (lowStock) {
+    catalog.set("low_stock", {
+      id: "low_stock",
+      icon: "package",
+      label: t("aiChat.deck.stock"),
+      description: t("aiChat.deck.stockDescription"),
+      keywords: ["inventory", "stock", "threshold"],
+      threshold: "",
+      unavailableReason: lowStock.unavailableReason,
+    })
+  }
+  for (const item of personal.items) catalog.set(item.id, { ...item, icon: "user" })
+  const skills = Array.from(catalog.values())
+  const selectedSkills = skillDraft.selected
+  const unavailable = selectionUnavailable(selectedSkills, catalog)
+  const stock = selectedSkills.find(isLowStockChoice)
+  const canRequestOutput = Boolean(!stock && allowOutputRequests && config?.onOpenGuide && context?.companyId && !selectedAgent?.startsWith("local:") && (onStreamMessage || onSendMessage))
+  useEffect(() => { setOutputFormat("answer") }, [conversationKey, context?.companyId, canRequestOutput])
+  const threshold = stock && stockThreshold(stock.threshold)
+  const incompatible = stock && (selectedSkills.length !== 1 || Boolean(input.trim()) || attachmentFiles.length > 0)
+  const blocked = unavailable || Boolean(incompatible) || (stock != null && threshold === undefined)
   const slashSignature = `${input}:${composerCaret}`
   const slash = dismissedSlash === slashSignature ? null : slashSkillToken(input, composerCaret)
   const showSkills = openTools === "skills" || slash !== null
@@ -451,12 +511,22 @@ function AIChatConversation({
   const pending = isLoading || Boolean(sendPending || turnProjection?.settled === false)
   const canStopReply = pending && Boolean(onStopReply)
   const showContext = !docked && !modal && !history?.open && contextVisible
-  const matchingSkills = slash ? matchingChatSkills(skills, slash.query) : skills
+  const filter = slash?.query ?? skillQuery.trim()
+  const matchingSkills = filter ? matchingChatSkills(skills, filter) : skills
   const focusedSkillId = matchingSkills.some(skill => skill.id === activeSkillId) ? activeSkillId : matchingSkills[0]?.id
 
+  const removeSkill = (id: string) => {
+    skillDraft.replace(selectedSkills.filter(value => value.id !== id))
+    inputRef.current?.focus()
+  }
+
   const toggleSkill = (id: string) => {
-    setSelectedSkillIds(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id])
+    const skill = catalog.get(id)
+    if (!skill || skill.unavailableReason || pending) return
+    if (selectedSkills.some(value => value.id === id)) removeSkill(id)
+    else skillDraft.replace([...selectedSkills, skill])
     setActiveSkillId(id)
+    setSkillQuery("")
     if (slash) {
       setOpenTools("skills")
       pendingCaret.current = slash.start
@@ -471,6 +541,18 @@ function AIChatConversation({
     inputRef.current?.setSelectionRange(pendingCaret.current, pendingCaret.current)
     pendingCaret.current = null
   }, [input])
+
+  const openTool = (tool: "skills" | "attach" | "import" | null) => {
+    if (slash) setDismissedSlash(slashSignature)
+    setSkillQuery("")
+    setShowCommands(false)
+    setOpenTools(tool === "skills" || !tool ? tool : "files")
+    requestAnimationFrame(() => {
+      if (tool === "skills") skillsRef.current?.querySelector("input")?.focus()
+      else if (tool) (tool === "attach" ? attachmentRef : importFilesRef).current?.querySelector("button")?.focus()
+      else inputRef.current?.focus()
+    })
+  }
 
   const handleImportFiles = async (files: File[]) => {
     if (files.length === 0 || fileImportAttempt.current?.scope === fileScope) return
@@ -599,6 +681,7 @@ function AIChatConversation({
 
   // Handle @ command detection
   useEffect(() => {
+    setPickingReference(false)
     const atIndex = input.lastIndexOf("@")
     if (atIndex !== -1 && atIndex === input.length - 1) {
       setShowCommands(true)
@@ -620,11 +703,12 @@ function AIChatConversation({
 
   const insertCommand = useCallback((cmd: AtCommand) => {
     const atIndex = input.lastIndexOf("@")
-    const newInput = input.slice(0, atIndex) + `@${cmd.name} `
+    const prefix = pickingReference ? input + (/\S$/.test(input) ? " " : "") : input.slice(0, atIndex)
+    const newInput = prefix + `@${cmd.name} `
     setInput(newInput)
     setShowCommands(false)
     inputRef.current?.focus()
-  }, [input, setInput])
+  }, [input, pickingReference, setInput])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return
@@ -674,18 +758,33 @@ function AIChatConversation({
   const handleSend = async (retry?: { turnId: string; question: string }) => {
     const submittedInput = retry?.question ?? input
     const hasContent = Boolean(submittedInput.trim()) || (!retry && selectedSkills.length > 0)
-    if (readOnly || history?.loading || !hasContent || isLoading || sendPending || sendAttempt.current || (!retry && slash)) return
+    if (readOnly || history?.loading || !hasContent || isLoading || sendPending || sendAttempt.current || (!retry && (slash || blocked))) return
     const turnId = crypto.randomUUID()
+    const skillTurn: ChatSkillTurn | undefined = !retry && stock && threshold !== undefined ? {
+      skillKey: "low_stock",
+      version: 1,
+      inputs: { threshold },
+      question: t("aiChat.deck.stockQuestion", { threshold }),
+    } : undefined
+    const dispatch = skillTurn && lowStock ? () => lowStock.run(skillTurn, turnId) : onSendMessage
+    const outputRequest: ChatOutputRequest | undefined = retry
+      ? messages.find(message => message.role === "assistant" && message.metadata?.turnId === retry.turnId)?.metadata?.outputRequest
+      : canRequestOutput && outputFormat !== "answer"
+        ? { format: outputFormat, module: context?.module ?? "general", workflow: context?.activeTab }
+        : undefined
     const submittedFiles = attachmentFiles
     const submittedScope = fileScope
     const attempt = {}
     sendAttempt.current = attempt
     const isCurrentSubmission = () => active.current && currentFileScope.current === submittedScope && sendAttempt.current === attempt
-    const finishAttachments = (reply: ChatReply) => {
-      if (!isCurrentSubmission()) return
-      if (reply.attachmentsConsumed === false || reply.stopped) {
-        if (!retry) setInput(current => current === "" ? submittedInput : current)
-      } else {
+    const finishDraft = (reply: ChatReply) => {
+      if (reply.attachmentsConsumed === false || reply.stopped || reply.contextRecovery || reply.outputUnavailable) {
+        if (!retry && (draft || isCurrentSubmission())) setInput(current => current === "" ? submittedInput : current)
+        return
+      }
+      if (!retry && selectedSkills.length) skillDraft.replace([])
+      if (isCurrentSubmission()) {
+        if (!retry && outputRequest) setOutputFormat("answer")
         setAttachmentDraft({ scope: submittedScope, files: [] })
       }
     }
@@ -694,7 +793,7 @@ function AIChatConversation({
       id: `${turnId}:user`,
       metadata: { turnId },
       role: "user",
-      content: retry?.question ?? [input.trim(), ...selectedSkills.map(skill => skill.prompt)].filter(Boolean).join("\n\n"),
+      content: skillTurn?.question ?? retry?.question ?? [input.trim(), ...selectedSkills.map(skill => skill.prompt)].filter(Boolean).join("\n\n"),
       attachmentNames: submittedFiles.length ? submittedFiles.map(file => file.name) : undefined,
       timestamp: new Date(),
     }
@@ -713,7 +812,7 @@ function AIChatConversation({
     try {
       let assistantMessage: ChatMessage
 
-      if (onStreamMessage) {
+      if (onStreamMessage && !skillTurn) {
         const assistantId = `${turnId}:assistant`
         setStreamingTurnId(turnId)
         let streamedContent = ""
@@ -733,6 +832,7 @@ function AIChatConversation({
         const handlers = {
           turnId,
           ...(retry && { retryOfTurnId: retry.turnId }),
+          ...(outputRequest && { outputRequest }),
           onDelta: (delta: string) => {
             if (!isCurrentSubmission()) return
             streamedContent += delta
@@ -758,10 +858,9 @@ function AIChatConversation({
         const reply = submittedFiles.length
           ? await onStreamMessage(userMessage.content, handlers, submittedFiles)
           : await onStreamMessage(userMessage.content, handlers)
+        finishDraft(reply)
         if (!isCurrentSubmission()) return
-        finishAttachments(reply)
         if (reply.stopped) {
-          if (!retry && (active.current || draft)) setInput((current) => current === "" ? submittedInput : current)
           if (active.current) {
             setMessages((prev) => prev.map((message) =>
               message.id === assistantId ? { ...message, content: streamedContent, stopped: true } : message,
@@ -797,6 +896,8 @@ function AIChatConversation({
             duration: Math.round(t1 - t0),
             turnId,
             runId: reply.runId,
+            outputRequest,
+            outputUnavailable: reply.outputUnavailable || reply.stopped || reply.attachmentsConsumed === false,
             companyId: context?.companyId,
           },
         }
@@ -804,14 +905,15 @@ function AIChatConversation({
           prev.map((message) => (message.id === assistantId ? assistantMessage : message)),
         )
         return
-      } else if (onSendMessage) {
-        const sendArgs: Parameters<typeof onSendMessage> = [userMessage.content]
-        if (conversationKey || submittedFiles.length || retry) sendArgs.push(turnId)
-        if (submittedFiles.length || retry) sendArgs.push(submittedFiles)
-        if (retry) sendArgs.push(retry.turnId)
-        const reply = await onSendMessage(...sendArgs)
+      } else if (dispatch) {
+        const sendArgs: Parameters<NonNullable<typeof onSendMessage>> = [userMessage.content]
+        if (conversationKey || submittedFiles.length || retry || outputRequest) sendArgs.push(turnId)
+        if (submittedFiles.length || retry || outputRequest) sendArgs.push(submittedFiles)
+        if (retry || outputRequest) sendArgs.push(retry?.turnId)
+        if (outputRequest) sendArgs.push(outputRequest)
+        const reply = await dispatch(...sendArgs)
+        finishDraft(reply)
         if (!isCurrentSubmission()) return
-        finishAttachments(reply)
         setEarlierContextUnavailable(Boolean(reply.earlierContextUnavailable))
         const t1 = typeof performance !== "undefined" ? performance.now() : Date.now()
         assistantMessage = {
@@ -830,6 +932,8 @@ function AIChatConversation({
             duration: Math.round(t1 - t0),
             turnId,
             runId: reply.runId,
+            outputRequest,
+            outputUnavailable: reply.outputUnavailable || reply.stopped || reply.attachmentsConsumed === false,
             companyId: context?.companyId,
           },
         }
@@ -854,7 +958,7 @@ function AIChatConversation({
         role: "assistant",
         content: msg,
         timestamp: new Date(),
-        metadata: { turnId },
+        metadata: { turnId, outputUnavailable: true },
       }])
     } finally {
       if (streamFrame !== undefined) cancelAnimationFrame(streamFrame)
@@ -1039,18 +1143,25 @@ function AIChatConversation({
       )}
     >
       {draggingFiles ? <div className="pointer-events-none absolute inset-2 z-50 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/95 p-6 text-center text-sm" role="status">{t("aiChat.import.dropFiles", { defaultValue: "Drop CSV or XLSX files to attach them" })}</div> : null}
-      <header className={cn("flex h-14 shrink-0 items-center justify-between gap-3 px-4", !docked && "border-b border-border")}>
+      <header className={cn("flex min-h-[calc(2rem+var(--group-gap))] shrink-0 items-center justify-between gap-3 px-(--panel-padding)", !docked && "border-b border-border")}>
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg">
+          <div className="hidden size-8 shrink-0 items-center justify-center rounded-lg @min-[28rem]/chat-workspace:flex">
             <Sparkles className="size-4 text-foreground" aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold tracking-tight">{config?.title || t("aiChat.title")}</h2>
           </div>
         </div>
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-0.5 @min-[28rem]/chat-workspace:gap-1.5">
+          {history?.onNewChat && !modal && !historyOpen ? (
+            <Button variant="ghost" size="sm" className="px-2 pointer-coarse:min-w-11"
+              aria-label={t("aiChat.history.newChat")} title={t("aiChat.history.newChat")} onClick={history.onNewChat}>
+              <SquarePen aria-hidden="true" />
+              <span className="hidden @min-[28rem]/chat-workspace:inline">{t("aiChat.history.newChat")}</span>
+            </Button>
+          ) : null}
           {history && !modal ? (
-            <Button ref={historyToggleRef} variant="ghost" size="icon" className="size-9 shrink-0"
+            <Button ref={historyToggleRef} variant="ghost" size="icon" className="shrink-0"
               aria-expanded={historyOpen} aria-controls={historyId}
               aria-label={t("aiChat.history.title", { defaultValue: "History" })}
               title={t("aiChat.history.title", { defaultValue: "History" })}
@@ -1059,7 +1170,7 @@ function AIChatConversation({
             </Button>
           ) : null}
           {!docked && !modal && !historyOpen ? (
-            <Button variant="ghost" size="icon" className="hidden size-9 @min-[58rem]/chat-workspace:inline-flex"
+            <Button variant="ghost" size="icon" className="hidden @min-[58rem]/chat-workspace:inline-flex"
               aria-label={contextTitle} aria-expanded={showContext} aria-controls={contextId}
               onClick={() => setContextVisible(visible => !visible)}>
               <SlidersHorizontal className="size-4" aria-hidden="true" />
@@ -1067,7 +1178,7 @@ function AIChatConversation({
           ) : null}
           {!modal ? (
             <Popover>
-              <PopoverTrigger render={<Button variant="ghost" size="icon" className={cn("size-9", !docked && !historyOpen && "@min-[58rem]/chat-workspace:hidden")} />} aria-label={contextTitle}>
+              <PopoverTrigger render={<Button variant="ghost" size="icon" className={cn(!docked && !historyOpen && "@min-[58rem]/chat-workspace:hidden")} />} aria-label={contextTitle}>
                 <SlidersHorizontal className="size-4" aria-hidden="true" />
               </PopoverTrigger>
               <PopoverContent align="end" className="max-h-[70dvh] w-72 max-w-[calc(100vw-2rem)] overflow-auto p-0">
@@ -1080,11 +1191,11 @@ function AIChatConversation({
             <Button variant="ghost" size="icon" onClick={() => {
               onDockToggle()
               inputRef.current?.focus()
-            }} className="size-9 shrink-0" title={dockLabel} aria-label={dockLabel}>
+            }} className="shrink-0" title={dockLabel} aria-label={dockLabel}>
               {docked ? <PanelRightClose className="size-4" /> : <PanelRight className="size-4" />}
             </Button>
           ) : null}
-          <Button variant="ghost" size="icon" onClick={onClose} className="size-9 shrink-0" aria-label={t("common.close")}>
+          <Button variant="ghost" size="icon" onClick={onClose} className="shrink-0" aria-label={t("common.close")}>
             <X className="size-4" />
           </Button>
         </div>
@@ -1103,7 +1214,7 @@ function AIChatConversation({
         ? "hidden @min-[58rem]/chat-workspace:flex"
         : "flex")}>
         {history?.title || history?.actions ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-(--panel-padding) py-2">
             <h3 className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{history.title}</h3>
             {!historyOpen ? history.actions : null}
           </div>
@@ -1115,7 +1226,7 @@ function AIChatConversation({
             setShowJumpToLatest(!atBottom.current)
           }
         }}>
-          <div className="mx-auto w-full max-w-[768px] px-4 py-6 sm:px-6">
+          <div className="mx-auto w-full max-w-[768px] px-(--panel-padding) py-(--group-gap) @min-[40rem]/chat-workspace:px-(--group-gap)">
           {sendError || (turnProjection?.settled && "error" in turnProjection) ? <p role="alert" className="break-words text-sm text-destructive">{t("aiChat.requestFailed", { defaultValue: "The assistant request failed. Review the error and your message before sending again." })}</p> : null}
           {guideError ? <p role="alert" className="mb-4 break-words text-sm text-destructive">{guideError}</p> : null}
           {historySaveFailed ? <p role="alert" className="mb-4 break-words rounded-md border p-3 text-sm">{t("aiChat.historySaveFailed", { defaultValue: "Conversation history may not be available after leaving this page. Your answer is still here. Copy anything you need to keep. This warning does not describe whether a business action completed." })}</p> : null}
@@ -1145,21 +1256,21 @@ function AIChatConversation({
               ) : null}
             </div>
           ) : null}
-          {!history?.unavailable && importTaskContent ? <div className="mb-6 space-y-3" data-testid="erp-ai-chat-import-tasks">{importTaskContent}</div> : null}
+          {!history?.unavailable && importTaskContent ? <div className="mb-(--group-gap) space-y-3" data-testid="erp-ai-chat-import-tasks">{importTaskContent}</div> : null}
           {messages.length === 0 && !pending ? (
               history?.loading || history?.error || readOnly ? null : <div className={cn("flex flex-col justify-center", docked ? "py-8" : "min-h-[48vh] py-12")}>
                 <div className="mb-3 flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   <span className="inline-block size-1.5 rounded-full bg-primary" aria-hidden="true" />
                   {context?.activeView ?? "Your organization"}
                 </div>
-                <h3 className={cn("font-semibold tracking-tight text-foreground", docked ? "text-xl" : "text-3xl sm:text-4xl")}>
+                <h3 className={docked ? "text-base font-semibold leading-6 tracking-tight text-foreground" : workspaceStyles.pageTitle}>
                   What would you like to work on?
                 </h3>
                 <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
                   {config?.welcomeMessage || t("aiChat.emptyState.welcome")}
                 </p>
                 {!docked ? (
-                  <div className="mt-8 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="mt-(--group-gap) grid grid-cols-1 gap-2 @min-[40rem]/chat-workspace:grid-cols-2">
                     {assistantStarterIds(context).map((id) => {
                       const starter = assistantStarters[id]
                       const label = t(`aiChat.starters.${id}.label`, { defaultValue: starter.label })
@@ -1172,7 +1283,7 @@ function AIChatConversation({
                             setInput((current) => current.trim() ? `${current}\n\n${prompt}` : prompt)
                             inputRef.current?.focus()
                           }}
-                          className="flex min-h-11 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="flex min-h-11 items-center gap-3 rounded-(--panel-radius) border border-border bg-card px-(--panel-padding) py-3 text-left text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <span className="shrink-0 text-muted-foreground" aria-hidden="true">{iconMap[starter.icon]}</span>
                           <span>{label}</span>
@@ -1183,12 +1294,13 @@ function AIChatConversation({
                 ) : null}
               </div>
             ) : (
-              <div className="space-y-6 pb-2">
+              <div className="space-y-(--group-gap) pb-2">
                 {messages.map((message) => {
                   const inFlightId = streamingTurnId ?? (turnProjection?.settled === false ? turnProjection.id : null)
                   const streaming = message.role === "assistant" && inFlightId !== null
                     && message.id === `${inFlightId}:assistant`
                   const provisional = streaming || message.stopped === true
+                  const output = config?.onOpenGuide ? chatOutputs(message, context, provisional) : undefined
                   const turnId = message.metadata?.turnId
                   const originalQuestion = message.contextRecovery && turnId
                     ? messages.find(entry => entry.role === "user" && entry.metadata?.turnId === turnId && !entry.metadata.historyTruncated)?.content
@@ -1217,7 +1329,7 @@ function AIChatConversation({
                       )}>
                         {message.content ? (
                           message.role === "assistant" && !provisional
-                            ? <ChatAnswerMarkdown content={message.content} />
+                            ? <ChatAnswerMarkdown content={output?.body ?? message.content} />
                             : <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
                         ) : null}
                         {message.attachmentNames?.length ? <ChatFileNames names={message.attachmentNames} /> : null}
@@ -1273,21 +1385,7 @@ function AIChatConversation({
                           ? message.importTaskIds.map(taskId => <Fragment key={taskId}>{renderImportTask(taskId)}</Fragment>)
                           : message.importTasks?.map(status => <ImportTaskStatusCard key={status.taskId} status={status} companyId={context?.companyId} />)
                       ) : null}
-                      {message.role === "assistant" && !provisional && config?.onOpenGuide ? <>
-                        {message.guides?.map((reference) => <AssistantGuideCard key={`${reference.guideId}:${reference.revision}`} title={reference.title ?? t("aiChat.guide.savedGuide", { defaultValue: "Saved ERP guide" })} module={reference.module} revision={reference.revision} onOpen={() => void handleOpenGuide({ messageId: message.id, reference })} />)}
-                        {!isLoading && message.content.trim().length >= 240 && context?.companyId ? <AssistantGuideCard title={message.content.split("\n").find((line) => line.trim())?.replace(/^#{1,6}\s*/, "").replace(/\*\*/g, "").slice(0, 100) ?? t("aiChat.guide.newGuide", { defaultValue: "ERP guidance" })} module={context.module ?? context.activeView} onOpen={() => void handleOpenGuide({ messageId: message.id, draft: {
-                          draftKey: `message:${message.id}`,
-                          title: message.content.split("\n").find((line) => line.trim())?.replace(/^#{1,6}\s*/, "").replace(/\*\*/g, "").slice(0, 100) ?? "ERP guidance",
-                          markdown: message.content,
-                          html: extractGuideHtmlDerivative(message.content),
-                          module: context.module ?? "general",
-                          companyId: String(context.companyId),
-                          workflow: context.activeTab,
-                          sources: message.sources ?? [],
-                          originMessageId: message.id,
-                          runId: message.metadata?.runId != null ? String(message.metadata.runId) : undefined,
-                        } })} /> : null}
-                      </> : null}
+                      {output && <OutputCards messageId={message.id} outputs={output.outputs} missing={output.missing} onOpen={handleOpenGuide} />}
                       {message.role === "assistant" && !provisional && (() => {
                         const { labels, more } = followUpAnchorLabels(message.sources)
                         if (labels.length === 0) return null
@@ -1305,7 +1403,7 @@ function AIChatConversation({
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                className="min-h-9 px-2 text-xs"
+                                className="min-h-(--control-height) px-2 text-xs"
                                 disabled={dismissed}
                                 aria-label={t("aiChat.followUp.clearLabel")}
                                 onClick={() => {
@@ -1321,7 +1419,7 @@ function AIChatConversation({
                       })()}
                       {message.role === "assistant" && !provisional && message.sources != null && message.sources.length > 0 && (
                         <details className="group w-full max-w-full text-xs leading-5 text-muted-foreground">
-                          <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-md px-1 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                          <summary className="inline-flex min-h-(--control-height) pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md px-1 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                             <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-open:rotate-90" />
                             {t("aiChat.sources")} <span className="text-muted-foreground">{message.sources.length}</span>
                           </summary>
@@ -1461,7 +1559,7 @@ function AIChatConversation({
                           })}
                         </div>
                       )}
-                      {!provisional ? <div className="flex flex-wrap items-center gap-3 pt-1">
+                      {!provisional ? <div className="flex flex-wrap items-center gap-(--item-padding) pt-1">
                         <span className="text-[11px] text-muted-foreground">
                           {message.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                         </span>
@@ -1576,12 +1674,20 @@ function AIChatConversation({
               </div>
             </div>
           )}
-        <div className="mx-auto w-full max-w-[768px] px-4 sm:px-6">
-          <div id={skillsId} hidden={!showSkills} className="max-h-[30dvh] overflow-y-auto">
-            <ActionSkillList className="mb-3" items={skills.map(skill => ({ ...skill, icon: iconMap[skill.icon ?? ""] ?? <Sparkles className="size-4" /> }))}
-              selectedIds={selectedSkillIds} activeId={focusedSkillId} matchingIds={slash ? matchingSkills.map(skill => skill.id) : undefined}
-              disabled={isLoading} onToggle={toggleSkill} onRemove={id => { setSelectedSkillIds(current => current.filter(value => value !== id)); inputRef.current?.focus() }}
-              onActiveChange={setActiveSkillId} />
+        <div className="mx-auto w-full max-w-[768px] px-(--panel-padding) @min-[40rem]/chat-workspace:px-(--group-gap)">
+          <div ref={skillsRef} id={skillsId} hidden={!showSkills} className="max-h-[32dvh] overflow-y-auto">
+            {showSkills && <ActionSkillList className="mb-3" items={skills.map(skill => ({ ...skill, icon: iconMap[skill.icon ?? ""] ?? <Sparkles className="size-4" /> }))}
+              selectedIds={selectedSkills.map(skill => skill.id)} activeId={focusedSkillId} matchingIds={filter ? matchingSkills.map(skill => skill.id) : undefined}
+              disabled={pending} onToggle={toggleSkill} onActiveChange={setActiveSkillId}
+              query={slash?.query ?? skillQuery} personal={personal} onClose={() => openTool(null)}
+              onSearch={value => {
+                if (slash) {
+                  setInput(input.slice(0, slash.start) + input.slice(slash.end))
+                  setComposerCaret(slash.start)
+                  setOpenTools("skills")
+                }
+                setSkillQuery(value)
+              }} />}
             {showWorkbench ? (
               <a href="/ai-harness" target="_blank" rel="noreferrer" className="mb-3 inline-block text-xs text-primary hover:underline">
                 {t("aiHarness.title")}
@@ -1591,7 +1697,7 @@ function AIChatConversation({
           {config?.enableFileUpload || enableChatAttachments ? (
             <div id={filesId} hidden={!showFiles} className="mb-3 max-h-[30dvh] space-y-3 overflow-y-auto rounded-lg border bg-card p-3">
               {enableChatAttachments ? (
-                <section aria-labelledby={attachmentHeadingId} className="space-y-2">
+                <section ref={attachmentRef} aria-labelledby={attachmentHeadingId} className="space-y-2">
                   <h3 id={attachmentHeadingId} className="text-sm font-semibold">{t("aiChat.attachments.title", { defaultValue: "Question attachments" })}</h3>
                   <p className="text-xs text-muted-foreground">{t("aiChat.attachments.help")}</p>
                   {attachmentFiles.length === 0 ? <p className="text-xs text-muted-foreground">{t("aiChat.attachments.empty", { defaultValue: "No files attached to this question." })}</p> : null}
@@ -1676,6 +1782,17 @@ function AIChatConversation({
                 ) : null}
               </div>
             ) : null}
+            <SelectedSkills selected={selectedSkills} disabled={pending} unavailable={unavailable} onRemove={removeSkill} />
+            {stock && !unavailable && <div className="space-y-1 px-2 py-1 text-xs">
+              <label className="flex items-center justify-between gap-2">
+                {t("aiChat.deck.stockThreshold")}
+                <Input type="number" min={0} step="any" value={stock.threshold} disabled={pending}
+                  className="max-w-28" placeholder="0" aria-invalid={Boolean(stock.threshold) && threshold === undefined}
+                  onChange={event => skillDraft.replace(selectedSkills.map(item => item === stock ? { ...stock, threshold: event.target.value } : item))}
+                />
+              </label>
+              {incompatible && <p role="alert" className="text-destructive">{t("aiChat.deck.stockStandalone")}</p>}
+            </div>}
             <Textarea
               variant="plain"
               ref={inputRef}
@@ -1687,16 +1804,31 @@ function AIChatConversation({
               placeholder={config?.placeholder || t("aiChat.placeholder")}
               rows={2}
               aria-label="Message Lumière assistant"
-              className="block field-sizing-content min-h-[50px] max-h-[180px] w-full resize-none rounded-none border-0 bg-transparent px-2 pt-2 text-sm leading-6 text-foreground shadow-none placeholder:text-muted-foreground focus:outline-none focus-visible:ring-0 dark:bg-transparent"
+              className="block field-sizing-content min-h-[50px] max-h-[180px] w-full resize-none rounded-none border-0 bg-transparent px-2 pt-2 text-sm leading-6 text-foreground shadow-none pointer-coarse:text-base placeholder:text-muted-foreground focus:outline-none focus-visible:ring-0 dark:bg-transparent"
             />
             <div className="flex min-h-10 items-center justify-between gap-2 ps-2">
-              <span className="min-w-0 text-xs text-muted-foreground">
+              <ComposerAddMenu
+                onSkills={() => openTool("skills")}
+                onWorkflow={onPrepareWorkflow ? () => onPrepareWorkflow(input) : undefined}
+                onAttach={enableChatAttachments ? () => openTool("attach") : undefined}
+                onImport={fileImportEnabled ? () => openTool("import") : undefined}
+                onReference={commands.length ? () => {
+                  openTool(null)
+                  setPickingReference(true)
+                  setCommandFilter("")
+                  setSelectedCommandIndex(0)
+                  setShowCommands(true)
+                } : undefined}
+              />
+              {canRequestOutput ? <OutputSelector format={outputFormat} onChange={setOutputFormat} disabled={pending || Boolean(history?.loading)} /> : (
+              <span className="min-w-0 flex-1 text-xs text-muted-foreground">
                 <kbd className="rounded bg-muted px-1 py-0.5">/</kbd> {t("aiChat.deck.skills")} · <kbd className="rounded bg-muted px-1 py-0.5">@</kbd> {t("aiChat.hints.cmds")}
               </span>
+              )}
               {canStopReply || stopping ? (
                 <Button type="button" size="icon" variant="outline"
                   data-testid="erp-ai-chat-stop"
-                  className="size-9 shrink-0 rounded-xl pointer-coarse:size-11"
+                  className="size-9 shrink-0 rounded-(--panel-radius) pointer-coarse:size-11"
                   disabled={stopping}
                   aria-label={t("aiChat.progress.stop", { defaultValue: "Stop reply" })}
                   title={t("aiChat.progress.stop", { defaultValue: "Stop reply" })}
@@ -1709,8 +1841,8 @@ function AIChatConversation({
                   size="icon"
                   data-testid="erp-ai-chat-send"
                   onClick={() => void handleSend()}
-                  disabled={(!input.trim() && selectedSkills.length === 0) || pending || history?.loading || slash !== null}
-                  className="size-9 shrink-0 rounded-xl pointer-coarse:size-11"
+                  disabled={(!input.trim() && selectedSkills.length === 0) || pending || blocked || history?.loading || slash !== null}
+                  className="size-9 shrink-0 rounded-(--panel-radius) pointer-coarse:size-11"
                   aria-label="Send message"
                 >
                   {pending ? <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}
@@ -1725,7 +1857,7 @@ function AIChatConversation({
               <Select value={selectedAgent ?? "default"} onValueChange={onAgentChange}>
                 <SelectTrigger
                   data-testid="erp-ai-chat-agent"
-                  className="h-9 max-w-[12rem] border-transparent bg-transparent text-xs"
+                  className="max-w-[12rem] border-transparent bg-transparent text-xs"
                   aria-label="AI agent"
                 >
                   <SelectValue />
@@ -1748,7 +1880,7 @@ function AIChatConversation({
               >
                 <SelectTrigger
                   data-testid="erp-ai-chat-context"
-                  className="h-9 max-w-[10rem] border-transparent bg-transparent text-xs"
+                  className="max-w-[10rem] border-transparent bg-transparent text-xs"
                   aria-label={t("aiChat.workspace.contextSelect", { defaultValue: "Assistant context" })}
                 >
                   <SelectValue />
@@ -1771,28 +1903,22 @@ function AIChatConversation({
             </div>
           ) : null}
             {config?.enableFileUpload || enableChatAttachments ? (
-              <Button variant="ghost" size="sm" className="h-9 gap-1.5 px-2 text-xs"
+              <Button variant="ghost" size="sm" className="h-(--control-height) gap-1.5 px-2 text-xs"
                 aria-controls={filesId} aria-expanded={showFiles}
-                onClick={() => {
-                  if (slash) setDismissedSlash(slashSignature)
-                  setOpenTools(showFiles ? null : "files")
-                }}>
+                onClick={() => openTool(showFiles ? null : enableChatAttachments ? "attach" : "import")}>
                 <Files className="size-4 text-muted-foreground" aria-hidden="true" />
                 {t("aiChat.workspace.files")}
                 {(importFileNames?.length ?? 0) + attachmentFiles.length > 0 ? <span>{(importFileNames?.length ?? 0) + attachmentFiles.length}</span> : null}
               </Button>
             ) : null}
-            <Button variant="ghost" size="sm" className="h-9 gap-1.5 px-2 text-xs"
+            <Button variant="ghost" size="sm" className="h-(--control-height) gap-1.5 px-2 text-xs"
               aria-controls={skillsId} aria-expanded={showSkills}
-              onClick={() => {
-                if (slash) setDismissedSlash(slashSignature)
-                setOpenTools(showSkills ? null : "skills")
-              }}>
+              onClick={() => openTool(showSkills ? null : "skills")}>
               <Sparkles className="size-4 text-muted-foreground" aria-hidden="true" />
               {t("aiChat.deck.cards")}
               {selectedSkills.length ? <span>{selectedSkills.length}</span> : null}
             </Button>
-          {config?.guideLibraryHref && safeGuideHref(config.guideLibraryHref) ? <a href={safeGuideHref(config.guideLibraryHref)} className="flex min-h-8 items-center gap-2 text-xs text-primary hover:underline"><BookOpen className="size-3.5" aria-hidden="true" />{t("aiChat.guide.library", { defaultValue: "Saved guides" })}</a> : null}
+          {config?.guideLibraryHref && safeGuideHref(config.guideLibraryHref) ? <a href={safeGuideHref(config.guideLibraryHref)} className="flex min-h-8 items-center gap-2 text-xs text-primary hover:underline pointer-coarse:min-h-11"><BookOpen className="size-3.5" aria-hidden="true" />{t("aiChat.guide.library", { defaultValue: "Saved guides" })}</a> : null}
           </div>
         </div>
         </div>}
@@ -1812,7 +1938,18 @@ function AIChatConversation({
     </section>
   )
   // Error help covers the viewport while leaving the original editor mounted.
-  if (modal) return <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}><DialogContent showCloseButton={false} className="left-0 top-0 h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none p-0 ring-0 sm:max-w-none"><DialogTitle className="sr-only">{panelTitle}</DialogTitle>{panel}</DialogContent></Dialog>
+  if (modal) {
+    return (
+      <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+        <ErpModalContent viewport="fullscreen" showCloseButton={false} initialFocus={inputRef}>
+          <DialogTitle className="sr-only">{panelTitle}</DialogTitle>
+          <ErpModalBody padding="none" scroll="contained" className="[@media(max-height:24rem)]:h-dvh">
+            {panel}
+          </ErpModalBody>
+        </ErpModalContent>
+      </Dialog>
+    )
+  }
   return workspaceHost ? (
     <WorkspaceToolSurface container={workspaceHost} docked={docked} label={panelTitle} onClose={onClose} initialFocus={() => historyOpen
       ? historyRef.current?.querySelector<HTMLElement>("[data-assistant-history-search]") ?? historyToggleRef.current
@@ -1864,7 +2001,7 @@ function ChatScopeChip({ label, title = label, icon, clearLabel, onClear }: {
       <span className="truncate">{label}</span>
       {onClear ? (
         <button type="button"
-          className="inline-flex size-7 shrink-0 items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:size-9"
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:size-11"
           aria-label={clearLabel} onClick={onClear}>
           <X className="size-3.5" aria-hidden="true" />
         </button>

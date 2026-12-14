@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import type { ChatDecisionAnswer } from "@lumiere/ui/lib/chat-decision-types"
 import { apiFetch } from "./api-fetch"
 import {
+  IMPORT_PREPARATION_REFRESH_MS,
   parseSavedImportTask,
   readSavedImportTask,
   recoverChatImportDecision,
@@ -63,12 +64,13 @@ export function useSavedImportTask(scope: SavedImportScope, taskId: string) {
     }
   }, [])
 
-  const reload = useCallback(async () => {
+  const load = useCallback(async (background = false) => {
     if (!isCurrent()) return
+    if (background && running.current) return
     const version = ++operation.current
     running.current = true
     const current = () => isCurrent() && operation.current === version
-    setState((previous) => ({
+    if (!background) setState((previous) => ({
       key,
       epoch,
       task:
@@ -129,9 +131,19 @@ export function useSavedImportTask(scope: SavedImportScope, taskId: string) {
     isCurrent,
   ])
 
+  const reload = useCallback(() => load(), [load])
   useEffect(() => {
     void reload()
   }, [reload])
+
+  const visible = state.key === key && state.epoch === epoch ? state : null
+  const visibleTask = visible?.task
+  const busy = visible?.busy ?? true
+  useEffect(() => {
+    if (busy || visibleTask?.status !== "saved" || !visibleTask.backgroundPreparation) return
+    const timer = window.setTimeout(() => { void load(true) }, IMPORT_PREPARATION_REFRESH_MS)
+    return () => window.clearTimeout(timer)
+  }, [busy, visibleTask, load])
 
   const perform = useCallback(
     async (action: "resume" | "retry" | ChatDecisionAnswer) => {
@@ -233,11 +245,10 @@ export function useSavedImportTask(scope: SavedImportScope, taskId: string) {
     ],
   )
 
-  const visible = state.key === key && state.epoch === epoch ? state : null
   return {
-    task: visible?.task ?? null,
+    task: visibleTask ?? null,
     pointer: visible?.pointer ?? null,
-    busy: visible?.busy ?? true,
+    busy,
     error: visible?.error ?? null,
     reload,
     answer: (answer: ChatDecisionAnswer) => perform(answer),

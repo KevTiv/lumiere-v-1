@@ -55,7 +55,7 @@ import type { FormConfig, FormValues } from '@lumiere/ui/lib/form-types'
 import { Button } from '@lumiere/ui/components/button'
 import { useRBAC } from '@lumiere/ui'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
+import { NewTabLink } from '../../../components/new-tab-link'
 import { useCurrencies } from '@lumiere/query-hooks/hooks/settings'
 import { mergeModuleStates, moduleQueryState } from '@lumiere/ui/lib/module-data-state'
 import { inSubscriptionScope, subscriptionInvoices, invoiceOutstanding, workflowTag, subscriptionActionPermissions } from './subscription-workflow'
@@ -269,9 +269,9 @@ export function useSubscriptionActions(orgId: bigint, operatingCompanyId: bigint
     open onOpenChange={(open) => { if (!open) close() }} config={config} isPending={pending} submissionDisabled={blocked}
     showSubmitSuccessToast={false} draft={false}
     submitError={renewalStorageError ?? (blocked ? t(missingAccounting ? 'subscriptions.workflow.accountingSetup' : !permitted ? 'subscriptions.workflow.source.denied' : sourceState.status !== 'ready' ? `subscriptions.workflow.source.${sourceState.status}` : action === 'activate' && !lines.length ? 'subscriptions.workflow.noLines' : action === 'pay-invoice' ? 'subscriptions.workflow.noUnpaidInvoices' : 'subscriptions.workflow.selectionChanged') : null)}
-    formLeadingActions={missingAccounting ? <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" render={<Link href="/accounting?tab=accounts" target="_blank" rel="noopener noreferrer" />} nativeButton={false}>{t('subscriptions.workflow.openAccounting')}</Button>
-      <Button type="button" variant="outline" onClick={retrySources}>{t('common.retry')}</Button>
+    formLeadingActions={missingAccounting ? <div className="flex flex-wrap items-center gap-2">
+      <NewTabLink href="/accounting?tab=accounts">{t('subscriptions.workflow.openAccounting')}</NewTabLink>
+      <Button type="button" variant="outline" size="sm" onClick={retrySources}>{t('common.retry')}</Button>
     </div> : sourceState.status !== 'ready' ? <Button type="button" variant="outline" onClick={retrySources}>{t('common.retry')}</Button> : undefined}
     renderPreview={(values) => usable && subscription ? <>{renewalRecovery && <p role="status">{t('subscriptions.lifecycle.renewalUnknown')}</p>}<SubscriptionActionPreview action={action} subscription={subscription} values={values} invoices={availableInvoices} lines={lines} currencies={currencies} /></> : null}
     onSubmit={submit} />

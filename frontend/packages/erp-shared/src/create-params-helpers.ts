@@ -15,28 +15,12 @@ import { stbTimestampFromDate } from "./stb-timestamp"
 export { field, optionalBigIntU64, optionalTrimmedString, u64IdArrayFromForm, stbTimestampFromDate }
 export type { Timestamp }
 
-export function num(v: unknown, fallback = 0): number {
-  const n = Number(v)
-  return Number.isFinite(n) ? n : fallback
-}
-
-export function stringArrayFromForm(raw: unknown): string[] {
-  if (Array.isArray(raw)) return raw.map((s) => String(s).trim()).filter(Boolean)
-  const s = String(raw ?? "").trim()
-  if (!s) return []
-  return s.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean)
-}
-
-export function optionalTimestampFromForm(v: unknown): Timestamp | undefined {
-  if (v == null || String(v).trim() === "") return undefined
-  const d = new Date(String(v))
-  if (Number.isNaN(d.getTime())) return undefined
-  return stbTimestampFromDate(d)
-}
-
-export function requiredTimestampFromForm(v: unknown): Timestamp | null {
-  return optionalTimestampFromForm(v) ?? null
-}
+export {
+  finiteNumberFromForm as num,
+  optionalTimestampFromForm,
+  requiredTimestampFromForm,
+  stringArrayFromForm,
+} from "./form-coercion"
 
 export function optionalIdentityFromForm(v: unknown): Identity | undefined {
   if (v == null || v === "") return undefined

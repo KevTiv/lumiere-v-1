@@ -3,6 +3,7 @@ use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::wire_decode::clean_json_response;
 use crate::{
     ai_agent::{
         enforce_chargeable_limits, ensure_allowed_action, ensure_model_allowed,
@@ -10,6 +11,7 @@ use crate::{
     },
     ai_spend::{self, input_request_key, RequestKind, SpendReader},
     error::{AppError, AppResult},
+    harness::red_action_drafts::{validate_draft_selection, CREATE_SALE_ORDER},
     harness::snapshot::{
         fetch_authorized_live_snapshots, filter_entity_refs_by_allowed_types, ActorCredentials,
         EntityRef, LiveSnapshot,
@@ -144,7 +146,7 @@ const ACTION_CATALOG: &[ActionCatalogEntry] = &[
         keywords: &["task", "todo", "follow up", "follow-up", "remind"],
     },
     ActionCatalogEntry {
-        reducer_name: "create_sale_order",
+        reducer_name: CREATE_SALE_ORDER,
         elevated: true,
         param_fields: &[
             "company_id",
@@ -178,14 +180,6 @@ const ACTION_CATALOG: &[ActionCatalogEntry] = &[
         keywords: &["purchase", "rfq", "vendor", "buy"],
     },
 ];
-
-fn clean_json_response(text: &str) -> &str {
-    text.trim()
-        .trim_start_matches("```json")
-        .trim_start_matches("```")
-        .trim_end_matches("```")
-        .trim()
-}
 
 fn catalog_schema_json(entries: &[&ActionCatalogEntry]) -> String {
     let schema: Vec<Value> = entries
@@ -284,11 +278,9 @@ pub(crate) fn parse_llm_drafts(
             continue;
         };
 
-        let params = sanitize_draft_params(
-            entry,
-            req.company_id,
-            raw_draft.get("params_json").unwrap_or(&Value::Null),
-        );
+        let raw_params = raw_draft.get("params_json").unwrap_or(&Value::Null);
+        validate_draft_selection(entry.reducer_name, raw_params)?;
+        let params = sanitize_draft_params(entry, req.company_id, raw_params);
         let mut warnings = raw_draft
             .get("warnings")
             .and_then(Value::as_array)
@@ -354,6 +346,14 @@ async fn draft_actions_llm(
         .org_id
         .filter(|id| *id > 0)
         .ok_or_else(|| DraftActionsError::other("org_id is required for LLM draft generation"))?;
+    let actor = ActorCredentials::new(req.stdb_token.clone(), req.identity_hex.clone())
+        .map_err(DraftActionsError::from_generation)?;
+    let transport =
+        crate::providers::privacy::PrivacyCheckedLlm::new(state, org_id, req.company_id, &actor);
+    transport
+        .require_generation()
+        .await
+        .map_err(DraftActionsError::from_generation)?;
     let entries =
         allowed_catalog_entries(&req.allowed_reducers).map_err(DraftActionsError::other)?;
     if entries.is_empty() {
@@ -422,7 +422,7 @@ async fn draft_actions_llm(
         req.company_id,
         &run,
         &agent,
-        state.providers.llm.as_ref(),
+        &transport,
         "action_draft_generation",
         prompt,
         json!({
@@ -1154,6 +1154,28 @@ mod tests {
             Some("Follow up")
         );
         assert!(params.get("unexpected").is_none());
+    }
+
+    #[test]
+    fn generated_sale_order_cannot_silently_discard_a_requested_state() {
+        let req = ActionDraftRequest {
+            org_id: Some(1),
+            company_id: 42,
+            query: "create an order".into(),
+            ui_context: None,
+            allowed_reducers: vec![CREATE_SALE_ORDER.into()],
+            allowed_entity_types: Vec::new(),
+            agent_id: None,
+            team_member_id: None,
+            stdb_token: "token".into(),
+            identity_hex: "actor".into(),
+        };
+        let entries = allowed_catalog_entries(&req.allowed_reducers).unwrap();
+        let raw = json!({"drafts": [{
+            "reducer_name": CREATE_SALE_ORDER,
+            "params_json": {"partner_id": 7, "state": "Confirmé"}
+        }]});
+        assert!(parse_llm_drafts(&req, &entries, &raw).is_err());
     }
 
     #[test]

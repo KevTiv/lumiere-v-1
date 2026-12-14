@@ -1,9 +1,11 @@
 "use client"
 
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { ImportMenu } from "../components/import-menu"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import {
@@ -16,14 +18,12 @@ import {
 } from "@/components/ui/table"
 import {
   Dialog,
-  DialogBody,
-  DialogFooter,
   DialogDescription,
-  DialogContent,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Search, Plus, Upload, Calculator, Sparkles, X } from "lucide-react"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
+import { Search, Plus, Calculator, Sparkles, X } from "lucide-react"
+import { ErpDataGrid, type ErpGridColumn } from "../entity-views/erp-data-grid"
 import type { AccountMove } from "../lib/accounting-types"
 import {
   ledgerProductSku,
@@ -50,9 +50,9 @@ import { TablePager, usePagedRows } from "../components/table-pager"
 import {
   entityScalarText,
   formatEntityReference,
-  formatTimestampLike,
 } from "../lib/entity-row-values"
 import {
+  ledgerDate,
   accountingMovePartner,
   accountingMovePayment,
   accountingMoveState,
@@ -119,10 +119,6 @@ export function GeneralLedgerView({
 }: GeneralLedgerViewProps) {
   const { t } = useTranslation()
   const currency = useCurrencyFormat()
-  const formatTimestamp = (value: unknown): string => {
-    const date = formatTimestampLike(value)
-    return date ? currency.date(date.getTime()) : "—"
-  }
   const formatCurrency = (
     value: number | null | undefined,
     currencyId?: unknown,
@@ -209,6 +205,10 @@ export function GeneralLedgerView({
     )
     const row = m as unknown as RowValueMap
     const matchesUrlFilters = activeUrlFilters.every(([key, value]) => {
+      if (key === "state") {
+        const expected = accountMoveState.id(value)
+        return expected !== undefined && expected === accountMoveState.id(m.state)
+      }
       const field = getRowField(row, key)
       const actual = stbEnumTag(field) || entityScalarText(field)
       return (
@@ -244,18 +244,17 @@ export function GeneralLedgerView({
 
   const stats = {
     total: filtered.length,
-    posted: filtered.filter((m) => stbEnumTag(m.state) === "Posted").length,
-    pending: filtered.filter((m) => stbEnumTag(m.state) === "Draft").length,
+    posted: filtered.filter((m) => accountMoveState.id(m.state) === "Posted").length,
+    pending: filtered.filter((m) => moveStateIsDraft(m.state)).length,
   }
 
   const movesPager = usePagedRows(filtered)
+  const draft = moveStateIsDraft(selectedMove?.state)
   const selected = selectedMove && {
     state: accountingMoveState(selectedMove.state, t),
     type: accountingMoveType(selectedMove.moveType, t),
-    draft: moveStateIsDraft(selectedMove.state),
-    cancellable:
-      ["Draft", "Posted"].includes(stbEnumTag(selectedMove.state)) &&
-      Boolean(onCancelMove),
+    draft,
+    cancellable: draft && Boolean(onCancelMove),
     paymentApplies: moveTypeIsInvoiceOrRefund(selectedMove.moveType),
     partner: accountingMovePartner(selectedMove, t, partnerLabels),
     lines:
@@ -270,61 +269,21 @@ export function GeneralLedgerView({
       (line) => ledgerProductSku(line.productId, productSkus) !== undefined,
     )
   return (
-    <div className="min-w-0 space-y-6" data-testid="entity-table">
+    <div className="min-w-0 space-y-(--group-gap)" data-testid="entity-table">
       <Card>
         <CardHeader className="pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>{t("accounting.journalEntries.title")}</CardTitle>
-            <div className="flex min-w-0 flex-wrap gap-2 [&_button]:h-auto [&_button]:min-h-8 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:text-left">
-              {onImportMovesCsv ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={onImportMovesCsv}
-                  className="gap-2"
-                >
-                  <Upload className="h-4 w-4" />
-                  {t("accounting.csvImport.toolbarMoves")}
-                </Button>
-              ) : null}
-              {onImportOutstandingDocumentsCsv ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={onImportOutstandingDocumentsCsv}
-                  className="gap-2"
-                >
-                  <Upload className="h-4 w-4" />
-                  {t("accounting.csvImport.toolbarOutstandingDocuments")}
-                </Button>
-              ) : null}
-              {onImportHistoricalDocumentsForPaymentReplayCsv ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={onImportHistoricalDocumentsForPaymentReplayCsv}
-                  className="gap-2"
-                >
-                  <Upload className="h-4 w-4" />
-                  {t(
-                    "accounting.csvImport.toolbarHistoricalDocumentsForPaymentReplay",
-                  )}
-                </Button>
-              ) : null}
-              {onImportMoveLinesCsv ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={onImportMoveLinesCsv}
-                  className="gap-2"
-                >
-                  <Upload className="h-4 w-4" />
-                  {t("accounting.csvImport.toolbarMoveLines")}
-                </Button>
-              ) : null}
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <ImportMenu options={[
+                { id: "moves", label: t("accounting.csvImport.toolbarMoves"), onSelect: onImportMovesCsv },
+                { id: "outstanding", label: t("accounting.csvImport.toolbarOutstandingDocuments"), onSelect: onImportOutstandingDocumentsCsv },
+                { id: "payment-replay", label: t("accounting.csvImport.toolbarHistoricalDocumentsForPaymentReplay"), onSelect: onImportHistoricalDocumentsForPaymentReplayCsv },
+                { id: "lines", label: t("accounting.csvImport.toolbarMoveLines"), onSelect: onImportMoveLinesCsv },
+              ]} />
               {onCreate ? (
-                <Button onClick={() => onCreate({})} className="gap-2">
-                  <Plus className="h-4 w-4" />
+                <Button type="button" variant="outline" size="sm" className="h-auto min-h-9 max-w-full whitespace-normal" onClick={() => onCreate({})}>
+                  <Plus data-icon="inline-start" aria-hidden="true" />
                   {t("accounting.actions.newEntry")}
                 </Button>
               ) : null}
@@ -456,7 +415,7 @@ export function GeneralLedgerView({
                           {move.name || `#${move.id}`}
                         </button>
                       </TableCell>
-                      <TableCell>{formatTimestamp(move.date)}</TableCell>
+                      <TableCell>{ledgerDate(move.date, currency.date)}</TableCell>
                       <TableCell className="whitespace-normal text-muted-foreground [overflow-wrap:anywhere]">
                         {ledgerReference(move.ref, move.ref_) ?? "—"}
                       </TableCell>
@@ -489,10 +448,10 @@ export function GeneralLedgerView({
           if (!open) closeMoveDetails()
         }}
       >
-        <DialogContent size="review" layout="bounded" finalFocus={moveTrigger}>
+        <ErpModalContent size="review" finalFocus={moveTrigger}>
           {selectedMove && selected && (
             <>
-              <DialogHeader>
+              <ErpModalHeader>
                 <DialogTitle className="text-lg leading-snug [overflow-wrap:anywhere]">
                   {selectedMove.name || `#${selectedMove.id}`}
                 </DialogTitle>
@@ -502,12 +461,12 @@ export function GeneralLedgerView({
                     {selected.state.label}
                   </Badge>
                 </DialogDescription>
-              </DialogHeader>
-              <DialogBody className="@container">
-                <dl className="grid grid-cols-1 gap-x-4 gap-y-3 border-t py-4 @xs:grid-cols-2 @lg:grid-cols-3">
+              </ErpModalHeader>
+              <ErpModalBody className="@container">
+                <dl className="grid grid-cols-1 gap-x-4 gap-y-3 @xs:grid-cols-2 @lg:grid-cols-3">
                   <LedgerDetail
                     label={t("accounting.journalEntries.date")}
-                    value={formatTimestamp(selectedMove.date)}
+                    value={ledgerDate(selectedMove.date, currency.date)}
                   />
                   <LedgerDetail
                     label={t("accounting.journalEntries.ref")}
@@ -521,7 +480,7 @@ export function GeneralLedgerView({
                     value={selected.partner}
                   />
                 </dl>
-                <dl className="grid grid-cols-1 gap-x-4 gap-y-3 rounded-lg border bg-muted/30 p-4 @xs:grid-cols-2 @lg:grid-cols-3">
+                <dl className="grid grid-cols-1 gap-x-4 gap-y-3 rounded-lg border bg-muted/30 p-(--panel-padding) @xs:grid-cols-2 @lg:grid-cols-3">
                   {selected.paymentApplies ? (
                     <>
                       <LedgerDetail
@@ -571,116 +530,86 @@ export function GeneralLedgerView({
                 {selected.lines.length > 0 ? (
                   <section
                     aria-labelledby="ledger-entry-lines"
-                    className="mt-4 min-w-0 space-y-2"
+                    className="min-w-0 space-y-2"
                   >
                     <h3 id="ledger-entry-lines" className="font-medium">
                       {t("accounting.tabs.moveLines")}
                     </h3>
-                    <Table
+                    <ErpDataGrid
                       aria-labelledby="ledger-entry-lines"
+                      rows={selected.lines}
+                      getRowId={(line, index) => (line.id != null ? String(line.id) : String(index))}
                       viewportLabel={t("accounting.tabs.moveLines")}
-                    >
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>
-                            {t(
-                              "accounting.entities.moveLines.columns.accountId",
-                            )}
-                          </TableHead>
-                          <TableHead>
-                            {t("accounting.entities.moveLines.columns.name")}
-                          </TableHead>
-                          {showLineReferences ? (
-                            <TableHead>
-                              {t("accounting.journalEntries.ref")}
-                            </TableHead>
-                          ) : null}
-                          {showLineSkus ? (
-                            <TableHead>
-                              {t("accounting.ledger.currentSku", {
-                                defaultValue: "Current SKU",
-                              })}
-                            </TableHead>
-                          ) : null}
-                          <TableHead className="text-right">
-                            {t("accounting.entities.moveLines.columns.debit")}
-                          </TableHead>
-                          <TableHead className="text-right">
-                            {t("accounting.entities.moveLines.columns.credit")}
-                          </TableHead>
-                          {renderLineSources ? (
-                            <TableHead>
-                              {t("businessHistory.sources")}
-                            </TableHead>
-                          ) : null}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {selected.lines.map((line, index) => {
-                          const product = ledgerProductSku(
-                            line.productId,
-                            productSkus,
-                          )
-                          return (
-                            <TableRow
-                              key={line.id != null ? String(line.id) : index}
-                            >
-                              <TableCell className="min-w-28 whitespace-normal [overflow-wrap:anywhere]">
-                                {formatEntityReference(line.accountId, {
-                                  labels: accountLabels,
-                                })}
-                              </TableCell>
-                              <TableCell className="min-w-28 whitespace-normal [overflow-wrap:anywhere]">
-                                {line.name || "—"}
-                              </TableCell>
-                              {showLineReferences ? (
-                                <TableCell>
-                                  {ledgerReference(line.ref, line.ref_) ?? "—"}
-                                </TableCell>
-                              ) : null}
-                              {showLineSkus ? (
-                                <TableCell>
-                                  {product ? (
-                                    <a
-                                      className="underline underline-offset-4"
-                                      href={product.href}
-                                    >
-                                      {product.sku}
-                                    </a>
-                                  ) : (
-                                    "—"
-                                  )}
-                                </TableCell>
-                              ) : null}
-                              <TableCell className="text-right tabular-nums">
-                                {formatCurrency(
-                                  line.debit,
-                                  line.companyCurrencyId,
-                                )}
-                              </TableCell>
-                              <TableCell className="text-right tabular-nums">
-                                {formatCurrency(
-                                  line.credit,
-                                  line.companyCurrencyId,
-                                )}
-                              </TableCell>
-                              {renderLineSources ? (
-                                <TableCell>{renderLineSources(line)}</TableCell>
-                              ) : null}
-                            </TableRow>
-                          )
-                        })}
-                      </TableBody>
-                    </Table>
+                      pagination
+                      columns={[
+                        {
+                          id: "accountId",
+                          header: t("accounting.entities.moveLines.columns.accountId"),
+                          kind: "identity",
+                          textValue: (line) => formatEntityReference(line.accountId, { labels: accountLabels }),
+                          render: (line) => formatEntityReference(line.accountId, { labels: accountLabels }),
+                        },
+                        {
+                          id: "name",
+                          header: t("accounting.entities.moveLines.columns.name"),
+                          kind: "description",
+                          textValue: (line) => line.name || "—",
+                          render: (line) => line.name || "—",
+                        },
+                        ...(showLineReferences
+                          ? [{
+                              id: "ref",
+                              header: t("accounting.journalEntries.ref"),
+                              kind: "reference" as const,
+                              render: (line: (typeof selected.lines)[number]) => ledgerReference(line.ref, line.ref_) ?? "—",
+                            }]
+                          : []),
+                        ...(showLineSkus
+                          ? [{
+                              id: "sku",
+                              header: t("accounting.ledger.currentSku", { defaultValue: "Current SKU" }),
+                              kind: "reference" as const,
+                              render: (line: (typeof selected.lines)[number]) => {
+                                const product = ledgerProductSku(line.productId, productSkus)
+                                return product ? (
+                                  <a className="underline underline-offset-4" href={product.href}>
+                                    {product.sku}
+                                  </a>
+                                ) : "—"
+                              },
+                            }]
+                          : []),
+                        {
+                          id: "debit",
+                          header: t("accounting.entities.moveLines.columns.debit"),
+                          kind: "money",
+                          render: (line) => formatCurrency(line.debit, line.companyCurrencyId),
+                        },
+                        {
+                          id: "credit",
+                          header: t("accounting.entities.moveLines.columns.credit"),
+                          kind: "money",
+                          render: (line) => formatCurrency(line.credit, line.companyCurrencyId),
+                        },
+                        ...(renderLineSources
+                          ? [{
+                              id: "sources",
+                              header: t("businessHistory.sources"),
+                              kind: "value" as const,
+                              render: (line: (typeof selected.lines)[number]) => renderLineSources(line),
+                            }]
+                          : []),
+                      ] satisfies ErpGridColumn<(typeof selected.lines)[number]>[]}
+                    />
                   </section>
                 ) : null}
-              </DialogBody>
+              </ErpModalBody>
               {onAskAboutMove ||
               (selected.draft &&
                 (onPostMove ||
                   (selected.paymentApplies && onComputeInvoiceTotals))) ||
               selected.cancellable ? (
-                <DialogFooter>
+                <ErpModalFooter>
                   {onAskAboutMove ? (
                     <Button
                       type="button"
@@ -731,11 +660,11 @@ export function GeneralLedgerView({
                       {t("accounting.journalEntries.postEntry")}
                     </Button>
                   ) : null}
-                </DialogFooter>
+                </ErpModalFooter>
               ) : null}
             </>
           )}
-        </DialogContent>
+        </ErpModalContent>
       </Dialog>
     </div>
   )

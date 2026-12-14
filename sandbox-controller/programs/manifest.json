@@ -1,0 +1,78 @@
+{
+  "expense_posting_review_v1": {
+    "programHash": "b0073c6513cc03e8142e784c152c2bd9644eef536941c289aeb9deb7ded376cd",
+    "artifactName": "expense-posting-review-v1.json",
+    "schema": {
+      "ref": "expense-posting-review-input-v1",
+      "fields": [
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "amountMinorUnits",
+          "type": "number"
+        },
+        {
+          "name": "missingReceipt",
+          "type": "boolean"
+        },
+        {
+          "name": "onHold",
+          "type": "boolean"
+        },
+        {
+          "name": "postedEntry",
+          "type": "boolean"
+        }
+      ]
+    },
+    "sourceCapabilities": [
+      "hr_expense:read",
+      "expense_sheet:read",
+      "account_move:read"
+    ]
+  },
+  "product_discount_comparison_v1": {
+    "programHash": "c82e52df9793566c097d810b0c54487d17c1f92638d14e8815b3046824ec2bb4",
+    "artifactName": "product-discount-comparison-v1.json",
+    "schema": {
+      "ref": "product-discount-comparison-input-v1",
+      "fields": [
+        {
+          "name": "active",
+          "type": "boolean"
+        },
+        {
+          "name": "saleOk",
+          "type": "boolean"
+        },
+        {
+          "name": "currencyId",
+          "type": "string"
+        },
+        {
+          "name": "uomId",
+          "type": "string"
+        },
+        {
+          "name": "uomPoId",
+          "type": "string"
+        },
+        {
+          "name": "listPrice",
+          "type": "number",
+          "nullable": true
+        },
+        {
+          "name": "standardPrice",
+          "type": "number",
+          "nullable": true
+        }
+      ]
+    },
+    "sourceCapabilities": [
+      "product:read"
+    ]
+  }
+}

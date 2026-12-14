@@ -258,7 +258,7 @@ describe("AI chat workspace", () => {
     expect(screen.getByTestId("erp-ai-chat-message-assistant").textContent).toContain("Review this invoice.")
   })
 
-  it("finds configured skills with slash, selects several without sending, and sends their prompts together", async () => {
+  it("finds configured skills with slash, selects several without sending, and sends their prompts in selection order", async () => {
     const onSendMessage = vi.fn(async () => ({ content: "Prepared for review." }))
     render(<AIChatPanel open onClose={vi.fn()} onSendMessage={onSendMessage} config={{ skills: [
       { id: "bank", label: "Reconcile accounts", prompt: "Review reconciliation differences.", keywords: ["bank"] },
@@ -274,7 +274,7 @@ describe("AI chat workspace", () => {
     expect(within(screen.getByRole("group", { name: "aiChat.quickActions.label" })).getByRole("button", { name: "aiChat.quickActions.generateReport" }).getAttribute("aria-pressed")).toBe("true")
     expect(screen.getAllByRole("button", { name: "aiChat.deck.remove" })).toHaveLength(2)
     fireEvent.click(screen.getByTestId("erp-ai-chat-send"))
-    await waitFor(() => expect(onSendMessage).toHaveBeenCalledExactlyOnceWith("Keep this question\n\naiChat.quickActions.reportPrompt\n\nReview reconciliation differences."))
+    await waitFor(() => expect(onSendMessage).toHaveBeenCalledExactlyOnceWith("Keep this question\n\nReview reconciliation differences.\n\naiChat.quickActions.reportPrompt"))
   })
 
   it("cycles slash matches without sending and keeps an unmatched query available to edit", () => {

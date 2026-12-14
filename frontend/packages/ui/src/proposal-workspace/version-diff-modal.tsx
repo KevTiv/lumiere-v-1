@@ -1,8 +1,10 @@
 "use client"
 
 import { useTranslation } from "@lumiere/i18n"
-import { GitCommit, RotateCcw, X, Plus, Minus } from "lucide-react"
+import { GitCommit, RotateCcw, Plus, Minus } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { cn } from "@/lib/utils"
 import type { ProposalVersion, TenderSection, VersionLine } from "@/lib/proposal-workspace-types"
 
@@ -110,22 +112,17 @@ export function VersionDiffModal({ open, onClose, version, currentSections, onRe
   const changedSections = diffSections.filter((d) => d.hasChanges)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/50" />
-      <div
-        className="relative bg-background rounded-xl border border-border shadow-xl w-full max-w-3xl max-h-[80vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-border shrink-0">
-          <GitCommit className="h-5 w-5 text-primary" />
-          <div className="flex-1">
-            <h2 className="text-sm font-semibold text-foreground">
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <ErpModalContent size="record">
+        <ErpModalHeader className="sm:flex-row sm:items-center">
+          <GitCommit className="size-5 shrink-0 text-primary" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <DialogTitle className="text-sm font-semibold">
               v{version.versionNumber} — {version.message || t("proposalWorkspace.versionDiffModal.noDescription")}
-            </h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            </DialogTitle>
+            <DialogDescription className="mt-1 text-xs">
               {t("proposalWorkspace.versionDiffModal.by", { author: version.author, date: new Date(version.createdAt).toLocaleString() })}
-            </p>
+            </DialogDescription>
           </div>
           <div className="flex items-center gap-2">
             {totalAdded > 0 && (
@@ -139,13 +136,8 @@ export function VersionDiffModal({ open, onClose, version, currentSections, onRe
               </span>
             )}
           </div>
-          <button onClick={onClose} className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Diff content */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        </ErpModalHeader>
+        <ErpModalBody>
           {changedSections.length === 0 ? (
             <div className="text-center py-8">
               <p className="text-sm text-muted-foreground">{t("proposalWorkspace.versionDiffModal.noDifferences")}</p>
@@ -174,14 +166,12 @@ export function VersionDiffModal({ open, onClose, version, currentSections, onRe
                 <DiffLineView lines={cs.content.split("\n").map((text) => ({ type: "added" as const, text }))} />
               </div>
             ))}
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-between px-5 py-3 border-t border-border shrink-0">
+        </ErpModalBody>
+        <ErpModalFooter className="sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">
             {t("proposalWorkspace.versionDiffModal.restoreWarning")}
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={onClose}>
               {t("proposalWorkspace.versionDiffModal.close")}
             </Button>
@@ -190,8 +180,8 @@ export function VersionDiffModal({ open, onClose, version, currentSections, onRe
               {t("proposalWorkspace.versionDiffModal.restore", { number: version.versionNumber })}
             </Button>
           </div>
-        </div>
-      </div>
-    </div>
+        </ErpModalFooter>
+      </ErpModalContent>
+    </Dialog>
   )
 }

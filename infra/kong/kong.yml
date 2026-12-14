@@ -446,6 +446,7 @@ services:
       - name: web-ai-alpha-import-mapping
         paths:
           - '~/api/ai/import/(?:analyze|preview)$'
+          - '~/api/ai/workbooks/prepare$'
           - '~/api/ai/skills/import-mapping$'
         methods: [POST]
         regex_priority: 10
@@ -490,6 +491,18 @@ services:
         paths:
           - '~/api/ai/harness/profile$'
         methods: [GET, POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-harness-privacy
+        paths:
+          - '~/api/ai/harness/privacy-policy$'
+        methods: [GET, POST, PUT]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-discount-comparison
+        paths:
+          - '~/api/ai/product-discount-comparison$'
+        methods: [POST]
         regex_priority: 10
         strip_path: false
       - name: web-ai-alpha-surface-provisioning

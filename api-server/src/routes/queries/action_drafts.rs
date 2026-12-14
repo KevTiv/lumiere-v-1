@@ -1,7 +1,6 @@
 //! Exact, currently authorized readback of a proposed or reviewed AI effect.
 //!
-//! The draft table remains outside the generic registry. This bounded adapter
-//! extends the existing exact-record route without changing inbox visibility.
+//! Exact records and pending drafts use the same actor, company and field checks.
 
 use crate::error::ApiError;
 use crate::query_exec::{
@@ -163,7 +162,12 @@ pub(crate) async fn read(
         "Cannot read another company's AI action draft",
     )
     .await?;
-    for row in &mut rows {
+    preserve_draft_identifiers(&mut rows);
+    rows.pop().ok_or_else(not_found)
+}
+
+fn preserve_draft_identifiers(rows: &mut [Value]) {
+    for row in rows.iter_mut() {
         for field in [
             "id",
             "organizationId",
@@ -180,8 +184,50 @@ pub(crate) async fn read(
             }
         }
     }
-    preserve_query_timestamp_precision(&mut rows);
-    rows.pop().ok_or_else(not_found)
+    preserve_query_timestamp_precision(rows);
+}
+
+pub(super) async fn read_inbox(
+    owner: &StdbClient,
+    context: &TrustedOperationContext,
+    requested_company: Option<u64>,
+) -> Result<Vec<Value>, ApiError> {
+    let org = context.organization_id();
+    require_read(context.field_access(), org)?;
+    let actor = parse_stdb_identity_hex(context.actor_identity()).ok_or_else(not_found)?;
+    let denied = "Cannot read another company's AI action drafts";
+    let company =
+        resolve_membership_company_id(context.client(), org, &actor, requested_company, denied)
+            .await?;
+    let sql = format!(
+        "SELECT {} FROM ai_action_draft WHERE organization_id = {org} AND company_id = {company} AND status = 'pending'",
+        COLUMNS.join(", "),
+    );
+    let mut rows = context
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+
+    let current = load_field_access_context(owner, &actor, org)
+        .await
+        .map_err(ApiError::Internal)?
+        .ok_or_else(not_found)?;
+    require_read(&current, org)?;
+    resolve_membership_company_id(context.client(), org, &actor, Some(company), denied).await?;
+    rows.retain(|row| {
+        let id = row_u64(row, "id", "id")
+            .ok()
+            .flatten()
+            .filter(|id| *id != 0);
+        id.is_some_and(|id| require_exact_row(row, org, company, id).is_ok())
+            && row.get("status").and_then(Value::as_str) == Some("pending")
+            && row_visible(row, &actor, context.field_access())
+            && row_visible(row, &actor, &current)
+    });
+    rows.sort_by_key(|row| std::cmp::Reverse(row_u64(row, "id", "id").ok().flatten()));
+    preserve_draft_identifiers(&mut rows);
+    Ok(rows)
 }
 
 #[cfg(test)]
@@ -193,6 +239,56 @@ mod tests {
     fn row() -> Value {
         json!({"id":9,"organization_id":42,"company_id":7,"status":"approved", "reducer_name":"create_task", "params_json":"{}", "execution_record_id":9007199254740993u64,
             "proposed_by":{"__identity__":format!("0x{}", "cd".repeat(32))}, "reviewed_by":{"some":{"__identity__":format!("0x{}", "ab".repeat(32))}}})
+    }
+
+    #[tokio::test]
+    async fn inbox_scopes_pending_drafts_to_the_current_company() {
+        let mut pending = row();
+        pending["status"] = json!("pending");
+        let probe = fixture(
+            Source::ActionDraft {
+                row: pending.clone(),
+            },
+            Revocation::None,
+        )
+        .await;
+        let drafts = read_inbox(&probe.owner, &probe.context, Some(7))
+            .await
+            .unwrap();
+        assert_eq!(drafts[0]["id"], "9");
+        assert!(probe.queries.lock().unwrap().iter().any(|sql| {
+            sql.contains("FROM ai_action_draft WHERE organization_id = 42 AND company_id = 7 AND status = 'pending'")
+        }));
+
+        pending["company_id"] = json!(8);
+        let wrong_company = fixture(Source::ActionDraft { row: pending }, Revocation::None).await;
+        assert!(
+            read_inbox(&wrong_company.owner, &wrong_company.context, Some(7))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(read_inbox(&probe.owner, &probe.context, Some(8))
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn inbox_rechecks_permission_after_read() {
+        let mut pending = row();
+        pending["status"] = json!("pending");
+        for revocation in [Revocation::DraftFields, Revocation::Company] {
+            let probe = fixture(
+                Source::ActionDraft {
+                    row: pending.clone(),
+                },
+                revocation,
+            )
+            .await;
+            assert!(read_inbox(&probe.owner, &probe.context, Some(7))
+                .await
+                .is_err());
+        }
     }
 
     #[tokio::test]

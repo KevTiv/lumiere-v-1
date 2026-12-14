@@ -24,12 +24,14 @@ const generatedSubmissions = new Map<string, Promise<DocumentUploadReceipt>>()
 export function useDocumentUploadReceipts(options: {
   scope: DocumentUploadScope
   allowed: boolean
+  /** Detail views resume their own submission on demand, without scanning the entire file library. */
+  listReceipts?: boolean
   assertCurrent(): void
   create(params: CreateDocumentParams): Promise<{ resource: string; id: string }>
   addVersion?(documentId: string, params: AddDocumentVersionParams): Promise<unknown>
   index(documentId: string, receipt: DocumentUploadReceipt): Promise<unknown>
 }) {
-  const { scope, allowed } = options
+  const { scope, allowed, listReceipts = true } = options
   const scopeKey = documentReceiptStorageKey(scope)
   const current = useRef({ scopeKey, allowed, mounted: true, generation: 0 })
   if (current.current.scopeKey !== scopeKey || current.current.allowed !== allowed) current.current.generation++
@@ -56,7 +58,7 @@ export function useDocumentUploadReceipts(options: {
 
   useEffect(() => {
     let cancelled = false
-    if (!allowed) return
+    if (!allowed || !listReceipts) return
     const load = async () => {
       try {
         const pointers = loadDocumentSubmissionPointers(window.localStorage, scope)
@@ -81,7 +83,7 @@ export function useDocumentUploadReceipts(options: {
     void load()
     return () => { cancelled = true }
     // Scope strings contain every owner key; effect does not follow UI callbacks.
-  }, [scopeKey, allowed])
+  }, [scopeKey, allowed, listReceipts])
 
   const run = async (pointer: DocumentSubmissionPointer, upload?: () => Promise<void>, retryIndexing = false) => {
     assertCurrent()

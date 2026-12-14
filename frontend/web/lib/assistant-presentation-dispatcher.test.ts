@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { resolveAssistantActionRequest } from "@lumiere/query-hooks/assistant-actions"
 import {
+  canDisplayAssistantAction,
+  dispatchAssistantPresentation,
   dispatchPresentationDestination,
   type PresentationDestination,
 } from "./assistant-presentation-dispatcher"
@@ -66,7 +69,83 @@ test("inventory navigation uses the native exact-record link and reports a reque
   assert.deepEqual(pushes, [
     "/products?tab=products&filter=id%3A18446744073709551615",
   ])
-  assert.deepEqual(new Set(permissionChecks), new Set(["product"]))
+  assert.deepEqual(
+    new Set(permissionChecks),
+    new Set(["module:inventory", "product"]),
+  )
+})
+
+test("pending and restored cards are hidden after a company or permission change", () => {
+  const resolved = resolveAssistantActionRequest("Open this product", {
+    scope,
+    selection: { entityType: "product", entityId: "48" },
+  })
+  if (resolved.kind !== "action") assert.fail("Expected a product action")
+  const { ports, changeCompany } = workspace()
+  assert.equal(
+    canDisplayAssistantAction(ports.current(), resolved.action),
+    true,
+  )
+  assert.equal(
+    canDisplayAssistantAction(
+      { ...ports.current(), allowedModules: [] },
+      resolved.action,
+    ),
+    false,
+  )
+  changeCompany()
+  assert.equal(
+    canDisplayAssistantAction(ports.current(), resolved.action),
+    false,
+  )
+})
+
+test("a deferred exception handoff rechecks active company, pack and delegated access", async () => {
+  const resolved = resolveAssistantActionRequest("Show delivery exception 78", {
+    scope,
+  })
+  if (resolved.kind !== "action")
+    assert.fail("Expected an exact delivery exception")
+  for (const change of ["company", "pack", "permission", "none"]) {
+    const { ports, pushes, changeCompany, deny } = workspace()
+    let distributorEnabled = true
+    const result = await dispatchAssistantPresentation(
+      resolved.action,
+      {
+        ...ports,
+        current: () => ({
+          ...ports.current(),
+          distributorEnabled,
+          allowedModules: ["distributor"],
+        }),
+        pageComposition: () => null,
+        nativeForms: null,
+        navigationGuard: {
+          proceed: (open) => {
+            if (change === "company") changeCompany()
+            if (change === "pack") distributorEnabled = false
+            if (change === "permission") deny()
+            open()
+          },
+          register: () => () => undefined,
+          changed: () => undefined,
+        },
+      },
+      { isCurrent: () => true },
+    )
+    assert.equal(
+      result,
+      change === "none"
+        ? "requested"
+        : change === "company"
+          ? "scope_changed"
+          : "denied",
+    )
+    assert.deepEqual(
+      pushes,
+      change === "none" ? ["/distributor?exception=4097%3A78"] : [],
+    )
+  }
 })
 
 test("an import review resolves under the active scope and respects the navigation guard", async () => {

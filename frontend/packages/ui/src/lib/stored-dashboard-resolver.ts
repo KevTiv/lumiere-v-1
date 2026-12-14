@@ -1,9 +1,13 @@
 import { moduleHistoryTimestampMs } from "./module-history-filter"
+import { isHistoryDate } from "@lumiere/erp-shared/history-period"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { normalizeDashboardModel, resolveDashboardModelResourceKey, tableNameForResourceKey } from "@lumiere/stdb/stored-dashboard-model-registry"
 import type { DashboardWidget, DiagnosticWidget, GridWidth } from "./dashboard-types"
 import {
+  SHOP_SALES_MODEL,
+  chartRecordGroups,
   resolveStoredDashboardDrillTarget,
+  type ChartDrillScope,
   type StoredDashboardDrillTarget,
 } from "./stored-dashboard-drill-target"
 
@@ -30,9 +34,18 @@ export type StoredDashboardSourceStates = Record<string, StoredDashboardSourceSt
 export interface StoredDashboardResolverOptions {
   startMs?: number
   endMs?: number
+  timeZone?: string
   sourceStates?: StoredDashboardSourceStates
+  shopSalesFilters?: { shop: string; productKey: string }
+  customDimensions?: StoredDashboardCustomDimensions
+  drillScope?: ChartDrillScope
   onDrillTarget?: (target: StoredDashboardDrillTarget) => void
 }
+
+export type StoredDashboardCustomDimensions = Record<string, {
+  fields: readonly string[]
+  state: StoredDashboardSourceState
+}>
 
 export type StoredDashboardResolutionState =
   | "ready"
@@ -283,6 +296,7 @@ function applyTimeRange(
   timeField: string | null,
   startMs?: number,
   endMs?: number,
+  timeZone = "UTC",
 ): ParseResult<Record<string, unknown>[]> {
   if (startMs == null && endMs == null) return { ok: true, value: rows }
   if (!timeField) {
@@ -292,7 +306,20 @@ function applyTimeRange(
       message: "This widget does not declare a time field for the selected date range.",
     }
   }
-  const timestamps = rows.map((row) => timestampToMs(rowField(row, timeField)))
+  // A Shop Sales date is a calendar day. Cache local midnight across all products on that day.
+  const dates = new Map<string, number | null>()
+  const timestamps = rows.map((row) => {
+    const raw = rowField(row, timeField)
+    if (!isHistoryDate(raw)) return timestampToMs(raw)
+    if (!dates.has(raw)) {
+      try {
+        dates.set(raw, moduleHistoryTimestampMs(raw, timeZone))
+      } catch {
+        dates.set(raw, null)
+      }
+    }
+    return dates.get(raw)
+  })
   const rejectedRows = timestamps.filter((value) => value == null).length
   if (rejectedRows > 0) {
     return {
@@ -605,16 +632,31 @@ export function resolveStoredDashboard(
     }
 
     const rawRows = dataSources[model] ?? []
+    const shopSales = model === SHOP_SALES_MODEL
+    const scope = options?.drillScope
     const state = options?.sourceStates?.[model] ?? {
       status: rawRows.length === 0 ? "empty" : "ready",
       rowCount: rawRows.length,
     }
-    usedSourceStates[model] = state
-    hasSourceRows ||= rawRows.length > 0
-    const currentSourceIssue = sourceIssue(widgetId, model, state)
+    const denied = state.status === "denied" || (shopSales && scope && (
+      !scope.identity || !scope.canRead("sales")
+      || rawRows.some((sale) => String(sale.companyId ?? sale.company_id) !== scope.companyId)
+    ))
+    // A cached result cannot authorize either a total or the count of hidden rows.
+    const visibleState: StoredDashboardSourceState = denied
+      ? { status: "denied", rowCount: 0, message: shopSales ? undefined : state.message }
+      : state
+    usedSourceStates[model] = visibleState
+    const currentSourceIssue = sourceIssue(widgetId, model, visibleState)
     if (currentSourceIssue) issues.push(currentSourceIssue)
-    if (state.status === "loading" || state.status === "denied" || state.status === "unavailable") return
-
+    if (denied || state.status === "loading" || state.status === "unavailable") return
+    if (shopSales && state.status === "partial") return
+    const filters = shopSales && options?.shopSalesFilters
+    const eligible = filters ? rawRows.filter((sale) =>
+      (!filters.shop || sale.shop === filters.shop) &&
+      (!filters.productKey || sale.productKey === filters.productKey),
+    ) : rawRows
+    if (!shopSales) hasSourceRows ||= rawRows.length > 0
     const bindingResult = parseBinding(row.configuration)
     if (!bindingResult.ok) {
       pushDiagnostic(bindingResult)
@@ -622,7 +664,7 @@ export function resolveStoredDashboard(
     }
     const binding = bindingResult.value
 
-    const domainResult = applyDomain(rawRows, (row.domain as string | null | undefined) ?? null)
+    const domainResult = applyDomain(eligible, (row.domain as string | null | undefined) ?? null)
     if (!domainResult.ok) {
       pushDiagnostic(domainResult)
       return
@@ -633,6 +675,7 @@ export function resolveStoredDashboard(
       binding?.timeField ?? null,
       options?.startMs,
       options?.endMs,
+      options?.timeZone,
     )
     if (!timeResult.ok) {
       pushDiagnostic(timeResult)
@@ -665,13 +708,16 @@ export function resolveStoredDashboard(
     }
 
     const sourceRows = measureResult.value
+    if (shopSales) hasSourceRows ||= sourceRows.length > 0
     const chartType = String(row.chartType ?? row.chart_type ?? "bar").toLowerCase()
     const widgetType = widgetTypeTag(row.widgetType ?? row.widget_type)
 
     if (widgetType === "Kpi") {
       const aggregation = aggregationResult.value
       let value: string
-      if (aggregation !== "count" && monetaryMeasure(model, primaryField, binding)) {
+      // This source is already verified as whole RWF. It has no tenant currency_id to resolve.
+      const rwf = model === SHOP_SALES_MODEL && primaryField === "amount_rwf" && aggregation !== "count"
+      if (!rwf && aggregation !== "count" && monetaryMeasure(model, primaryField, binding)) {
         const currencyKey = CURRENCY_SOURCE_KEYS.find((key) => Object.hasOwn(dataSources, key)) ?? "currency"
         const currencyState = options?.sourceStates?.[currencyKey]
         if (currencyState) {
@@ -695,7 +741,7 @@ export function resolveStoredDashboard(
           pushDiagnostic({ code: "missing-measure", message: "This aggregate exceeds the supported numeric range." })
           return
         }
-        value = number.toLocaleString()
+        value = rwf ? `RWF ${number.toLocaleString()}` : number.toLocaleString()
       }
       widgets.push({
         id: widgetId,
@@ -717,6 +763,23 @@ export function resolveStoredDashboard(
           message: "A chart widget requires a group-by field.",
         })
         return
+      }
+      if (groupBy.startsWith("custom:")) {
+        const dimensions = options?.customDimensions?.[model]
+        if (dimensions && dimensions.state.status !== "ready" && dimensions.state.status !== "empty") {
+          const issue = sourceIssue(widgetId, model, dimensions.state)
+          if (issue) issues.push(issue)
+          return
+        }
+        if (aggregationResult.value !== "count" || !dimensions?.fields.includes(groupBy)) {
+          issues.push({
+            kind: "source-unavailable",
+            widgetId,
+            model,
+            message: "The chart’s custom Sales field is unavailable.",
+          })
+          return
+        }
       }
       const groups = new Map<string, Record<string, unknown>[]>()
       for (const sourceRow of sourceRows) {
@@ -747,13 +810,33 @@ export function resolveStoredDashboard(
         groupedValues.sort((a, b) => b.value - a.value)
       }
       const entries = groupedValues.slice(0, Number(row.limit ?? 12))
-      const admittedDrillTarget = entries.some((entry) =>
-        resolveStoredDashboardDrillTarget(model, groupBy, entry.name) !== null,
-      )
-      const onDrill = admittedDrillTarget && options?.onDrillTarget
+      const categories = entries.map((entry) => entry.name)
+      const drillModel = modelTable(model)
+      const sourceRecords = scope && state.status === "ready"
+        ? chartRecordGroups(drillModel, groupBy,
+            shopSales ? groupedValues.map((entry) => entry.name) : categories, groups, scope)
+        : undefined
+      if (shopSales && sourceRecords) {
+        sourceRecords.scopeKey = JSON.stringify([sourceRecords.scopeKey, options?.startMs, options?.endMs, filters])
+        sourceRecords.shopSales = {
+          visibleGroups: categories.length,
+          ...(primaryField === "amount_rwf" && aggregationResult.value === "sum"
+            ? { totalRwf: groupedValues.reduce((sum, group) => sum + group.value, 0) }
+            : {}),
+        }
+      }
+      // An ordinary category link cannot express a time range or a saved domain.
+      // Keep those groups in the exact record inspector instead of opening a broader list.
+      const direct = state.status === "ready" && (!scope || !!sourceRecords) &&
+        options?.startMs == null && options?.endMs == null && !row.domain &&
+        categories.every((value) => resolveStoredDashboardDrillTarget(drillModel, groupBy, value))
+      const onDrill = direct && options?.onDrillTarget
         ? (value: string) => {
-            const target = resolveStoredDashboardDrillTarget(model, groupBy, value)
-            if (target) options.onDrillTarget?.(target)
+            if (!categories.includes(value)) return
+            const target = resolveStoredDashboardDrillTarget(drillModel, groupBy, value)
+            if (target) options.onDrillTarget?.(scope
+              ? { ...target, href: target.href + `&companyId=${scope.companyId}` }
+              : target)
           }
         : undefined
 
@@ -761,6 +844,7 @@ export function resolveStoredDashboard(
         widgets.push({
           id: widgetId,
           type: "donut-chart",
+          sourceRecords,
           title,
           width,
           data: {
@@ -778,10 +862,12 @@ export function resolveStoredDashboard(
         widgets.push({
           id: widgetId,
           type: chartType === "area" ? "area-chart" : "line-chart",
+          sourceRecords,
           title,
           width,
           data: {
             xAxisKey: "category",
+            onCategoryClick: onDrill,
             series: [{ name: primaryField, color: CHART_COLORS[0] }],
             values: entries.map((entry) => ({ category: entry.name, [primaryField]: entry.value })),
           },
@@ -798,6 +884,7 @@ export function resolveStoredDashboard(
       widgets.push({
         id: widgetId,
         type: "bar-chart",
+        sourceRecords,
         title,
         width,
         data: {

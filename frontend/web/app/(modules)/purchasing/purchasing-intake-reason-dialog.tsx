@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { Button } from "@lumiere/ui/components/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Label } from "@lumiere/ui/components/label"
 import { Textarea } from "@lumiere/ui/components/textarea"
 
@@ -66,15 +67,15 @@ export function PurchasingIntakeReasonDialog({
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !pending && onOpenChange(nextOpen)}>
-      <DialogContent size="form" layout="bounded" initialFocus={reasonInput}>
-        <DialogHeader>
+      <ErpModalContent size="form" initialFocus={reasonInput}>
+        <ErpModalHeader>
           <DialogTitle>{content.title}</DialogTitle>
           <DialogDescription>
             {content.description}
             {intakeLabel ? ` Intake: ${intakeLabel}.` : ""}
           </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
+        </ErpModalHeader>
+        <ErpModalBody>
           <form id={formId} onSubmit={submit} className="grid gap-2">
             <Label htmlFor={reasonId}>{content.label}</Label>
             <Textarea
@@ -92,16 +93,16 @@ export function PurchasingIntakeReasonDialog({
             />
             {error ? <p id={`${reasonId}-error`} className="text-sm text-destructive" role="alert">{error}</p> : null}
           </form>
-        </DialogBody>
-        <DialogFooter>
+        </ErpModalBody>
+        <ErpModalFooter>
           <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button type="submit" form={formId} variant={kind === "reject" ? "destructive" : "default"} disabled={!trimmedReason || pending}>
             {pending ? content.pending : content.submit}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

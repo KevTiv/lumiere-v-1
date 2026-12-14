@@ -1,7 +1,10 @@
 use serde_json::{json, Value};
 use tokio_postgres::{Row, Transaction};
 
-use super::super::StorageScope;
+use super::super::{
+    model::{json_digest, valid_request_id},
+    StorageScope,
+};
 use super::model::*;
 use crate::error::ApiError;
 
@@ -78,7 +81,7 @@ pub(super) async fn require_task(
     task: &str,
     preparing: bool,
 ) -> Result<(), ApiError> {
-    if !request_key(task) {
+    if !valid_request_id(task) {
         return Err(ApiError::BadRequest("invalid import task identity".into()));
     }
     let row = tx.query_opt("SELECT state,approved_mode FROM lumiere_platform.import_task WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND actor_identity=$3 AND request_id=$4", &[&scope.organization.to_string(), &scope.company.to_string(), &scope.actor, &task]).await.map_err(ApiError::internal)?
@@ -155,7 +158,7 @@ pub(super) async fn read_request(
     task: &str,
     request: &str,
 ) -> Result<SavedProposal, ApiError> {
-    if !request_key(request) {
+    if !valid_request_id(request) {
         return Err(ApiError::BadRequest(
             "invalid proposal request identity".into(),
         ));
@@ -225,7 +228,9 @@ pub(super) async fn insert(
     definition: &Definition,
 ) -> Result<SavedProposal, ApiError> {
     let definition_json = serde_json::to_value(definition).map_err(ApiError::internal)?;
-    let digest = hash(&serde_json::to_vec(&json!({"organizationId":scope.organization.to_string(),"companyId":scope.company.to_string(),"actor":scope.actor,"task":task,"definition":definition_json})).map_err(ApiError::internal)?);
+    let digest = json_digest(
+        &json!({"organizationId":scope.organization.to_string(),"companyId":scope.company.to_string(),"actor":scope.actor,"task":task,"definition":definition_json}),
+    )?;
     let state = if definition.entries.is_empty() {
         "blocked"
     } else {

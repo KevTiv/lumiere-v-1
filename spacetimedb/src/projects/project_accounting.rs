@@ -16,7 +16,8 @@ use crate::accounting::journal_entries::{
 use crate::core::organization::{company, company_id_from_scope};
 use crate::expenses::expenses::{expense_sheet, hr_expense};
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
-use crate::projects::capacity::resource_capacity_snapshot;
+use crate::hr::employees::hr_employee;
+use crate::projects::capacity::{capacity_period, working_time};
 use crate::projects::milestones::project_milestone;
 use crate::projects::projects::project_project;
 use crate::projects::timesheets::project_timesheet;
@@ -342,15 +343,42 @@ pub fn refresh_project_margin_for_projects(
 
 // ── Utilisation ──────────────────────────────────────────────────────────────
 
-fn default_utilisation_period(ctx: &ReducerContext) -> (Timestamp, Timestamp) {
-    let start_micros = ctx.timestamp.to_micros_since_unix_epoch();
-    // ~30-day window ending now
-    let period_start =
-        Timestamp::from_micros_since_unix_epoch(start_micros.saturating_sub(30 * 86_400_000_000));
-    (period_start, ctx.timestamp)
+fn default_utilisation_period(as_of: Timestamp) -> (Timestamp, Timestamp) {
+    let start = Timestamp::from_micros_since_unix_epoch(
+        as_of
+            .to_micros_since_unix_epoch()
+            .saturating_sub(29 * 86_400_000_000),
+    );
+    capacity_period(start, 30)
 }
 
-/// Upsert utilisation for one employee from capacity snapshot + timesheet split.
+pub(super) fn refresh_employee_utilisation(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    employee_id: u64,
+) {
+    let (start, end) = ctx
+        .db
+        .resource_utilisation_snapshot()
+        .utilisation_by_employee()
+        .filter(&employee_id)
+        .find(|s| s.organization_id == organization_id && s.company_id == company_id)
+        // Roll the standard 30 days forward and preserve selected custom dates.
+        .filter(|s| (s.period_start, s.period_end) != default_utilisation_period(s.write_date))
+        .map(|s| (s.period_start, s.period_end))
+        .unwrap_or_else(|| default_utilisation_period(ctx.timestamp));
+    refresh_resource_utilisation_snapshot(
+        ctx,
+        organization_id,
+        company_id,
+        employee_id,
+        start,
+        end,
+    );
+}
+
+/// Calculate utilisation against net working hours in the requested period.
 pub fn refresh_resource_utilisation_snapshot(
     ctx: &ReducerContext,
     organization_id: u64,
@@ -359,37 +387,26 @@ pub fn refresh_resource_utilisation_snapshot(
     period_start: Timestamp,
     period_end: Timestamp,
 ) {
-    let available_hours = ctx
+    let Some(employee) = ctx
         .db
-        .resource_capacity_snapshot()
-        .capacity_by_company()
-        .filter(&company_id)
-        .filter(|s| s.organization_id == organization_id && s.employee_id == Some(employee_id))
-        .map(|s| s.available_hours)
-        .next()
-        .unwrap_or(0.0);
-
-    let mut billable_hours = 0.0f64;
-    let mut non_billable_hours = 0.0f64;
-    for ts in ctx
-        .db
-        .project_timesheet()
-        .timesheet_by_employee()
-        .filter(&employee_id)
-    {
-        if ts.organization_id != organization_id || ts.company_id != company_id {
-            continue;
-        }
-        if ts.date < period_start || ts.date > period_end {
-            continue;
-        }
-        if ts.timesheet_invoice_type == "billable" {
-            billable_hours += ts.unit_amount;
-        } else {
-            non_billable_hours += ts.unit_amount;
-        }
-    }
-
+        .hr_employee()
+        .id()
+        .find(&employee_id)
+        .filter(|e| e.organization_id == organization_id && e.company_id == company_id)
+    else {
+        return;
+    };
+    let work = working_time(
+        ctx,
+        organization_id,
+        company_id,
+        Some(employee_id),
+        employee.resource_id,
+        (period_start, period_end),
+    );
+    let available_hours = work.available();
+    let billable_hours = work.billable;
+    let non_billable_hours = work.non_billable;
     let total = billable_hours + non_billable_hours;
     let utilisation_percent = if available_hours > f64::EPSILON {
         (total / available_hours) * 100.0
@@ -402,41 +419,37 @@ pub fn refresh_resource_utilisation_snapshot(
         0.0
     };
 
-    let existing: Vec<u64> = ctx
-        .db
-        .resource_utilisation_snapshot()
+    let snapshots = ctx.db.resource_utilisation_snapshot();
+    let existing = snapshots
         .utilisation_by_employee()
         .filter(&employee_id)
-        .filter(|s| s.organization_id == organization_id && s.company_id == company_id)
-        .map(|s| s.id)
-        .collect();
-    for id in existing {
-        ctx.db.resource_utilisation_snapshot().id().delete(&id);
+        .find(|s| s.organization_id == organization_id && s.company_id == company_id);
+    let snapshot = ResourceUtilisationSnapshot {
+        id: existing.as_ref().map_or(0, |s| s.id),
+        organization_id,
+        company_id,
+        employee_id,
+        period_start,
+        period_end,
+        available_hours,
+        billable_hours,
+        non_billable_hours,
+        utilisation_percent,
+        billable_utilisation_percent,
+        write_uid: ctx.sender(),
+        write_date: ctx.timestamp,
+        metadata: Some(
+            serde_json::json!({
+                "formula": "(billable+non_billable)/available",
+            })
+            .to_string(),
+        ),
+    };
+    if existing.is_some() {
+        snapshots.id().update(snapshot);
+    } else {
+        snapshots.insert(snapshot);
     }
-
-    ctx.db
-        .resource_utilisation_snapshot()
-        .insert(ResourceUtilisationSnapshot {
-            id: 0,
-            organization_id,
-            company_id,
-            employee_id,
-            period_start,
-            period_end,
-            available_hours,
-            billable_hours,
-            non_billable_hours,
-            utilisation_percent,
-            billable_utilisation_percent,
-            write_uid: ctx.sender(),
-            write_date: ctx.timestamp,
-            metadata: Some(
-                serde_json::json!({
-                    "formula": "(billable+non_billable)/available",
-                })
-                .to_string(),
-            ),
-        });
 }
 
 // ── Optional WIP JE ──────────────────────────────────────────────────────────
@@ -807,11 +820,23 @@ pub fn refresh_resource_utilisation(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "project_timesheet", "read")?;
     let _ = company_id_from_scope(ctx, organization_id, Some(company_id))?;
-    let (default_start, default_end) = default_utilisation_period(ctx);
+    let (default_start, default_end) = default_utilisation_period(ctx.timestamp);
     let period_start = params.period_start.unwrap_or(default_start);
     let period_end = params.period_end.unwrap_or(default_end);
 
+    if period_end < period_start {
+        return Err("Utilisation end must be on or after the start".into());
+    }
     if let Some(eid) = params.employee_id {
+        let employee = ctx
+            .db
+            .hr_employee()
+            .id()
+            .find(&eid)
+            .ok_or("Employee not found")?;
+        if employee.organization_id != organization_id || employee.company_id != company_id {
+            return Err("Employee does not belong to this company".into());
+        }
         refresh_resource_utilisation_snapshot(
             ctx,
             organization_id,

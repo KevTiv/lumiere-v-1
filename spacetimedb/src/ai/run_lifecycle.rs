@@ -939,6 +939,46 @@ pub(crate) fn authorize(ctx: &ReducerContext, organization_id: u64) -> Result<()
     check_permission(ctx, organization_id, "ai_agent_run", "write")
 }
 
+pub(super) fn load_active_run(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    run_id: u64,
+) -> Result<(), String> {
+    let run = ctx
+        .db
+        .ai_agent_run()
+        .id()
+        .find(&run_id)
+        .ok_or("Run not found")?;
+    validate_active_run(
+        run.organization_id,
+        run.company_id,
+        &run.status,
+        organization_id,
+        company_id,
+    )
+}
+
+fn validate_active_run(
+    run_organization: u64,
+    run_company: u64,
+    status: &str,
+    organization_id: u64,
+    company_id: u64,
+) -> Result<(), String> {
+    if run_organization != organization_id {
+        return Err("Run does not belong to this organization".to_string());
+    }
+    if run_company != company_id {
+        return Err("Run does not belong to this company".to_string());
+    }
+    if !matches!(status, "running" | "pending") {
+        return Err("run is not active".to_string());
+    }
+    Ok(())
+}
+
 pub(crate) fn load_run(
     ctx: &ReducerContext,
     organization_id: u64,
@@ -1199,6 +1239,25 @@ fn validate_effect_transition(from: &str, to: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_decisions_require_scope_before_status() {
+        for status in ["running", "pending"] {
+            assert_eq!(validate_active_run(1, 2, status, 1, 2), Ok(()));
+        }
+        assert_eq!(
+            validate_active_run(1, 2, "done", 3, 4).unwrap_err(),
+            "Run does not belong to this organization"
+        );
+        assert_eq!(
+            validate_active_run(1, 2, "done", 1, 4).unwrap_err(),
+            "Run does not belong to this company"
+        );
+        assert_eq!(
+            validate_active_run(1, 2, "done", 1, 2).unwrap_err(),
+            "run is not active"
+        );
+    }
 
     #[test]
     fn consequential_effect_transitions_require_reconciliation() {

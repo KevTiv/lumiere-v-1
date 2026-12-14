@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { isLocalStdbHost } from '../lib/stdb-host.mjs'
 
 import {
   bootstrapProductionIdentities,
@@ -172,4 +173,19 @@ test('apply mints, validates, stores, and registers a service identity without l
   })
   assert.equal(logs.join('\n').includes('new-projection-token'), false)
   assert.equal(logs.join('\n').includes('owner-token'), false)
+})
+
+test('both local entry points recognize loopback hosts without matching remote names', () => {
+  for (const host of ['localhost:3000', 'http://127.0.0.1:8080', 'http://[::1]:3000', '[::1]']) {
+    assert.equal(isLocalStdbHost(host), true, host)
+  }
+  for (const host of ['localhost.example.org', 'https://localhost@example.org', 'https://example.org', 'http://[']) {
+    assert.equal(isLocalStdbHost(host), false, host)
+  }
+})
+
+test('identity SQL rows preserve falsy payloads and nested options', () => {
+  const elements = ['nested', 'missing', 'zero'].map(some => ({ name: { some } }))
+  const rows = [[[0, { some: false }], { none: [] }, [0, 0]]]
+  assert.deepEqual(decodeSqlRows([{ schema: { elements }, rows }]), [{ nested: false, missing: undefined, zero: 0 }])
 })

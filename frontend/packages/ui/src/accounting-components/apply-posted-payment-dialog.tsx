@@ -4,7 +4,8 @@ import { useId, useRef, useState } from "react"
 import { WorkflowError } from "@lumiere/erp-workflows"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "../components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Label } from "../components/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/select"
 import type { ModuleDataState } from "../lib/module-data-state"
@@ -44,12 +45,12 @@ export function ApplyPostedPaymentDialog({ options, sourceState, canApply, isPen
   }
   return <>
     <Dialog open onOpenChange={(open) => { if (!open && !busy.current && !isPending) onClose() }}>
-      <DialogContent size="form" layout="bounded" data-testid="apply-posted-payment-dialog">
-        <DialogHeader>
+      <ErpModalContent size="form" data-testid="apply-posted-payment-dialog">
+        <ErpModalHeader>
           <DialogTitle>{tr("title", "Apply existing payment")}</DialogTitle>
           <DialogDescription>{tr("description", "Choose a payment already posted in Payments. This links it to this document and updates the outstanding balance. It does not charge a customer or transfer money.")}</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="space-y-4 p-1">
+        </ErpModalHeader>
+        <ErpModalBody>
           <ModuleDataNotice state={sourceState} />
           {!ready && sourceState.status === "loading" ? <p role="status" className="text-sm text-muted-foreground">{tr("loading", "Loading posted payments…")}</p> : null}
           {!canApply ? <p role="status" className="text-sm">{tr("denied", "You need permission to apply payments. Ask your accounting administrator.")}</p> : null}
@@ -68,12 +69,12 @@ export function ApplyPostedPaymentDialog({ options, sourceState, canApply, isPen
           {unconfirmed ? <p role="status" className="text-sm">{tr("unconfirmed", "The result is unconfirmed. Review the saved payment and document balance in Payments before trying another application.")}</p> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           {!pending ? <a href="/accounting?tab=payments" className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4">{tr("openPayments", "Open Payments")}</a> : null}
-        </DialogBody>
-        <DialogFooter>
+        </ErpModalBody>
+        <ErpModalFooter>
           <Button variant="outline" disabled={pending} onClick={onClose}>{t("common.cancel")}</Button>
           <Button disabled={pending || !eligible} onClick={() => void submit()}>{pending ? tr("pending", "Confirming payment…") : tr("submit", "Apply payment")}</Button>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
     {navigationDialog}
   </>

@@ -46,6 +46,29 @@ const approveButton = () =>
   screen.getByTestId("ai-action-draft-approve") as HTMLButtonElement
 
 describe("AI action draft readback", () => {
+  it("keeps an elevated requester and an unknown requester from approving", () => {
+    const requester = "ab".repeat(32)
+    const elevated = {
+      ...draft,
+      elevated: true,
+      sourceQuery: "Explain the sale",
+    }
+    const card = (proposedBy?: string) => (
+      <AiActionDraftCard
+        draft={{ ...elevated, proposedBy }}
+        reviewerIdentity={"0x" + requester.toUpperCase()}
+        onApprove={vi.fn()}
+      />
+    )
+    const { rerender } = render(card(requester))
+    expect(screen.queryByTestId("ai-action-draft-approve")).toBeNull()
+    expect(screen.getByText("Explain the sale")).toBeTruthy()
+    rerender(card())
+    expect(screen.queryByTestId("ai-action-draft-approve")).toBeNull()
+    rerender(card("ef".repeat(32)))
+    expect(approveButton().disabled).toBe(true)
+  })
+
   it("does not allow review history to approve before its saved draft is checked", async () => {
     let complete!: (value: ChatActionDraftPayload) => void
     const onRefresh = vi.fn(

@@ -24,6 +24,22 @@ async function reachReview(page: Page) {
   await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
   return dialog;
 }
+
+test('import menu moves keyboard focus to the form and restores it on close', async ({ page }) => {
+  await ready(page);
+  const trigger = page.getByRole('button', { name: 'Import', exact: true });
+  await trigger.press('ArrowDown');
+  const planImport = page.getByRole('menuitem', { name: 'Import plans (CSV)', exact: true });
+  await planImport.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Import subscription plans (CSV)' });
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 600 }]) {
   test.describe(`${viewport.width}px subscription workflow`, () => {
     test.use({ viewport });

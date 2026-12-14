@@ -56,7 +56,12 @@ fn job_matches_company(row: &Value, company: u64, actor: &str, administrator: bo
             })
 }
 
-fn project_job(row: &Value, job_id: u64, columns: &[String]) -> Value {
+fn project_job(
+    row: &Value,
+    job_id: u64,
+    columns: &[String],
+    detail: Option<(u64, &stdb_auth::FieldAccessContext)>,
+) -> Value {
     let mut job = serde_json::Map::new();
     for (camel, snake) in [
         ("tableName", "table_name"),
@@ -76,6 +81,13 @@ fn project_job(row: &Value, job_id: u64, columns: &[String]) -> Value {
                 };
                 job.insert(camel.to_owned(), value);
             }
+        }
+    }
+    if let Some((company, access)) = detail {
+        if let Some(metadata) =
+            super::super::import::submitted_receipt_metadata(row, company, access)
+        {
+            job.insert("metadata".into(), Value::String(metadata));
         }
     }
     job.insert("id".into(), json!(job_id.to_string()));
@@ -209,7 +221,7 @@ pub(super) async fn read(
         let jobs: Vec<_> = scoped
             .into_iter()
             .take(limit as usize)
-            .map(|(id, row)| project_job(&row, id, &columns))
+            .map(|(id, row)| project_job(&row, id, &columns, job_id.map(|_| (company, access))))
             .collect();
         return Ok(Some(json!({"data": jobs})));
     }
@@ -282,6 +294,71 @@ fn diagnostic_page(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_readable_exact_job_exposes_the_submitters_receipt_reference() {
+        let actor = "ab".repeat(32);
+        let mut access = stdb_auth::FieldAccessContext {
+            organization_id: 7,
+            role_id: 2,
+            role_name: "Payroll reader".into(),
+            is_superuser: false,
+            role_permissions: vec!["import_job:read".into(), "hr_payslip:read".into()],
+            identity_hex: actor.clone(),
+            field_permissions: vec![],
+            role_ids: vec![],
+            org_permissions: vec![],
+        };
+        let columns = resolve_http_sql_columns(JOBS, Some(&access)).unwrap();
+        let reference = json!({
+            "correlation_version": 1, "company_id": 42,
+            "request_id": "ab".repeat(16), "sha256": "cd".repeat(32),
+        });
+        let mut metadata = reference.clone();
+        metadata["currency_id"] = Value::Null;
+        metadata["private"] = json!("never expose raw metadata");
+        let mut row = json!({
+            "id": 3, "organization_id": 7, "table_name": "hr_payslip",
+            "create_uid": {"__identity__": format!("0x{actor}")},
+            "metadata": {"some": metadata.to_string()}, "status": "success",
+            "imported_rows": 1, "total_rows": 1, "error_rows": 0,
+        });
+        let detail = |row: &Value, company, access: &stdb_auth::FieldAccessContext| {
+            project_job(row, 3, &columns, Some((company, access)))
+        };
+        let projected = detail(&row, 42, &access);
+        assert_eq!(
+            serde_json::from_str::<Value>(projected["metadata"].as_str().unwrap()).unwrap(),
+            reference
+        );
+        assert!(project_job(&row, 3, &columns, None)
+            .get("metadata")
+            .is_none());
+        assert!(detail(&row, 43, &access).get("metadata").is_none());
+        access.identity_hex = "ef".repeat(32);
+        assert!(detail(&row, 42, &access).get("metadata").is_none());
+        access.identity_hex = actor;
+        access.role_permissions.pop();
+        assert!(detail(&row, 42, &access).get("metadata").is_none());
+        access.role_permissions.push("hr_payslip:read".into());
+        access
+            .field_permissions
+            .push(stdb_auth::FieldPermissionLike {
+                id: Some(1),
+                organization_id: Some(7),
+                role_id: Some(2),
+                resource: JOBS.into(),
+                action: "read".into(),
+                allowed_fields: columns.clone(),
+                subject_user_hex: None,
+                subject_role_id: Some(2),
+            });
+        assert!(detail(&row, 42, &access).get("metadata").is_none());
+        access.field_permissions.clear();
+        metadata["sha256"] = json!("invalid");
+        row["metadata"] = json!(metadata.to_string());
+        assert!(detail(&row, 42, &access).get("metadata").is_none());
+    }
 
     #[test]
     fn jobs_use_saved_company_and_legacy_jobs_require_the_submitter_or_admin() {

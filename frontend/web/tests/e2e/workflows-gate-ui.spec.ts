@@ -87,7 +87,18 @@ test.describe("Gate UI — workflows and approvals", { tag: ["@gate-ui", "@p0"] 
     })
 
     await openWorkflowVersionRow(page, seeded.versionId)
+    await expect(page).toHaveURL(new RegExp(`tab=versions&highlight=${seeded.versionId}$`))
+    await page.goBack()
+    await expect(page.getByTestId("workflow-row-dialog-versions")).toBeHidden()
+    await page.goForward()
+    await expect(page.getByTestId("workflow-row-dialog-versions")).toBeVisible()
+    await page.reload()
+    await expect(page.getByTestId("workflow-row-dialog-versions")).toBeVisible()
     await expect(page.getByTestId("workflow-version-publish")).toBeVisible()
+    await page.getByText("Draft test inputs").click()
+    await page.getByLabel("Sample fields (optional)").fill("invalid JSON")
+    await page.getByTestId("workflow-version-simulate").click()
+    await expect(page.getByTestId("workflow-row-dialog-error")).toHaveText("Sample fields must be valid JSON.")
 
     const publishWait = page.waitForResponse(
       (res) => matchesOperationResponse(res, "publish_workflow_version"),
@@ -107,6 +118,12 @@ test.describe("Gate UI — workflows and approvals", { tag: ["@gate-ui", "@p0"] 
 
     await openWorkflowVersionRow(page, seeded.versionId)
     await expect(page.getByTestId("workflow-version-simulate")).toBeVisible()
+    const diagramToggle = page.getByTestId("workflow-version-diagram-toggle")
+    await expect(diagramToggle).toHaveAccessibleName("View diagram")
+    await diagramToggle.click()
+    const diagram = page.getByTestId("workflow-version-diagram")
+    await expect(diagram).toContainText("Start")
+    await expect(diagram).toContainText("End")
     const simulateWait = page.waitForResponse(
       (res) => matchesOperationResponse(res, "simulate_workflow"),
       { timeout: 30_000 },
@@ -114,8 +131,27 @@ test.describe("Gate UI — workflows and approvals", { tag: ["@gate-ui", "@p0"] 
     await page.getByTestId("workflow-version-simulate").click()
     const simulateRes = await simulateWait
     expect(simulateRes.ok(), await simulateRes.text()).toBe(true)
+    await expect(diagram.getByTestId("workflow-simulation-path")).toBeVisible()
+    await expect(page.getByTestId("workflow-row-dialog-versions").getByRole("status").filter({ hasText: "Simulation completed." }))
+      .toHaveText("Simulation completed.")
 
-    await openWorkflowVersionRow(page, seeded.versionId)
+    await expect(diagram).toContainText("Last simulated step")
+    await diagramToggle.click()
+    await expect(diagramToggle).toHaveAttribute("aria-expanded", "false")
+    await expect(diagram.getByTestId("record-graph")).toHaveCount(0)
+    await expect(diagram.getByTestId("workflow-simulation-path")).toBeVisible()
+    await expect(diagram).toContainText("Last simulated step")
+
+    const replayed: string[] = []
+    const watchReplay = (response: import("@playwright/test").Response) => {
+      if (matchesOperationResponse(response, "simulate_workflow")) replayed.push(response.url())
+    }
+    page.on("response", watchReplay)
+    await page.reload()
+    await expect(diagram.getByTestId("workflow-simulation-path")).toBeVisible()
+    page.off("response", watchReplay)
+    expect(replayed).toEqual([])
+
     await expect(page.getByTestId("workflow-version-retire")).toBeVisible()
     const retireWait = page.waitForResponse(
       (res) => matchesOperationResponse(res, "retire_workflow_version"),
@@ -199,6 +235,12 @@ test.describe("Gate UI — workflows and approvals", { tag: ["@gate-ui", "@p0"] 
     await expect(instanceRow).toBeVisible({ timeout: 30_000 })
     await instanceRow.click()
     await expect(page.getByTestId("workflow-row-dialog-instances")).toBeVisible()
+    const decisions = page.getByTestId("workflow-instance-decision-history")
+    await expect(decisions.getByRole("listitem").first()).toContainText("Start")
+    await page.getByTestId("workflow-instance-cancel").click()
+    await expect(page.getByTestId("workflow-instance-cancel-confirm")).toBeDisabled()
+    await page.getByRole("button", { name: "Go back", exact: true }).click()
+    await expect(page.getByTestId("workflow-instance-cancel-confirm")).toHaveCount(0)
     await chooseSelectOptionByTriggerValue(page, page.getByTestId("workflow-instance-signal-key"), "complete")
 
     const signalSnapshotWait = page.waitForResponse(

@@ -53,6 +53,9 @@ pub enum AppError {
     #[error("AI generation is currently unavailable for this company.")]
     GenerationAdmissionUnavailable,
 
+    #[error(transparent)]
+    ExternalDisclosureDenied(#[from] crate::providers::privacy::DisclosureDenied),
+
     /// Static guidance only: provider failures must never enter the public body.
     #[error("AI retrieval is unavailable and no authorized grounding was found. A platform administrator needs to check this company's AI service. You can instead open a permitted record or provide authorized live context before asking again.")]
     RetrievalUnavailable,
@@ -74,6 +77,9 @@ impl AppError {
             error.downcast_ref::<crate::orchestrator::skill_access::SkillAccessError>()
         {
             return (*access_error).into();
+        }
+        if error.is::<crate::providers::privacy::DisclosureDenied>() {
+            return crate::providers::privacy::DisclosureDenied.into();
         }
         if error.is::<SkillUnavailable>() {
             Self::from_agent_resolution(error)
@@ -114,6 +120,7 @@ impl IntoResponse for AppError {
             AppError::GenerationAdmissionUnavailable => {
                 (StatusCode::SERVICE_UNAVAILABLE, self.to_string())
             }
+            AppError::ExternalDisclosureDenied(_) => (StatusCode::FORBIDDEN, self.to_string()),
             AppError::RetrievalUnavailable => (StatusCode::SERVICE_UNAVAILABLE, self.to_string()),
             AppError::SkillUnavailable(_) => (StatusCode::SERVICE_UNAVAILABLE, self.to_string()),
             AppError::DefaultAgentNotProvisioned(error) => {
@@ -124,8 +131,10 @@ impl IntoResponse for AppError {
             }
         };
 
-        tracing::error!("Request error: {}", message);
         let mut body = json!({ "error": message });
+        if matches!(&self, Self::ExternalDisclosureDenied(_)) {
+            body["code"] = json!("ai_external_disclosure_denied");
+        }
         if matches!(&self, Self::ChatInputTooLarge) {
             body["code"] = json!("ai_chat_input_too_large");
         }
@@ -147,6 +156,14 @@ impl IntoResponse for AppError {
             body["skill_key"] = json!(error.skill_key);
             body["recovery_path"] = json!("/ai-skills");
         }
+        tracing::warn!(
+            status = status.as_u16(),
+            code = body
+                .get("code")
+                .and_then(|code| code.as_str())
+                .unwrap_or("request_error"),
+            "AI gateway request rejected"
+        );
         (status, Json(body)).into_response()
     }
 }

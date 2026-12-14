@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { readFileSync } from "node:fs"
-import { assistantHistoryScope, reclassifyWithheldHistoryRow, saveAssistantHistory, scopedAssistantSession } from "./assistant-history"
+import { assistantPinKey, assistantSessionDate, readAssistantPins, assistantHistoryScope, reclassifyWithheldHistoryRow, saveAssistantHistory, scopedAssistantSession } from "./assistant-history"
 import { WITHHELD_ANSWER_NOTICE, WITHHELD_VERIFICATION_OUTCOMES } from "../../packages/erp-shared/src/ai-withheld-notice"
 
 test("browser conversation keys stay separate by actor, organization and company", () => {
@@ -78,4 +78,22 @@ test("TypeScript withheld constants mirror the Rust gate source of truth", () =>
   const rust = readFileSync(new URL("../../../crates/policy-core/src/withheld_answer.rs", import.meta.url), "utf8")
   assert.ok(rust.includes(`WITHHELD_ANSWER_NOTICE: &str = "${WITHHELD_ANSWER_NOTICE}"`))
   assert.ok(rust.includes(`WITHHELD_VERIFICATION_OUTCOMES: [&str; 2] = [${WITHHELD_VERIFICATION_OUTCOMES.map(o => `"${o}"`).join(", ")}]`))
+})
+
+test("pin identifiers stay separate by actor and company and contain no titles", () => {
+  const personal = assistantPinKey(assistantHistoryScope("alice", 7, 12)!)
+  assert.notEqual(personal, assistantPinKey(assistantHistoryScope("alice", 7, 13)!))
+  assert.notEqual(personal, assistantPinKey(assistantHistoryScope("bob", 7, 12)!))
+  assert.deepEqual(readAssistantPins("thread1,thread2,thread1,wrong key,'bad'"), ["thread1", "thread2"])
+  assert.deepEqual(readAssistantPins(null), [])
+  assert.equal(readAssistantPins(Array.from({ length: 25 }, (_, id) => `thread-${id}`).join(",")).length, 20)
+})
+
+test("history timestamps prefer message time over edits and read legacy wire dates", () => {
+  const row = { id: 1, createDate: 1_700_000_000_000, lastMessageMicros: 1_710_000_000_000_000, writeDate: 1_720_000_000_000 }
+  assert.equal(assistantSessionDate(row, false)?.getTime(), 1_710_000_000_000)
+  assert.equal(assistantSessionDate(row, true)?.getTime(), 1_700_000_000_000)
+  const legacy = JSON.parse('{"writeDate":{"microsSinceUnixEpoch":"1720000000000000"},"lastMessageMicros":0}')
+  assert.equal(assistantSessionDate(legacy, false)?.getTime(), 1_720_000_000_000)
+  assert.equal(assistantSessionDate({ id: 1 }, false), undefined)
 })
