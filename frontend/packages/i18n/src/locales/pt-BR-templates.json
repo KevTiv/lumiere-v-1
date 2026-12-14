@@ -493,6 +493,8 @@
     "lotIdLabel": "Lote nº {{id}}",
     "unverifiedJournalLine": "Não foi possível verificar a linha contábil nº {{id}}.",
     "loadBatchListFailed": "Não foi possível carregar os lotes de criação.",
-    "loadRevisionsFailed": "Não foi possível carregar as revisões do evento."
+    "loadRevisionsFailed": "Não foi possível carregar as revisões do evento.",
+    "currentPage": "Página atual",
+    "summary": "Resumo do lote"
   }
 }
