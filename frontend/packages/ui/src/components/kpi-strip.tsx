@@ -106,8 +106,8 @@ export function KpiStrip({ tiles, loading = false, className }: KpiStripProps) {
           const helpConfig = typeof tile.help === "string" ? { definition: tile.help } : tile.help
           const body = (
             <>
-              <div className="flex items-center gap-1 whitespace-nowrap">
-                <span className="text-xs font-medium text-muted-foreground">{tile.label}</span>
+              <div className="flex w-full min-w-0 items-center gap-1">
+                <span title={tile.label} className="min-w-0 truncate text-xs font-medium text-muted-foreground">{tile.label}</span>
                 {helpConfig ? (
                   <span
                     className="opacity-0 transition-opacity group-hover/kpi:opacity-100 focus-within:opacity-100"
@@ -121,11 +121,11 @@ export function KpiStrip({ tiles, loading = false, className }: KpiStripProps) {
               {loading ? (
                 <Skeleton className="mt-1 h-5 w-16" data-testid={`kpi-tile-${tile.key}-loading`} />
               ) : (
-                <div className="mt-0.5 flex items-baseline gap-2 whitespace-nowrap">
+                <div className="mt-0.5 flex w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 [overflow-wrap:anywhere]">
                   <span
                     className={cn(
                       workspaceStyles.metricValue,
-                      "text-lg leading-6",
+                      "min-w-0 text-lg leading-6",
                       toneValueClass[tile.tone ?? "default"],
                     )}
                     data-testid={`kpi-tile-${tile.key}-value`}

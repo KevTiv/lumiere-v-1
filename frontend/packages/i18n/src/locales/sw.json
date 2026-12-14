@@ -255,7 +255,8 @@
       "lines": "Safu za oda",
       "trial-balance": "Mizania ya majaribio",
       "scheduled-reports": "Ripoti zilizopangwa"
-    }
+    },
+    "basisLabel": "Msingi wa hesabu"
   },
   "commandPalette": {
     "recent": {
@@ -305,7 +306,10 @@
     "closeNavigation": "Funga urambazaji",
     "expandNavigation": "Panua urambazaji",
     "collapseNavigation": "Bana urambazaji",
-    "search": "Tafuta moduli na rekodi"
+    "search": "Tafuta moduli na rekodi",
+    "nextRecord": "Rekodi inayofuata",
+    "previousRecord": "Rekodi iliyotangulia",
+    "recordPager": "Kurasa za rekodi"
   },
   "common": {
     "clearSearch": "Futa utafutaji",
@@ -562,7 +566,9 @@
       },
       "groupBy": "Panga kwa makundi kwa",
       "records": "Rekodi",
-      "showFullValue": "Onyesha thamani kamili"
+      "showFullValue": "Onyesha thamani kamili",
+      "bulkActions": "Vitendo vya pamoja",
+      "clearAll": "Futa zote"
     },
     "retry": "Jaribu tena",
     "recordsDenied": "Huna ruhusa ya kufikia rekodi hizi.",
@@ -677,7 +683,19 @@
       "last30Days": "Siku 30 zilizopita",
       "last90Days": "Siku 90 zilizopita",
       "last180Days": "Siku 180 zilizopita",
-      "yearToDate": "Kuanzia mwanzo wa mwaka hadi leo"
+      "yearToDate": "Kuanzia mwanzo wa mwaka hadi leo",
+      "calendarGroup": "Kalenda",
+      "compare": "Linganisha",
+      "compareHint": "Linganisha na kipindi kilichopita",
+      "compareUnavailable": "Chagua kipindi chenye tarehe za kuanza na kumalizika ili kulinganisha",
+      "emptyPeriodDescription": "Kuna rekodi {{count}} nje ya kipindi cha {{from}} hadi {{through}}.",
+      "emptyPeriodTitle": "Hakuna rekodi katika kipindi hiki",
+      "historicalIndicator": "Unaangalia kipindi kilichopita",
+      "nextWindow": "Kipindi kinachofuata (])",
+      "previousPeriod": "Kipindi kilichopita",
+      "previousWindow": "Kipindi kilichopita ([)",
+      "rollingGroup": "Vipindi vinavyosogea",
+      "showAllTime": "Onyesha vipindi vyote"
     },
     "assistantForm": {
       "title": "Andaa kwa AI",
@@ -688,10 +706,14 @@
       "apply": "Tumia mapendekezo"
     },
     "listToolbar": {
-      "viewSettings": "Mipangilio ya mwonekano"
+      "viewSettings": "Mipangilio ya mwonekano",
+      "scrollLeft": "Sogeza vichujio kushoto",
+      "scrollRight": "Sogeza vichujio kulia"
     },
     "restore": "Rejesha",
-    "previous": "Iliyotangulia"
+    "previous": "Iliyotangulia",
+    "all": "Zote",
+    "related": "Vinavyohusiana"
   },
   "navigation": {
     "overview": "Muhtasari",

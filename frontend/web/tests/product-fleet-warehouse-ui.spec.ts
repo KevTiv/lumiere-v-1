@@ -402,7 +402,7 @@ for (const width of [390, 1440]) {
     await chooseFacet(page, "Status", "Maintenance");
     await expect(table.getByRole("row")).toHaveCount(2);
     await expect(table).toContainText("Musanze supply truck");
-    await page.getByRole("button", { name: /Status/ }).click();
+    await page.getByRole("button", { name: "Status", exact: true }).click();
     await page
       .getByRole("button", { name: "Clear filter", exact: true })
       .click();

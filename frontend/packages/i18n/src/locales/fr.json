@@ -267,7 +267,8 @@
       "lines": "Lignes de commande",
       "trial-balance": "Balance générale",
       "scheduled-reports": "Rapports planifiés"
-    }
+    },
+    "basisLabel": "Base de calcul"
   },
   "commandPalette": {
     "recent": {
@@ -317,7 +318,10 @@
     "closeNavigation": "Fermer la navigation",
     "expandNavigation": "Développer la navigation",
     "collapseNavigation": "Réduire la navigation",
-    "search": "Rechercher des modules et des enregistrements"
+    "search": "Rechercher des modules et des enregistrements",
+    "nextRecord": "Enregistrement suivant",
+    "previousRecord": "Enregistrement précédent",
+    "recordPager": "Pagination des enregistrements"
   },
   "common": {
     "clearSearch": "Effacer la recherche",
@@ -574,7 +578,9 @@
       },
       "groupBy": "Regrouper par",
       "records": "Enregistrements",
-      "showFullValue": "Afficher la valeur complète"
+      "showFullValue": "Afficher la valeur complète",
+      "bulkActions": "Actions groupées",
+      "clearAll": "Tout effacer"
     },
     "retry": "Réessayer",
     "recordsDenied": "Vous n’avez pas accès à ces enregistrements.",
@@ -689,7 +695,19 @@
       "last30Days": "30 derniers jours",
       "last90Days": "90 derniers jours",
       "last180Days": "180 derniers jours",
-      "yearToDate": "Depuis le début de l’année"
+      "yearToDate": "Depuis le début de l’année",
+      "calendarGroup": "Calendrier",
+      "compare": "Comparer",
+      "compareHint": "Comparer avec la période précédente",
+      "compareUnavailable": "Sélectionnez une période avec des dates de début et de fin pour comparer",
+      "emptyPeriodDescription": "{{count}} enregistrements se trouvent en dehors de la période du {{from}} au {{through}}.",
+      "emptyPeriodTitle": "Aucun enregistrement pour cette période",
+      "historicalIndicator": "Affichage d’une période antérieure",
+      "nextWindow": "Période suivante (])",
+      "previousPeriod": "Période précédente",
+      "previousWindow": "Période précédente ([)",
+      "rollingGroup": "Périodes glissantes",
+      "showAllTime": "Afficher toutes les périodes"
     },
     "assistantForm": {
       "title": "Préparer avec l’IA",
@@ -700,10 +718,14 @@
       "apply": "Appliquer les suggestions"
     },
     "listToolbar": {
-      "viewSettings": "Paramètres d’affichage"
+      "viewSettings": "Paramètres d’affichage",
+      "scrollLeft": "Faire défiler les filtres vers la gauche",
+      "scrollRight": "Faire défiler les filtres vers la droite"
     },
     "restore": "Restaurer",
-    "previous": "Précédent"
+    "previous": "Précédent",
+    "all": "Tous",
+    "related": "Éléments liés"
   },
   "navigation": {
     "overview": "Vue d’ensemble",

@@ -340,7 +340,8 @@
     },
     "historySource": "These figures use the module records available to you. Inspect imported source history to see its complete date coverage and review status.",
     "availableHistory": "Available history",
-    "forecastFinitePeriod": "Choose a custom date range or a calendar preset before creating a forecast snapshot."
+    "forecastFinitePeriod": "Choose a custom date range or a calendar preset before creating a forecast snapshot.",
+    "basisLabel": "Calculation basis"
   },
   "workspaceShell": {
     "realtimePaused": "Live updates paused",
@@ -367,7 +368,10 @@
     "closeNavigation": "Close navigation",
     "expandNavigation": "Expand navigation",
     "collapseNavigation": "Collapse navigation",
-    "search": "Search modules and records"
+    "search": "Search modules and records",
+    "nextRecord": "Next record",
+    "previousRecord": "Previous record",
+    "recordPager": "Record pagination"
   },
   "common": {
     "clearSearch": "Clear search",
@@ -624,7 +628,9 @@
       },
       "groupBy": "Group by",
       "showFullValue": "Show full value",
-      "records": "Records"
+      "records": "Records",
+      "bulkActions": "Bulk actions",
+      "clearAll": "Clear all"
     },
     "retry": "Retry",
     "recordsDenied": "You do not have access to these records.",
@@ -739,7 +745,19 @@
       "last30Days": "Last 30 days",
       "last90Days": "Last 90 days",
       "last180Days": "Last 180 days",
-      "yearToDate": "Year to date"
+      "yearToDate": "Year to date",
+      "calendarGroup": "Calendar",
+      "compare": "Compare",
+      "compareHint": "Compare with previous period",
+      "compareUnavailable": "Select a bounded period to compare",
+      "emptyPeriodDescription": "{{count}} records exist outside {{from}} through {{through}}.",
+      "emptyPeriodTitle": "No records in this period",
+      "historicalIndicator": "Viewing a previous period",
+      "nextWindow": "Next period (])",
+      "previousPeriod": "Previous period",
+      "previousWindow": "Previous period ([)",
+      "rollingGroup": "Rolling",
+      "showAllTime": "Show all time"
     },
     "assistantForm": {
       "title": "Prepare with AI",
@@ -750,10 +768,14 @@
       "apply": "Apply suggestions"
     },
     "listToolbar": {
-      "viewSettings": "View settings"
+      "viewSettings": "View settings",
+      "scrollLeft": "Scroll filters left",
+      "scrollRight": "Scroll filters right"
     },
     "restore": "Restore",
-    "previous": "Previous"
+    "previous": "Previous",
+    "all": "All",
+    "related": "Related"
   },
   "navigation": {
     "overview": "Overview",
