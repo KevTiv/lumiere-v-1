@@ -75,9 +75,9 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
   const trend: AreaChartWidget = { id: sectionId("trend"), title: `${label("trend")} · ${unit}`, type: "area-chart", width: "full", useCard: false, data: { xAxisKey: "month", allowDecimals: model.monetary ? undefined : false, series: [{ name: label("measure"), color: "hsl(var(--chart-1))" }], values: (model.period.value?.months ?? []).map((point) => ({ month: point.label, [label("measure")]: point.value })) } }
   const breakdown: BarChartWidget = { id: sectionId("states"), title: label("distribution"), type: "bar-chart", width: "full", useCard: false, data: { categoryKey: "state", layout: "horizontal", allowDecimals: false, series: [{ name: t("moduleInsights.records"), color: "hsl(var(--chart-2))" }], values: (model.counts.value?.states ?? []).map((point) => ({ state: status(point.status), [t("moduleInsights.records")]: point.count })) } }
   const previous = (value: number | null | undefined) => value == null ? null : <p className="text-xs leading-5 text-muted-foreground">{t("moduleInsights.previous")}: {new Intl.NumberFormat().format(value)}</p>
-  const metric = (key: string, state: ModuleDataState, value: number | undefined, hint: ReactNode, monetary = false) => <div key={key} className="min-w-0 space-y-3 p-4 sm:p-5" data-testid={sectionId(key)}>
-    <h3 className="text-xs font-medium leading-5 text-muted-foreground [overflow-wrap:anywhere]">{label(key)}</h3>
-    {state.status === "ready" && value !== undefined ? <><p className={`${workspaceStyles.metricValue} break-words text-xl sm:text-2xl`}>{monetary ? formatValue(value) : new Intl.NumberFormat().format(value)}</p>{hint}</> : <SourceNotice state={state} />}
+  const metric = (key: string, state: ModuleDataState, value: number | undefined, hint: ReactNode, monetary = false) => <div key={key} className="min-w-[200px] flex-1 shrink-0 snap-start space-y-0.5 px-4 py-2.5" data-testid={sectionId(key)}>
+    <h3 className="text-xs font-medium leading-5 text-muted-foreground whitespace-nowrap">{label(key)}</h3>
+    {state.status === "ready" && value !== undefined ? <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"><p className={`${workspaceStyles.metricValue} whitespace-nowrap text-lg leading-6`}>{monetary ? formatValue(value) : new Intl.NumberFormat().format(value)}</p>{hint}</div> : <SourceNotice state={state} />}
   </div>
   const tableHead = (first: string, second: string) => <thead><tr className="border-b"><th scope="col" className="py-3 pr-3 text-left font-medium">{first}</th><th scope="col" className="py-3 text-right font-medium">{second}</th></tr></thead>
   const chart = (widget: AreaChartWidget | BarChartWidget, state: ModuleDataState, hint: string, table: ReactNode, current = false) => <section className={`${workspaceStyles.surface} min-w-0 p-4 sm:p-5`} aria-label={widget.title} data-testid={widget.id}>
@@ -88,7 +88,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
     </> : <><h3 className={`${workspaceStyles.sectionTitle} mb-3`}>{widget.title}</h3><SourceNotice state={state} /></>}
   </section>
   const browseHref = `/${input.module}?tab=${insightDefinitions[input.module].tab}&period=${encodeURIComponent(serializeHistoryPeriod(period))}&periodTimeZone=${encodeURIComponent(model.timeZone)}&filter=${encodeURIComponent(`companyId:${String(input.companyId)}`)}${model.monetary && model.selectedId ? `&filter=${encodeURIComponent(`${input.module === "crm" ? "companyCurrencyId" : "currencyId"}:${model.selectedId}`)}` : ""}`
-  const linkClass = "inline-flex pointer-coarse:min-h-11 items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+  const linkClass = "inline-flex h-8 pointer-coarse:min-h-11 items-center justify-between gap-2 rounded-md border border-ctl-border bg-card px-2.5 text-[13px] font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
   const metricCards = [
     { key: "currentValue", content: metric("currentValue", model.totals.state, model.totals.value?.amount, <p className="text-xs leading-5 text-muted-foreground">{t("moduleInsights.currentHint")}</p>, true) },
     { key: "currentCount", content: metric("currentCount", model.counts.state, model.counts.value?.current, <p className="text-xs leading-5 text-muted-foreground">{t("moduleInsights.currentHint")}</p>) },
@@ -97,7 +97,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
   ]
   const trendContent = chart(trend, model.period.state, label("trendHint"), <>{tableHead(t("common.historyPeriod.label", { defaultValue: "Date range" }), label("measure"))}<tbody>{model.period.value?.months.map((point) => <tr key={point.startMs} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{point.label}</th><td className="py-3 text-right">{formatValue(point.value)}</td></tr>)}</tbody></>)
   const breakdownContent = chart(breakdown, model.counts.state, t("moduleInsights.distributionHint"), <>{tableHead(t("moduleInsights.state"), t("moduleInsights.records"))}<tbody>{model.counts.value?.states.map((point) => <tr key={point.status} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{status(point.status)}</th><td className="py-3 text-right">{point.count}</td></tr>)}</tbody></>, true)
-  const actionsContent = <section aria-labelledby={sectionId("actions")} className="space-y-4"><h2 id={sectionId("actions")} className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("moduleInsights.actions")}</h2><p className="text-xs text-muted-foreground">{t("moduleInsights.queueHint")}</p>
+  const actionsContent = <section aria-labelledby={sectionId("actions")} className="space-y-3"><div className="flex items-center gap-2"><h2 id={sectionId("actions")} className="scroll-mt-24 text-[15px] font-semibold tracking-tight">{t("moduleInsights.actions")}</h2><span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" title={t("moduleInsights.queueHint")}><span className="size-1.5 rounded-full bg-success" aria-hidden="true" />Live</span></div><p className="text-xs text-muted-foreground">{t("moduleInsights.queueHint")}</p>
       {model.queues.value ? <><div className="grid gap-3 @min-[32rem]/insights:grid-cols-2 @min-[48rem]/insights:grid-cols-3">{model.queues.value.map((queue) => <button key={queue.key} type="button" aria-pressed={shownQueue?.key === queue.key} className={`${workspaceStyles.surface} flex min-w-0 items-center justify-between gap-3 p-4 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring ${shownQueue?.key === queue.key ? "ring-1 ring-primary" : ""}`} data-testid={sectionId(`queue-${queue.key}`)} onClick={() => setQueueKey(queue.key)}><span className="min-w-0 text-sm [overflow-wrap:anywhere]">{status(queue.key)}</span><span className="text-xl font-semibold tabular-nums">{queue.records.length}</span></button>)}</div>
         <div className={`${workspaceStyles.surface} space-y-2 p-4`} aria-label={shownQueue ? status(shownQueue.key) : t("moduleInsights.actions")} data-testid={sectionId("queue-records")}><p className="text-xs text-muted-foreground">{t("moduleInsights.firstFive")}</p>{shownQueue?.records.length ? shownQueue.records.slice(0, 5).map((record) => <Link key={record.id} className={`${linkClass} w-full`} href={insightRecordHref(input.module, record.id)}><span className="min-w-0 break-words">{record.name}</span><ArrowUpRight className="size-4 shrink-0" aria-hidden="true" /></Link>) : <p className="py-3 text-sm text-muted-foreground">{t("moduleInsights.queueEmpty")}</p>}</div>
       </> : <SourceNotice state={model.queues.state} />}
@@ -120,22 +120,21 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
     createPageContentSection({ id: sectionId("recent"), title: t("moduleInsights.recent"), content: recentContent }),
   ]
   return <div className="@container/insights min-w-0 space-y-6 [&_button]:pointer-coarse:min-h-11 [&_button]:pointer-coarse:min-w-11" data-testid={`module-insights-${input.module}`}>
-    <section aria-labelledby={sectionId("overview")} className="space-y-4">
-      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-end"><div className="space-y-1"><h2 id={sectionId("overview")} className="flex scroll-mt-24 items-center gap-2 text-lg font-semibold tracking-tight"><ChartNoAxesCombined aria-hidden="true" className="size-5 text-primary" />{label("title")}</h2><p className={workspaceStyles.sectionDescription}>{label("description")}</p></div>
-        <div className={`grid min-w-0 gap-3 ${model.monetary ? "sm:grid-cols-2" : "sm:min-w-56"}`}>{model.monetary && <label className="min-w-0 space-y-1 text-xs font-medium"><span>{t("moduleInsights.currency")}</span><Select
+    <section aria-labelledby={sectionId("overview")} className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0 space-y-0.5"><h2 id={sectionId("overview")} className="flex scroll-mt-24 items-center gap-2 text-[15px] font-semibold tracking-tight"><ChartNoAxesCombined aria-hidden="true" className="size-4 text-primary" />{label("title")}</h2><p className={workspaceStyles.sectionDescription}>{label("description")}</p></div>
+        <div className="flex flex-wrap items-center gap-2">{model.monetary && <Select
           value={model.selectedId || "__none__"}
           onValueChange={(nextValue) => {
             setCurrencyId(nextValue === "__none__" ? undefined : nextValue)
             setQueueKey(undefined)
           }}
         >
-          {" "}
           <SelectTrigger
             aria-label={t("moduleInsights.currency")}
-            className="h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
+            className="h-8 w-auto min-w-[7.5rem] rounded-md border-ctl-border bg-card px-2.5 text-[13px] font-medium"
           >
             <SelectValue />
-          </SelectTrigger>{" "}
+          </SelectTrigger>
           <SelectContent>
             {!model.currency && (
               <SelectItem value={model.selectedId || "__none__"}>
@@ -147,30 +146,35 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
                 {currency.label} (#{currency.id})
               </SelectItem>
             ))}
-          </SelectContent>{" "}
-        </Select></label>}
-          <HistoryPeriodSelect value={period} onChange={setPeriod} timeZone={model.timeZone} label={t("moduleInsights.period")} />
+          </SelectContent>
+        </Select>}
+          <HistoryPeriodSelect value={period} onChange={setPeriod} timeZone={model.timeZone} label={t("moduleInsights.period")} enableShortcuts />
         </div>
       </div>
-      {invalidPeriod && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive"><p>{t("common.historyPeriod.invalidLink", { defaultValue: "This link has an invalid date range. Choose a valid period to inspect records." })}</p><Button type="button" variant="outline" onClick={() => setPeriod("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
-      <p className="text-xs leading-5 text-muted-foreground">{model.bounds.startMs == null || model.bounds.endMs == null
-        ? t("common.historyPeriod.all", { defaultValue: "All history" })
-        : `${date(model.bounds.startMs)} – ${date(model.bounds.endMs - 1)}`}
-        {model.previousBounds?.startMs != null && model.previousBounds.endMs != null && <> · {t("moduleInsights.comparedWith")} {date(model.previousBounds.startMs)} – {date(model.previousBounds.endMs - 1)}</>}
-        {` · ${model.timeZone}`}
-      </p>
-      <p className="text-xs leading-5 text-muted-foreground">{label("basis")}</p>
+      {invalidPeriod && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive"><p>{t("common.historyPeriod.invalidLink", { defaultValue: "This link has an invalid date range. Choose a valid period to inspect records." })}</p><Button type="button" variant="outline" size="sm" onClick={() => setPeriod("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-5 text-muted-foreground">
+        <span>{model.bounds.startMs == null || model.bounds.endMs == null
+          ? t("common.historyPeriod.all", { defaultValue: "All history" })
+          : `${date(model.bounds.startMs)} – ${date(model.bounds.endMs - 1)}`}
+          {model.previousBounds?.startMs != null && model.previousBounds.endMs != null && <> · {t("moduleInsights.comparedWith")} {date(model.previousBounds.startMs)} – {date(model.previousBounds.endMs - 1)}</>}
+          {` · ${model.timeZone}`}
+        </span>
+        <details className="inline-block">
+          <summary className="cursor-pointer list-none font-medium text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground">
+            {t("moduleInsights.basisLabel", { defaultValue: "Calculation basis" })}
+          </summary>
+          <p className="mt-1 max-w-3xl text-xs leading-5 text-muted-foreground">{label("basis")}</p>
+        </details>
+      </div>
     </section>
     <ModulePageComposition moduleId={input.module} pageId="dashboard" title={label("title")} sections={compositionSections}
       historyBounds={invalidPeriod ? null : model.bounds}
       savedWidgetScopeNote={t("pageComposition.savedWidgetScope", { defaultValue: "Saved widgets follow the operating company and date range, with their own model, date field and filters. Currency and queue selections above apply to the built-in insights." })}
     >
-      <div className="space-y-6">
-        <nav aria-label={t("moduleInsights.sections")} className="flex flex-wrap gap-2">{["overview", "insights", "actions"].map((key) => <a className={linkClass} key={key} href={`#${sectionId(key)}`}>{t(`moduleInsights.${key}`)}</a>)}</nav>
-        <div className="space-y-4">
-          <div className={`${workspaceStyles.surface} grid min-w-0 divide-y @min-[34rem]/insights:grid-cols-2 @min-[34rem]/insights:divide-y-0 @min-[64rem]/insights:grid-cols-4 @min-[34rem]/insights:[&>div:nth-child(-n+2)]:border-b @min-[64rem]/insights:[&>div:nth-child(-n+2)]:border-b-0 @min-[34rem]/insights:[&>div:nth-child(even)]:border-s @min-[64rem]/insights:[&>div:nth-child(3)]:border-s`}>
-            {metricCards.map(({ content }) => content)}
-          </div>
+      <div className="space-y-5">
+        <nav aria-label={t("moduleInsights.sections")} className="flex flex-wrap gap-1.5">{["overview", "insights", "actions"].map((key) => <a className="inline-flex h-7 items-center rounded-sm px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" key={key} href={`#${sectionId(key)}`}>{t(`moduleInsights.${key}`)}</a>)}</nav>
+        <div className={`${workspaceStyles.surface} ui-no-scrollbar flex min-w-0 overflow-x-auto snap-x snap-proximity divide-x divide-divider`}>
+          {metricCards.map(({ content }) => content)}
         </div>
         <section aria-labelledby={sectionId("insights")} className="space-y-4">
           <h2 id={sectionId("insights")} className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("moduleInsights.insights")}</h2>

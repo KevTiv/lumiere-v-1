@@ -33,6 +33,15 @@ export interface RecordPageNavigation {
   next?: { href: string; label: string }
 }
 
+export interface RecordPagePager {
+  /** 1-based position of the current record. */
+  current: number
+  total: number
+  onPrev?: () => void
+  onNext?: () => void
+  label?: string
+}
+
 export interface RecordPageTab {
   id: string
   label: string
@@ -53,7 +62,10 @@ export interface RecordPageProps {
   smartButtons?: ReactNode
   /** Task guidance that remains visible when switching record views. */
   guidance?: ReactNode
+  /** Optional 1/3 right rail (details, AI suggestions, related links) alongside the 2/3 tabbed work area. */
+  rail?: ReactNode
   navigation?: RecordPageNavigation
+  pager?: RecordPagePager
   tabs: ReadonlyArray<RecordPageTab>
   activeTab: string
   onTabChange: (tabId: string) => void
@@ -76,7 +88,9 @@ export function RecordPage({
   actions,
   smartButtons,
   guidance,
+  rail,
   navigation,
+  pager,
   tabs,
   activeTab,
   onTabChange,
@@ -111,12 +125,49 @@ export function RecordPage({
 
         {navigation && navigation.total > 1 ? (
           <div className="flex items-center gap-1" data-testid={`${testIdPrefix}-navigation`}>
-            <span className="mr-1 text-sm text-muted-foreground">
+            <span className="mr-1 text-sm tabular-nums text-muted-foreground">
               {navigation.position} / {navigation.total}
             </span>
             <NavButton direction="previous" target={navigation.previous} testIdPrefix={testIdPrefix} />
             <NavButton direction="next" target={navigation.next} testIdPrefix={testIdPrefix} />
           </div>
+        ) : pager && pager.total > 0 ? (
+          <nav
+            aria-label={pager.label ?? t("workspaceShell.recordPager", { defaultValue: "Record pagination" })}
+            className="inline-flex items-center gap-1"
+            data-testid={`${testIdPrefix}-pager`}
+          >
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-xs"
+              className="h-7 w-7"
+              onClick={pager.onPrev}
+              disabled={!pager.onPrev || pager.current <= 1}
+              aria-label={t("workspaceShell.previousRecord", { defaultValue: "Previous record" })}
+              data-testid={`${testIdPrefix}-pager-prev`}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </Button>
+            <span
+              className="px-1.5 text-xs tabular-nums text-muted-foreground"
+              data-testid={`${testIdPrefix}-pager-status`}
+            >
+              {pager.current} of {pager.total}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-xs"
+              className="h-7 w-7"
+              onClick={pager.onNext}
+              disabled={!pager.onNext || pager.current >= pager.total}
+              aria-label={t("workspaceShell.nextRecord", { defaultValue: "Next record" })}
+              data-testid={`${testIdPrefix}-pager-next`}
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+          </nav>
         ) : null}
       </div>
 
@@ -143,26 +194,54 @@ export function RecordPage({
 
       {guidance}
 
-      <Tabs value={activeTab} onValueChange={(tabId) => onTabChange(String(tabId))} className="flex min-w-0 flex-col">
-        <div className="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
-          <ContextTabsList aria-label="Record views">
-            {tabs.map((tab) => (
-              <ContextTabsTrigger
-                key={tab.id}
-                value={tab.id}
-                data-testid={`${testIdPrefix}-tab-${tab.id}`}
-              >
-                {tab.label}
-              </ContextTabsTrigger>
-            ))}
-          </ContextTabsList>
+      {rail ? (
+        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-3">
+          <div className="min-w-0 lg:col-span-2">
+            <Tabs value={activeTab} onValueChange={(tabId) => onTabChange(String(tabId))} className="flex min-w-0 flex-col">
+              <div className="-mx-1 overflow-x-auto px-1 pb-1 ui-no-scrollbar">
+                <ContextTabsList aria-label="Record views">
+                  {tabs.map((tab) => (
+                    <ContextTabsTrigger
+                      key={tab.id}
+                      value={tab.id}
+                      data-testid={`${testIdPrefix}-tab-${tab.id}`}
+                    >
+                      {tab.label}
+                    </ContextTabsTrigger>
+                  ))}
+                </ContextTabsList>
+              </div>
+              {tabs.map((tab) => (
+                <TabsContent key={tab.id} value={tab.id} className="mt-4">
+                  {tab.content}
+                </TabsContent>
+              ))}
+            </Tabs>
+          </div>
+          <aside className="min-w-0 space-y-4">{rail}</aside>
         </div>
-        {tabs.map((tab) => (
-          <TabsContent key={tab.id} value={tab.id} className="mt-6">
-            {tab.content}
-          </TabsContent>
-        ))}
-      </Tabs>
+      ) : (
+        <Tabs value={activeTab} onValueChange={(tabId) => onTabChange(String(tabId))} className="flex min-w-0 flex-col">
+          <div className="-mx-1 overflow-x-auto px-1 pb-1 ui-no-scrollbar">
+            <ContextTabsList aria-label="Record views">
+              {tabs.map((tab) => (
+                <ContextTabsTrigger
+                  key={tab.id}
+                  value={tab.id}
+                  data-testid={`${testIdPrefix}-tab-${tab.id}`}
+                >
+                  {tab.label}
+                </ContextTabsTrigger>
+              ))}
+            </ContextTabsList>
+          </div>
+          {tabs.map((tab) => (
+            <TabsContent key={tab.id} value={tab.id} className="mt-5">
+              {tab.content}
+            </TabsContent>
+          ))}
+        </Tabs>
+      )}
     </div>
   )
 }
@@ -180,7 +259,7 @@ function NavButton({
   const label = direction === "previous" ? "Previous record" : "Next record"
   if (!target) {
     return (
-      <Button variant="outline" size="icon" disabled aria-label={label} data-testid={`${testIdPrefix}-${direction}`}>
+      <Button variant="outline" size="icon-sm" disabled aria-label={label} data-testid={`${testIdPrefix}-${direction}`}>
         <Icon className="h-4 w-4" />
       </Button>
     )
@@ -188,7 +267,7 @@ function NavButton({
   return (
     <Button
       variant="outline"
-      size="icon"
+      size="icon-sm"
       aria-label={`${label}: ${target.label}`}
       title={target.label}
       data-testid={`${testIdPrefix}-${direction}`}

@@ -265,7 +265,7 @@ export function ListPivotSwitch({
     storeSurfaceMode(storageId, mode, key)
   }
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <EntityViewToggle
         mode={mode}
         onChange={change}
@@ -397,97 +397,93 @@ export function EntityView({
             rowFilterValue(row, filter.key).toLowerCase() === chosen.toLowerCase()
           )
         })
+      if (surfaceMode === "table") {
+        return (
+          <EntityTable
+            config={tableConfig}
+            densityKey={config.id}
+            data={data}
+            aiFocusRowKey={aiFocusRowKey}
+            onRowClick={onRowClick}
+            isLoading={isLoading}
+            initialFilters={initialFilters}
+            onInitialFilterClear={onInitialFilterClear}
+            externalFilter={externalFilter}
+          />
+        )
+      }
+      if (surfaceMode === "pivot" && pivotConfig) {
+        return (
+          <EntityPivotView
+            rows={data}
+            table={tableConfig}
+            pivot={pivotConfig}
+            initialColumnKey={pivotColumnKey}
+            onColumnKeyChange={changePivotColumn}
+          />
+        )
+      }
+      if (!effectiveBoardColumns.length) {
+        return (
+          <p className="text-sm text-muted-foreground">
+            Board view requires column definitions.
+          </p>
+        )
+      }
       return (
-        <div className="space-y-3">
-          {hybrid.viewToggleLabels ? (
-            <EntityViewToggle
-              mode={surfaceMode}
-              onChange={changeSurfaceMode}
-              labels={hybrid.viewToggleLabels}
-              showPivot={pivotConfig !== undefined}
-            />
+        <div className="space-y-2">
+          {!onBoardMove && (searchKeys.length > 0 || boardFilterDefs.length > 0) ? (
+            <ListToolbar>
+              <ListToolbarFields
+                search={searchKeys.length > 0 && (
+                  <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
+                    <Input
+                      type="search"
+                      value={boardSearch}
+                      onChange={(event) => setBoardSearch(event.target.value)}
+                      placeholder={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder}
+                      aria-label={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder ?? "Search"}
+                      className="min-w-0 w-full"
+                      data-testid="entity-board-search"
+                    />
+                  </ListToolbarField>
+                )}
+              >
+                {boardFilterDefs.map((filter) => (
+                  <ListToolbarField key={filter.key} label={filter.label}>
+                  <Select value={boardFilters[filter.key] ?? ALL_FILTER_VALUE} onValueChange={(value) => setBoardFilters((prev) => ({ ...prev, [filter.key]: value }))}>
+                    <SelectTrigger
+                      aria-label={filter.label}
+                      data-testid={`entity-board-filter-${filter.key}`}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={ALL_FILTER_VALUE}>{filter.label}</SelectItem>
+                      {filter.options!.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  </ListToolbarField>
+                ))}
+              </ListToolbarFields>
+              <ListToolbarActions><Button
+                variant="ghost"
+                size="sm"
+                disabled={!boardSearch.trim() && !Object.values(boardFilters).some((value) => value && value !== ALL_FILTER_VALUE)}
+                onClick={() => { setBoardSearch(""); setBoardFilters({}) }}
+              >{t("common.entityView.noResults.clear", { defaultValue: "Clear filters" })}</Button></ListToolbarActions>
+            </ListToolbar>
           ) : null}
-
-          {surfaceMode === "table" ? (
-            <EntityTable
-              config={tableConfig}
-              densityKey={config.id}
-              data={data}
-              aiFocusRowKey={aiFocusRowKey}
-              onRowClick={onRowClick}
-              isLoading={isLoading}
-              initialFilters={initialFilters}
-              onInitialFilterClear={onInitialFilterClear}
-              externalFilter={externalFilter}
-            />
-          ) : surfaceMode === "pivot" && pivotConfig ? (
-            <EntityPivotView
-              rows={data}
-              table={tableConfig}
-              pivot={pivotConfig}
-              initialColumnKey={pivotColumnKey}
-              onColumnKeyChange={changePivotColumn}
-            />
-          ) : effectiveBoardColumns.length ? (
-            <div className="space-y-3">
-              {!onBoardMove && (searchKeys.length > 0 || boardFilterDefs.length > 0) ? (
-                <ListToolbar>
-                  <ListToolbarFields
-                    search={searchKeys.length > 0 && (
-                      <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
-                        <Input
-                          type="search"
-                          value={boardSearch}
-                          onChange={(event) => setBoardSearch(event.target.value)}
-                          placeholder={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder}
-                          aria-label={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder ?? "Search"}
-                          className="min-w-0 w-full"
-                          data-testid="entity-board-search"
-                        />
-                      </ListToolbarField>
-                    )}
-                  >
-                    {boardFilterDefs.map((filter) => (
-                      <ListToolbarField key={filter.key} label={filter.label}>
-                      <Select value={boardFilters[filter.key] ?? ALL_FILTER_VALUE} onValueChange={(value) => setBoardFilters((prev) => ({ ...prev, [filter.key]: value }))}>
-                        <SelectTrigger
-                          aria-label={filter.label}
-                          data-testid={`entity-board-filter-${filter.key}`}
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={ALL_FILTER_VALUE}>{filter.label}</SelectItem>
-                          {filter.options!.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      </ListToolbarField>
-                    ))}
-                  </ListToolbarFields>
-                  <ListToolbarActions><Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={!boardSearch.trim() && !Object.values(boardFilters).some((value) => value && value !== ALL_FILTER_VALUE)}
-                    onClick={() => { setBoardSearch(""); setBoardFilters({}) }}
-                  >{t("common.entityView.noResults.clear", { defaultValue: "Clear filters" })}</Button></ListToolbarActions>
-                </ListToolbar>
-              ) : null}
-              <EntityBoardView
-                config={boardConfig}
-                data={data}
-                columns={effectiveBoardColumns}
-                onMove={onBoardMove}
-                filterItem={onBoardMove ? boardFilterItem : boardRowFilter}
-                onCardClick={onRowClick}
-              />
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Board view requires column definitions.
-            </p>
-          )}
+          <EntityBoardView
+            config={boardConfig}
+            data={data}
+            columns={effectiveBoardColumns}
+            onMove={onBoardMove}
+            filterItem={onBoardMove ? boardFilterItem : boardRowFilter}
+            onCardClick={onRowClick}
+          />
         </div>
       )
     }
@@ -511,17 +507,34 @@ export function EntityView({
     return null
   })()
 
+  const viewToggle = hybrid?.viewToggleLabels ? (
+    <EntityViewToggle
+      mode={surfaceMode}
+      onChange={changeSurfaceMode}
+      labels={hybrid.viewToggleLabels}
+      showPivot={pivotConfig !== undefined}
+    />
+  ) : null
+
+  const headerControls =
+    viewToggle || headerAction ? (
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {viewToggle}
+        {headerAction}
+      </div>
+    ) : null
+
   if (!useCard) {
     return (
-      <div className={cn("space-y-4", className)}>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0 space-y-1">
+      <div className={cn("space-y-3", className)}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 space-y-0.5">
             <h2 className="text-lg font-semibold tracking-tight text-foreground">{config.title}</h2>
             {config.description ? (
               <p className="text-sm text-muted-foreground">{config.description}</p>
             ) : null}
           </div>
-          {headerAction ? <div className="flex shrink-0 items-center gap-2">{headerAction}</div> : null}
+          {headerControls}
         </div>
         {content}
       </div>
@@ -530,12 +543,12 @@ export function EntityView({
 
   return (
     <Card className={cn("bg-card border-border/50", className)}>
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1.5">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
+        <div className="min-w-0 space-y-1">
           <CardTitle>{config.title}</CardTitle>
           {config.description ? <CardDescription>{config.description}</CardDescription> : null}
         </div>
-        {headerAction ? <div className="flex shrink-0 items-center gap-2">{headerAction}</div> : null}
+        {headerControls}
       </CardHeader>
       <CardContent>{content}</CardContent>
     </Card>

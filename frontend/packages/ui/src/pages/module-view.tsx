@@ -40,8 +40,8 @@ import { KpiStrip } from "../components/kpi-strip"
 import { filterRowsByKpi, activeKpiTile, toggleKpiKey, type KpiTileDef } from "../lib/kpi-tiles"
 import { WorkspaceNav } from "./workspace-nav"
 import { moduleTabHref, moduleWorkspaceNavigation } from "../lib/workspace-navigation"
-import { HistoryPeriodSelect } from "../components/history-period-select"
-import { parseHistoryPeriod, resolveHistoryPeriod, serializeHistoryPeriod } from "@lumiere/erp-shared/history-period"
+import { HistoryPeriodSelect, stepHistoryWindow } from "../components/history-period-select"
+import { parseHistoryPeriod, resolveHistoryPeriod, serializeHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { configuredModuleHistoryField, filterModuleHistoryRows, removeModuleHistoryFilter, resolveModuleHistoryFilter } from "../lib/module-history-filter"
 import { useAssistantNativeForms, type AssistantNativeFormStatus } from "../components/assistant-native-form-provider"
 import { cn } from "../lib/utils"
@@ -209,16 +209,63 @@ export function ModuleView({
     : activeEntityView?.mode === "table-or-board" ? activeEntityView.table.columns : []
   const historyField = configuredModuleHistoryField(config.id, activeTab, historyColumns)
   const historyFieldKey = historyField?.dateField
+  const [sessionHistoryPeriod, setSessionHistoryPeriod] = useState<string | null>(null)
+  useEffect(() => {
+    if (!historyFieldKey || rawHistoryPeriod != null) {
+      setSessionHistoryPeriod(null)
+      return
+    }
+    try {
+      const stored = window.sessionStorage.getItem("lumiere:workspace-period")
+      if (stored && stored !== "all" && parseHistoryPeriod(stored)) {
+        setSessionHistoryPeriod(stored)
+        return
+      }
+    } catch {
+      /* Session storage may be unavailable. */
+    }
+    setSessionHistoryPeriod(null)
+  }, [historyFieldKey, rawHistoryPeriod])
+  const effectiveRawHistoryPeriod = rawHistoryPeriod ?? sessionHistoryPeriod
   const historyFilter = useMemo(
-    () => resolveModuleHistoryFilter(config.id, activeTab, rawHistoryPeriod, { timeZone: periodTimeZone, field: historyFieldKey ? { tabId: activeTab, dateField: historyFieldKey } : null }),
-    [config.id, activeTab, rawHistoryPeriod, periodTimeZone, historyFieldKey],
+    () => resolveModuleHistoryFilter(config.id, activeTab, effectiveRawHistoryPeriod, { timeZone: periodTimeZone, field: historyFieldKey ? { tabId: activeTab, dateField: historyFieldKey } : null }),
+    [config.id, activeTab, effectiveRawHistoryPeriod, periodTimeZone, historyFieldKey],
   )
   const activeRows = data[activeTab]
   const historyRows = useMemo(() => filterModuleHistoryRows(activeRows ?? [], historyFilter), [activeRows, historyFilter])
+  const isEmptyPeriod =
+    historyFilter.status === "active" &&
+    historyFilter.period !== "all" &&
+    (activeRows?.length ?? 0) > 0 &&
+    historyRows.length === 0
+  const previousHistoryWindow = useMemo(
+    () =>
+      isEmptyPeriod && historyFilter.status === "active"
+        ? stepHistoryWindow(historyFilter.period, -1, historyFilter.timeZone)
+        : null,
+    [historyFilter, isEmptyPeriod],
+  )
   const entityRows = (tabId: string) => tabId === activeTab ? historyRows : data[tabId] ?? []
+  const updateHistoryPeriod = (period: HistoryPeriod) => {
+    const serialized = serializeHistoryPeriod(period)
+    try {
+      window.sessionStorage.setItem("lumiere:workspace-period", serialized)
+    } catch { /* Session storage may be unavailable. */ }
+    setSessionHistoryPeriod(period === "all" ? null : serialized)
+    const params = new URLSearchParams(searchParams?.toString())
+    params.set("period", serialized)
+    params.set("periodTimeZone", historyTimeZone ?? periodTimeZone ?? "UTC")
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+  }
   const clearHistoryFilter = () => {
-    const query = removeModuleHistoryFilter(searchParams?.toString() ?? "")
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+    setSessionHistoryPeriod(null)
+    try {
+      window.sessionStorage.removeItem("lumiere:workspace-period")
+    } catch { /* Session storage may be unavailable. */ }
+    if (rawHistoryPeriod != null || searchParams?.has("periodTimeZone")) {
+      const query = removeModuleHistoryFilter(searchParams?.toString() ?? "")
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+    }
   }
   const navigationAreas = config.tabNavigation === "areas"
     ? buildModuleNavigationAreas(config.tabs, config.tabGroups, t("common.moduleNavigation.overview", { defaultValue: "Overview" })) : []
@@ -327,7 +374,7 @@ export function ModuleView({
   useEffect(() => { onOpenFormChange?.(openForm) }, [openForm, onOpenFormChange])
   const [kpiSelection, setKpiSelection] = useState<Record<string, string | null>>({})
   const [selectedRecord, setSelectedRecord] = useState<Record<string, unknown> | null>(null)
-  useEffect(() => { setSelectedRecord(null) }, [rawHistoryPeriod, periodTimeZone])
+  useEffect(() => { setSelectedRecord(null) }, [effectiveRawHistoryPeriod, periodTimeZone])
   const dashboardGridRef = useRef<HTMLDivElement>(null)
 
   const handleDashboardExport = useCallback(async () => {
@@ -466,7 +513,7 @@ export function ModuleView({
           (activeTabConfig?.type === "dashboard" || activeTabConfig == null ? config.description : undefined)
         }
         primaryAction={showHeaderCreate ? (
-          <Button onClick={() => openCreateForm(activeTab)} data-testid={`module-create-${config.id}-${activeTab}`}>
+          <Button size="sm" onClick={() => openCreateForm(activeTab)} data-testid={`module-create-${config.id}-${activeTab}`}>
             <Plus className="h-4 w-4" />
             {activeTabConfig.createLabel ?? "New"}
           </Button>
@@ -623,16 +670,12 @@ export function ModuleView({
                         />
                       ) : null}
                       {activeTab === tab.id && historyField && (
-                        <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-2.5">
                           <HistoryPeriodSelect
                             value={historyFilter.status === "active" ? historyFilter.period : "all"}
-                            timeZone={historyFilter.status === "active" ? historyFilter.timeZone : "UTC"}
-                            onChange={(period) => {
-                              const params = new URLSearchParams(searchParams?.toString())
-                              params.set("period", serializeHistoryPeriod(period))
-                              params.set("periodTimeZone", historyTimeZone ?? "UTC")
-                              router.replace(`${pathname}?${params.toString()}`, { scroll: false })
-                            }}
+                            timeZone={historyFilter.status === "active" ? historyFilter.timeZone : periodTimeZone}
+                            enableShortcuts
+                            onChange={updateHistoryPeriod}
                           />
                           <span className="text-xs text-muted-foreground">{historyColumns.find((column) => column.key === historyField.dateField)?.label ?? historyField.dateField}</span>
                         </div>
@@ -660,6 +703,49 @@ export function ModuleView({
                           </Button>
                         </div>
                       )}
+                      {activeTab === tab.id && isEmptyPeriod && historyFilter.status === "active" && (
+                        <div
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3"
+                          role="status"
+                          data-testid="module-history-empty-period"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="text-sm font-medium text-foreground">
+                              {t("common.historyPeriod.emptyPeriodTitle", { defaultValue: "No records in this period" })}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {t("common.historyPeriod.emptyPeriodDescription", {
+                                defaultValue: "{{count}} records exist outside {{from}} through {{through}}.",
+                                count: activeRows?.length ?? 0,
+                                from: historyFilter.dates.from,
+                                through: historyFilter.dates.through,
+                              })}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {previousHistoryWindow && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => updateHistoryPeriod(previousHistoryWindow)}
+                                data-testid="module-history-prev-period"
+                              >
+                                {t("common.historyPeriod.previousPeriod", { defaultValue: "Previous period" })}
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => updateHistoryPeriod("all")}
+                              data-testid="module-history-show-all"
+                            >
+                              {t("common.historyPeriod.showAllTime", { defaultValue: "Show all time" })}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                       <EntityView
                         useCard={false}
                         config={
@@ -676,10 +762,20 @@ export function ModuleView({
                             : tab.entityConfig
                         }
                         externalFilter={
-                          kpiStrips?.[tab.id]
+                          kpiStrips?.[tab.id] || (activeTab === tab.id && isEmptyPeriod)
                             ? {
-                                active: activeKpiTile(kpiStrips[tab.id]!.tiles, kpiSelection[tab.id] ?? null) != null,
-                                onClear: () => setKpiSelection((prev) => ({ ...prev, [tab.id]: null })),
+                                active:
+                                  (kpiStrips?.[tab.id]
+                                    ? activeKpiTile(kpiStrips[tab.id]!.tiles, kpiSelection[tab.id] ?? null) != null
+                                    : false) || (activeTab === tab.id && isEmptyPeriod),
+                                onClear: () => {
+                                  if (kpiStrips?.[tab.id]) {
+                                    setKpiSelection((prev) => ({ ...prev, [tab.id]: null }))
+                                  }
+                                  if (activeTab === tab.id && isEmptyPeriod) {
+                                    clearHistoryFilter()
+                                  }
+                                },
                               }
                             : undefined
                         }
