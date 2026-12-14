@@ -183,7 +183,8 @@ jobs:
         run: cargo check --locked -p api-server -p ai-gateway -p lumiere-codegen -p stdb-auth
 
       - name: Offline category authorization, grants and feed replay
-        run: python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib offline::
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib offline::
 
       - name: Query authorization and field projection tests
         run: cargo test --locked -p stdb-auth --lib
