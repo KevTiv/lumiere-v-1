@@ -555,7 +555,14 @@ function AIChatConversation({
         message => message.dataset.chatMessageId === id,
       )
       : null
+    if (!id && lastAnchor.current) {
+      lastAnchor.current = null
+      atBottom.current = true
+    }
     if (anchor && lastAnchor.current !== id) {
+      // A linked message can load before the transcript. Position it once the page has settled.
+      if (history?.loading) return
+      atBottom.current = false
       lastAnchor.current = id ?? null
       anchor.scrollIntoView({ block: "center" })
       anchor.focus({ preventScroll: true })
@@ -566,7 +573,7 @@ function AIChatConversation({
     } else {
       if (atBottom.current) viewport.scrollTop = viewport.scrollHeight
     }
-  }, [open, historyOpen, history?.anchorMessageId, initialMessages, localMessages, turnProjection])
+  }, [open, historyOpen, history?.anchorMessageId, history?.loading, initialMessages, localMessages, turnProjection])
 
   const loadOlder = async () => {
     const viewport = scrollRef.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')
