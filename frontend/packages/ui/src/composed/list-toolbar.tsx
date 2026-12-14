@@ -1,7 +1,7 @@
 "use client"
 
-import { Children, type ComponentProps, type ReactNode } from "react"
-import { SlidersHorizontal } from "lucide-react"
+import { Children, useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react"
+import { ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../components/collapsible"
@@ -16,12 +16,95 @@ import { workspaceStyles } from "../lib/workspace-styles"
 export function ListToolbar({ className, ...props }: Omit<ComponentProps<typeof Collapsible>, "className"> & { className?: string }) {
   return (
     <Collapsible
+      data-slot="list-toolbar"
       className={cn(
-        "@container/list-toolbar flex min-w-0 flex-col gap-2 [&_button:not([data-slot=status-segment]):not([data-slot=filter-chip])]:h-8 [&_input]:h-8 [&_[data-slot=select-trigger]]:h-8 pointer-coarse:[&_button:not([data-slot=filter-chip])]:min-h-11 pointer-coarse:[&_input]:min-h-11 pointer-coarse:[&_[data-slot=select-trigger]]:min-h-11",
+        "@container/list-toolbar flex min-w-0 flex-col gap-2 [&_button:not([data-slot=status-segment]):not([data-slot=filter-chip]):not([data-slot=toolbar-scroll-chevron])]:h-8 [&_input]:h-8 [&_[data-slot=select-trigger]]:h-8 pointer-coarse:[&_button:not([data-slot=filter-chip]):not([data-slot=toolbar-scroll-chevron])]:min-h-11 pointer-coarse:[&_input]:min-h-11 pointer-coarse:[&_[data-slot=select-trigger]]:min-h-11",
         className,
       )}
       {...props}
     />
+  )
+}
+
+/**
+ * Horizontally scrollable strip (used for leading status segments) that displays
+ * edge gradient fades and left/right scroll chevrons only when content overflows.
+ */
+export function ListToolbarScrollStrip({ children, className }: { children: ReactNode; className?: string }) {
+  const { t } = useTranslation()
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const [overflow, setOverflow] = useState({ left: false, right: false })
+
+  const updateOverflow = useCallback(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const left = el.scrollLeft > 2
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
+    setOverflow((prev) => (prev.left === left && prev.right === right ? prev : { left, right }))
+  }, [])
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    updateOverflow()
+    el.addEventListener("scroll", updateOverflow, { passive: true })
+    if (typeof ResizeObserver === "undefined") {
+      return () => el.removeEventListener("scroll", updateOverflow)
+    }
+    const observer = new ResizeObserver(updateOverflow)
+    observer.observe(el)
+    if (el.firstElementChild) observer.observe(el.firstElementChild)
+    return () => {
+      el.removeEventListener("scroll", updateOverflow)
+      observer.disconnect()
+    }
+  }, [updateOverflow, children])
+
+  const scrollByAmount = (delta: number) => {
+    scrollRef.current?.scrollBy({ left: delta, behavior: "smooth" })
+  }
+
+  return (
+    <div
+      data-slot="list-toolbar-leading"
+      data-overflow-left={overflow.left || undefined}
+      data-overflow-right={overflow.right || undefined}
+      className={cn("relative min-w-0 max-w-full shrink", className)}
+    >
+      <div ref={scrollRef} className="overflow-x-auto ui-no-scrollbar">
+        {children}
+      </div>
+      {overflow.left ? (
+        <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center bg-gradient-to-r from-background via-background/85 to-transparent pr-3">
+          <button
+            type="button"
+            tabIndex={-1}
+            data-slot="toolbar-scroll-chevron"
+            data-testid="list-toolbar-scroll-left"
+            aria-label={t("common.listToolbar.scrollLeft", { defaultValue: "Scroll filters left" })}
+            onClick={() => scrollByAmount(-140)}
+            className="pointer-events-auto inline-flex size-6 items-center justify-center rounded-sm border border-border bg-card/95 text-muted-foreground shadow-xs transition-colors hover:text-foreground"
+          >
+            <ChevronLeft className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+      {overflow.right ? (
+        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center bg-gradient-to-l from-background via-background/85 to-transparent pl-3">
+          <button
+            type="button"
+            tabIndex={-1}
+            data-slot="toolbar-scroll-chevron"
+            data-testid="list-toolbar-scroll-right"
+            aria-label={t("common.listToolbar.scrollRight", { defaultValue: "Scroll filters right" })}
+            onClick={() => scrollByAmount(140)}
+            className="pointer-events-auto inline-flex size-6 items-center justify-center rounded-sm border border-border bg-card/95 text-muted-foreground shadow-xs transition-colors hover:text-foreground"
+          >
+            <ChevronRight className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+    </div>
   )
 }
 
@@ -45,18 +128,20 @@ export function ListToolbarFields({
         data-slot="list-toolbar-fields"
         className="flex min-w-0 flex-wrap items-center gap-2 @min-[40rem]/list-fields:flex-nowrap"
       >
-        {leading ? (
-          <div data-slot="list-toolbar-leading" className="min-w-0 max-w-full shrink overflow-x-auto ui-no-scrollbar">
-            {leading}
-          </div>
-        ) : null}
+        {leading ? <ListToolbarScrollStrip>{leading}</ListToolbarScrollStrip> : null}
         {search ? (
-          <div data-slot="list-toolbar-search" className="min-w-[11rem] flex-1 basis-48 @min-[40rem]/list-fields:max-w-xs">
+          <div
+            data-slot="list-toolbar-search"
+            className="min-w-[11rem] flex-1 basis-48 @min-[40rem]/list-fields:min-w-[9rem] @min-[40rem]/list-fields:max-w-[14rem] @min-[54rem]/list-fields:max-w-xs"
+          >
             {search}
           </div>
         ) : null}
         {filterCount > 0 ? (
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 @min-[40rem]/list-fields:flex-nowrap @min-[40rem]/list-fields:overflow-x-auto ui-no-scrollbar">
+          <div
+            data-slot="list-toolbar-filters"
+            className="flex min-w-0 flex-1 flex-wrap items-center gap-2 @min-[40rem]/list-fields:flex-nowrap @min-[40rem]/list-fields:overflow-x-auto ui-no-scrollbar"
+          >
             {children}
           </div>
         ) : null}

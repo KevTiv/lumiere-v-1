@@ -63,7 +63,7 @@ function CardAction({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-action"
       className={cn(
-        "min-w-0 max-w-full [overflow-wrap:anywhere] col-start-2 row-span-2 row-start-1 self-start justify-self-end @max-[20rem]/card-header:col-start-1 @max-[20rem]/card-header:row-span-1 @max-[20rem]/card-header:row-start-auto @max-[20rem]/card-header:justify-self-start [&>button]:h-auto [&>button]:max-w-full [&>button]:whitespace-normal [&>a]:max-w-full [&>a]:whitespace-normal",
+        "min-w-0 max-w-full [overflow-wrap:anywhere] col-start-2 row-span-2 row-start-1 self-start justify-self-end @max-[20rem]/card-header:col-start-1 @max-[20rem]/card-header:row-span-1 @max-[20rem]/card-header:row-start-auto @max-[20rem]/card-header:justify-self-start [&>button]:max-w-full [&>button]:whitespace-normal [&>a]:max-w-full [&>a]:whitespace-normal",
         className
       )}
       {...props}

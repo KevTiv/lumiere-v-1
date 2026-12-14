@@ -235,9 +235,9 @@ export function FormModal({
                 : <p role="alert" className="text-destructive">{initialState.message}</p>}
             </DialogBody>
             {initialState.status === "error" ? (
-              <DialogFooter className="mx-0 mb-0">
-                <Button type="button" variant="outline" onClick={handleCancel}>{t("common.close")}</Button>
-                {initialState.onRetry ? <Button type="button" variant="outline" onClick={initialState.onRetry}>{t("common.retry")}</Button> : null}
+              <DialogFooter className="sticky bottom-0 z-10 mx-0 mb-0 justify-end border-t border-divider bg-background/95 px-6 py-3 backdrop-blur-sm">
+                <Button type="button" variant="outline" size="sm" onClick={handleCancel}>{t("common.close")}</Button>
+                {initialState.onRetry ? <Button type="button" variant="outline" size="sm" onClick={initialState.onRetry}>{t("common.retry")}</Button> : null}
               </DialogFooter>
             ) : null}
           </>

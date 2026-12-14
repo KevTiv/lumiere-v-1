@@ -9,6 +9,7 @@ import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-
 import { DashboardHeader, RecordPage } from "@lumiere/ui"
 import { useAssistantNativeForms } from "@lumiere/ui/components/assistant-native-form-provider"
 import { Button } from "@lumiere/ui/components/button"
+import { KpiStrip, type KpiStripTile } from "@lumiere/ui/components/kpi-strip"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
 import {
   Table,
@@ -103,7 +104,7 @@ function FarmLoading() {
 function FarmNotice({ message, retry }: { message: string; retry?: () => void }) {
   const { t } = useTranslation()
   return (
-    <div role="status" className="space-y-3 rounded-lg border border-border bg-card p-4 text-sm">
+    <div role="status" className={`${workspaceStyles.surface} space-y-3 p-4 text-sm text-muted-foreground`}>
       <p>{message}</p>
       {retry && (
         <Button size="sm" variant="outline" onClick={retry}>
@@ -119,11 +120,12 @@ function ImportLink({ companyId }: { companyId: string }) {
   return (
     <Button
       type="button"
+      size="sm"
       variant="outline"
       render={<Link href={farmImportHref(companyId)} />}
       nativeButton={false}
     >
-      <Upload className="size-4" /> {t("farmBatches.importCSVOrExcel")}
+      <Upload className="size-4" aria-hidden="true" /> {t("farmBatches.importCSVOrExcel")}
     </Button>
   )
 }
@@ -192,6 +194,37 @@ function FarmList({
     if (openFromUrl) router.replace(listHref, { scroll: false })
   }
 
+  const rows = query.data?.data ?? []
+  const isPaginated = Boolean(beforeId || query.data?.nextBeforeId)
+  const listKpis: KpiStripTile[] = [
+    {
+      key: "batches",
+      label: t("farmBatches.farmBatches"),
+      value: rows.length.toLocaleString(locale),
+      hint: isPaginated ? t("farmBatches.currentPage", { defaultValue: "Current page" }) : undefined,
+      active: false,
+    },
+    {
+      key: "live-headcount",
+      label: t("farmBatches.liveHeadcount"),
+      value: rows.reduce((sum, batch) => sum + batch.liveHeadcount, 0).toLocaleString(locale),
+      tone: "info",
+      active: false,
+    },
+    {
+      key: "species",
+      label: t("farmBatches.species"),
+      value: new Set(rows.map((batch) => batch.species).filter(Boolean)).size.toLocaleString(locale),
+      active: false,
+    },
+    {
+      key: "locations",
+      label: t("farmBatches.farmOrHouse"),
+      value: new Set(rows.map((batch) => batch.location).filter(Boolean)).size.toLocaleString(locale),
+      active: false,
+    },
+  ]
+
   return (
     <section className="min-w-0 space-y-5" data-testid="farm-batches-workspace">
       <DashboardHeader
@@ -199,20 +232,26 @@ function FarmList({
         description={t("farmBatches.trackAnimalsGrowthProcessingAndFarmCosts")}
         primaryAction={
           canCreate && query.isSuccess ? (
-            <Button onClick={() => setManualForm(true)}>
-              <Plus className="size-4" /> {t("farmBatches.newBatch")}
-            </Button>
+            <>
+              <ImportLink companyId={companyId} />
+              <Button size="sm" onClick={() => setManualForm(true)}>
+                <Plus className="size-4" aria-hidden="true" /> {t("farmBatches.newBatch")}
+              </Button>
+            </>
           ) : undefined
         }
-        secondaryAction={canCreate && query.isSuccess ? <ImportLink companyId={companyId} /> : undefined}
+        onRefresh={canRead ? () => void query.refetch() : undefined}
       />
+      {canRead && !query.isError && (query.isPending || rows.length > 0) && (
+        <KpiStrip tiles={listKpis} loading={query.isPending} />
+      )}
       {permissionsReady === false || (canRead && query.isPending) ? (
         <FarmLoading />
       ) : !canRead ? (
         <FarmNotice message={t("farmBatches.yourRoleDoesNotHaveAccessTo")} />
       ) : query.isError ? (
         <FarmNotice message={t("farmBatches.loadBatchListFailed")} retry={() => void query.refetch()} />
-      ) : query.data?.data.length ? (
+      ) : rows.length ? (
         <div className={workspaceStyles.surface}>
           <Table viewportLabel={title}>
             <TableHeader>
@@ -225,7 +264,7 @@ function FarmList({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {query.data.data.map((batch) => (
+              {rows.map((batch) => (
                 <TableRow key={batch.id}>
                   <TableCell className="max-w-60 whitespace-normal wrap-anywhere">
                     <Link className={linkClass} href={detailHref(batch.id)}>
@@ -238,7 +277,7 @@ function FarmList({
                   <TableCell className="max-w-52 whitespace-normal wrap-anywhere">
                     {batch.location}
                   </TableCell>
-                  <TableCell>{farmDateLabel(batch.startDate, locale)}</TableCell>
+                  <TableCell className="tabular-nums">{farmDateLabel(batch.startDate, locale)}</TableCell>
                   <TableCell className="text-right tabular-nums">
                     {batch.liveHeadcount.toLocaleString(locale)}
                   </TableCell>
@@ -330,6 +369,7 @@ function FarmDetail({
   const { checkPermission, permissionsReady } = useRBAC()
   const canRead = permissionsReady !== false && checkPermission("farm_batch", "read").allowed
   const canWrite = canRead && checkPermission("farm_batch", "write").allowed
+  const canCreate = canRead && checkPermission("farm_batch", "create").allowed
   const [manualForm, setManualForm] = useState<FormChoice | null>(null)
   const openFromUrl = searchParams.get("form") === "new-event"
   const eventKind = selectedFarmEventKind(searchParams.get("eventKind"))
@@ -437,6 +477,52 @@ function FarmDetail({
     ? (existing: FarmEvent) => setManualForm({ initialKind: existing.kind, existing })
     : undefined
   const events = batch.events.filter((event) => !asOf || event.businessDate <= asOf)
+  const processingEventsCount = events.filter((event) => event.kind === "processing").length
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 })
+  const detailKpis: KpiStripTile[] = [
+    {
+      key: "live-headcount",
+      label: t("farmBatches.liveHeadcount"),
+      value: batch.liveHeadcount.toLocaleString(locale),
+      hint: `${t("farmBatches.liveAsOf")} ${farmDateLabel(batch.asOf, locale)}`,
+      tone: "info",
+      active: false,
+    },
+    {
+      key: "events",
+      label: t("farmBatches.events"),
+      value: events.length.toLocaleString(locale),
+      active: view === "overview",
+      onSelect: () => setParams({ view: undefined }),
+    },
+    ...(batch.metrics
+      ? [
+          {
+            key: "recorded-deaths",
+            label: t("farmBatches.recordedDeaths"),
+            value: batch.metrics.recordedDeaths.toLocaleString(locale),
+            hint:
+              batch.metrics.mortalityRate.status === "available"
+                ? percent.format(batch.metrics.mortalityRate.value)
+                : undefined,
+            tone: (batch.metrics.recordedDeaths > 0 ? "warning" : "default") as KpiStripTile["tone"],
+            active: view === "metrics",
+            onSelect: () => setParams({ view: "metrics" }),
+          },
+          {
+            key: "processing-yield",
+            label: t("farmBatches.processingYield"),
+            value:
+              batch.metrics.processingYield.status === "available"
+                ? percent.format(batch.metrics.processingYield.value)
+                : "—",
+            tone: (batch.metrics.processingYield.status === "available" ? "success" : "default") as KpiStripTile["tone"],
+            active: view === "processing",
+            onSelect: () => setParams({ view: "processing" }),
+          },
+        ]
+      : []),
+  ]
   return (
     <>
       <RecordPage
@@ -447,53 +533,181 @@ function FarmDetail({
         activeTab={view}
         onTabChange={(target) => setParams({ view: target === "overview" ? undefined : target })}
         actions={
-          canWrite ? (
-            <Button
-              onClick={() =>
-                setManualForm({ initialKind: view === "processing" ? "processing" : "intake" })
-              }
-            >
-              <Plus className="size-4" /> {t("farmBatches.recordEvent")}
-            </Button>
+          canCreate || canWrite ? (
+            <>
+              {canCreate ? <ImportLink companyId={companyId} /> : null}
+              {canWrite ? (
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    setManualForm({ initialKind: view === "processing" ? "processing" : "intake" })
+                  }
+                >
+                  <Plus className="size-4" aria-hidden="true" /> {t("farmBatches.recordEvent")}
+                </Button>
+              ) : null}
+            </>
           ) : undefined
         }
         guidance={
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <p className="text-sm">
-              <span className={workspaceStyles.metricValue}>
-                {batch.liveHeadcount.toLocaleString(locale)}
-              </span>{" "}
-              {t("farmBatches.liveAsOf")} {farmDateLabel(batch.asOf, locale)}
-            </p>
-            <form
-              className="flex flex-wrap items-end gap-2"
-              onSubmit={(event) => {
-                event.preventDefault()
-                setParams({ asOf: farmDate(fieldValue(new FormData(event.currentTarget), "asOf")) })
-              }}
-            >
-              <FarmField
-                key={batch.asOf}
-                label={t("farmBatches.asOf")}
-                name="asOf"
-                type="date"
-                defaultValue={batch.asOf}
-              />
-              <Button size="sm" variant="outline" type="submit">
-                {t("farmBatches.apply")}
-              </Button>
-              {asOf && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  type="button"
-                  onClick={() => setParams({ asOf: undefined })}
-                >
-                  {t("farmBatches.latest")}
+          <div className="space-y-3">
+            <KpiStrip tiles={detailKpis} />
+            <div className={`${workspaceStyles.surface} flex flex-wrap items-end justify-between gap-3 px-4 py-3`}>
+              <p className="text-xs text-muted-foreground">
+                <span className="font-medium tabular-nums text-foreground">
+                  {batch.liveHeadcount.toLocaleString(locale)}
+                </span>{" "}
+                {t("farmBatches.liveAsOf")}{" "}
+                <span className="tabular-nums">{farmDateLabel(batch.asOf, locale)}</span>
+              </p>
+              <form
+                className="flex flex-wrap items-end gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  setParams({ asOf: farmDate(fieldValue(new FormData(event.currentTarget), "asOf")) })
+                }}
+              >
+                <FarmField
+                  key={batch.asOf}
+                  label={t("farmBatches.asOf")}
+                  name="asOf"
+                  type="date"
+                  className="h-8 text-xs"
+                  defaultValue={batch.asOf}
+                />
+                <Button size="sm" variant="outline" type="submit">
+                  {t("farmBatches.apply")}
                 </Button>
-              )}
-            </form>
+                {asOf && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    type="button"
+                    onClick={() => setParams({ asOf: undefined })}
+                  >
+                    {t("farmBatches.latest")}
+                  </Button>
+                )}
+              </form>
+            </div>
           </div>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t("farmBatches.summary", { defaultValue: "Batch summary" })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t("farmBatches.summary", { defaultValue: "Batch summary" })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("farmBatches.batchReference")}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{batch.reference}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("farmBatches.species")}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{batch.species}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("farmBatches.farmOrHouse")}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{batch.location}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("farmBatches.startDate")}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {farmDateLabel(batch.startDate, locale)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("farmBatches.asOf")}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {farmDateLabel(batch.asOf, locale)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("farmBatches.liveHeadcount")}</dt>
+                  <dd className="min-w-0 truncate text-right font-semibold tabular-nums text-foreground">
+                    {batch.liveHeadcount.toLocaleString(locale)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("farmBatches.revision")}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {batch.revision.toLocaleString(locale)}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t("common.related", { defaultValue: "Related" })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t("common.related", { defaultValue: "Related" })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setParams({ view: undefined })}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t("farmBatches.events")}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">
+                    {events.length.toLocaleString(locale)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setParams({ view: "processing" })}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t("farmBatches.processing")}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">
+                    {processingEventsCount.toLocaleString(locale)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setParams({ view: "costs" })}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t("farmBatches.costs")}</span>
+                  <span className="shrink-0 text-muted-foreground">→</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setParams({ view: "metrics" })}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t("farmBatches.metrics")}</span>
+                  <span className="shrink-0 text-muted-foreground">→</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setParams({ view: "history" })}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t("farmBatches.historySources")}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">
+                    {events.length.toLocaleString(locale)}
+                  </span>
+                </button>
+                <Link
+                  href={listHref}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t("farmBatches.backToFarmBatches")}</span>
+                  <span className="shrink-0 text-muted-foreground">→</span>
+                </Link>
+              </div>
+            </section>
+          </>
         }
         tabs={farmDetailViews.map((id) => ({
           id,
@@ -575,7 +789,7 @@ function FarmEventTable({
         <TableBody>
           {[...events].reverse().map((event) => (
             <TableRow key={event.id}>
-              <TableCell>{farmDateLabel(event.businessDate, locale)}</TableCell>
+              <TableCell className="tabular-nums">{farmDateLabel(event.businessDate, locale)}</TableCell>
               <TableCell>{t(farmEventLabels[event.kind])}</TableCell>
               <TableCell className="max-w-64 whitespace-normal wrap-anywhere">
                 {eventSummary(event, locale, t)}

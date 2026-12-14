@@ -8,6 +8,7 @@ import dynamic from "next/dynamic"
 import { useMemo, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import {
+  Button,
   FormModal,
   MapLayerLegend,
   MissingOrganization,
@@ -334,35 +335,40 @@ function MapClientLoaded({ organizationId }: { organizationId: number }) {
 
   const controls = (
     <div className="space-y-3">
-      <div className="space-y-2 rounded-lg border border-border p-3">
+      <div className="space-y-2 rounded-lg border border-border bg-card p-3">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {t("map.fleet.title")}
         </p>
-        <button
-          type="button"
-          className="w-full rounded-md border border-border px-2 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-60"
-          disabled={isFleetPending || !hasCompany}
-          onClick={() => setFleetAction("createVehicle")}
-        >
-          {t("map.fleet.create")}
-        </button>
-        <button
-          type="button"
-          className="w-full rounded-md border border-border px-2 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-60"
-          disabled={isFleetPending || !hasCompany || vehicles.length === 0}
-          onClick={() => setFleetAction("updatePosition")}
-        >
-          {t("map.fleet.updatePosition")}
-        </button>
-        <div className="space-y-1 pt-1">
+        <div className="flex flex-col gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full"
+            disabled={isFleetPending || !hasCompany || vehicles.length === 0}
+            onClick={() => setFleetAction("updatePosition")}
+          >
+            {t("map.fleet.updatePosition")}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="w-full"
+            disabled={isFleetPending || !hasCompany}
+            onClick={() => setFleetAction("createVehicle")}
+          >
+            {t("map.fleet.create")}
+          </Button>
+        </div>
+        <div className="divide-y divide-divider pt-1">
           {vehicles.length === 0 ? (
-            <p className="text-xs text-muted-foreground">{t("map.fleet.empty")}</p>
+            <p className="py-1 text-xs text-muted-foreground">{t("map.fleet.empty")}</p>
           ) : (
             (vehicles as Record<string, unknown>[]).map((vehicle) => (
               <button
                 key={String(vehicle.id)}
                 type="button"
-                className="flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted"
+                className="flex min-h-9 w-full items-center justify-between gap-2 px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted/50"
                 onClick={() => {
                   setSelectedVehicleId(String(vehicle.id))
                   setFleetAction("updatePosition")
@@ -390,7 +396,7 @@ function MapClientLoaded({ organizationId }: { organizationId: number }) {
           return (
             <div
               key={layer.id}
-              className="flex items-center justify-between rounded-lg border border-border px-3 py-2"
+              className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2"
             >
               <div className="flex items-center gap-2">
                 <span
@@ -407,38 +413,38 @@ function MapClientLoaded({ organizationId }: { organizationId: number }) {
         })}
       </div>
 
-      <div className="my-1 border-t border-border" />
+      <div className="my-1 border-t border-divider" />
 
       {/* KPI cards */}
       <div className="space-y-2">
-        <div className="rounded-lg border border-border px-3 py-2.5">
-          <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-            <Package className="size-3" />
+        <div className="rounded-lg border border-border bg-card px-3 py-2.5">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Package className="size-3.5 shrink-0" />
             {t("map.totalStockValue")}
           </div>
-          <p className="mt-0.5 text-sm font-semibold">
+          <p className="mt-0.5 text-sm font-semibold tabular-nums">
             {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(totalStockValue)}
           </p>
         </div>
 
-        <div className="rounded-lg border border-border px-3 py-2.5">
-          <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-            <Truck className="size-3" />
+        <div className="rounded-lg border border-border bg-card px-3 py-2.5">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Truck className="size-3.5 shrink-0" />
             {t("map.activeVehicles")}
           </div>
-          <p className="mt-0.5 text-sm font-semibold">{activeVehicles} / {livePins.filter(p => p.layerId === "vehicle").length}</p>
+          <p className="mt-0.5 text-sm font-semibold tabular-nums">{activeVehicles} / {livePins.filter(p => p.layerId === "vehicle").length}</p>
         </div>
 
-        <div className="rounded-lg border border-border px-3 py-2.5">
-          <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-            <TrendingUp className="size-3" />
+        <div className="rounded-lg border border-border bg-card px-3 py-2.5">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <TrendingUp className="size-3.5 shrink-0" />
             {t("map.openPOS")}
           </div>
-          <p className="mt-0.5 text-sm font-semibold">{openPos} / {livePins.filter(p => p.layerId === "pos").length}</p>
+          <p className="mt-0.5 text-sm font-semibold tabular-nums">{openPos} / {livePins.filter(p => p.layerId === "pos").length}</p>
         </div>
       </div>
 
-      <div className="rounded-md bg-muted/50 p-2.5 text-[10px] leading-relaxed text-muted-foreground">
+      <div className="rounded-lg border border-divider bg-muted/40 p-2.5 text-xs leading-relaxed text-muted-foreground">
         {isLiveData
           ? t("map.liveDataHint")
           : t("map.emptyDataHint")}
@@ -459,6 +465,15 @@ function MapClientLoaded({ organizationId }: { organizationId: number }) {
               <div className="flex min-w-0 items-center gap-2">
                 <MapPin className="size-4 shrink-0 text-muted-foreground" />
                 <h1 className="text-sm font-semibold [overflow-wrap:anywhere]">{t("map.title")}</h1>
+                {isLiveData ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                    title={t("map.liveDataHint")}
+                  >
+                    <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                    {t("common.live", { defaultValue: "Live" })}
+                  </span>
+                ) : null}
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {compositionSlot}

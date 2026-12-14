@@ -434,7 +434,7 @@ export function POSPage({
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Operations
             </p>
-            <Badge variant="outline" className="text-[10px]">
+            <Badge variant="outline" className="text-[11px]">
               {terminals.length} {terminals.length === 1 ? "terminal" : "terminals"}
             </Badge>
           </div>

@@ -21,7 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "../components/dropdown-menu"
 import { HistoryPeriodSelect } from "../components/history-period-select"
-import { MoreHorizontal, RefreshCw, Download } from "lucide-react"
+import { MoreHorizontal, RefreshCw, Download, Pencil } from "lucide-react"
 import { workspaceStyles } from "../lib/workspace-styles"
 
 export interface HeaderOverflowItem {
@@ -58,6 +58,15 @@ interface DashboardHeaderProps {
   actions?: ActionItem[]
   /** Secondary / administrative actions placed inside the trailing `⋯` menu (always last). */
   overflowActions?: HeaderOverflowItem[]
+  /** Optional page-customization trigger placed inside the trailing `⋯` overflow menu. */
+  customizePageAction?: {
+    label?: string
+    onClick: () => void
+    disabled?: boolean
+    testId?: string
+  }
+  /** Optional custom `DropdownMenuItem` nodes appended inside the trailing `⋯` overflow menu. */
+  extraOverflowItems?: ReactNode
   timeRange?: TimeRangeValue
   onTimeRangeChange?: (value: TimeRangeValue) => void
   timeZone?: string
@@ -79,6 +88,8 @@ export function DashboardHeader({
   onExport,
   actions,
   overflowActions,
+  customizePageAction,
+  extraOverflowItems,
   timeRange = "all",
   onTimeRangeChange,
   timeZone,
@@ -98,6 +109,13 @@ export function DashboardHeader({
 
   const builtOverflow: HeaderOverflowItem[] = [
     ...(overflowActions ?? []),
+    ...(customizePageAction ? [{
+      label: customizePageAction.label ?? "Customize page",
+      onClick: customizePageAction.onClick,
+      disabled: customizePageAction.disabled,
+      icon: <Pencil className="size-3.5 text-muted-foreground" aria-hidden="true" />,
+      testId: customizePageAction.testId ?? "header-overflow-customize-page",
+    }] : []),
     ...(onRefresh ? [{
       label: "Refresh",
       onClick: onRefresh,
@@ -111,6 +129,8 @@ export function DashboardHeader({
       testId: "header-overflow-export",
     }] : []),
   ]
+  const hasExtraOverflow = extraOverflowItems != null && extraOverflowItems !== false
+  const hasOverflowMenu = builtOverflow.length > 0 || hasExtraOverflow
 
   return (
     <header className={workspaceStyles.pageHeader} data-ui="page-header">
@@ -178,7 +198,7 @@ export function DashboardHeader({
           </Button>
         ))}
         {secondaryAction}
-        {builtOverflow.length > 0 ? (
+        {hasOverflowMenu ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -206,6 +226,8 @@ export function DashboardHeader({
                   </DropdownMenuItem>
                 </Fragment>
               ))}
+              {hasExtraOverflow && builtOverflow.length > 0 ? <DropdownMenuSeparator /> : null}
+              {hasExtraOverflow ? extraOverflowItems : null}
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}

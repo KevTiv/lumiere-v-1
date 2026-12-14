@@ -53,6 +53,31 @@ td {
   display: none;
 }
 
+/* Container-query collapse for narrow list toolbars:
+ * - Search narrows cleanly on medium widths so status segments & filters stay single-row.
+ * - On very narrow widths, filter/toolbar button text labels visually collapse (keeping icons & count badges).
+ */
+@container list-toolbar (min-width: 40rem) and (max-width: 52rem) {
+  [data-slot="list-toolbar-search"] {
+    min-width: 8.5rem;
+    max-width: 13rem;
+  }
+}
+
+@container list-toolbar (max-width: 34rem) {
+  [data-slot="toolbar-filter-label"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
 /* Density changes data whitespace, not the size of touch interaction targets. */
 @media (pointer: coarse) {
   [data-slot="button"],

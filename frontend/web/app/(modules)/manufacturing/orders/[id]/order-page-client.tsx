@@ -31,6 +31,8 @@ import { Badge } from '@lumiere/ui/components/badge';
 import { useConfirmDialog } from '@lumiere/ui/hooks/use-confirm-dialog';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import {
   useCancelManufacturingOrder,
   useConfirmManufacturingOrder,
@@ -184,7 +186,7 @@ function ManufacturingOrderPageLoaded({
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button variant="outline" render={<Link href={buildModuleTabHref('manufacturing', 'orders')} />} nativeButton={false}>
+          <Button variant="outline" size="sm" render={<Link href={buildModuleTabHref('manufacturing', 'orders')} />} nativeButton={false}>
             {t('manufacturing.page.backToOrders', { defaultValue: 'Back to manufacturing orders' })}
           </Button>
         </EmptyContent>
@@ -195,7 +197,24 @@ function ManufacturingOrderPageLoaded({
   const id = BigInt(orderId);
   const label = String(order.name || '').trim() || `#${orderId}`;
   const status = manufacturingOrderStatusBar(order, t);
+  const statusLabel = status.terminal?.label ?? status.steps.find((step) => step.id === status.current)?.label ?? '—';
   const percent = producedPercent(order);
+  const plannedQtyRaw = order.productQty ?? order.product_qty;
+  const plannedQty =
+    plannedQtyRaw != null && plannedQtyRaw !== '' && Number.isFinite(Number(plannedQtyRaw))
+      ? Number(plannedQtyRaw)
+      : null;
+  const producedQtyRaw = order.qtyProduced ?? order.qty_produced;
+  const producedQty =
+    producedQtyRaw != null && producedQtyRaw !== '' && Number.isFinite(Number(producedQtyRaw))
+      ? Number(producedQtyRaw)
+      : 0;
+  const remaining = remainingQty(order);
+  const scheduledDate = formatTimestampLike(
+    order.dateStart ?? order.date_start ?? order.datePlannedStart ?? order.date_planned_start,
+  )?.toLocaleDateString();
+  const deadlineDate = formatTimestampLike(order.dateDeadline ?? order.date_deadline)?.toLocaleDateString();
+  const originText = String(order.origin ?? '').trim();
   const table = manufacturingOrdersTableConfig(t);
   const columns = table.view.mode === 'table' ? table.view.columns : [];
   const detailConfig = {
@@ -350,64 +369,165 @@ function ManufacturingOrderPageLoaded({
         }
         actions={
           <>
-          {canConfirmOrder(order) ? (
-            <Button size="sm" disabled={busy} data-testid="manufacturing-order-confirm" onClick={() => void runAction(confirmLabel, () => confirmMo.mutateAsync(id))}>
-              {confirmLabel}
+            <RecordHeaderActions model="manufacturing" record={order} organizationId={orgId} companyId={operatingCompanyId ?? undefined} />
+            {canConsumeMaterials(order) ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                data-testid="manufacturing-order-consume"
+                onClick={() =>
+                  void confirmThenRun(
+                    consumeLabel,
+                    t('manufacturing.page.actions.consumeConfirm', { defaultValue: 'Consume the bill-of-materials components for this order from stock.' }),
+                    () => consumeMaterials.mutateAsync(id),
+                  )
+                }
+              >
+                {consumeLabel}
+              </Button>
+            ) : null}
+            {canCancelOrder(order) ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                data-testid="manufacturing-order-cancel"
+                onClick={() =>
+                  void confirmThenRun(
+                    cancelLabel,
+                    t('manufacturing.page.actions.cancelConfirm', { defaultValue: 'Cancel this manufacturing order? A done order cannot be cancelled.' }),
+                    () => cancelMo.mutateAsync(id),
+                  )
+                }
+              >
+                {cancelLabel}
+              </Button>
+            ) : null}
+            {canConfirmOrder(order) ? (
+              <Button size="sm" disabled={busy} data-testid="manufacturing-order-confirm" onClick={() => void runAction(confirmLabel, () => confirmMo.mutateAsync(id))}>
+                {confirmLabel}
+              </Button>
+            ) : null}
+            {canStartOrder(order) ? (
+              <Button size="sm" disabled={busy} data-testid="manufacturing-order-start" onClick={() => void runAction(startLabel, () => startMo.mutateAsync(id))}>
+                {startLabel}
+              </Button>
+            ) : null}
+            {canProduceOrder(order) ? (
+              <Button size="sm" disabled={busy} data-testid="manufacturing-order-produce" onClick={() => void produce()}>
+                {produceLabel}
+              </Button>
+            ) : null}
+            {canFinishOrder(order) ? (
+              <Button size="sm" disabled={busy} data-testid="manufacturing-order-finish" onClick={() => void runAction(finishLabel, () => finishMo.mutateAsync(id))}>
+                {finishLabel}
+              </Button>
+            ) : null}
+            <Button variant="outline" size="sm" data-testid="manufacturing-order-actions" onClick={() => { setResultLinks([]); setActionsOpen(true); }}>
+              {t('manufacturing.rowActions.titleOrder')}
             </Button>
-          ) : null}
-          {canStartOrder(order) ? (
-            <Button size="sm" disabled={busy} data-testid="manufacturing-order-start" onClick={() => void runAction(startLabel, () => startMo.mutateAsync(id))}>
-              {startLabel}
-            </Button>
-          ) : null}
-          {canProduceOrder(order) ? (
-            <Button size="sm" disabled={busy} data-testid="manufacturing-order-produce" onClick={() => void produce()}>
-              {produceLabel}
-            </Button>
-          ) : null}
-          {canFinishOrder(order) ? (
-            <Button size="sm" disabled={busy} data-testid="manufacturing-order-finish" onClick={() => void runAction(finishLabel, () => finishMo.mutateAsync(id))}>
-              {finishLabel}
-            </Button>
-          ) : null}
-          {canConsumeMaterials(order) ? (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              data-testid="manufacturing-order-consume"
-              onClick={() =>
-                void confirmThenRun(
-                  consumeLabel,
-                  t('manufacturing.page.actions.consumeConfirm', { defaultValue: 'Consume the bill-of-materials components for this order from stock.' }),
-                  () => consumeMaterials.mutateAsync(id),
-                )
-              }
+          </>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.summary', { defaultValue: 'Summary' })}
             >
-              {consumeLabel}
-            </Button>
-          ) : null}
-          {canCancelOrder(order) ? (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              data-testid="manufacturing-order-cancel"
-              onClick={() =>
-                void confirmThenRun(
-                  cancelLabel,
-                  t('manufacturing.page.actions.cancelConfirm', { defaultValue: 'Cancel this manufacturing order? A done order cannot be cancelled.' }),
-                  () => cancelMo.mutateAsync(id),
-                )
-              }
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.summary', { defaultValue: 'Summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('common.status', { defaultValue: 'Status' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{statusLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('manufacturing.manufacturingOrders.columns.product', { defaultValue: 'Product' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{String(order.productName ?? '—')}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('manufacturing.page.plannedQty', { defaultValue: 'Planned qty' })}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {plannedQty != null ? plannedQty.toLocaleString() : '—'}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('manufacturing.page.produced', { defaultValue: 'Produced' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">
+                    {`${producedQty.toLocaleString()}${percent != null ? ` (${percent}%)` : ''}`}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('manufacturing.page.remainingQty', { defaultValue: 'Remaining' })}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{remaining.toLocaleString()}</dd>
+                </div>
+                {scheduledDate ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('manufacturing.page.scheduledStart', { defaultValue: 'Scheduled' })}</dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{scheduledDate}</dd>
+                  </div>
+                ) : null}
+                {deadlineDate ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('manufacturing.page.deadline', { defaultValue: 'Deadline' })}</dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{deadlineDate}</dd>
+                  </div>
+                ) : null}
+                {originText ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('manufacturing.page.origin', { defaultValue: 'Origin' })}</dt>
+                    <dd className="min-w-0 truncate text-right text-foreground">{originText}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
             >
-              {cancelLabel}
-            </Button>
-          ) : null}
-          <RecordHeaderActions model="manufacturing" record={order} organizationId={orgId} companyId={operatingCompanyId ?? undefined} />
-          <Button size="sm" data-testid="manufacturing-order-actions" onClick={() => { setResultLinks([]); setActionsOpen(true); }}>
-            {t('manufacturing.rowActions.titleOrder')}
-          </Button>
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('workorders')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('manufacturing.workOrders.title', { defaultValue: 'Work orders' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{ownWorkorders.length}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('discussion')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('manufacturing.page.discussion', { defaultValue: 'Discussion' })}</span>
+                  <span className="shrink-0 font-medium text-primary">→</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('audit')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('common.audit', { defaultValue: 'Audit' })}</span>
+                  <span className="shrink-0 font-medium text-primary">→</span>
+                </button>
+                <Link
+                  href={buildModuleTabHref('manufacturing', 'orders')}
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('manufacturing.page.backToOrders', { defaultValue: 'All manufacturing orders' })}</span>
+                  <span className="shrink-0 font-medium text-primary">→</span>
+                </Link>
+              </div>
+            </section>
           </>
         }
         activeTab={activeTab}

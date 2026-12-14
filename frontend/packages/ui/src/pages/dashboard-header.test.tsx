@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { Button } from "../components/button"
+import { DropdownMenuItem } from "../components/dropdown-menu"
 import { DashboardHeader } from "./dashboard-header"
 
 vi.mock("next/link", () => ({
@@ -46,5 +47,33 @@ describe("DashboardHeader action hierarchy", () => {
     ]} />)
     expect(screen.getByRole("button", { name: "New invoice" }).classList.contains("bg-primary")).toBe(true)
     expect(screen.getByRole("button", { name: "Import" }).classList.contains("bg-primary")).toBe(false)
+  })
+
+  it("places customizePageAction and extraOverflowItems inside the trailing overflow menu", async () => {
+    const onCustomize = vi.fn()
+    const onExtra = vi.fn()
+    render(
+      <DashboardHeader
+        title="Sales"
+        customizePageAction={{ label: "Customize page", onClick: onCustomize }}
+        extraOverflowItems={
+          <DropdownMenuItem onClick={onExtra} data-testid="header-extra-item">
+            Duplicate layout
+          </DropdownMenuItem>
+        }
+      />,
+    )
+
+    const overflow = screen.getByTestId("page-header-overflow")
+    fireEvent.keyDown(overflow, { key: "ArrowDown" })
+    const customizeItem = await screen.findByTestId("header-overflow-customize-page")
+    expect(customizeItem.textContent).toContain("Customize page")
+    fireEvent.click(customizeItem)
+    expect(onCustomize).toHaveBeenCalledOnce()
+
+    fireEvent.keyDown(overflow, { key: "ArrowDown" })
+    const extraItem = await screen.findByTestId("header-extra-item")
+    fireEvent.click(extraItem)
+    expect(onExtra).toHaveBeenCalledOnce()
   })
 })

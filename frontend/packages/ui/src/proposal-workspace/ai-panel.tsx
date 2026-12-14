@@ -51,7 +51,7 @@ function FindingCard({ finding }: { finding: Finding }) {
     <div className="px-3 py-2 hover:bg-muted/20">
       <div className="flex items-start justify-between gap-2 mb-1">
         <p className="text-xs font-medium text-foreground leading-snug">{finding.title}</p>
-        <span className={cn("text-[10px] font-medium px-1.5 py-0.5 rounded shrink-0", relevanceBadgeClass(finding.relevance))}>
+        <span className={cn("text-[11px] font-medium px-1.5 py-0.5 rounded shrink-0", relevanceBadgeClass(finding.relevance))}>
           {finding.relevance}
         </span>
       </div>
@@ -75,9 +75,9 @@ function RequirementRow({ req, onToggle }: { req: Requirement; onToggle: () => v
           {req.text}
         </p>
         <div className="flex items-center gap-1.5 mt-0.5">
-          <span className="text-[10px] text-muted-foreground">{req.category}</span>
+          <span className="text-xs text-muted-foreground">{req.category}</span>
           {req.mandatory && (
-            <span className="text-[10px] bg-destructive/10 text-destructive px-1 rounded">{t("proposalWorkspace.aiPanel.required")}</span>
+            <span className="text-[11px] bg-destructive/10 text-destructive px-1 rounded">{t("proposalWorkspace.aiPanel.required")}</span>
           )}
         </div>
       </div>
@@ -96,7 +96,7 @@ function CriterionRow({ criterion }: { criterion: EvaluationCriterion }) {
         <div className="bg-primary h-1 rounded-full" style={{ width: `${criterion.weight}%` }} />
       </div>
       {criterion.description && (
-        <p className="text-[10px] text-muted-foreground mt-1 line-clamp-1">{criterion.description}</p>
+        <p className="text-xs text-muted-foreground mt-1 line-clamp-1">{criterion.description}</p>
       )}
     </div>
   )
@@ -129,7 +129,7 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
         </button>
         {analysis && (
           <div className="flex flex-col items-center gap-1 mt-1">
-            <span className="text-[10px] text-muted-foreground writing-vertical-lr rotate-180 tracking-wider" style={{ writingMode: "vertical-lr" }}>
+            <span className="text-[11px] text-muted-foreground writing-vertical-lr rotate-180 tracking-wider" style={{ writingMode: "vertical-lr" }}>
               {t("proposalWorkspace.aiPanel.aiAnalysis")}
             </span>
             <Sparkles className="h-3.5 w-3.5 text-primary" />
@@ -186,7 +186,7 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
             {/* Summary */}
             <div className="rounded-lg bg-muted/40 px-3 py-2.5">
               <p className="text-xs leading-relaxed text-foreground">{analysis.summary}</p>
-              <p className="text-[10px] text-muted-foreground mt-1.5">
+              <p className="text-xs text-muted-foreground mt-1.5">
                 {t("proposalWorkspace.aiPanel.analysedAt", { date: analysis.analyzedAt instanceof Date ? analysis.analyzedAt.toLocaleDateString() : "" })}
               </p>
             </div>
@@ -240,9 +240,9 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
                   <div key={c.id} className="px-3 py-2 hover:bg-muted/20">
                     <div className="flex items-center justify-between mb-0.5">
                       <span className="text-xs font-medium">{c.term}</span>
-                      <span className="text-[10px] text-muted-foreground">&times;{c.frequency}</span>
+                      <span className="text-xs text-muted-foreground">&times;{c.frequency}</span>
                     </div>
-                    {c.definition && <p className="text-[10px] text-muted-foreground line-clamp-2">{c.definition}</p>}
+                    {c.definition && <p className="text-xs text-muted-foreground line-clamp-2">{c.definition}</p>}
                   </div>
                 ))}
               </SectionToggle>

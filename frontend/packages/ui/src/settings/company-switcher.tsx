@@ -284,7 +284,7 @@ export function CompanySwitcher({
           <>
             <DropdownMenuSeparator />
             <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-              <span className="flex size-4 items-center justify-center rounded-[3px] bg-primary text-[10px] font-bold text-primary-foreground">
+              <span className="flex size-4 items-center justify-center rounded-[3px] bg-primary text-[11px] font-bold text-primary-foreground">
                 L
               </span>
               <span>{t("nav.erpSystem")}</span>

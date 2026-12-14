@@ -106,7 +106,7 @@ export function SectionSidebar({
           <div className="max-h-48 overflow-y-auto">
             {libraryTemplates.length > 0 && (
               <>
-                <p className="px-3 pt-1 pb-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                <p className="px-3 pt-1 pb-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
                   Library
                 </p>
                 {libraryTemplates.map((tmpl) => (
@@ -123,7 +123,7 @@ export function SectionSidebar({
                   </button>
                 ))}
                 <div className="border-t border-border my-1" />
-                <p className="px-3 pt-1 pb-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                <p className="px-3 pt-1 pb-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
                   Quick titles
                 </p>
               </>
@@ -199,7 +199,7 @@ export function SectionSidebar({
                       <div
                         key={String(p.userId)}
                         title={rowString(p.userName)}
-                        className="w-4 h-4 rounded-full text-[9px] font-bold text-white flex items-center justify-center shrink-0"
+                        className="w-4 h-4 rounded-full text-[11px] font-bold text-white flex items-center justify-center shrink-0"
                         style={{ backgroundColor: avatarColor(String(p.userId)) }}
                       >
                         {String(p.userName ?? "?").slice(0, 1).toUpperCase()}
@@ -209,11 +209,11 @@ export function SectionSidebar({
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 mt-1">
-                  <Badge variant={badgeVariant} className="text-[10px] px-1 py-0 h-4">
+                  <Badge variant={badgeVariant} className="text-[11px] px-1 py-0 h-4">
                     {badgeLabel}
                   </Badge>
                   {rowNumber(section.wordCount) > 0 && (
-                    <span className="text-[10px] text-muted-foreground">{rowNumber(section.wordCount)}w</span>
+                    <span className="text-xs text-muted-foreground">{rowNumber(section.wordCount)}w</span>
                   )}
                 </div>
               </button>
@@ -248,7 +248,7 @@ export function SectionSidebar({
             {sourceDocs.map((doc) => (
               <div key={String(doc.id)} className="flex items-center gap-1.5 group">
                 <span className="flex-1 text-xs truncate text-muted-foreground">{rowString(doc.name)}</span>
-                <span className="text-[10px] text-muted-foreground">{rowNumber(doc.wordCount)}w</span>
+                <span className="text-xs text-muted-foreground">{rowNumber(doc.wordCount)}w</span>
                 <button
                   onClick={() => onDeleteSourceDoc(rowBigint(doc.id))}
                   className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:text-destructive transition-all"

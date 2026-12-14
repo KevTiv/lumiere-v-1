@@ -89,6 +89,10 @@ export interface PageCompositionProps {
   /** The module's unchanged dashboard, rendered while following its default layout. */
   children?: ReactNode
   actionTarget?: HTMLElement | null
+  /** Optional host callback to surface the edit trigger inside DashboardHeader's `⋯` overflow menu. */
+  onRegisterEditAction?: (
+    action: { label: string; onClick: () => void; disabled: boolean } | null,
+  ) => void
   insights?: boolean
   scopeNote?: string
   className?: string
@@ -115,6 +119,7 @@ export function PageComposition({
   isLoading = false,
   children,
   actionTarget,
+  onRegisterEditAction,
   insights = false,
   scopeNote,
   className,
@@ -529,23 +534,38 @@ export function PageComposition({
   const editLabel = insights
     ? t("pageComposition.editInsights", { defaultValue: "Customize insights" })
     : t("pageComposition.edit", { defaultValue: "Edit page" })
-  // When mounted inside a DashboardHeader slot, render as a compact icon-only button
+  const openEditor = useCallback(() => {
+    if (startEditing()) {
+      restoreLauncher.current = true
+    }
+  }, [startEditing])
+  useEffect(() => {
+    if (!onRegisterEditAction) return
+    if (canEdit && !editing) {
+      onRegisterEditAction({
+        label: editLabel,
+        onClick: openEditor,
+        disabled: isLoading,
+      })
+    } else {
+      onRegisterEditAction(null)
+    }
+    return () => onRegisterEditAction(null)
+  }, [canEdit, editLabel, editing, isLoading, onRegisterEditAction, openEditor])
+  // When mounted inside a DashboardHeader slot, render as a quiet icon-only button
   // placed at the far right after the primary CTA so "Edit page" never competes visually.
   const launcher =
-    canEdit && !editing ? (
+    canEdit && !editing && !onRegisterEditAction ? (
       <Button
         ref={launcherRef}
         type="button"
-        variant="outline"
+        variant={actionTarget ? "ghost" : "outline"}
         size={actionTarget ? "icon-sm" : "sm"}
+        className={actionTarget ? "text-muted-foreground hover:text-foreground" : undefined}
         disabled={isLoading}
         title={editLabel}
         aria-label={editLabel}
-        onClick={() => {
-          if (startEditing()) {
-            restoreLauncher.current = true
-          }
-        }}
+        onClick={openEditor}
       >
         <Pencil aria-hidden="true" />
         {actionTarget ? null : editLabel}

@@ -33,6 +33,15 @@ export interface RecordPageNavigation {
   next?: { href: string; label: string }
 }
 
+export interface RecordPagePager {
+  /** 1-based position of the current record. */
+  current: number
+  total: number
+  onPrev?: () => void
+  onNext?: () => void
+  label?: string
+}
+
 export interface RecordPageTab {
   id: string
   label: string
@@ -56,6 +65,7 @@ export interface RecordPageProps {
   /** Optional 1/3 right rail (details, AI suggestions, related links) alongside the 2/3 tabbed work area. */
   rail?: ReactNode
   navigation?: RecordPageNavigation
+  pager?: RecordPagePager
   tabs: ReadonlyArray<RecordPageTab>
   activeTab: string
   onTabChange: (tabId: string) => void
@@ -80,6 +90,7 @@ export function RecordPage({
   guidance,
   rail,
   navigation,
+  pager,
   tabs,
   activeTab,
   onTabChange,
@@ -114,12 +125,49 @@ export function RecordPage({
 
         {navigation && navigation.total > 1 ? (
           <div className="flex items-center gap-1" data-testid={`${testIdPrefix}-navigation`}>
-            <span className="mr-1 text-sm text-muted-foreground">
+            <span className="mr-1 text-sm tabular-nums text-muted-foreground">
               {navigation.position} / {navigation.total}
             </span>
             <NavButton direction="previous" target={navigation.previous} testIdPrefix={testIdPrefix} />
             <NavButton direction="next" target={navigation.next} testIdPrefix={testIdPrefix} />
           </div>
+        ) : pager && pager.total > 0 ? (
+          <nav
+            aria-label={pager.label ?? t("workspaceShell.recordPager", { defaultValue: "Record pagination" })}
+            className="inline-flex items-center gap-1"
+            data-testid={`${testIdPrefix}-pager`}
+          >
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-xs"
+              className="h-7 w-7"
+              onClick={pager.onPrev}
+              disabled={!pager.onPrev || pager.current <= 1}
+              aria-label={t("workspaceShell.previousRecord", { defaultValue: "Previous record" })}
+              data-testid={`${testIdPrefix}-pager-prev`}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </Button>
+            <span
+              className="px-1.5 text-xs tabular-nums text-muted-foreground"
+              data-testid={`${testIdPrefix}-pager-status`}
+            >
+              {pager.current} of {pager.total}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-xs"
+              className="h-7 w-7"
+              onClick={pager.onNext}
+              disabled={!pager.onNext || pager.current >= pager.total}
+              aria-label={t("workspaceShell.nextRecord", { defaultValue: "Next record" })}
+              data-testid={`${testIdPrefix}-pager-next`}
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+          </nav>
         ) : null}
       </div>
 

@@ -1599,7 +1599,7 @@ function PurchasingClientLoaded({
                   title={tooltip}
                   className={
                     status === "over_billed" || status === "over_received"
-                      ? "inline-flex rounded-md ring-2 ring-destructive/40"
+                      ? "inline-flex rounded-sm ring-1 ring-destructive/40"
                       : undefined
                   }
                 >
@@ -1617,7 +1617,7 @@ function PurchasingClientLoaded({
               return (
                 <div className="max-w-xs space-y-1" data-testid={`po-match-recovery-${String(row.id)}`}>
                   <p className="text-sm">{t(`purchasing.orderLines.recovery.${recovery.guidance}`)}</p>
-                  {order ? <a className="text-sm underline" href={purchaseOrderRecordHref(order)}>{t("purchasing.orderLines.recovery.reviewOrder")}</a> : null}
+                  {order ? <a className="text-sm font-medium text-primary underline-offset-4 hover:underline" href={purchaseOrderRecordHref(order)}>{t("purchasing.orderLines.recovery.reviewOrder")}</a> : null}
                 </div>
               )
             },
@@ -2475,11 +2475,16 @@ function PurchasingClientLoaded({
   const kpiStrips = useMemo<Record<string, { tiles: KpiTileDef[]; loading?: boolean }>>(
     () => ({
       orders: {
-        tiles: purchaseOrderKpis(enrichedOrders as Record<string, unknown>[], { t, now: new Date(), currencyCodeById: new Map() }),
+        tiles: purchaseOrderKpis(enrichedOrders as Record<string, unknown>[], {
+          t,
+          now: new Date(),
+          locale: financialLocale,
+          currencyCodeById: currencyCodeMap(currencies as Record<string, unknown>[]),
+        }),
         loading: ordersLoading,
       },
     }),
-    [enrichedOrders, ordersLoading, t],
+    [enrichedOrders, currencies, ordersLoading, t, financialLocale],
   )
 
   const dataState = {
@@ -2814,7 +2819,10 @@ function PurchasingClientLoaded({
     <EntityLabelsProvider value={entityLabels}>
       {activeTabUsable && formDialog}
       {contactsReferenceStatus && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p
+          role="status"
+          className="mb-3 rounded-lg border border-border bg-card px-4 py-2.5 text-sm text-muted-foreground"
+        >
           Contacts reference data: {contactsReferenceStatus}. Supplier selection requires CRM contact read access; existing purchasing records remain available.
         </p>
       )}
@@ -2973,23 +2981,43 @@ function PurchasingClientLoaded({
             <DialogTitle>{t("purchasing.landedCostDetail.title")}</DialogTitle>
           </DialogHeader>
           {landedCostDetailRow ? (
-            <div className="min-w-0 space-y-2 text-sm [overflow-wrap:anywhere]">
-              <p>{formatEntityReference(landedCostDetailRow.id, { label: entityScalarText(landedCostDetailRow.description) })}</p>
-              <p>
-                {t("purchasing.landedCostDetail.state")}: {landedCostState(landedCostDetailRow)}
-              </p>
-              <p>
-                {t("purchasing.landedCostDetail.amountTotal")}:{" "}
-                {typeof landedCostDetailRow.amountTotal === "number" && Number.isFinite(landedCostDetailRow.amountTotal) ? landedCostDetailRow.amountTotal.toLocaleString() : "—"}
-              </p>
+            <div className="min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]">
+              <dl className="divide-y divide-divider rounded-lg border border-border bg-card px-3.5 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("common.reference", { defaultValue: "Reference" })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">
+                    {formatEntityReference(landedCostDetailRow.id, { label: entityScalarText(landedCostDetailRow.description) })}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("purchasing.landedCostDetail.state")}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">
+                    {landedCostState(landedCostDetailRow)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("purchasing.landedCostDetail.amountTotal")}</dt>
+                  <dd className="min-w-0 truncate text-right font-semibold tabular-nums text-foreground">
+                    {typeof landedCostDetailRow.amountTotal === "number" && Number.isFinite(landedCostDetailRow.amountTotal)
+                      ? landedCostDetailRow.amountTotal.toLocaleString(financialLocale)
+                      : "—"}
+                  </dd>
+                </div>
+              </dl>
               {landedCostDetailLines.length > 0 ? (
-                <div className="space-y-1 pt-2">
-                  <p className="font-medium">{t("purchasing.landedCostDetail.lines")}</p>
-                  <ul className="max-h-40 space-y-1 overflow-y-auto text-muted-foreground">
+                <div className="space-y-1.5 pt-1">
+                  <p className="text-xs font-medium text-muted-foreground">{t("purchasing.landedCostDetail.lines")}</p>
+                  <ul className="max-h-40 divide-y divide-divider overflow-y-auto rounded-lg border border-border bg-card text-[13px]">
                     {landedCostDetailLines.map((line) => (
-                      <li key={String(line.id ?? "")}>
-                        {formatEntityReference(line.id)} · {formatEntityReference(line.productId, { formatId: productLabel })} ·{" "}
-                        {typeof line.priceUnit === "number" && Number.isFinite(line.priceUnit) ? line.priceUnit.toLocaleString() : "—"}
+                      <li key={String(line.id ?? "")} className="flex items-baseline justify-between gap-3 px-3.5 py-2">
+                        <span className="min-w-0 truncate text-foreground">
+                          {formatEntityReference(line.id)} · {formatEntityReference(line.productId, { formatId: productLabel })}
+                        </span>
+                        <span className="shrink-0 font-medium tabular-nums text-foreground">
+                          {typeof line.priceUnit === "number" && Number.isFinite(line.priceUnit)
+                            ? line.priceUnit.toLocaleString(financialLocale)
+                            : "—"}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -2999,22 +3027,23 @@ function PurchasingClientLoaded({
               )}
             </div>
           ) : null}
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter className="gap-2">
             <Button
               type="button"
+              size="sm"
               variant="outline"
+              onClick={() => openLandedCostLineForm("removeLandedCostLine")}
+            >
+              {t("purchasing.landedCostDetail.removeLine")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
               onClick={() =>
                 openLandedCostLineForm("addLandedCostLine", String(landedCostDetailRow?.id ?? ""))
               }
             >
               {t("purchasing.landedCostDetail.addLine")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => openLandedCostLineForm("removeLandedCostLine")}
-            >
-              {t("purchasing.landedCostDetail.removeLine")}
             </Button>
           </DialogFooter>
         </DialogContent>

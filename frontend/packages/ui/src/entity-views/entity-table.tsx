@@ -474,13 +474,20 @@ export function EntityTable({
   // visible but disabled so the selection's state is still explained.
   const selectionActions = actions.filter((action) => action.requiresSelection)
   const toolbarActions = actions.filter((action) => !action.requiresSelection)
-  const renderActionButton = (action: EntityAction) => {
+  const renderActionButton = (action: EntityAction, inDarkBar = false) => {
     const Icon = action.icon
     const isPending = pendingActionIds.has(action.id)
     const needsSingleRow =
       action.requiresSelection === true &&
       (action.selection ?? "single") === "single" &&
       selectedRows.length > 1
+    const darkBarClasses = inDarkBar
+      ? action.variant === "destructive"
+        ? "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/90"
+        : action.variant === "default"
+          ? "border-transparent bg-background text-foreground hover:bg-background/90"
+          : "border-background/25 bg-background/10 text-background hover:bg-background/20 hover:text-background"
+      : undefined
     return (
       <Button
         key={action.id}
@@ -494,7 +501,7 @@ export function EntityTable({
         title={needsSingleRow ? "Select a single record to use this action" : undefined}
         aria-busy={isPending || undefined}
         onClick={() => runAction(action)}
-        className="h-auto min-h-7 max-w-full whitespace-normal text-left"
+        className={cn("h-auto min-h-7 max-w-full whitespace-normal text-left", darkBarClasses)}
         data-testid={`entity-action-${action.id}`}
       >
         {isPending ? (
@@ -770,7 +777,7 @@ export function EntityTable({
         role="group"
         aria-label={statusSegmentFilter.label}
         data-testid={`entity-status-segments-${statusSegmentFilter.key}`}
-        className="inline-flex h-8 pointer-coarse:h-auto max-w-full items-center gap-0.5 overflow-x-auto rounded-md bg-muted p-0.5 ui-no-scrollbar"
+        className="inline-flex h-8 pointer-coarse:h-11 max-w-full items-center gap-0.5 rounded-md bg-muted p-0.5 pointer-coarse:p-0"
       >
         <button
           type="button"
@@ -780,7 +787,7 @@ export function EntityTable({
           disabled={isDisabled}
           onClick={() => selectSegment("__all__")}
           className={cn(
-            "inline-flex h-7 pointer-coarse:min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+            "inline-flex h-7 pointer-coarse:h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
             isAll
               ? "bg-card text-foreground shadow-xs ring-1 ring-border"
               : "text-muted-foreground hover:text-foreground",
@@ -804,7 +811,7 @@ export function EntityTable({
               disabled={isDisabled}
               onClick={() => selectSegment(option.value)}
               className={cn(
-                "inline-flex h-7 pointer-coarse:min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+                "inline-flex h-7 pointer-coarse:h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
                 isActive
                   ? "bg-card text-foreground shadow-xs ring-1 ring-border"
                   : "text-muted-foreground hover:text-foreground",
@@ -932,11 +939,11 @@ export function EntityTable({
                     className="h-auto min-h-7 max-w-full whitespace-normal"
                     data-testid="entity-table-export"
                   >
-                    <FileDown className="mr-2 h-4 w-4" />
-                    {exportLabel}
+                    <FileDown className="h-4 w-4" />
+                    <span data-slot="toolbar-filter-label" className="ml-1.5">{exportLabel}</span>
                   </Button>
                 )}
-                {ungroupedToolbarActions.map(renderActionButton)}
+                {ungroupedToolbarActions.map((action) => renderActionButton(action))}
                 {Array.from(toolbarGroups, ([id, group]) => (
                   <DropdownMenu key={id}>
                     <DropdownMenuTrigger asChild>
@@ -1146,27 +1153,6 @@ export function EntityTable({
                 {t("common.entityView.clearAll", { defaultValue: "Clear all" })}
               </Button>
             )}
-          </div>
-        )}
-
-        {selectedRows.length > 0 && selectionActions.length > 0 && (
-          <div
-            className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2"
-            data-testid="entity-selection-actions"
-          >
-            <span className="mr-1 text-sm font-medium text-foreground">
-              {selectedRows.length} selected
-            </span>
-            {selectionActions.map(renderActionButton)}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="ml-auto"
-              onClick={clearSelection}
-              data-testid="entity-selection-clear"
-            >
-              Clear selection
-            </Button>
           </div>
         )}
 
@@ -1529,6 +1515,30 @@ export function EntityTable({
             </TableBody>
           </Table>
         </div>
+
+        {selectedRows.length > 0 && selectionActions.length > 0 && (
+          <div
+            role="region"
+            aria-label={t("common.entityView.bulkActions", { defaultValue: "Bulk actions" })}
+            className="sticky bottom-4 z-20 mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-lg bg-foreground px-3 py-2 text-background shadow-lg ring-1 ring-border/20"
+            data-testid="entity-selection-actions"
+          >
+            <span className="mr-1 text-xs font-medium tabular-nums text-background">
+              {selectedRows.length} selected
+            </span>
+            <span className="h-4 w-px bg-background/20" aria-hidden="true" />
+            {selectionActions.map((action) => renderActionButton(action, true))}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-background/80 hover:bg-background/15 hover:text-background"
+              onClick={clearSelection}
+              data-testid="entity-selection-clear"
+            >
+              Clear selection
+            </Button>
+          </div>
+        )}
 
         {!isLoading && sorted.length > ENTITY_TABLE_PAGE_SIZES[0] ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
