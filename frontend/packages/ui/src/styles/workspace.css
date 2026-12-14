@@ -33,9 +33,17 @@ td {
   border-block-start: 3px solid hsl(var(--primary));
 }
 
-/* Uniform toolbar/header control height (32px default, 28px compact, 44px coarse touch). */
-.ui-actions > :is(button, a)[data-slot="button"] {
-  height: var(--control-height, 2rem);
+/* Keep long action labels readable and let toolbars set their own minimum size. */
+@layer components {
+  .ui-actions > :is(button, a)[data-slot="button"]:not([data-size*="icon"]) {
+    min-height: var(--control-height, 2rem);
+  }
+}
+.ui-actions > :is(button, a)[data-slot="button"]:not([data-size*="icon"]) {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .ui-actions > :is(button, a)[data-slot="button"][data-size="icon"] {
   width: var(--control-height, 2rem);
@@ -43,15 +51,6 @@ td {
 }
 .ui-page-header > .ui-actions {
   margin-inline-start: auto;
-}
-
-/* Allow long action labels to wrap without clipping or widening the workspace. */
-.ui-actions > :is(button, a)[data-slot="button"]:not([data-size*="icon"]) {
-  max-width: 100%;
-  min-height: var(--control-height, 2rem);
-  height: auto;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 /* Hide native scrollbars on horizontal scroll strips while keeping keyboard/trackpad scroll. */
@@ -89,7 +88,6 @@ td {
 
 /* Density changes data whitespace, not the size of touch interaction targets. */
 @media (pointer: coarse) {
-  .ui-actions > :is(button, a)[data-slot="button"]:not([data-size*="icon"]),
   [data-slot="button"],
   [data-slot="sidebar-trigger"],
   [data-slot="tabs-trigger"],
