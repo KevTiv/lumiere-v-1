@@ -6,6 +6,7 @@ import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
 import { builderModels, isBuilderModel, type BuilderModel } from "@lumiere/query-hooks/hooks/workflow-builder"
 import { modelStates, templateLabel, templates } from "./builder-graph"
+import { BuilderSelect } from "./builder-select"
 import { proposalHref, suggestProposal } from "./workflow-proposal"
 
 interface Props {
@@ -14,14 +15,13 @@ interface Props {
   onCancel: () => void
 }
 
-const select = "h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
-
 export default function WorkflowProposalReview({ text, onReview, onCancel }: Props) {
   const { t } = useTranslation()
   const label = (model: BuilderModel) => t(`workflows.builder.${model}`)
   const [draft, setDraft] = useState(() => suggestProposal(text, label))
   const href = proposalHref(draft)
   const title = t("workflows.builder.fromChat")
+  const empty = { value: "", label: t("workflows.builder.choose") }
   return (
     <section
       aria-label={title}
@@ -31,38 +31,27 @@ export default function WorkflowProposalReview({ text, onReview, onCancel }: Pro
       <div className="grid gap-2 @min-[29rem]/chat-workspace:grid-cols-2">
         <label className="grid min-w-0 gap-1">
           {t("workflows.builder.subject")}
-          <select
-            className={select}
+          <BuilderSelect
+            label={t("workflows.builder.subject")}
             value={draft.model}
-            onChange={(event) => {
-              const model = event.target.value
-              setDraft({ ...draft, model: isBuilderModel(model) ? model : "", state: "" })
-            }}
-          >
-            <option value="">{t("workflows.builder.choose")}</option>
-            {builderModels.map((model) => (
-              <option key={model} value={model}>
-                {label(model)}
-              </option>
-            ))}
-          </select>
+            onChange={(model) => setDraft({ ...draft, model: isBuilderModel(model) ? model : "", state: "" })}
+            options={[empty, ...builderModels.map((value) => ({ value, label: label(value) }))]}
+          />
         </label>
         <label className="grid min-w-0 gap-1">
           {t("workflows.builder.path")}
-          <select
-            className={select}
+          <BuilderSelect
+            label={t("workflows.builder.path")}
             value={draft.template}
-            onChange={(event) => {
-              const template = templates.find((key) => key === event.target.value)
+            onChange={(value) => {
+              const template = templates.find((key) => key === value)
               if (template) setDraft({ ...draft, template })
             }}
-          >
-            {templates.map((key) => (
-              <option key={key} value={key}>
-                {templateLabel(key, (part) => t(`workflows.builder.${part}`))}
-              </option>
-            ))}
-          </select>
+            options={templates.map((value) => ({
+              value,
+              label: templateLabel(value, (part) => t(`workflows.builder.${part}`)),
+            }))}
+          />
         </label>
       </div>
       {(draft.template === "wait" || draft.template === "waitState") && (
@@ -81,15 +70,13 @@ export default function WorkflowProposalReview({ text, onReview, onCancel }: Pro
       {(draft.template === "state" || draft.template === "waitState") && (
         <label className="grid gap-1">
           {t("workflows.builder.guard")}
-          <select
-            className={select}
+          <BuilderSelect
+            label={t("workflows.builder.guard")}
             value={draft.state}
             disabled={!draft.model}
-            onChange={(event) => setDraft({ ...draft, state: event.target.value })}
-          >
-            <option value="">{t("workflows.builder.choose")}</option>
-            {draft.model && modelStates[draft.model].map((state) => <option key={state}>{state}</option>)}
-          </select>
+            onChange={(state) => setDraft({ ...draft, state })}
+            options={[empty, ...(draft.model ? modelStates[draft.model].map((value) => ({ value })) : [])]}
+          />
         </label>
       )}
       <p className="text-muted-foreground">

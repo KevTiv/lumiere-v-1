@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import type { BuilderDraft } from "@lumiere/query-hooks/hooks/workflow-builder"
+import { BuilderSelect } from "./builder-select"
 import { previewDraft, changeRows } from "./builder-preview"
 
 interface Props {
@@ -36,28 +37,25 @@ export function BuilderDraftReview({ original, draft, onSelect }: Props) {
                 </button>
                 <span className="text-muted-foreground">{t(`workflows.builder.${node.kind}`)}</span>
                 {input && (
-                  <select
-                    className="h-8 max-w-full rounded-md border bg-background px-2"
-                    aria-label={
+                  <BuilderSelect
+                    className="h-8 w-auto max-w-full"
+                    label={
                       node.name +
                       " · " +
                       t(input === "signal" ? "workflows.diagram.signal" : "workflows.diagram.condition")
                     }
                     value={selected ?? ""}
-                    onChange={(event) => {
+                    onChange={(value) => {
                       const next = new Map(inputs)
                       for (const later of steps.slice(index + 1)) next.delete(later.node.key)
-                      next.set(node.key, event.target.value)
+                      next.set(node.key, value)
                       setInputs(next)
                     }}
-                  >
-                    <option value="">{t("workflows.builder.choose")}</option>
-                    {choices.map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: "", label: t("workflows.builder.choose") },
+                      ...choices.map((value) => ({ value })),
+                    ]}
+                  />
                 )}
                 {fallback && <span>{t("workflows.builder.fallback")}</span>}
                 <span className="ml-auto tabular-nums">+{elapsed} s</span>

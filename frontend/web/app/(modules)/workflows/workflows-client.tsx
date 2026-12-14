@@ -355,7 +355,7 @@ function WorkflowsClientLoaded({
                 org={orgId}
                 company={operatingCompanyId}
                 identity={identity}
-                workflows={workflows as unknown as Record<string, unknown>[]}
+                workflows={workflows}
                 versions={versions}
                 canCreate={canCreate}
               />

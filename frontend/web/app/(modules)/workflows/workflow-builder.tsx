@@ -18,6 +18,8 @@ import {
   type BuilderEdge,
   type BuilderNode,
   type BuilderRevision,
+  type BuilderWorkflowRow,
+  type BuilderVersionRow,
 } from "@lumiere/query-hooks/hooks/workflow-builder"
 import {
   modelStates,
@@ -35,9 +37,8 @@ import {
 } from "./builder-graph"
 import BuilderCanvas from "./builder-canvas"
 import { BuilderDraftReview } from "./builder-draft-review"
+import { BuilderSelect } from "./builder-select"
 
-const selectClass =
-  "h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-70"
 const uid = () => crypto.randomUUID()
 const small = { type: "button", size: "sm", variant: "outline" } as const
 const icon = { ...small, size: "icon-sm", variant: "ghost" } as const
@@ -46,8 +47,8 @@ interface Props {
   org: bigint
   company: number
   identity: string
-  workflows: Record<string, unknown>[]
-  versions: Record<string, unknown>[]
+  workflows: readonly BuilderWorkflowRow[]
+  versions: readonly BuilderVersionRow[]
   canCreate: boolean
 }
 
@@ -180,25 +181,16 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
               {templateLabel(key, (part) => t(`workflows.builder.${part}`))}
             </Button>
           ))}
-        <select
-          className={selectClass + " max-w-64"}
-          disabled={busy || !choices.length}
-          aria-label={t("workflows.builder.open")}
-          value=""
-          onChange={(event) => {
-            const target = choices.find((ref) => ref.versionId === event.target.value)
+        <BuilderSelect
+          className="max-w-64"
+          disabled={busy}
+          label={t("workflows.builder.open")}
+          options={choices.map((ref) => ({ value: ref.versionId, label: ref.name + " · r" + ref.revision }))}
+          onChange={(value) => {
+            const target = choices.find((ref) => ref.versionId === value)
             if (target) choose(target)
           }}
-        >
-          <option value="" disabled>
-            {t("workflows.builder.open")}
-          </option>
-          {choices.map((ref) => (
-            <option key={ref.versionId} value={ref.versionId}>
-              {ref.name} · r{ref.revision}
-            </option>
-          ))}
-        </select>
+        />
       </div>
       {pending && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border p-3" role="alert">
@@ -229,20 +221,15 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
             </label>
             <label className="grid gap-1">
               {t("workflows.builder.subject")}
-              <select
-                className={selectClass}
+              <BuilderSelect
+                label={t("workflows.builder.subject")}
                 value={draft.model}
                 disabled={!!base}
-                onChange={(event) => {
-                  if (isBuilderModel(event.target.value)) edit({ model: event.target.value })
+                onChange={(model) => {
+                  if (isBuilderModel(model)) edit({ model })
                 }}
-              >
-                {builderModels.map((model) => (
-                  <option key={model} value={model}>
-                    {t(`workflows.builder.${model}`)}
-                  </option>
-                ))}
-              </select>
+                options={builderModels.map((value) => ({ value, label: t(`workflows.builder.${value}`) }))}
+              />
             </label>
             <div className="flex flex-wrap items-center gap-1">
               <Button
@@ -448,23 +435,18 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
                     <label className="grid gap-1">
                       {draft.automatic ? t("workflows.builder.guard") : t("workflows.diagram.signal")}
                       {draft.automatic ? (
-                        <select
-                          className={selectClass}
+                        <BuilderSelect
+                          label={t("workflows.builder.guard")}
                           value={edge.state}
-                          onChange={(event) => patchEdge(edge, { state: event.target.value })}
-                        >
-                          <option value="">{t("workflows.builder.fallback")}</option>
-                          {edge.state && !modelStates[draft.model].includes(edge.state) && (
-                            <option disabled value={edge.state}>
-                              {edge.state}
-                            </option>
-                          )}
-                          {modelStates[draft.model].map((code) => (
-                            <option key={code} value={code}>
-                              {code}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(state) => patchEdge(edge, { state })}
+                          options={[
+                            { value: "", label: t("workflows.builder.fallback") },
+                            ...(edge.state && !modelStates[draft.model].includes(edge.state)
+                              ? [{ value: edge.state, disabled: true }]
+                              : []),
+                            ...modelStates[draft.model].map((value) => ({ value })),
+                          ]}
+                        />
                       ) : (
                         <Input
                           maxLength={128}
@@ -477,24 +459,14 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
                 </div>
               ))}
               {selectedNode.kind !== "End" && canBranch && (
-                <select
-                  className={selectClass}
+                <BuilderSelect
                   disabled={draft.edges.length >= 128}
-                  aria-label={t("workflows.builder.connect")}
-                  value=""
-                  onChange={(event) => connect(selectedNode.key, event.target.value)}
-                >
-                  <option value="" disabled>
-                    {t("workflows.builder.connect")}
-                  </option>
-                  {draft.nodes
+                  label={t("workflows.builder.connect")}
+                  onChange={(target) => connect(selectedNode.key, target)}
+                  options={draft.nodes
                     .filter((node) => connectionAllowed(draft, selectedNode.key, node.key))
-                    .map((node) => (
-                      <option key={node.key} value={node.key}>
-                        {node.name}
-                      </option>
-                    ))}
-                </select>
+                    .map((node) => ({ value: node.key, label: node.name }))}
+                />
               )}
             </aside>
           </div>

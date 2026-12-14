@@ -225,6 +225,10 @@ test("only exact company, organization and builder revisions can be reopened", (
     { ...version, id: 19, metadata: "invalid" },
   ]
   assert.deepEqual(builderRevisions([workflow], rows, 3n, 5), [ref])
+  for (const status of [{ Draft: [] }, { tag: "Draft" }]) {
+    assert.deepEqual(builderRevisions([workflow], [{ ...version, status }], 3n, 5), [ref])
+  }
+  assert.deepEqual(builderRevisions([workflow], [{ ...version, status: { Draft: [], Retired: [] } }], 3n, 5), [])
   assert.deepEqual(builderRevisions([{ ...workflow, companyId: 9 }], rows, 3n, 5), [])
 })
 

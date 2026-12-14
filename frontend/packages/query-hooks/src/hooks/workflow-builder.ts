@@ -4,7 +4,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { responseErrorMessage } from "@lumiere/api-client/response-error"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
-import { stdbBffCommandPost } from "@lumiere/stdb/commands"
+import { OperationRequestError } from "@lumiere/api-client"
+import { workflowVersionStatus } from "@lumiere/erp-shared/state-registry"
+import { dispatchNamedOperation } from "../operation-dispatch"
 import { apiFetch, fetchQueryList, rqBigIntKey } from "../http"
 
 export const builderModels = [
@@ -49,14 +51,38 @@ export function isBuilderModel(value: unknown): value is BuilderModel {
   return builderModels.some((model) => model === value)
 }
 
-type ListRow = Record<string, unknown>
+interface ScopedRow {
+  id?: unknown
+  companyId?: unknown
+  company_id?: unknown
+  organizationId?: unknown
+  organization_id?: unknown
+}
+
+export interface BuilderWorkflowRow extends ScopedRow {
+  workflowKey?: unknown
+  workflow_key?: unknown
+  model?: unknown
+}
+
+export interface BuilderVersionRow extends ScopedRow {
+  workflowId?: unknown
+  workflow_id?: unknown
+  draftRevision?: unknown
+  draft_revision?: unknown
+  statusTag?: unknown
+  status?: unknown
+  metadata?: unknown
+  name?: unknown
+}
+
 export function builderRevisions(
-  workflows: readonly ListRow[],
-  versions: readonly ListRow[],
+  workflows: readonly BuilderWorkflowRow[],
+  versions: readonly BuilderVersionRow[],
   org: bigint,
   company: number,
 ): BuilderRevision[] {
-  const scoped = (row: ListRow) =>
+  const scoped = (row: ScopedRow) =>
     parseStrictU64(row.companyId ?? row.company_id) === BigInt(company) &&
     parseStrictU64(row.organizationId ?? row.organization_id) === org
   const byId = new Map(workflows.filter(scoped).map((w) => [parseStrictU64(w.id), w]))
@@ -67,13 +93,15 @@ export function builderRevisions(
     const revision = parseStrictU64(row.draftRevision ?? row.draft_revision)
     const parent = byId.get(parentId)
     const key = parent?.workflowKey ?? parent?.workflow_key
+    const status = workflowVersionStatus.decode(row.statusTag ?? row.status)
     if (
       !id ||
       !parentId ||
       !revision ||
       typeof key !== "string" ||
       !isBuilderModel(parent?.model) ||
-      (row.statusTag ?? row.status) !== "Draft" ||
+      status.kind !== "known" ||
+      status.id !== "Draft" ||
       typeof row.metadata !== "string"
     )
       continue
@@ -123,13 +151,19 @@ export function useSaveWorkflowBuilderDraft(org: bigint, companyId: number) {
         versionId: BigInt(base?.versionId ?? 0),
         expectedRevision: BigInt(base?.revision ?? 0),
       })
-      const { urlPath, init } = stdbBffCommandPost("save_workflow_builder_draft", { companyId, params })
-      const response = await apiFetch(urlPath, init)
-      if (!response.ok) {
-        const message = await responseErrorMessage(response, "Unable to save draft")
-        if (response.status === 409 || message.includes("stale workflow draft revision"))
-          throw new DraftConflict(message)
-        throw new Error(message)
+      try {
+        await dispatchNamedOperation(
+          "save_workflow_builder_draft",
+          { companyId, params },
+          "Unable to save draft",
+        )
+      } catch (error) {
+        if (
+          error instanceof OperationRequestError &&
+          (error.status === 409 || error.message.includes("stale workflow draft revision"))
+        )
+          throw new DraftConflict(error.message)
+        throw error
       }
       // Never infer success from the command response. Read the scoped graph
       // back for content comparison, including the first server-assigned ID.
