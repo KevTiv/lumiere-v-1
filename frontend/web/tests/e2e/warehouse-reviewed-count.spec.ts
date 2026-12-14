@@ -170,7 +170,7 @@ test(
             details: JSON.parse(String(row.metadata)).warehouseCountReceipt,
           }))
       const chat = worker.getByTestId("erp-ai-chat-panel")
-      const panel = worker.locator("details").filter({ hasText: "Offline warehouse" })
+      const panel = worker.locator('[data-testid="warehouse-offline-panel"]:visible')
       const choose = (label: string, id: number) =>
         chooseSelectOptionByTriggerValue(worker, panel.locator(`[aria-label="${label}"]`), id)
       await choose("Warehouse", warehouseId)
