@@ -487,9 +487,9 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
       aria-label={t("ui.journal.title")}
       data-testid="journal-panel"
       className={cn(
-        "fixed bg-background/95 backdrop-blur-xl border border-border rounded-xl shadow-2xl z-50 flex flex-col overflow-hidden",
+        "fixed bg-background/95 backdrop-blur-xl border border-border rounded-lg shadow-2xl z-50 flex flex-col overflow-hidden",
         "transition-shadow duration-200",
-        isDragging && "shadow-2xl shadow-amber-500/20"
+        isDragging && "shadow-2xl shadow-warning/20"
       )}
       onPointerMove={moveGesture}
       onPointerUp={endGesture}
@@ -521,7 +521,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
       {/* Header */}
       <div
         className={cn(
-          "flex items-center justify-between px-2 py-2 border-b border-border bg-card/50 select-none shrink-0",
+          "flex items-center justify-between px-2 py-2 border-b border-divider bg-card/50 select-none shrink-0",
           isMinimized && "border-b-0"
         )}
       >
@@ -543,13 +543,13 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
           >
             <Move className="h-3.5 w-3.5" />
           </button>
-          <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shrink-0">
-            <StickyNote className="h-3 w-3 text-white" />
+          <div className="w-6 h-6 rounded-md bg-warning/15 text-warning flex items-center justify-center shrink-0">
+            <StickyNote className="h-3.5 w-3.5" />
           </div>
           <div className="min-w-0">
             <h2 className="text-sm font-semibold truncate">{t("ui.journal.title")}</h2>
             {!isMinimized && (
-              <p className="text-[10px] text-muted-foreground truncate">{t("ui.journal.subtitle")}</p>
+              <p className="text-xs text-muted-foreground truncate">{t("ui.journal.subtitle")}</p>
             )}
           </div>
         </div>
@@ -570,12 +570,12 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
       {/* Panel body — hidden when minimized */}
       {!isMinimized && (
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]" data-testid="journal-scroll-body">
-          <p className="shrink-0 border-b px-4 py-2 text-xs text-muted-foreground">{scope
+          <p className="shrink-0 border-b border-divider px-4 py-2 text-xs text-muted-foreground">{scope
             ? t("ui.journal.browserHint", { defaultValue: "Personal working notes are saved in this browser for this company and user. They do not sync to your account and are not accounting journal entries." })
             : t("ui.journal.scopeRequired", { defaultValue: "Select an authorized operating company to save personal browser notes. These notes are not accounting journal entries." })}</p>
           {storageError ? <p role="alert" className="shrink-0 break-words px-4 py-2 text-xs text-destructive">{storageError}</p> : null}
           {/* Quick action bar */}
-          <div className="px-4 py-3 border-b border-border bg-muted/30">
+          <div className="px-4 py-3 border-b border-divider bg-muted/30">
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium text-muted-foreground">{t("ui.journal.quickAdd")}</span>
               <div className="flex flex-wrap gap-1.5">
@@ -656,10 +656,10 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
 
           {/* Compose area */}
           {isComposing && (
-            <div className="px-4 py-3 border-b border-border bg-card">
+            <div className="px-4 py-3 border-b border-divider bg-card">
               <div className="flex items-start gap-3">
                 <div className={cn(
-                  "w-8 h-8 rounded-lg flex items-center justify-center shrink-0",
+                  "w-8 h-8 rounded-md flex items-center justify-center shrink-0",
                   noteTypeConfig[selectedType].bgColor
                 )}>
                   <span className={noteTypeConfig[selectedType].color}>
@@ -674,7 +674,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                         key={type}
                         onClick={() => setSelectedType(type as NoteType)}
                         className={cn(
-                          "px-2 py-0.5 text-[10px] rounded-full border transition-colors",
+                          "px-2 py-0.5 text-xs rounded-full border transition-colors",
                           selectedType === type
                             ? cn(typeConfig.bgColor, typeConfig.color, "font-medium")
                             : "border-border text-muted-foreground hover:border-primary/30"
@@ -720,7 +720,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                   <div className="flex items-center gap-3 flex-wrap">
                     {/* Priority */}
                     <div className="flex items-center gap-1">
-                      <span className="text-[10px] text-muted-foreground">{t("ui.journal.priority")}</span>
+                      <span className="text-xs text-muted-foreground">{t("ui.journal.priority")}</span>
                       {Object.entries(notePriorityConfig).map(([p, pConfig]) => (
                         <button
                           key={p}
@@ -744,11 +744,11 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                           <Badge
                             key={tag}
                             variant="secondary"
-                            className="h-auto min-h-5 max-w-full cursor-pointer gap-1 whitespace-normal px-1.5 py-0 text-[10px] hover:bg-destructive/20"
+                            className="h-auto min-h-5 max-w-full cursor-pointer gap-1 whitespace-normal px-1.5 py-0 text-[11px] hover:bg-destructive/20"
                             onClick={() => handleRemoveTag(tag)}
                           >
                             #{tag}
-                            <X className="h-2 w-2 shrink-0" />
+                            <X className="h-2.5 w-2.5 shrink-0" />
                           </Badge>
                         ))}
                         <Input
@@ -761,7 +761,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                             }
                           }}
                           placeholder={t("ui.journal.addTagPlaceholder")}
-                          className="h-5 w-16 text-[10px] px-1.5 border-dashed"
+                          className="h-6 w-20 text-xs px-1.5 border-dashed"
                         />
                       </div>
                     </div>
@@ -773,7 +773,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                           <button
                             key={tag}
                             onClick={() => handleAddTag(tag)}
-                            className="text-[10px] text-muted-foreground hover:text-foreground"
+                            className="text-xs text-muted-foreground hover:text-foreground"
                           >
                             +{tag}
                           </button>
@@ -790,7 +790,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                         value={linkedTaskId}
                         onChange={(e) => setLinkedTaskId(e.target.value)}
                         placeholder={t("ui.journal.linkTaskPlaceholder")}
-                        className="h-6 text-[10px] flex-1 max-w-48"
+                        className="h-7 text-xs flex-1 max-w-48"
                       />
                     </div>
                   )}
@@ -835,23 +835,23 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <Badge variant="outline" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-[10px]">
+                        <Badge variant="outline" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-[11px]">
                           {noteTypeLabels[note.type]}
                         </Badge>
                         {note.priority !== "normal" && (
-                          <span className={cn("flex items-center gap-1 text-[10px]", notePriorityConfig[note.priority].color)}>
+                          <span className={cn("flex items-center gap-1 text-xs", notePriorityConfig[note.priority].color)}>
                             <span className={cn("w-1.5 h-1.5 rounded-full", notePriorityConfig[note.priority].dotColor)} />
                             {notePriorityLabels[note.priority]}
                           </span>
                         )}
                         {note.linkedTaskId && (
-                          <span className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
-                            <Link2 className="h-2.5 w-2.5 shrink-0" />
+                          <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                            <Link2 className="h-3 w-3 shrink-0" />
                             {note.linkedTaskId}
                           </span>
                         )}
-                        <span className="text-[10px] text-muted-foreground ml-auto flex items-center gap-1">
-                          <Clock className="h-2.5 w-2.5" />
+                        <span className="text-xs text-muted-foreground ml-auto flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
                           {formatTimeAgo(note.createdAt, t, i18n.resolvedLanguage ?? i18n.language)}
                         </span>
                       </div>
@@ -864,7 +864,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                       {note.tags.length > 0 && (
                         <div className="mt-2 flex flex-wrap items-center gap-1">
                           {note.tags.map((tag) => (
-                            <Badge key={tag} variant="secondary" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-[10px]">
+                            <Badge key={tag} variant="secondary" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-[11px]">
                               #{tag}
                             </Badge>
                           ))}
@@ -914,7 +914,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
           </div>
 
           {/* Footer stats */}
-          <div className="px-4 py-2 border-t border-border bg-muted/30 flex items-center justify-between text-xs text-muted-foreground shrink-0">
+          <div className="px-4 py-2 border-t border-divider bg-muted/30 flex items-center justify-between text-xs text-muted-foreground shrink-0">
             <span>{t("ui.journal.stats.activeNotes", { count: filteredNotes.filter(n => n.status === "active").length })}</span>
             <span>{t("ui.journal.stats.resolvedToday", { count: notes.filter(n => n.status === "resolved").length })}</span>
           </div>

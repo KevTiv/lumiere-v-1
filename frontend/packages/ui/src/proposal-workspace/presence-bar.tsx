@@ -49,7 +49,7 @@ export function PresenceBar({ presenceRows, sections, currentUserId }: PresenceB
             key={userId}
             title={tooltip}
             className={cn(
-              "w-6 h-6 rounded-full text-[10px] font-bold text-white flex items-center justify-center cursor-default select-none",
+              "w-6 h-6 rounded-full text-[11px] font-bold text-white flex items-center justify-center cursor-default select-none",
               isSelf && "ring-2 ring-primary ring-offset-1"
             )}
             style={{ backgroundColor: avatarColor(userId) }}

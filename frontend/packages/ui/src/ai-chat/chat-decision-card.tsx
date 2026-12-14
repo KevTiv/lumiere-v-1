@@ -71,7 +71,7 @@ function ScopedChatDecisionCard({ request, onSubmit, disabled = false, submitLab
         {request.options.map((option, index) => <label key={option.id} className={cn("flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm transition-colors hover:bg-muted/40", optionId === option.id && "border-ring bg-muted/30", unavailable && "cursor-default opacity-70")}>
           <RadioGroupItem id={`${id}-option-${index}`} value={option.id} className="mt-1" aria-labelledby={`${id}-label-${index}`} aria-describedby={option.description ? `${id}-description-${index}` : undefined} />
           <span className="min-w-0 space-y-1">
-            <span className="flex flex-wrap items-center gap-2"><span id={`${id}-label-${index}`} className="font-medium">{option.label}</span>{option.recommended ? <Badge variant="secondary" className="text-[10px]">{t("aiChat.decision.recommended", { defaultValue: "Recommended" })}</Badge> : null}</span>
+            <span className="flex flex-wrap items-center gap-2"><span id={`${id}-label-${index}`} className="font-medium">{option.label}</span>{option.recommended ? <Badge variant="secondary" className="text-[11px]">{t("aiChat.decision.recommended", { defaultValue: "Recommended" })}</Badge> : null}</span>
             {option.description ? <span id={`${id}-description-${index}`} className="block text-xs leading-5 text-muted-foreground">{option.description}</span> : null}
           </span>
         </label>)}

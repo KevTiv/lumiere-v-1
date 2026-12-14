@@ -364,7 +364,7 @@ export function TaskDetailModal({
                         <SelectItem key={member.id} value={member.id}>
                           <div className="flex items-center gap-2">
                             <Avatar className="h-5 w-5">
-                              <AvatarFallback className="text-[10px]">
+                              <AvatarFallback className="text-[11px]">
                                 {member.name
                                   .split(" ")
                                   .map((n) => n[0])

@@ -81,12 +81,12 @@ export function VersionHistoryBar({ versions, activeVersionId, currentSections, 
                     <span className="text-muted-foreground truncate max-w-20">· &quot;{version.message}&quot;</span>
                   )}
                   {version.diff && (
-                    <span className="text-success text-[10px]">
+                    <span className="text-success text-xs">
                       +{version.diff.totalLinesAdded}
                     </span>
                   )}
                   {version.diff && version.diff.totalLinesRemoved > 0 && (
-                    <span className="text-destructive text-[10px]">
+                    <span className="text-destructive text-xs">
                       -{version.diff.totalLinesRemoved}
                     </span>
                   )}
