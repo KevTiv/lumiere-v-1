@@ -4,7 +4,7 @@ import { useTranslation } from "@lumiere/i18n"
 
 import { useErpSession } from "@lumiere/erp-session"
 import { useOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
-import { DashboardHeader, MissingOrganization, usePermission } from "@lumiere/ui"
+import { DashboardHeader, MissingOrganization, useRBAC } from "@lumiere/ui"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
@@ -16,12 +16,13 @@ export function DistributorClient() {
   const { t } = useTranslation()
   const { organizationId, activeCompanyReady } = useErpSession()
   const companyId = useOperatingCompanyBigInt(organizationId) ?? 0n
-  const canRead = usePermission("module:inventory", "read").allowed
+  const { checkPermission, permissionsReady } = useRBAC()
+  const canRead = checkPermission("module:inventory", "read").allowed
   const { target: compositionTarget, slot: compositionSlot } = usePageCompositionActionSlot()
 
   if (!organizationId) return <MissingOrganization />
   const hasCompany = companyId > 0n
-  const ready = activeCompanyReady && hasCompany && canRead
+  const ready = activeCompanyReady && (!hasCompany || permissionsReady !== false)
 
   return (
     <main
@@ -36,7 +37,7 @@ export function DistributorClient() {
       />
       <OperationalPageComposition moduleId="distributor" title={t("distributor.title")} actionTarget={compositionTarget}>
         <div className="min-w-0 space-y-(--section-gap)">
-          {!activeCompanyReady ? (
+          {!ready ? (
             <Skeleton className="h-24 w-full" aria-label={t("distributor.loading")} />
           ) : !hasCompany ? (
             <Empty>
@@ -46,7 +47,9 @@ export function DistributorClient() {
               </EmptyHeader>
             </Empty>
           ) : !canRead ? (
-            <ModuleDataNotice state={{ status: "denied" }} />
+            <div data-testid="distributor-o2c-denied">
+              <ModuleDataNotice state={{ status: "denied", message: t("distributor.denied") }} />
+            </div>
           ) : (
             <DistributorWorklist
               key={`${organizationId}:${companyId}`}
