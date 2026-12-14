@@ -11,9 +11,10 @@ use serde::{Deserialize, Serialize};
 use tokio::{fs, io::AsyncWriteExt};
 
 use super::{
-    checksum, copy_verified, plan_local, storage, valid_checksum, verify, DocumentBlobStoreConfig,
+    checksum, copy_verified, plan_local, storage, verify, DocumentBlobStoreConfig,
     MigrationManifest, MigrationReference, MigrationVerification,
 };
+use crate::wire_format::sha256_hex;
 
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024 * 1024;
 const FORMAT: &str = "lumiere-document-backup-v1";
@@ -185,10 +186,7 @@ impl Location {
     }
 
     async fn read(&self, id: &str, digest: &str) -> Result<Snapshot> {
-        ensure!(
-            valid_checksum(digest),
-            "a pinned snapshot SHA-256 is required"
-        );
+        ensure!(sha256_hex(digest), "a pinned snapshot SHA-256 is required");
         let bytes = match &self.root {
             DocumentBlobStoreConfig::Local { root } => {
                 ensure!(

@@ -7,7 +7,8 @@ use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use tokio::fs;
 
-use super::{checksum, local_keys, read_object, storage, valid_checksum, DocumentBlobStoreConfig};
+use super::{checksum, local_keys, read_object, storage, DocumentBlobStoreConfig};
+use crate::wire_format::sha256_hex;
 
 // JSON through database export tools may represent u64 identifiers as strings.
 #[derive(Deserialize)]
@@ -86,7 +87,7 @@ pub struct Report {
 fn creator(raw: &str) -> Result<String> {
     let identity = raw.strip_prefix("0x").unwrap_or(raw).to_ascii_lowercase();
     ensure!(
-        valid_checksum(&identity) && identity.bytes().any(|b| b != b'0'),
+        sha256_hex(&identity) && identity.bytes().any(|b| b != b'0'),
         "invalid creator identity"
     );
     Ok(identity)
@@ -179,7 +180,7 @@ pub async fn review_or_apply(
             "invalid retention interval"
         );
         ensure!(
-            valid_checksum(&intent.sha256),
+            sha256_hex(&intent.sha256),
             "missing trusted version checksum"
         );
         let actor = creator(&intent.created_by)?;
