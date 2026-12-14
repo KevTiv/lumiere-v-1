@@ -116,7 +116,7 @@ import type { ImportPreparation } from "@/lib/import-preparation"
 type SelectionImportHandler = (files: File[], preparation: ImportPreparation) => Promise<void>
 
 import { recordPageHref } from "@/lib/record-page-href"
-import { renderWorkflowResults } from "@/components/command-palette-workflow-results"
+import { renderWorkflowResults } from "../../components/command-palette-workflow-results"
 import { parseStoredImportTaskIds, scopedImportTaskStatuses } from "@/lib/import-task-status"
 import { canDisplayAssistantAction, dispatchAssistantPresentation } from "@/lib/assistant-presentation-dispatcher"
 import { assistantPresentationReply, modelNativeChatActions, parseNativeChatActions, withNativeActionsMetadata } from "@/lib/assistant-native-actions"
