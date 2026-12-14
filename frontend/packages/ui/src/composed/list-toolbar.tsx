@@ -172,7 +172,7 @@ export function ListToolbarField({ label, children, className }: { label: ReactN
 }
 
 export function ListToolbarActions({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn(workspaceStyles.actions, "max-w-full items-center justify-end gap-2", className)} {...props} />
+  return <div className={cn(workspaceStyles.actions, "max-w-full items-center justify-end gap-2 [&>button]:min-h-8", className)} {...props} />
 }
 
 export function ListToolbarSettingsTrigger() {
