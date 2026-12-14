@@ -180,7 +180,7 @@ test("exact record offers require both module and record read permission", () =>
   }
 })
 
-test("Distributor can review a live order only within its workspace and company pack", () => {
+test("Distributor can review a live order only within its authorized company workspace", () => {
   const permissions = [
     "module:inventory:read",
     "sale_order:read",
@@ -254,7 +254,7 @@ test("directory reads, pack state and review permissions do not imply one anothe
   assert.ok(!offered(true).some((key) => key.startsWith("hr.")))
 })
 
-test("farm offers require the company pack and independent native permissions", () => {
+test("farm offers require company scope and independent native permissions", () => {
   const access = authority({
     rolePermissions: ["farm_batch:read", "farm_batch:create"],
   })

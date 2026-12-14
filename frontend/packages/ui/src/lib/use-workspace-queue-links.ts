@@ -3,7 +3,6 @@
 import { useErpSession } from "@lumiere/erp-session"
 import { workspaceQueueRoutes, type WorkspaceQueue } from "@lumiere/erp-shared/record-links"
 import { useTranslation } from "@lumiere/i18n"
-import { useCompanyVerticalPacks } from "@lumiere/query-hooks/hooks/organization-company"
 import type { NavGroup } from "./navigation-catalog"
 import { useRBAC } from "./rbac-context"
 
@@ -57,17 +56,5 @@ export function useWorkspaceQueueLinks(groups: readonly NavGroup[], enabled = tr
         ]
       })
     : []
-  const packs = useCompanyVerticalPacks(
-    activeCompanyId ? BigInt(activeCompanyId) : 0n,
-    links.some(({ key }) => key === "deliveryExceptions"),
-  )
-  const distributorEnabled =
-    packs.isSuccess &&
-    packs.data.some(
-      (pack) =>
-        String(pack.companyId) === String(activeCompanyId) &&
-        pack.packKey === "distributor_wholesaler" &&
-        pack.enabled,
-    )
-  return links.filter(({ key }) => key !== "deliveryExceptions" || distributorEnabled)
+  return links
 }

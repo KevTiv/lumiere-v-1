@@ -8,15 +8,6 @@ test("source previews isolate failures, company switches, and permission revocat
   const due = { microsSinceUnixEpoch: 1_770_000_000_000_000 };
   let contactsAvailable = false;
 
-  await page.route("**/api/vertical-packs/*", async (route) =>
-    route.fulfill({
-      json: {
-        data: [
-          { companyId: 11, packKey: "distributor_wholesaler", enabled: true },
-        ],
-      },
-    }),
-  );
   await page.route("**/api/query/**", async (route) => {
     const url = new URL(route.request().url());
     const resource = url.pathname.split("/").at(-1);
@@ -144,7 +135,7 @@ test("source previews isolate failures, company switches, and permission revocat
   );
 
   await page.getByRole("button", { name: "Switch company" }).click();
-  await expect(delivery).toHaveCount(0);
+  await expect(delivery).toHaveAttribute("href", "/distributor?stage=to_deliver");
   await expect(proposals).toContainText("0 loaded");
   await expect(leaves).toContainText("1 loaded");
   await expect(billing.getByText("SUB-11")).toHaveCount(0);

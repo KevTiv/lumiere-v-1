@@ -1637,7 +1637,7 @@
       {
         "surface": "farm-batches",
         "format": "csv_xlsx",
-        "availability": "company_farm_pack",
+        "availability": "workspace_authority",
         "path": "frontend/web/app/(modules)/farm-batches/import/farm-import-workspace.tsx",
         "marker": "preparationTarget=\"farm_event\""
       }

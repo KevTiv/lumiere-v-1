@@ -138,7 +138,7 @@ export function ErpCommandPalette({
   )
   const queueLinks = useWorkspaceQueueLinks(accessibleNavGroups, open)
   const destinations = [...workspaceLinks, ...queueLinks]
-  // Recents are organization-wide. Recheck the current company's pack and permissions.
+  // Recents are organization-wide. Recheck the current company and permissions.
   const allowedHrefs = new Set([
     ...accessibleNavGroups.flatMap((group) => group.items.map(({ href }) => href)),
     ...destinations.map(({ href }) => href),

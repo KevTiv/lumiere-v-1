@@ -36,7 +36,6 @@ pub(crate) use storage::{
 };
 
 const FARM_RESOURCE: &str = "farm_batch";
-const FARM_PACK: &str = "farm_operations";
 
 pub(crate) struct FarmScope {
     pub organization: u64,
@@ -73,31 +72,6 @@ impl FarmAccess {
     }
 }
 
-/// Layouts and farm records share one company entitlement.
-pub(crate) async fn require_farm_pack(
-    context: &TrustedOperationContext,
-    company: u64,
-) -> Result<(), ApiError> {
-    let organization = context.organization_id();
-    let enabled = context
-        .client()
-        .query_sql(&format!(
-            "SELECT enabled FROM company_vertical_pack
-         WHERE organization_id={organization} AND company_id={company} AND pack_key='{FARM_PACK}'"
-        ))
-        .await
-        .map_err(ApiError::internal)?;
-    if !enabled
-        .iter()
-        .any(|pack| pack.get("enabled").and_then(Value::as_bool) == Some(true))
-    {
-        return Err(ApiError::Forbidden(
-            "Farm Operations is unavailable for this company".into(),
-        ));
-    }
-    Ok(())
-}
-
 pub(crate) async fn authorize(
     state: &AppState,
     session: &ApiSession,
@@ -122,7 +96,6 @@ pub(crate) async fn authorize(
         "farm batch company scope mismatch",
     )
     .await?;
-    require_farm_pack(&context, company).await?;
     let organization_settings = context
         .client()
         .query_sql(&format!(

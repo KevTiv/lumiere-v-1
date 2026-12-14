@@ -72,7 +72,7 @@ import {
 } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 import { useApprovalInboxCount } from "@lumiere/query-hooks/hooks/approvals"
 import { useRecordEvidenceContribution } from "@lumiere/query-hooks/hooks/ai-evidence-contributions"
-import { useCompanies, useCompanyVerticalPacks } from "@lumiere/query-hooks/hooks/organization-company"
+import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useAiAgents } from "@lumiere/query-hooks/hooks/ai-agents"
 import { chatAgentOptions } from "@/lib/chat-agent-options"
@@ -385,12 +385,8 @@ function ErpAiChatPanel({
     if (navigationGuard) navigationGuard.proceed(open, () => undefined)
     else open()
   }
-  const canCheckDistributor = Boolean(actionScope) && allowedActionModules.includes("distributor")
+  const distributorEnabled = Boolean(actionScope) && allowedActionModules.includes("distributor")
     && checkPermission("sale_order", "read").allowed
-  const packs = useCompanyVerticalPacks(BigInt(operatingCompanyId ?? 0), canCheckDistributor)
-  const distributorEnabled = canCheckDistributor && packs.isSuccess && packs.data.some(pack =>
-    String(pack.companyId) === String(operatingCompanyId) && pack.packKey === "distributor_wholesaler" && pack.enabled === true,
-  )
   const actionContext = useMemo(() => ({
     actionScope, scopeKey: actorHistoryScope, checkPermission, permissionsReady,
     allowedModules: allowedActionModules, distributorEnabled,
