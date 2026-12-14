@@ -232,7 +232,7 @@ pub(crate) fn current_workflow_roles(
     Ok(resolved)
 }
 
-/// Require the actual actor's current read permission for Finance task sources.
+/// Require the actual actor's current read permission for workflow source records.
 ///
 /// Delegation supplies workflow decision authority, not access to the source
 /// record. Use the shared resource policy so aliases, module grants and explicit
@@ -249,8 +249,20 @@ pub(crate) fn require_workflow_subject_read(
         "account_move" => "account-moves",
         "account_payment" => "account-payments",
         "hr_expense_sheet" => "expense-sheets",
+        "stock_picking" => "stock_picking",
         _ => return Ok(()),
     };
+    require_actor_permission(ctx, organization_id, actor, resource, "read")
+}
+
+/// Use the initiating identity for automatic work resumed by a timer service.
+pub(super) fn require_actor_permission(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    actor: Identity,
+    resource: &str,
+    action: &str,
+) -> Result<(), String> {
     let profile = find_user_profile_for_organization(ctx, actor, organization_id)
         .ok_or("workflow actor profile not found")?;
     if !profile.is_active {
@@ -264,10 +276,10 @@ pub(crate) fn require_workflow_subject_read(
         &roles,
         profile.is_superuser,
         resource,
-        "read",
+        action,
     ) {
         return Err(format!(
-            "workflow source read permission denied: {resource}"
+            "workflow source {action} permission denied: {resource}"
         ));
     }
     Ok(())

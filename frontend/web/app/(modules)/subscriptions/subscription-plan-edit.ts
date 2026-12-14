@@ -3,7 +3,7 @@ import {
   normalizeBillingPeriod as normalizeSharedBillingPeriod,
   type PlanBillingPeriod,
 } from '@lumiere/erp-shared/subscription-billing-periods';
-import { optionalBigIntU64, unwrapSome } from '@lumiere/erp-shared/form-coercion';
+import { optionalBigIntU64, unwrapSome, trimmedCellText as text } from '@lumiere/erp-shared/form-coercion';
 import type { CreateSubscriptionBundleParams, UpdateSubscriptionPlanParams } from '@lumiere/stdb/types';
 
 type Row = Record<string, unknown>;
@@ -22,11 +22,6 @@ export type PlanPaymentMode = (typeof PLAN_PAYMENT_MODES)[number];
 
 const NONE = { none: [] } as const;
 const some = <T>(value: T) => ({ some: value });
-
-function text(value: unknown): string {
-  const unwrapped = unwrapSome(value);
-  return unwrapped == null ? '' : String(unwrapped).trim();
-}
 
 /** Payment mode as the reducer normalises it (it also accepts manual/automatic); null if unknown. */
 export function normalizePaymentMode(raw: unknown): PlanPaymentMode | null {

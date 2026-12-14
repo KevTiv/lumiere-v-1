@@ -7,8 +7,25 @@ test("all current alpha modules and linked record paths have activity without ad
     assert.equal(historyActivityModule(`/${module}`), module)
     assert.equal(historyActivityModule(`/${module}/records/42`), module)
   }
-  for (const path of ["/messages", "/hr", "/pos", "/manufacturing", "/projects", "/accounting-other", "//accounting"]) {
+  for (const path of ["/messages", "/helpdesk", "/iot", "/ai-harness", "/accounting-other", "//accounting"]) {
     assert.equal(historyActivityModule(path), null)
+  }
+})
+
+test("Activity preserves scoped worklists and exact versions when closing a change", () => {
+  for (const [module, search] of Object.entries({
+    workflows: "tab=versions&highlight=31",
+    manufacturing: "tab=manufacturing-orders&filter=id%3A34",
+    distributor: "q=PO&stage=to_deliver&exception=7%3A88",
+    pos: "tab=admin",
+    proposals: "tab=proposals&filter=status%3AReview",
+    projects: "tab=timesheet-review&filter=id%3A444",
+    hr: "tab=leave-review&filter=id%3A6",
+  })) {
+    const path = `/${module}`
+    assert.equal(historyActivityModule(path), module)
+    const selected = historyActivityHref(path, search, true, { companyId: "7", eventId: "991" })
+    assert.equal(historyActivityHref(path, selected.split("?")[1]!, false), `${path}?${search}`)
   }
 })
 

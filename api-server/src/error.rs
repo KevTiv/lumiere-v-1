@@ -53,10 +53,9 @@ impl ApiError {
     pub fn internal(error: impl Into<anyhow::Error>) -> Self {
         Self::InternalSource(error.into())
     }
-}
 
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
+    /// Routes with stable error codes share the same status and redaction policy.
+    pub(crate) fn into_response_with_code(self, code: Option<&'static str>) -> Response {
         let (status, msg) = match self {
             ApiError::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized".to_string()),
             ApiError::InvalidEmailOrPassword => {
@@ -99,7 +98,17 @@ impl IntoResponse for ApiError {
                 )
             }
         };
-        (status, Json(json!({ "error": msg }))).into_response()
+        let mut body = json!({ "error": msg });
+        if let Some(code) = code {
+            body["code"] = json!(code);
+        }
+        (status, Json(body)).into_response()
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        self.into_response_with_code(None)
     }
 }
 

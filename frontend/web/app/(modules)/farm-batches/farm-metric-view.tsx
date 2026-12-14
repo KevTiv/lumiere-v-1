@@ -9,8 +9,11 @@ import {
   farmDateLabel,
   farmRequest,
   type FarmBatchDetail,
+  type FarmEvent,
   type FarmMetric,
 } from "./farm-batch-model"
+import { FarmPerformanceCharts } from "./farm-performance-charts"
+import { FarmScenario } from "./farm-scenario"
 
 const unavailableNotes = {
   missingIntake: "farmBatches.recordTheOpeningIntake",
@@ -173,11 +176,15 @@ export function FarmMetricsView({
   locale,
   companyId,
   scopeKey,
+  events,
+  onOpenEvent,
 }: {
   batch: FarmBatchDetail
   locale: string
   companyId: string
   scopeKey: string
+  events: readonly FarmEvent[]
+  onOpenEvent: (id: string) => void
 }) {
   const { t } = useTranslation()
   const metrics = batch.metrics
@@ -235,6 +242,7 @@ export function FarmMetricsView({
   return (
     <div className="space-y-5">
       <KpiStrip tiles={summaryKpis} />
+      <FarmPerformanceCharts events={events} asOf={metrics.asOf} locale={locale} onOpenEvent={onOpenEvent} />
       <section className="space-y-2" aria-label={t("farmBatches.growthAndSurvival")}>
         <h2 className={workspaceStyles.sectionTitle}>{t("farmBatches.growthAndSurvival")}</h2>
         <dl className={`divide-y divide-divider ${workspaceStyles.surface}`}>
@@ -294,6 +302,7 @@ export function FarmMetricsView({
             format={(value) => formatMargin(locale, value)}
           />
         </dl>
+        <FarmScenario key={`${batch.id}:${batch.revision}:${metrics.asOf}`} locale={locale} metrics={metrics} />
         <LinkedPostedCosts
           batchId={batch.id}
           companyId={companyId}

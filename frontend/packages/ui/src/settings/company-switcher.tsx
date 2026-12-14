@@ -31,7 +31,7 @@ function companyInitials(label: string): string {
   return label.slice(0, 2).toUpperCase() || "CO"
 }
 
-function companySubtitle(row: Record<string, unknown> | undefined): string | null {
+function companySubtitle(row: { currencyCode?: unknown; currency_code?: unknown; code?: unknown } | undefined): string | null {
   if (!row) return null
   const currency = typeof row.currencyCode === "string"
     ? row.currencyCode

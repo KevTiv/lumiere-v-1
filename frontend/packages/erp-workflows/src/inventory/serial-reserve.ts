@@ -1,12 +1,10 @@
-import {
-  firstNonNullKey,
-  type RowValueMap,
-} from "@lumiere/erp-shared/row-values"
+import type { RowValueMap } from "@lumiere/erp-shared/row-values"
 
 import { recordRef } from "../core/record-ref"
 import { rowId } from "../core/row"
 import type { ObservedTransition } from "../core/transition"
 import { defineWorkflow } from "../core/workflow"
+import { captureSerialSnapshot, serialState, type SerialSnapshot } from "./serial-snapshot"
 
 export const serialReserveWorkflow = defineWorkflow({
   id: "inventory.serial.reserve",
@@ -20,27 +18,8 @@ export interface ReserveSerialInput {
   serialId: string
 }
 
-const serialState = (row: RowValueMap): string =>
-  String(firstNonNullKey(row, "state", "state") ?? "")
-
-export interface SerialReserveSnapshot {
-  serialId: string
-}
-
-/**
- * Capture the exact serial by id immediately before dispatching
- * `reserve_serial`. The reducer itself requires `state == "free"`; this only
- * confirms the row exists so the readback has something to compare against —
- * it does not duplicate the reducer's own state check.
- */
-export function captureSerialReserveSnapshot(
-  input: ReserveSerialInput,
-  serialRows: readonly RowValueMap[],
-): SerialReserveSnapshot | undefined {
-  const exists = serialRows.some((row) => rowId(row) === input.serialId)
-  if (!exists) return undefined
-  return { serialId: input.serialId }
-}
+export type SerialReserveSnapshot = SerialSnapshot
+export const captureSerialReserveSnapshot = captureSerialSnapshot<ReserveSerialInput>
 
 /** Verify the exact serial converged to "reserved" after `reserve_serial`. */
 export function observeSerialReserve(

@@ -16,7 +16,7 @@ import {
 } from "./company-setup-model"
 
 const selectClass =
-  "h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+  "h-(--control-height) w-full rounded-(--control-radius) border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
 const countrySuggestions = [
   { value: "RW", label: "Rwanda" },
   { value: "BI", label: "Burundi" },
@@ -137,11 +137,11 @@ export function CompanySetupPanel({
 
   return (
     <section
-      className="space-y-5 rounded-xl border border-border bg-card p-5"
+      className="space-y-(--form-row-gap) rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)"
       aria-labelledby="company-setup-title"
     >
       <header className="space-y-2">
-        <h2 id="company-setup-title" className="text-lg font-semibold">
+        <h2 id="company-setup-title" className="text-base font-semibold">
           Guided company setup
         </h2>
         <p className="max-w-3xl text-sm text-muted-foreground">
@@ -174,7 +174,7 @@ export function CompanySetupPanel({
 
       {!reviewed ? (
         <form
-          className="space-y-5"
+          className="space-y-(--form-row-gap)"
           onSubmit={(event) => {
             event.preventDefault()
             const problem = companySetupValidation(draft, currencies, units)
@@ -186,7 +186,7 @@ export function CompanySetupPanel({
             storeDraft({ ...draft, stage: "review" })
           }}
         >
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-(--section-gap) sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="setup-name">Company name</Label>
               <Input
@@ -413,8 +413,8 @@ export function CompanySetupPanel({
           <Button type="submit">Review linked setup</Button>
         </form>
       ) : (
-        <div className="space-y-5">
-          <div className="rounded-lg bg-muted/40 p-4">
+        <div className="space-y-(--form-row-gap)">
+          <div className="rounded-(--panel-radius) bg-muted/40 p-(--panel-padding)">
             <h3 className="mb-3 font-medium">Review before saving</h3>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               <div>
@@ -471,7 +471,7 @@ export function CompanySetupPanel({
               (item) => (
                 <article
                   key={item.title}
-                  className="space-y-2 rounded-lg border p-3"
+                  className="space-y-2 rounded-(--panel-radius) border p-3"
                 >
                   <h4 className="text-sm font-medium">{item.title}</h4>
                   <p className="text-xs leading-5 text-muted-foreground">
@@ -496,14 +496,14 @@ export function CompanySetupPanel({
           {draft.stage === "saved" ? (
             <p
               role="status"
-              className="rounded-lg border border-success/30 p-3 text-sm"
+              className="rounded-(--panel-radius) border border-success/30 p-3 text-sm"
             >
               Company details saved. The linked setup checklist remains open for
               review.
             </p>
           ) : null}
           {draft.stage === "uncertain" ? (
-            <div className="space-y-3 rounded-lg border border-warning/40 p-3">
+            <div className="space-y-3 rounded-(--panel-radius) border border-warning/40 p-3">
               <p role="status" className="text-sm">
                 The save result is not confirmed. Check the existing submission
                 before continuing; do not create another company.

@@ -8,7 +8,9 @@
   "scripts": {
     "start": "node src/server.mjs",
     "test": "node --test test/*.test.mjs",
-    "acceptance:synthetic": "node scripts/synthetic-acceptance.mjs"
+    "acceptance:synthetic": "node scripts/synthetic-acceptance.mjs",
+    "acceptance:expense-posting-review": "node test/expense-posting-review.test.mjs",
+    "acceptance:protected-computations": "node --test test/expense-posting-review.test.mjs test/product-discount-comparison.test.mjs"
   },
   "dependencies": {
     "quickjs-emscripten": "0.32.0",

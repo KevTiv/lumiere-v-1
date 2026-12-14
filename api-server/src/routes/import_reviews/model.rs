@@ -1,6 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::error::ApiError;
+pub(super) use crate::wire_format::sha256_hex as sha256;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -63,6 +67,8 @@ pub(super) struct ReviewItem {
     pub proposed: BTreeMap<String, Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub business_date: Option<super::history_period::BusinessDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product_vocabulary: Option<super::product_vocabulary::Evidence>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -75,12 +81,17 @@ pub(super) struct Dataset {
     pub items: Vec<ReviewItem>,
 }
 
-pub(super) fn sha256(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+pub(super) fn valid_request_id(value: &str) -> bool {
+    crate::wire_format::lower_hex(value, 32)
 }
+
+/// Hash the original serialized value directly. Converting a struct to a JSON
+/// map first could change field order and invalidate persisted request receipts.
+pub(super) fn json_digest(value: &impl Serialize) -> Result<String, ApiError> {
+    let bytes = serde_json::to_vec(value).map_err(ApiError::internal)?;
+    Ok(hex::encode(Sha256::digest(bytes)))
+}
+
 fn key(value: &str) -> bool {
     value
         .as_bytes()
@@ -240,15 +251,12 @@ pub(super) fn validate_dataset(data: &Dataset) -> Result<(), String> {
     {
         return Err("invalid source review document".into());
     }
-    if !matches!(
-        data.target_entity.as_str(),
-        "product"
-            | "account_move"
-            | "stock_location"
-            | "contact"
-            | "source_observation"
-            | "farm_event"
-    ) {
+    if !super::native_requests::supported(&data.target_entity)
+        && !matches!(
+            data.target_entity.as_str(),
+            "account_move" | "source_observation" | "farm_event"
+        )
+    {
         return Err("unsupported review target".into());
     }
     if data.items.is_empty() || data.items.len() > 1000 {
@@ -303,6 +311,18 @@ pub(super) fn validate_dataset(data: &Dataset) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn request_ids_and_bare_content_hashes_have_distinct_widths() {
+        let request = "0123456789abcdef".repeat(2);
+        let digest = request.repeat(2);
+        assert!(valid_request_id(&request));
+        assert!(sha256(&digest));
+        assert!(!valid_request_id(&digest));
+        assert!(!sha256(&request));
+        assert!(!valid_request_id(&request.to_uppercase()));
+        assert!(!sha256(&format!("sha256:{digest}")));
+    }
+
     #[test]
     fn decimal_values_are_exact_and_bounded() {
         assert_eq!(decimal("0.008"), Some(8000));

@@ -49,30 +49,44 @@ const iconMap: Record<string, LucideIcon> = {
 }
 
 export function QuickActionsWidget({ data }: { data: QuickActionsData }) {
+  const columns = data.columns ?? 4
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {data.actions.map((action) => {
-        const IconComponent = iconMap[action.icon] || Plus
-        const accentKey: WidgetAccentKey =
-          action.color && action.color in widgetAccentTileClass ? action.color : "blue"
-        const colors = widgetAccentTileClass[accentKey]
+    <div className="@container/quick-actions">
+      <div className={cn(
+        "grid min-w-0 grid-cols-1 gap-(--item-padding) @min-[16rem]/quick-actions:grid-cols-2",
+        (columns === 3 || columns === 6) && "@min-[24rem]/quick-actions:grid-cols-3",
+        columns === 4 && "@min-[32rem]/quick-actions:grid-cols-4",
+        columns === 6 && "@min-[48rem]/quick-actions:grid-cols-6",
+      )}>
+        {data.actions.map((action) => {
+          const IconComponent = iconMap[action.icon] || Plus
+          const accentKey: WidgetAccentKey =
+            action.color && action.color in widgetAccentTileClass ? action.color : "blue"
+          const colors = widgetAccentTileClass[accentKey]
 
-        return (
-          <button
-            type="button"
-            key={action.id}
-            onClick={action.onClick}
-            data-testid={`quick-action-${action.id}`}
-            className={cn(
-              "ui-surface group inline-flex h-9 pointer-coarse:min-h-11 items-center gap-2 rounded-md border border-ctl-border bg-card px-3 text-[13px] font-medium text-foreground",
-              "transition-[background-color,border-color] duration-150 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            )}
-          >
-            <IconComponent className={cn("size-4 shrink-0", colors.icon)} aria-hidden="true" />
-            <span className="whitespace-nowrap">{action.label}</span>
-          </button>
-        )
-      })}
+          return (
+            <button
+              type="button"
+              key={action.id}
+              onClick={action.onClick}
+              data-testid={`quick-action-${action.id}`}
+              className={cn(
+                "group flex min-w-0 flex-col items-center gap-2 [overflow-wrap:anywhere] rounded-(--panel-radius) p-(--panel-padding)",
+                "border border-border bg-card hover:border-border/90 hover:bg-muted/20",
+                "transition-colors duration-150"
+              )}
+            >
+              <div className={cn(
+                "rounded-(--control-radius) bg-muted/40 p-1.5 transition-colors",
+                colors.icon
+              )}>
+                <IconComponent className="h-4 w-4" />
+              </div>
+              <span className="text-center text-sm font-medium">{action.label}</span>
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }

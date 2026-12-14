@@ -1,8 +1,22 @@
+import {
+  purchaseOrderState,
+  purchaseRequisitionState,
+  type PurchaseInvoiceStatusId,
+  type PurchaseOrderStateId,
+  type PurchaseOrderLineStateId,
+  type PurchaseRequisitionStateId,
+} from "@lumiere/erp-shared/state-registry"
+import {
+  purchaseInvoiceLabels,
+  purchaseOrderLabels,
+  purchaseOrderLineLabels,
+  purchaseRequisitionLabels,
+} from "@lumiere/i18n/state-labels"
 import { entityColumnLayouts } from "./entity-column-layouts"
 import type { TFunction } from "i18next"
 import Link from "next/link"
 import { createElement } from "react"
-import type { EntityDetailConfig, EntityViewConfig } from "./entity-view-types"
+import type { BadgeVariant, EntityDetailConfig, EntityViewConfig } from "./entity-view-types"
 
 export const purchaseOrderListFieldAliases: Readonly<Record<string, string | null>> = {
   ponumber: "name",
@@ -19,12 +33,9 @@ const poInvoiceStatusBadges = (t: TFunction) => ({
     No: "secondary",
     Partial: "outline",
     Invoiced: "default",
-  },
-  badgeLabels: {
-    No: t("purchasing.purchaseOrders.invoiceStatus.No"),
-    Partial: t("purchasing.purchaseOrders.invoiceStatus.Partial"),
-    Invoiced: t("purchasing.purchaseOrders.invoiceStatus.Invoiced"),
-  },
+  } satisfies Record<PurchaseInvoiceStatusId, BadgeVariant>,
+  badgeLabels: purchaseInvoiceLabels.badges(t),
+  searchValues: purchaseInvoiceLabels.searchValues,
 }) as const
 
 const poStateBadges = (t: TFunction) => ({
@@ -32,20 +43,12 @@ const poStateBadges = (t: TFunction) => ({
     Draft: "secondary",
     Sent: "outline",
     ToApprove: "outline",
-    Approved: "default",
     Purchase: "default",
     Done: "default",
     Cancelled: "destructive",
-  },
-  badgeLabels: {
-    Draft: t("purchasing.purchaseOrders.states.Draft"),
-    Sent: t("purchasing.purchaseOrders.states.Sent"),
-    ToApprove: t("purchasing.purchaseOrders.states.ToApprove"),
-    Approved: t("purchasing.purchaseOrders.states.Approved"),
-    Purchase: t("purchasing.purchaseOrders.states.Purchase", { defaultValue: "Purchase order" }),
-    Done: t("purchasing.purchaseOrders.states.Done"),
-    Cancelled: t("purchasing.purchaseOrders.states.Cancelled"),
-  },
+  } satisfies Record<PurchaseOrderStateId, BadgeVariant>,
+  badgeLabels: purchaseOrderLabels.badges(t),
+  searchValues: purchaseOrderLabels.searchValues,
 }) as const
 
 export const purchaseOrderStatusBadges = poStateBadges
@@ -99,30 +102,20 @@ const requisitionStateBadges = (t: TFunction) => ({
     Approved: "default",
     Cancelled: "destructive",
     Closed: "secondary",
-  },
-  badgeLabels: {
-    Draft: t("purchasing.purchaseAgreements.states.Draft"),
-    Sent: t("purchasing.purchaseAgreements.states.Sent"),
-    InProgress: t("purchasing.purchaseAgreements.states.InProgress"),
-    Approved: t("purchasing.purchaseAgreements.states.Approved"),
-    Cancelled: t("purchasing.purchaseAgreements.states.Cancelled"),
-    Closed: t("purchasing.purchaseAgreements.states.Closed"),
-  },
+  } satisfies Record<PurchaseRequisitionStateId, BadgeVariant>,
+  badgeLabels: purchaseRequisitionLabels.badges(t),
+  searchValues: purchaseRequisitionLabels.searchValues,
 }) as const
 
-const lineStateBadges = (t: TFunction) => ({
+export const purchaseOrderLineStatusBadges = (t: TFunction) => ({
   badgeVariants: {
     Draft: "secondary",
     Confirmed: "outline",
     Done: "default",
     Cancelled: "destructive",
-  },
-  badgeLabels: {
-    Draft: t("purchasing.orderLines.states.Draft"),
-    Confirmed: t("purchasing.orderLines.states.Confirmed"),
-    Done: t("purchasing.orderLines.states.Done"),
-    Cancelled: t("purchasing.orderLines.states.Cancelled"),
-  },
+  } satisfies Record<PurchaseOrderLineStateId, BadgeVariant>,
+  badgeLabels: purchaseOrderLineLabels.badges(t),
+  searchValues: purchaseOrderLineLabels.searchValues,
 }) as const
 
 // ── Purchase Orders ───────────────────────────────────────────────────────────
@@ -144,15 +137,9 @@ export const purchaseOrdersTableConfig = (
         key: "state",
         label: t("purchasing.purchaseOrders.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("purchasing.purchaseOrders.filters.state.options.Draft") },
-          { value: "Sent", label: t("purchasing.purchaseOrders.filters.state.options.Sent") },
-          { value: "ToApprove", label: t("purchasing.purchaseOrders.filters.state.options.ToApprove") },
-          { value: "Approved", label: t("purchasing.purchaseOrders.filters.state.options.Approved") },
-          { value: "Purchase", label: t("purchasing.purchaseOrders.states.Purchase", { defaultValue: "Purchase order" }) },
-          { value: "Done", label: t("purchasing.purchaseOrders.filters.state.options.Done") },
-          { value: "Cancelled", label: t("purchasing.purchaseOrders.filters.state.options.Cancelled") },
-        ],
+        options: purchaseOrderLabels.options(t),
+        // Old saved filters used Approved for Purchase. It is not a wire state.
+        normalizeValue: (value) => value === "Approved" ? "Purchase" : purchaseOrderState.id(value) ?? value,
       },
     ],
     columns: [
@@ -251,6 +238,8 @@ export const purchaseOrderLinesTableConfig = (t: TFunction): EntityViewConfig =>
   view: {
     mode: "table",
     rowKey: "id",
+    searchable: true,
+    searchKeys: ["orderId", "productId"],
     columns: [
       { key: "orderId", label: t("purchasing.orderLines.columns.orderId"), layout: entityColumnLayouts.reference },
       { key: "productId", label: t("purchasing.orderLines.columns.productId"), layout: entityColumnLayouts.identity },
@@ -259,7 +248,7 @@ export const purchaseOrderLinesTableConfig = (t: TFunction): EntityViewConfig =>
       { key: "qtyToInvoice", label: t("purchasing.orderLines.columns.qtyToInvoice"), type: "number", align: "right" },
       { key: "priceUnit", label: t("purchasing.orderLines.columns.priceUnit"), type: "currency", align: "right" },
       { key: "priceSubtotal", label: t("purchasing.orderLines.columns.priceSubtotal"), type: "currency", align: "right" },
-      { key: "state", label: t("purchasing.orderLines.columns.state"), type: "badge", ...lineStateBadges(t) },
+      { key: "state", label: t("purchasing.orderLines.columns.state"), type: "badge", ...purchaseOrderLineStatusBadges(t) },
       { key: "datePlanned", label: t("purchasing.orderLines.columns.datePlanned"), type: "date" },
     ],
     emptyMessage: t("purchasing.orderLines.emptyMessage"),
@@ -282,14 +271,8 @@ export const purchaseRequisitionsTableConfig = (t: TFunction): EntityViewConfig 
         key: "state",
         label: t("purchasing.purchaseAgreements.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("purchasing.purchaseAgreements.filters.state.options.Draft") },
-          { value: "Sent", label: t("purchasing.purchaseAgreements.filters.state.options.Sent") },
-          { value: "InProgress", label: t("purchasing.purchaseAgreements.filters.state.options.InProgress") },
-          { value: "Approved", label: t("purchasing.purchaseAgreements.filters.state.options.Approved") },
-          { value: "Cancelled", label: t("purchasing.purchaseAgreements.filters.state.options.Cancelled") },
-          { value: "Closed", label: t("purchasing.purchaseAgreements.filters.state.options.Closed") },
-        ],
+        options: purchaseRequisitionLabels.options(t),
+        normalizeValue: (value) => purchaseRequisitionState.id(value) ?? value,
       },
     ],
     columns: [

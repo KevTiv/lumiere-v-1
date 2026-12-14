@@ -41,7 +41,7 @@ import {
   AlertDialogTitle,
 } from '@lumiere/ui/components/alert-dialog';
 import { Badge } from '@lumiere/ui/components/badge';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import { canUseModuleData, moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
@@ -322,11 +322,11 @@ function TransferPageLoaded({
     if (pickingState.status === 'partial') return <ModuleDataNotice state={pickingState} />;
     if (pickingState.status === 'loading') {
       return (
-        <div className="space-y-4" data-testid="transfer-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="transfer-page-loading"
+        />
       );
     }
     return (
@@ -723,7 +723,7 @@ function TransferPageLoaded({
             id: 'discussion',
             label: t('inventory.transfers.discussion', { defaultValue: 'Discussion' }),
             content: (
-              <div className="grid gap-6 lg:grid-cols-2" data-testid="transfer-discussion">
+              <div className="grid gap-(--group-gap) lg:grid-cols-2" data-testid="transfer-discussion">
                 <RecordChatter
                   organizationId={organizationId}
                   resModel="stock_picking"

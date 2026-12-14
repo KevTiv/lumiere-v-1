@@ -214,6 +214,170 @@ static GLOBAL_HTTP_SQL_EXCLUDED_COLUMNS: Lazy<HashSet<String>> = Lazy::new(|| {
     .collect()
 });
 
+// Operational readbacks use these additional fields only when permitted by
+// the actor's existing field selection in resolve_http_sql_columns.
+const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
+    (
+        "dashboards",
+        "Dashboard",
+        &["metadata", "share_with", "share_with_groups"],
+    ),
+    (
+        "pos-configs",
+        "PosConfig",
+        &[
+            "currency_id",
+            "iface_available_categ_ids",
+            "restrict_categ",
+            "use_pricelist",
+            "payment_method_ids",
+            "update_stock_quantities",
+            "module_account",
+            "metadata",
+        ],
+    ),
+    ("projects", "ProjectProject", &["active"]),
+    (
+        "project-integration-intents",
+        "ProjectIntegrationIntent",
+        &["attempt_count", "applied_at"],
+    ),
+    (
+        "pos-payment-methods",
+        "PosPaymentMethod",
+        &["config_ids", "is_cash_count", "use_payment_terminal"],
+    ),
+    (
+        "pos-sessions",
+        "PosSession",
+        &[
+            "user_id",
+            "order_ids",
+            "cash_register_total_entry_encoding",
+            "metadata",
+        ],
+    ),
+    (
+        "products",
+        "Product",
+        &["available_in_pos", "currency_id", "taxes_id"],
+    ),
+    (
+        "warehouses",
+        "Warehouse",
+        &["lot_stock_id", "out_type_id", "resupply_wh_ids"],
+    ),
+    // Compare the entire owned BOM against current stock at the source location.
+    ("mrp-boms", "MrpBom", &["product_qty", "bom_line_ids"]),
+    ("mrp-productions", "MrpProduction", &["reservation_state"]),
+    // Source and destination planning must distinguish untracked stock from
+    // a masked variant, expired lot, consignment, or unavailable location.
+    (
+        "stock-quants",
+        "StockQuant",
+        &["is_outdated", "product_variant_id"],
+    ),
+    ("stock-locations", "StockLocation", &["scrap_location"]),
+    // Match the request marker and exact scope before advancing the count wizard.
+    (
+        "stock-cycle-counts",
+        "StockCycleCount",
+        &[
+            "product_ids",
+            "product_category_ids",
+            "count_by",
+            "frequency",
+            "last_count_date",
+            "next_count_date",
+            "tolerance_percentage",
+            "tolerance_value",
+            "user_id",
+            "team_id",
+            "metadata",
+        ],
+    ),
+    (
+        "stock-pickings",
+        "StockPicking",
+        &[
+            "scheduled_date",
+            "date_done",
+            "user_id",
+            "origin",
+            "metadata",
+        ],
+    ),
+    (
+        "sale-orders",
+        "SaleOrder",
+        &["confirmation_date", "user_id"],
+    ),
+    ("account-moves", "AccountMove", &["invoice_user_id"]),
+    (
+        "proposals",
+        "Proposal",
+        &["deadline", "award_approved_at", "create_date"],
+    ),
+    (
+        "resource-capacity-by-employee",
+        "ResourceCapacitySnapshot",
+        &["period_start", "period_end"],
+    ),
+    (
+        "resource-allocations",
+        "ResourceAllocation",
+        &["date_from", "date_to"],
+    ),
+    (
+        "leave-requests",
+        "HrLeave",
+        &["number_of_days", "date_from", "date_to", "deleted_at"],
+    ),
+    ("activities", "Activity", &["date_done"]),
+    (
+        "purchase-order-lines",
+        "PurchaseOrderLine",
+        &["product_variant_id", "display_type"],
+    ),
+    (
+        "sale-order-lines",
+        "SaleOrderLine",
+        &[
+            "product_uom",
+            "product_variant_id",
+            "currency_id",
+            "is_downpayment",
+            "is_expense",
+            "is_service",
+            "is_delivered",
+            "state",
+        ],
+    ),
+    (
+        "stock-moves",
+        "StockMove",
+        &[
+            "date",
+            "date_expected",
+            "owner_id",
+            "product_variant_id",
+            "lot_id",
+            "is_blocked",
+        ],
+    ),
+    (
+        "stock-production-lots",
+        "StockProductionLot",
+        &[
+            "product_variant_id",
+            "owner_id",
+            "expiration_date",
+            "removal_date",
+            "is_scrap",
+        ],
+    ),
+];
+
 /// Per-resource columns allowed to survive global exclusions when selected by field policy.
 static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy::new(|| {
     let mut m: HashMap<String, HashSet<String>> = HashMap::new();
@@ -345,7 +509,10 @@ static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy:
     );
     m.insert(
         "dashboards".to_string(),
-        ["widget_ids"].into_iter().map(String::from).collect(),
+        ["widget_ids", "metadata", "share_with", "share_with_groups"]
+            .into_iter()
+            .map(String::from)
+            .collect(),
     );
     // Purchase-tax eligibility needs explicit repartition evidence, under the
     // same resource and field authorization as the other tax attributes.
@@ -462,6 +629,11 @@ static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy:
         .map(String::from)
         .collect(),
     );
+    for (resource, _, columns) in OPERATIONAL_PROJECTIONS {
+        m.entry((*resource).into())
+            .or_default()
+            .extend(columns.iter().map(|column| (*column).to_owned()));
+    }
     m
 });
 
@@ -961,6 +1133,20 @@ pub fn resolve_http_sql_columns(
             cols.push(field.into());
         }
     }
+    if let Some((_, _, operational_fields)) = OPERATIONAL_PROJECTIONS
+        .iter()
+        .find(|(resource, _, _)| *resource == resource_key)
+    {
+        for &field in *operational_fields {
+            if !cols.iter().any(|column| column == field)
+                && field_access.is_none_or(|access| {
+                    has_resource_field_projection_permission(Some(access), resource_key, field)
+                })
+            {
+                cols.push(field.into());
+            }
+        }
+    }
     // `company_id` is an authorization scope column, not an optional business
     // field. Keep it in custom projections whenever the canonical default
     // projection exposes it so api-server post-filters can verify SQL scope.
@@ -1341,6 +1527,184 @@ mod tests {
             subject_user_hex: None,
             subject_role_id: Some(access.role_id),
         });
+    }
+
+    #[test]
+    fn operational_projections_use_generated_columns_and_respect_masks() {
+        let operator = field_access(&[
+            "module:pos:read",
+            "module:hr:read",
+            "module:projects:read",
+            "module:manufacturing:read",
+            "module:inventory:read",
+            "module:purchasing:read",
+            "module:sales:read",
+            "module:accounting:read",
+            "module:proposals:read",
+            "module:reports:read",
+            "dashboard:read",
+            "activity:read",
+        ]);
+        let mut seen = std::collections::HashSet::new();
+        for &(resource, row_type, fields) in OPERATIONAL_PROJECTIONS {
+            assert!(seen.insert(resource), "duplicate projection for {resource}");
+            let columns = resolve_http_sql_columns(resource, Some(&operator)).unwrap();
+            let generated = sql_column_list_for_generated_type(row_type).unwrap();
+            let mut masked = operator.clone();
+            select_fields(&mut masked, resource, &["name"]);
+            let masked_columns = resolve_http_sql_columns(resource, Some(&masked)).unwrap();
+            for &field in fields {
+                assert!(
+                    generated.iter().any(|column| column == field),
+                    "unknown {resource}.{field}"
+                );
+                assert!(
+                    columns.iter().any(|column| column == field),
+                    "missing {resource}.{field}"
+                );
+                assert!(
+                    !masked_columns.iter().any(|column| column == field),
+                    "mask exposed {resource}.{field}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn availability_reads_include_the_dated_stock_inputs_for_an_inventory_operator() {
+        let operator = field_access(&["module:inventory:read"]);
+        for (resource, required) in [
+            ("warehouses", &["wh_qc_stock_loc_id", "resupply_wh_ids"][..]),
+            ("stock-locations", &["usage", "scrap_location", "active"]),
+            (
+                "stock-cycle-counts",
+                &[
+                    "name",
+                    "state",
+                    "location_id",
+                    "product_ids",
+                    "product_category_ids",
+                    "count_by",
+                    "frequency",
+                    "last_count_date",
+                    "next_count_date",
+                    "tolerance_percentage",
+                    "tolerance_value",
+                    "user_id",
+                    "team_id",
+                    "metadata",
+                ],
+            ),
+            (
+                "stock-quants",
+                &[
+                    "quantity",
+                    "reserved_quantity",
+                    "available_quantity",
+                    "product_variant_id",
+                    "owner_id",
+                    "is_outdated",
+                    "lot_id",
+                ],
+            ),
+            (
+                "stock-moves",
+                &[
+                    "product_uom",
+                    "product_uom_qty",
+                    "quantity_done",
+                    "date_expected",
+                    "product_variant_id",
+                    "owner_id",
+                    "lot_id",
+                    "is_done",
+                    "is_blocked",
+                    "purchase_line_id",
+                    "picking_id",
+                ],
+            ),
+            (
+                "stock-pickings",
+                &["state", "sale_id", "picking_code", "scheduled_date"],
+            ),
+            (
+                "stock-production-lots",
+                &[
+                    "product_variant_id",
+                    "is_locked",
+                    "owner_id",
+                    "is_scrap",
+                    "expiration_date",
+                    "removal_date",
+                ],
+            ),
+        ] {
+            let columns = resolve_http_sql_columns(resource, Some(&operator)).unwrap();
+            for field in ["id", "organization_id", "company_id"]
+                .into_iter()
+                .chain(required.iter().copied())
+            {
+                assert!(
+                    columns.iter().any(|column| column == field),
+                    "missing {resource}.{field} in {columns:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn component_preview_can_read_exact_material_and_stock_identities() {
+        let operator = field_access(&["module:manufacturing:read", "module:inventory:read"]);
+        for (resource, required) in [
+            (
+                "mrp-productions",
+                &[
+                    "product_id",
+                    "product_uom_id",
+                    "product_qty",
+                    "location_src_id",
+                    "bom_id",
+                    "move_raw_ids",
+                    "move_raw_count",
+                    "reservation_state",
+                ][..],
+            ),
+            (
+                "mrp-boms",
+                &[
+                    "product_id",
+                    "product_qty",
+                    "product_uom_id",
+                    "bom_line_ids",
+                ],
+            ),
+            (
+                "mrp-bom-lines",
+                &["bom_id", "product_id", "product_qty", "product_uom_id"],
+            ),
+            ("products", &["uom_id", "tracking", "active"]),
+            (
+                "stock-quants",
+                &[
+                    "location_id",
+                    "product_id",
+                    "lot_id",
+                    "owner_id",
+                    "package_id",
+                    "quantity",
+                    "available_quantity",
+                    "is_outdated",
+                ],
+            ),
+        ] {
+            let columns = resolve_http_sql_columns(resource, Some(&operator)).unwrap();
+            for field in required {
+                assert!(
+                    columns.iter().any(|column| column == field),
+                    "missing {resource}.{field} in {columns:?}"
+                );
+            }
+        }
     }
 
     #[test]

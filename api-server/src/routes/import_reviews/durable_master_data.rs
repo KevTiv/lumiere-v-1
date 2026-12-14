@@ -33,10 +33,8 @@ impl Export {
     fn parse(data: &Value) -> Result<(Self, Option<u64>, InspectedCsv), ApiError> {
         let export: Self = serde_json::from_value(data.clone())
             .map_err(|_| ApiError::BadRequest("Invalid reviewed export".into()))?;
-        if !matches!(
-            export.entity.as_str(),
-            "product" | "contact" | "stock_location"
-        ) || !export.file_name.ends_with(".csv")
+        if !native_requests::supported(&export.entity)
+            || !export.file_name.ends_with(".csv")
             || export.file_name.len() > 255
         {
             return Err(ApiError::BadRequest(

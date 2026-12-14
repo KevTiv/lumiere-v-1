@@ -35,7 +35,7 @@ import {
   expensesTableConfig,
 } from '@lumiere/ui';
 import { Badge } from '@lumiere/ui/components/badge';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { useExpenseReportDecision, type ExpenseReportDecision } from '../../expense-report-decision';
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
@@ -47,7 +47,8 @@ import {
 } from '@lumiere/query-hooks/hooks/expenses';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
 import { accountMoveHref } from '@lumiere/erp-shared/record-links';
-import { expenseVariantTag, mapExpenseRow, mapExpenseSheetRow } from '@/lib/expense-state';
+import { expenseSheetState } from '@lumiere/erp-shared/state-registry';
+import { mapExpenseRow, mapExpenseSheetRow } from '@/lib/expense-state';
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
 import { useExpensesModuleSubscription } from '@/lib/module-subscription-hooks';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
@@ -160,7 +161,7 @@ function ExpenseReportPageLoaded({
     action: ExpenseReportDecision | FinanceKind;
   } | null>(null);
   const prevStateRef = useRef<{ sheetId: string; state: string }>({ sheetId, state: '' });
-  const currentState = sheet ? expenseVariantTag(sheet.state) : '';
+  const currentState = sheet ? expenseSheetState.id(sheet.state) ?? '' : '';
 
   useEffect(() => {
     if (prevStateRef.current.sheetId !== sheetId) {
@@ -249,11 +250,11 @@ function ExpenseReportPageLoaded({
   if (!sheet) {
     if (isLoading) {
       return (
-        <div className="space-y-4" data-testid="expense-report-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="expense-report-page-loading"
+        />
       );
     }
     return (
@@ -274,7 +275,7 @@ function ExpenseReportPageLoaded({
   }
 
   const id = BigInt(sheetId);
-  const state = expenseVariantTag(sheet.state);
+  const state = expenseSheetState.id(sheet.state) ?? '';
   const label = entityScalarText(sheet.name) ?? `#${sheetId}`;
   const status = expenseReportStatusBar(sheet, t);
   const moves = reportMoveIds(sheet);

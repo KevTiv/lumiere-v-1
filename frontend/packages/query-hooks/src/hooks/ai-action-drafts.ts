@@ -13,6 +13,7 @@ import { apiFetch } from "../http"
 
 import { httpResponseError, responseErrorMessage as parseCallError } from "@lumiere/api-client/response-error"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { identityHex } from "./identity-hex"
 import { mutateAiActionDraftWithReadback } from "./ai-action-draft-result"
 
 function draftsQueryKey(organizationId: number, companyId?: number) {
@@ -47,6 +48,7 @@ export type AiActionDraftRow = {
   sourceQuery?: string | null
   executionError?: string | null
   executionRecordId?: number | string | null
+  proposedBy?: unknown
   expiresAt?: unknown
   createDate?: unknown
   reviewedAt?: unknown
@@ -68,6 +70,7 @@ export type AiActionDraftPayload = {
   executionRecordId?: number | string | null
   executionRecordHref?: string
   expiresAt?: string | null
+  proposedBy?: string
   proposedAt?: string | null
   reviewedAt?: string | null
   executedAt?: string | null
@@ -215,6 +218,7 @@ export function aiActionDraftRowToPayload(row: AiActionDraftRow): AiActionDraftP
     executionRecordId,
     executionRecordHref: status === "approved" ? resolveActionDraftRecordHref(reducerName, executionRecordId) : undefined,
     expiresAt: expiryToIso(row.expiresAt),
+    proposedBy: identityHex(row.proposedBy),
     proposedAt: stbTimestampToExactIso(row.createDate),
     reviewedAt: stbTimestampToExactIso(row.reviewedAt),
     executedAt: stbTimestampToExactIso(row.executedAt),
@@ -224,24 +228,30 @@ export function aiActionDraftRowToPayload(row: AiActionDraftRow): AiActionDraftP
   }
 }
 
-export async function fetchAiActionDraftInboxRows(): Promise<AiActionDraftRow[]> {
-  const r = await apiFetch("/api/query/ai-action-drafts-inbox")
-  if (!r.ok) throw new Error(await parseCallError(r))
-  const j = (await r.json()) as { data?: AiActionDraftRow[] }
-  return j.data ?? []
+export async function fetchAiActionDraftInboxRows(companyId?: number): Promise<AiActionDraftRow[]> {
+  const companyQuery = companyId == null ? "" : `?companyId=${encodeURIComponent(companyId)}`
+  const r = await apiFetch(`/api/query/ai-action-drafts-inbox${companyQuery}`, { cache: "no-store" })
+  if (!r.ok) throw await httpResponseError(r)
+  const { data } = (await r.json()) as { data?: AiActionDraftRow[] }
+  if (!Array.isArray(data)) throw new Error("Unable to read the pending AI drafts")
+  return data
 }
 
-export function useAiActionDraftInbox(organizationId: number, enabled = true, actorScopeKey?: string) {
+export function useAiActionDraftInbox(
+  organizationId: number, enabled = true, actorScopeKey?: string, companyId?: number,
+) {
   return useQuery({
-    queryKey: [...aiActionDraftInboxQueryKey(organizationId), actorScopeKey ?? "session"],
-    queryFn: fetchAiActionDraftInboxRows,
+    queryKey: [...aiActionDraftInboxQueryKey(organizationId), actorScopeKey ?? "session", companyId ?? null],
+    queryFn: () => fetchAiActionDraftInboxRows(companyId),
     enabled: enabled && organizationId > 0,
     refetchInterval: 30_000,
   })
 }
 
-export function useAiActionDraftInboxCount(organizationId: number, enabled = true) {
-  const query = useAiActionDraftInbox(organizationId, enabled)
+export function useAiActionDraftInboxCount(
+  organizationId: number, enabled = true, actorScopeKey?: string, companyId?: number,
+) {
+  const query = useAiActionDraftInbox(organizationId, enabled, actorScopeKey, companyId)
   return {
     ...query,
     count: query.data?.length ?? 0,

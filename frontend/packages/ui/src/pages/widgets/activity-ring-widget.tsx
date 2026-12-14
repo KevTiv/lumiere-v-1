@@ -29,7 +29,7 @@ export function ActivityRingWidget({ data }: { data: ActivityRingData }) {
   const gap = 6
 
   return (
-    <div className="flex flex-col lg:flex-row items-center gap-6">
+    <div className="flex flex-col lg:flex-row items-center gap-(--group-gap)">
       {/* Rings visualization */}
       <div className="relative" style={{ width: baseSize, height: baseSize }}>
         <svg width={baseSize} height={baseSize} className="transform -rotate-90">
@@ -76,7 +76,7 @@ export function ActivityRingWidget({ data }: { data: ActivityRingData }) {
 
         {/* Center content */}
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className={cn("font-bold", size === "sm" ? "text-xl" : "text-2xl")}>
+          <span className={cn("font-bold", size === "sm" ? "text-xl" : "text-(length:--metric-size)")}>
             {Math.round((data.rings.reduce((acc, r) => acc + r.value, 0) / data.rings.reduce((acc, r) => acc + r.max, 0)) * 100)}%
           </span>
           <span className="text-xs text-muted-foreground">Complete</span>

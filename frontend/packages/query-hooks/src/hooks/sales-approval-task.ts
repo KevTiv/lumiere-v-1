@@ -1,18 +1,9 @@
+import { humanTaskStatus } from "@lumiere/erp-shared/state-registry"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import type { HumanTaskRow } from "./approvals"
 import { AmbiguousOperationEffectError, type CanonicalRecordRef } from "./operation-effect"
 
 type Scope = { organizationId: bigint; companyId: bigint }
-
-function tag(value: unknown): string {
-  if (typeof value === "string") return value
-  if (value && typeof value === "object") {
-    if ("tag" in value && typeof value.tag === "string") return value.tag
-    const keys = Object.keys(value)
-    if (keys.length === 1) return keys[0]!
-  }
-  return ""
-}
 
 function subjectModel(row: HumanTaskRow): string {
   return String(row.subjectModel ?? row.subject_model ?? row.summary?.subjectModel ?? row.model ?? "")
@@ -40,7 +31,7 @@ export function resolveSaleOrderApprovalTask(
   orderId: bigint,
 ): SaleOrderApprovalTaskRef | null {
   const matches = rows.filter((row) => {
-    const status = tag(row.status)
+    const status = humanTaskStatus.id(row.status)
     return (
       (status === "Open" || status === "Claimed") &&
       subjectModel(row) === "sale_order" &&

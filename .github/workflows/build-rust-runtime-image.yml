@@ -16,7 +16,9 @@ on:
       - scripts/sync-directory.py
       - scripts/lumiere-runtime-entrypoint.sh
       - scripts/workbook-extract.py
+      - scripts/workbook-writeback.py
       - scripts/tests/test_workbook_extract.py
+      - scripts/tests/test_workbook_writeback.py
       - scripts/tests/lumiere-runtime-entrypoint.test.sh
       - scripts/tests/rust-runtime-image-contract.test.sh
       - scripts/measure-ci-builds.py
@@ -40,7 +42,9 @@ on:
       - scripts/sync-directory.py
       - scripts/lumiere-runtime-entrypoint.sh
       - scripts/workbook-extract.py
+      - scripts/workbook-writeback.py
       - scripts/tests/test_workbook_extract.py
+      - scripts/tests/test_workbook_writeback.py
       - scripts/tests/lumiere-runtime-entrypoint.test.sh
       - scripts/tests/rust-runtime-image-contract.test.sh
       - scripts/measure-ci-builds.py

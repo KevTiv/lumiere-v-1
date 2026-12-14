@@ -1,4 +1,5 @@
 "use client"
+import { helpdeskTicketState, ticketPriority } from "@lumiere/erp-shared/state-registry"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 import { withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
 import type { KpiTileDef } from "@lumiere/ui/lib/kpi-tiles"
@@ -65,7 +66,7 @@ import {
   helpdeskStageRowsToSelectOptionsWithTeams,
   helpdeskSlaRowsToSelectOptions,
 } from "@/lib/form-lookup"
-import { helpdeskEnumTag, identityToHex, normalizeHelpdeskTicketRow } from "@/lib/helpdesk-display"
+import { identityToHex, normalizeHelpdeskTicketRow, ticketIsClosable, ticketIsReopenable } from "@/lib/helpdesk-display"
 import { useOrgUsers } from "@lumiere/query-hooks/hooks/inventory"
 import { HelpdeskTicketDialog } from "./helpdesk-ticket-dialog"
 import { XCircle, RotateCcw, Pencil } from "lucide-react"
@@ -87,11 +88,7 @@ type MutableUpdateTicketParams = {
 }
 
 function helpdeskPriorityValue(priority: unknown): string {
-  if (typeof priority === "string") return priority.toLowerCase()
-  if (priority && typeof priority === "object" && "tag" in priority) {
-    return String((priority as { tag?: unknown }).tag ?? "normal").toLowerCase()
-  }
-  return String(priority ?? "normal").toLowerCase()
+  return ticketPriority.id(priority)?.toLowerCase() ?? "normal"
 }
 
 function toUpdateTicketPriority(priority: string): UpdateTicketParams["priority"] {
@@ -239,7 +236,7 @@ function HelpdeskClientLoaded({
   const ticketDetailFormConfig = useMemo(() => {
     if (!selectedTicket) return null
     const id = String(selectedTicket.id ?? "")
-    const st = helpdeskEnumTag(selectedTicket.state)
+    const st = helpdeskTicketState.id(selectedTicket.state) ?? ""
     const pr = helpdeskPriorityValue(selectedTicket.priority)
     const stageId = String(selectedTicket.stageId ?? "")
     const uid = selectedTicket.userId
@@ -282,11 +279,11 @@ function HelpdeskClientLoaded({
         label: t("helpdesk.forms.ticketDetail.closeTicket"),
         icon: XCircle,
         requiresSelection: true,
-        isApplicable: (rows) => rows.every((row) => helpdeskEnumTag(row.state) !== "Closed"),
+        isApplicable: (rows) => rows.every(ticketIsClosable),
         successMessage: t("common.actionCompleted", { action: t("helpdesk.forms.ticketDetail.closeTicket") }),
         onClick: async (rows) => {
           const row = rows[0]
-          if (!row?.id) return
+          if (!row?.id || !ticketIsClosable(row)) return
           await closeTicket.mutateAsync({ ticketId: Number(row.id) })
         },
       },
@@ -295,15 +292,11 @@ function HelpdeskClientLoaded({
         label: t("helpdesk.forms.ticketDetail.reopenTicket"),
         icon: RotateCcw,
         requiresSelection: true,
-        isApplicable: (rows) =>
-          rows.every((row) => {
-            const st = helpdeskEnumTag(row.state)
-            return st === "Closed" || st === "Cancelled"
-          }),
+        isApplicable: (rows) => rows.every(ticketIsReopenable),
         successMessage: t("common.actionCompleted", { action: t("helpdesk.forms.ticketDetail.reopenTicket") }),
         onClick: async (rows) => {
           const row = rows[0]
-          if (!row?.id) return
+          if (!row?.id || !ticketIsReopenable(row)) return
           await reopenTicket.mutateAsync({ ticketId: Number(row.id) })
         },
       },
@@ -588,7 +581,7 @@ function HelpdeskClientLoaded({
       if (Object.keys(params).length > 0) {
         await updateTicket.mutateAsync({ ticketId, params })
       }
-      if (agentHex !== origAgent && String(helpdeskEnumTag(selectedTicket.state)) !== "Closed") {
+      if (agentHex !== origAgent && ticketIsClosable(selectedTicket)) {
         if (agentVal !== "") {
           await assignTicket.mutateAsync({
             ticketId,
@@ -658,7 +651,7 @@ function HelpdeskClientLoaded({
             if (!open) setSelectedTicket(null)
           }}
           formConfig={ticketDetailFormConfig}
-          stateTag={helpdeskEnumTag(selectedTicket.state)}
+          stateTag={helpdeskTicketState.id(selectedTicket.state) ?? ""}
           isBusy={ticketBusy}
           discussion={
             organizationId && /^\d+$/.test(String(selectedTicket.id)) ? (
@@ -672,7 +665,7 @@ function HelpdeskClientLoaded({
           }
           onSave={handleTicketSave}
           onCloseTicket={async () => {
-            if (!selectedTicket) return
+            if (!selectedTicket || !ticketIsClosable(selectedTicket)) return
             setTicketBusy(true)
             try {
               await closeTicket.mutateAsync({ ticketId: Number(selectedTicket.id) })
@@ -683,7 +676,7 @@ function HelpdeskClientLoaded({
             }
           }}
           onReopenTicket={async () => {
-            if (!selectedTicket) return
+            if (!selectedTicket || !ticketIsReopenable(selectedTicket)) return
             setTicketBusy(true)
             try {
               await reopenTicket.mutateAsync({ ticketId: Number(selectedTicket.id) })

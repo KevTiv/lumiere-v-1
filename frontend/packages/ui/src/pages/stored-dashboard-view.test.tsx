@@ -56,6 +56,19 @@ describe("StoredDashboardView", () => {
     expect(screen.getByTestId("stored-dashboard-view-grid")).toBeTruthy()
   })
 
+  it("reports incomplete Shop Sales without presenting a cached subtotal or an empty dashboard", () => {
+    render(
+      <StoredDashboardView
+        dashboard={dashboard}
+        widgets={[{ ...widgets[0], model: "shop_sales_rwf" }]}
+        dataSources={{ shop_sales_rwf: [{ id: "1", amountRwf: 600 }] }}
+        sourceStates={{ shop_sales_rwf: { status: "partial", rowCount: 1, message: "Incomplete source" } }}
+      />,
+    )
+    expect(screen.getByTestId("stored-dashboard-view-partial").textContent).toContain("Incomplete source")
+    expect(screen.queryByTestId("stored-dashboard-view-grid")).toBeNull()
+  })
+
   it("labels a successfully loaded empty source", () => {
     render(
       <StoredDashboardView

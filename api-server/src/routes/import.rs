@@ -31,6 +31,7 @@ use stdb_auth::{
 };
 
 const MAX_CSV_BYTES: usize = 2_000_000;
+pub(super) const CONNECTED_SALES_MARKER: &str = "LUMIERE_SALES_WORKBOOK_V1\n";
 // Bound the JSON envelope separately so CSV quoting and escaping can exceed
 // Axum's default 2 MiB body limit without changing the decoded CSV byte limit.
 const MAX_IMPORT_JSON_BYTES: usize = 5_000_000;
@@ -523,6 +524,9 @@ struct ImportBody {
     file_name: Option<String>,
     source_admission_id: Option<String>,
     review_task_id: Option<String>,
+    // Older clients reject records for tables other than Sales and Accounting.
+    #[serde(default)]
+    include_submitted_rows: bool,
     #[serde(default)]
     params: Option<ImportParams>,
 }
@@ -641,6 +645,11 @@ async fn submit_import(
     entity: &str,
     body: ImportBody,
 ) -> Result<Value, ApiError> {
+    if body.csv.starts_with(CONNECTED_SALES_MARKER) {
+        return Err(ApiError::BadRequest(
+            "Approve the saved Sales workbook revision before importing".into(),
+        ));
+    }
     let org_id = session
         .organization_id
         .ok_or_else(|| ApiError::Forbidden("No organization assigned".into()))?;
@@ -664,6 +673,19 @@ async fn submit_import(
 
     validate_source_reference(&body)?;
     let inspected = validate_csv(&body.csv)?;
+    if spec.table_name == "sale_order"
+        && body.source_admission_id.is_none()
+        && inspected.headers.iter().any(|header| {
+            header
+                .trim()
+                .get(.."custom:".len())
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("custom:"))
+        })
+    {
+        return Err(ApiError::BadRequest(
+            "Sales custom-field imports require an inspected file source".into(),
+        ));
+    }
     let mut inspection = inspection_receipt(&inspected);
 
     let trusted = TrustedOperationContext::for_resource_read(&state, &session)?;
@@ -746,6 +768,7 @@ async fn submit_import(
             company_id,
             ReceiptCurrency::Exact(params.currency_id),
             Some(&expected_hash),
+            body.include_submitted_rows,
         )
         .await?;
         response["inspection"] = inspection;
@@ -778,6 +801,66 @@ async fn submit_import(
     Ok(json!({ "ok": true, "entity": spec.table_name, "inspection": inspection }))
 }
 
+/// This path accepts only the exact, server-prepared proposal stored by workbook review.
+pub(super) async fn apply_connected_sales_workbook(
+    state: &AppState,
+    session: &crate::session::ApiSession,
+    company_id: u64,
+    proposal_id: &str,
+    payload: &str,
+    file_name: &str,
+    admission_id: &str,
+) -> Result<Value, ApiError> {
+    use sha2::{Digest, Sha256};
+    let trusted = TrustedOperationContext::for_resource_read(state, session)?;
+    let org_id = trusted.organization_id();
+    let spec = authorize_reviewed_workflow_import(&trusted, "sale_order", None)?;
+    authorize_reducer_company_scope(&trusted, vec![company_id]).await?;
+    validate_request_id(proposal_id)?;
+    if !payload.starts_with(CONNECTED_SALES_MARKER) || payload.len() > MAX_CSV_BYTES {
+        return Err(ApiError::BadRequest(
+            "The prepared workbook exceeds the supported size".into(),
+        ));
+    }
+    let expected_hash = hex::encode(Sha256::digest(payload.as_bytes()));
+    let args = json!([org_id, {"some": company_id}, {
+        "request_id": proposal_id, "entity": spec.job_table, "csv_data": payload,
+        "currency_id": {"none": []}, "file_name": {"some": file_name}
+    }]);
+    let read = async |trusted: &TrustedOperationContext| {
+        read_exact_outcome_for_actor(
+            trusted,
+            trusted.client(),
+            trusted.actor_identity(),
+            spec,
+            proposal_id,
+            company_id,
+            ReceiptCurrency::Exact(None),
+            Some(&expected_hash),
+            ReceiptProjection::ConnectedSales,
+        )
+        .await
+    };
+    match read(&trusted).await {
+        Ok(receipt) => return Ok(receipt),
+        Err(ApiError::NotFound(_)) => {}
+        Err(error) => return Err(error),
+    }
+    crate::import_admissions::verify_import_source(
+        &state.config.document_blob_store,
+        org_id,
+        company_id,
+        trusted.actor_identity(),
+        admission_id,
+        proposal_id,
+        spec.job_table,
+        &expected_hash,
+    )
+    .await?;
+    let applied = dispatch_session_reducer(state, session, "import_csv_tracked", args).await?;
+    read(&applied).await
+}
+
 /// Submit a server-prepared operation through the same admission, scope,
 /// generated-contract and native-owner checks as an interactive CSV import.
 pub(crate) async fn submit_workflow_import(
@@ -795,6 +878,7 @@ pub(crate) async fn submit_workflow_import(
             file_name: Some(request.file_name.clone()),
             source_admission_id: None,
             review_task_id: None,
+            include_submitted_rows: false,
             params: Some(ImportParams {
                 company_id: Some(request.company_id),
                 currency_id: None,
@@ -822,6 +906,7 @@ pub(super) async fn execute_reviewed_workflow_import(
         request.company_id,
         ReceiptCurrency::Exact(currency_id),
         Some(&inspected.content_sha256),
+        false,
     )
     .await
     {
@@ -839,6 +924,7 @@ pub(super) async fn execute_reviewed_workflow_import(
             file_name: Some(request.file_name),
             source_admission_id: None,
             review_task_id: Some(task_id.to_owned()),
+            include_submitted_rows: false,
             params: Some(ImportParams {
                 company_id: Some(request.company_id),
                 currency_id,
@@ -872,7 +958,12 @@ fn authorize_reviewed_workflow_import(
         ));
     }
     validate_currency(spec, currency)?;
-    import_read_columns(spec, context.field_access())?;
+    let columns = import_read_columns(spec, context.field_access())?;
+    if supports_submitted_rows(spec.job_table) && !columns.iter().any(|column| column == "id") {
+        return Err(ApiError::Forbidden(
+            "Record IDs must be readable to verify this saved import".into(),
+        ));
+    }
     require_tracked_capability()?;
     Ok(spec)
 }
@@ -899,6 +990,7 @@ pub(crate) async fn read_workflow_import(
         context.actor_identity(),
         request,
         content_sha256,
+        false,
     )
     .await
 }
@@ -911,6 +1003,7 @@ pub(super) async fn read_workflow_import_for_actor(
     submitter: &str,
     request: &WorkflowImportRequest,
     content_sha256: &str,
+    include_submitted_rows: bool,
 ) -> Result<Value, ApiError> {
     validate_request_id(&request.request_id)?;
     let spec = resolve_import_entity(&request.entity)
@@ -933,6 +1026,11 @@ pub(super) async fn read_workflow_import_for_actor(
         request.company_id,
         currency,
         Some(content_sha256),
+        if include_submitted_rows {
+            ReceiptProjection::SubmittedRows
+        } else {
+            ReceiptProjection::Standard
+        },
     )
     .await
 }
@@ -980,6 +1078,8 @@ struct ImportRequestQuery {
     company_id: u64,
     currency_id: Option<u64>,
     content_sha256: Option<String>,
+    #[serde(default)]
+    include_submitted_rows: bool,
 }
 
 async fn import_request_get(
@@ -1015,6 +1115,7 @@ async fn import_request_get(
             query.company_id,
             ReceiptCurrency::Exact(query.currency_id),
             query.content_sha256.as_deref(),
+            query.include_submitted_rows,
         )
         .await?,
     ))
@@ -1064,7 +1165,7 @@ fn errors_sql(organization_id: u64, job_id: u64) -> String {
     format!("SELECT id, organization_id, job_id, row_number, field_name, error_message FROM import_job_error WHERE organization_id = {organization_id} AND job_id = {job_id}")
 }
 
-fn accounting_records_sql(organization_id: u64, job_id: u64) -> String {
+fn import_records_sql(organization_id: u64, job_id: u64) -> String {
     // The exact job has already been authorized for its company and actor.
     format!("SELECT organization_id, job_id, table_name, record_id, row_number FROM import_job_record WHERE organization_id = {organization_id} AND job_id = {job_id}")
 }
@@ -1205,7 +1306,7 @@ fn project_errors(
     Ok(errors)
 }
 
-fn project_accounting_records(
+fn project_import_records(
     rows: Vec<Value>,
     organization_id: u64,
     job_id: u64,
@@ -1225,14 +1326,12 @@ fn project_accounting_records(
         }
         let record_id = row_number(&row, "record_id", "recordId")
             .filter(|id| *id > 0)
-            .ok_or_else(|| ApiError::Internal("Invalid accounting import record ID".into()))?;
+            .ok_or_else(|| ApiError::Internal("Invalid import record ID".into()))?;
         let row = row_number(&row, "row_number", "rowNumber")
             .filter(|row| (2..=total_rows.saturating_add(1)).contains(row))
-            .ok_or_else(|| ApiError::Internal("Invalid accounting import record row".into()))?;
+            .ok_or_else(|| ApiError::Internal("Invalid import record row".into()))?;
         if !row_numbers.insert(row) || !record_ids.insert(record_id) {
-            return Err(ApiError::Conflict(
-                "Ambiguous accounting import records".into(),
-            ));
+            return Err(ApiError::Conflict("Ambiguous import records".into()));
         }
         records.push((
             row,
@@ -1243,6 +1342,165 @@ fn project_accounting_records(
     Ok(records.into_iter().map(|(_, value)| value).collect())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReceiptProjection {
+    Standard,
+    ConnectedSales,
+    SubmittedRows,
+}
+
+pub(super) fn supports_submitted_rows(table: &str) -> bool {
+    matches!(
+        table,
+        "mrp_production"
+            | "mrp_bom"
+            | "mrp_workcenter"
+            | "project_project"
+            | "project_task"
+            | "project_timesheet"
+            | "hr_leave"
+            | "hr_contract"
+            | "hr_payslip"
+    )
+}
+
+/// A submitted-row receipt proves what the job created. Before linking it,
+/// also require the destination to exist for today's viewer in this company.
+pub(super) async fn submitted_destination_visible(
+    context: &TrustedOperationContext,
+    entity: &str,
+    company: u64,
+    record: u64,
+) -> Result<bool, ApiError> {
+    let Some(spec) =
+        resolve_import_entity(entity).filter(|spec| supports_submitted_rows(spec.job_table))
+    else {
+        return Ok(false);
+    };
+    let Some(resource) = spec.read_resource else {
+        return Ok(false);
+    };
+    let access = context.field_access();
+    if !import_read_columns(spec, access)?
+        .iter()
+        .any(|column| column == "id")
+    {
+        return Ok(false);
+    }
+    let org = context.organization_id();
+    match spec.job_table {
+        // These public tables use direct company membership and do not have a
+        // standalone exact-record reader. Read only the identity, never wages.
+        "mrp_workcenter" | "mrp_bom" | "hr_contract" | "hr_payslip" => {
+            let table = spec.job_table;
+            let rows = context.client().query_sql(&format!(
+                "SELECT id, organization_id, company_id FROM {table} WHERE organization_id = {org} AND company_id = {company} AND id = {record} LIMIT 2"
+            )).await.map_err(ApiError::internal)?;
+            Ok(
+                matches!(rows.as_slice(), [row] if row_number(row, "id", "id") == Some(record)
+                && row_number(row, "organization_id", "organizationId") == Some(org)
+                && row_number(row, "company_id", "companyId") == Some(company)),
+            )
+        }
+        _ => Ok(crate::query_exec::execute_authorized_resource_record(
+            context.client(),
+            resource,
+            org,
+            company,
+            record,
+            Some(access),
+        )
+        .await?
+        .is_some()),
+    }
+}
+
+fn can_read_submitted_rows(
+    table: &str,
+    status: &str,
+    columns: &[String],
+    projection: ReceiptProjection,
+) -> bool {
+    projection == ReceiptProjection::SubmittedRows
+        && matches!(status, "success" | "partial")
+        && columns.iter().any(|column| column == "id")
+        && supports_submitted_rows(table)
+}
+
+/// The generic job projection omits metadata. On an exact job read, expose only
+/// the fields the submitter needs to recover the same authorized receipt.
+pub(super) fn submitted_receipt_metadata(
+    row: &Value,
+    company_id: u64,
+    access: &FieldAccessContext,
+) -> Option<String> {
+    if !stdb_auth::has_resource_field_projection_permission(Some(access), "import-jobs", "metadata")
+    {
+        return None;
+    }
+    let table = row_value(row, "table_name", "tableName")?.as_str()?;
+    let spec = resolve_import_entity(table)?;
+    let columns = import_read_columns(spec, access).ok()?;
+    if !can_read_submitted_rows(
+        table,
+        row.get("status")?.as_str()?,
+        &columns,
+        ReceiptProjection::SubmittedRows,
+    ) {
+        return None;
+    }
+    let metadata: Value = serde_json::from_str(option_string(row.get("metadata")?)?).ok()?;
+    let request_id = metadata.get("request_id")?.as_str()?;
+    validate_request_id(request_id).ok()?;
+    match_receipt(
+        std::slice::from_ref(row),
+        access.organization_id,
+        &access.identity_hex,
+        spec,
+        request_id,
+        company_id,
+        ReceiptCurrency::Exact(None),
+    )
+    .ok()?;
+    Some(
+        json!({
+            "correlation_version": 1,
+            "company_id": company_id,
+            "request_id": request_id,
+            "sha256": metadata.get("sha256")?,
+        })
+        .to_string(),
+    )
+}
+
+/// Each admitted reducer creates exactly one row per successful submission.
+/// Older jobs may have no mappings. Never infer them from nearby records.
+fn submitted_rows_complete(
+    records: &[Value],
+    errors: &[Value],
+    imported_rows: u64,
+    total_rows: u64,
+    error_rows: u64,
+) -> bool {
+    if imported_rows == 0 || records.len() as u64 != imported_rows {
+        return false;
+    }
+    let rejected: std::collections::BTreeSet<_> = errors
+        .iter()
+        .filter_map(|error| error["rowNumber"].as_u64())
+        .collect();
+    rejected.len() as u64 == error_rows
+        && imported_rows.checked_add(error_rows) == Some(total_rows)
+        && rejected
+            .iter()
+            .all(|row| (2..=total_rows.saturating_add(1)).contains(row))
+        && records.iter().all(|record| {
+            record["rowNumber"]
+                .as_u64()
+                .is_some_and(|row| !rejected.contains(&row))
+        })
+}
+
 async fn read_exact_outcome(
     context: &TrustedOperationContext,
     spec: &ImportEntity,
@@ -1250,6 +1508,7 @@ async fn read_exact_outcome(
     company_id: u64,
     currency: ReceiptCurrency,
     expected_hash: Option<&str>,
+    include_submitted_rows: bool,
 ) -> Result<Value, ApiError> {
     read_exact_outcome_for_actor(
         context,
@@ -1260,6 +1519,11 @@ async fn read_exact_outcome(
         company_id,
         currency,
         expected_hash,
+        if include_submitted_rows {
+            ReceiptProjection::SubmittedRows
+        } else {
+            ReceiptProjection::Standard
+        },
     )
     .await
 }
@@ -1274,6 +1538,7 @@ async fn read_exact_outcome_for_actor(
     company_id: u64,
     currency: ReceiptCurrency,
     expected_hash: Option<&str>,
+    projection: ReceiptProjection,
 ) -> Result<Value, ApiError> {
     let access = context.field_access();
     let columns = import_read_columns(spec, access)?;
@@ -1340,9 +1605,33 @@ async fn read_exact_outcome_for_actor(
     let mut outcome = json!({"ok":true,"entity":spec.job_table,"requestId":request_id,"jobId":job_id.to_string(),
         "status":status,"totalRows":total_rows,"rowsImported":imported_rows,"errorRows":error_rows,
         "errors":errors,"errorsRedacted":!detailed});
-    if status == "success" && matches!(spec.job_table, "account_move" | "account_move_line") {
+    if projection == ReceiptProjection::ConnectedSales
+        && spec.job_table == "sale_order"
+        && super::import_reviews::full_administrator(access)
+    {
+        if let Some(workbook) = receipt
+            .get("metadata")
+            .and_then(option_string)
+            .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+            .and_then(|meta| meta.get("connected_workbook").cloned())
+        {
+            outcome["connectedWorkbook"] = workbook;
+        }
+    }
+    let accounting_records =
+        status == "success" && matches!(spec.job_table, "account_move" | "account_move_line");
+    let sales_records = matches!(status, "success" | "partial")
+        && spec.job_table == "sale_order"
+        && columns.iter().any(|column| column == "id")
+        && receipt
+            .get("metadata")
+            .and_then(option_string)
+            .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+            .is_some_and(|metadata| metadata["sales_custom_fields_version"].as_u64() == Some(1));
+    let submitted_rows = can_read_submitted_rows(spec.job_table, status, &columns, projection);
+    if accounting_records || sales_records || submitted_rows {
         let mut records = receipt_client
-            .query_sql(&accounting_records_sql(context.organization_id(), job_id))
+            .query_sql(&import_records_sql(context.organization_id(), job_id))
             .await
             .map_err(ApiError::internal)?;
         if spec.job_table == "account_move" {
@@ -1369,13 +1658,33 @@ async fn read_exact_outcome_for_actor(
                 }));
             }
         }
-        outcome["records"] = json!(project_accounting_records(
+        let projected_records = project_import_records(
             records,
             context.organization_id(),
             job_id,
             spec.job_table,
             total_rows,
-        )?);
+        )?;
+        if sales_records && projected_records.len() as u64 != imported_rows {
+            return Err(ApiError::Conflict(
+                "Sales import records do not match the saved receipt".into(),
+            ));
+        }
+        if submitted_rows {
+            if (status == "partial") != (error_rows > 0)
+                || !submitted_rows_complete(
+                    &projected_records,
+                    &errors,
+                    imported_rows,
+                    total_rows,
+                    error_rows,
+                )
+            {
+                return Ok(outcome);
+            }
+            outcome["recordsCompanyId"] = json!(company_id.to_string());
+        }
+        outcome["records"] = json!(projected_records);
     }
     Ok(outcome)
 }
@@ -1902,6 +2211,85 @@ mod tests {
     }
 
     #[test]
+    fn submitted_rows_require_both_domain_id_readback_and_an_explicit_client_request() {
+        let columns = vec!["id".to_string()];
+        let opted_in = ReceiptProjection::SubmittedRows;
+        for entity in [
+            "manufacturing_order",
+            "bom",
+            "workcenter",
+            "project",
+            "task",
+            "timesheet",
+            "hr_leave",
+            "hr_contract",
+            "hr_payslip",
+        ] {
+            let table = resolve_import_entity(entity).unwrap().job_table;
+            assert!(can_read_submitted_rows(
+                table, "partial", &columns, opted_in
+            ));
+            assert!(can_read_submitted_rows(
+                table, "success", &columns, opted_in
+            ));
+            assert!(!can_read_submitted_rows(table, "success", &[], opted_in));
+            assert!(!can_read_submitted_rows(
+                table,
+                "success",
+                &columns,
+                ReceiptProjection::Standard
+            ));
+            assert!(!can_read_submitted_rows(
+                table,
+                "rolled_back",
+                &columns,
+                opted_in
+            ));
+            assert!(!can_read_submitted_rows(
+                table, "failed", &columns, opted_in
+            ));
+        }
+        assert!(!can_read_submitted_rows(
+            "hr_salary_rule",
+            "success",
+            &columns,
+            opted_in
+        ));
+    }
+
+    #[test]
+    fn partial_native_receipts_link_exactly_the_accepted_rows_or_none() {
+        let records = project_import_records(
+            vec![
+                json!({"organizationId":7,"jobId":41,"tableName":"mrp_production","recordId":42,"rowNumber":4}),
+                json!({"organizationId":7,"jobId":41,"tableName":"mrp_production","recordId":14,"rowNumber":2}),
+                json!({"organizationId":7,"jobId":40,"tableName":"mrp_production","recordId":5,"rowNumber":3}),
+            ],
+            7, 41, "mrp_production", 3,
+        ).unwrap();
+        assert_eq!(
+            records,
+            [
+                json!({"recordId":"14","rowNumber":2}),
+                json!({"recordId":"42","rowNumber":4})
+            ]
+        );
+        let errors = [json!({"rowNumber":3})];
+        assert!(submitted_rows_complete(&records, &errors, 2, 3, 1));
+        assert!(!submitted_rows_complete(&records, &errors, 2, 3, 0));
+        assert!(!submitted_rows_complete(
+            &records,
+            &[json!({"rowNumber":4})],
+            2,
+            3,
+            1
+        ));
+        assert!(!submitted_rows_complete(&records, &[], 2, 3, 1));
+        assert!(!submitted_rows_complete(&records[..1], &errors, 2, 3, 1));
+        assert!(!submitted_rows_complete(&[], &[], 1, 1, 1));
+    }
+
+    #[test]
     fn accounting_receipt_returns_only_exact_job_records_in_csv_row_order() {
         let record = |org: u64, job: u64, table: &str, id: u64, row: u32| json!({"organizationId":org,"jobId":job,"tableName":table,"recordId":id,"rowNumber":row});
         let first = record(7, 41, "account_move", 9_007_199_254_740_993, 2);
@@ -1913,7 +2301,7 @@ mod tests {
             record(7, 41, "account_move_line", 4, 2),
             first.clone(),
         ];
-        let records = project_accounting_records(rows, 7, 41, "account_move", 2).unwrap();
+        let records = project_import_records(rows, 7, 41, "account_move", 2).unwrap();
         assert_eq!(
             records,
             vec![
@@ -1922,10 +2310,9 @@ mod tests {
             ]
         );
         assert!(
-            project_accounting_records(vec![first.clone(), first], 7, 41, "account_move", 2)
-                .is_err()
+            project_import_records(vec![first.clone(), first], 7, 41, "account_move", 2).is_err()
         );
-        assert!(project_accounting_records(vec![second], 7, 41, "account_move", 1).is_err());
+        assert!(project_import_records(vec![second], 7, 41, "account_move", 1).is_err());
     }
 
     #[test]

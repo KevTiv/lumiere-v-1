@@ -242,7 +242,7 @@ export function ImportReviewEditor({
       aria-label={t("settings.importReview.grouped.editor", {
         name: item.source.label,
       })}
-      className="@container/editor min-w-0 rounded-lg border bg-background p-3 sm:p-4"
+      className="@container/editor min-w-0 rounded-(--panel-radius) border bg-background p-3 sm:p-(--panel-padding)"
     >
       <div className="mb-3 flex flex-wrap justify-between gap-2">
         <div className="min-w-0">
@@ -255,7 +255,7 @@ export function ImportReviewEditor({
           </h4>
           <p className="text-sm text-muted-foreground">{item.source.issue}</p>
           {interpretations.length ? (
-            <details className="rounded-md border p-3">
+            <details className="rounded-(--control-radius) border p-3">
               <summary className="cursor-pointer text-sm font-medium">
                 {t("settings.importReview.sourceMeaning", {
                   defaultValue: "Interpret source notes",
@@ -302,7 +302,7 @@ export function ImportReviewEditor({
         {item.source.fields.map((field) => (
           <fieldset
             key={field.key}
-            className="min-w-0 rounded-md border px-3 pb-3"
+            className="min-w-0 rounded-(--control-radius) border px-3 pb-3"
           >
             <legend className="px-1 text-sm font-medium">
               {label(field)}
@@ -359,7 +359,7 @@ export function ImportReviewEditor({
                     })}
                   </span>
                 ) : null}
-                <label className="mt-2 flex min-h-8 cursor-pointer items-center gap-2 text-sm">
+                <label className="mt-2 flex min-h-(--control-height-sm) cursor-pointer items-center gap-2 text-sm">
                   <Checkbox
                     aria-label={t(
                       "settings.importReview.grouped.confirmField",

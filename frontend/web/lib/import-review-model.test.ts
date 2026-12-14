@@ -221,3 +221,30 @@ test("supported draft records retain exact source file, row, revision and decisi
   }
   assert.equal(JSON.parse(row.values.metadata!).source_review.item_id, "forged")
 })
+
+test("mapped product fields are native before review and hash the original evidence", async () => {
+  const csv = "Item,SKU,Retail,Purchase\nCoffee,0008,10.0500,3.2"
+  const review = await reviewDatasetFromCsv({
+    title: "Test", targetEntity: "product", fileName: "rows.csv", csv, ...parseCsvText(csv),
+    mapping: { Item: "name", SKU: "default_code", Retail: "list_price", Purchase: "cost_price" },
+    requiredFields: ["name"], issues: [],
+  })
+  const item = review.items[0]
+  assert.deepEqual(item.proposed, { name: "Coffee", internal_reference: "0008", sale_price: "10.0500", cost_price: "3.2" })
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(csv))
+  assert.equal(item.source.sha256, Buffer.from(digest).toString("hex"))
+})
+
+test("mapped contacts establish their destination before approval without changing source evidence", async () => {
+  const csv = "name,email\nAda,a@b.test"
+  const args = {
+    title: "Test", targetEntity: "contact", fileName: "rows.csv", csv, ...parseCsvText(csv),
+    companyId: 22, mapping: { name: "name", email: "email" }, requiredFields: ["name"], issues: [],
+  }
+  const [item] = (await reviewDatasetFromCsv(args)).items
+  assert.deepEqual(item.proposed, { name: "Ada", email: "a@b.test", company_id: "22" })
+  const field = item.fields.find(field => field.key === "company_id")
+  assert.equal(field?.required, true)
+  assert.equal(field?.sourceValue, null)
+  await assert.rejects(() => reviewDatasetFromCsv({ ...args, mapping: { name: "name", email: "company_id" } }), /selected operating company/)
+})

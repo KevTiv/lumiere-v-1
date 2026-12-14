@@ -53,7 +53,7 @@ import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
 import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { Textarea } from '@lumiere/ui/components/textarea';
 import { useConfirmDialog } from '@lumiere/ui/hooks/use-confirm-dialog';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton, Skeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { optionalBigIntU64 } from '@lumiere/erp-shared/form-coercion';
 import {
@@ -81,7 +81,8 @@ import { firstFileFromFormValue } from '@/lib/document-blob-upload';
 import { useManagedDocumentUpload } from '@/lib/use-managed-document-upload';
 import { DocumentUploadReceipts } from '../../../../components/document-upload-receipts';
 import { DocumentViewerDialog } from '../../../../components/document-viewer-dialog';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@lumiere/ui/components/dialog';
+import { Dialog, DialogTitle } from '@lumiere/ui/components/dialog';
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from '@lumiere/ui/components/erp-modal';
 import { DataImportWorkspace } from '@/lib/data-import-workspace';
 import { DocumentImportButton } from '../../../../components/document-import-button';
 import { documentImportSource } from '@/lib/document-import-source';
@@ -357,11 +358,11 @@ function DocumentPageLoaded({
   if (!document) {
     if (isLoading || deletedQuery.isLoading) {
       return (
-        <div className="space-y-4" data-testid="document-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96 max-w-full" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="document-page-loading"
+        />
       );
     }
     if (documentsQuery.isError || deletedQuery.isError) {
@@ -591,12 +592,14 @@ function DocumentPageLoaded({
       <DocumentUploadReceipts rows={versionReceipts} error={uploads.error} onResume={uploads.resume} />
       {documentImport?.scope === importScopeKey && importScope ? (
         <Dialog open onOpenChange={(open) => { if (!open) setDocumentImport(null); }}>
-          <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-4xl">
-            <DialogHeader>
+          <ErpModalContent size="record">
+            <ErpModalHeader>
               <DialogTitle>{t('documents.page.openImport')}</DialogTitle>
-            </DialogHeader>
-            <DataImportWorkspace organizationId={organizationId} taskId={documentImport.taskId} syncUrl={false} />
-          </DialogContent>
+            </ErpModalHeader>
+            <ErpModalBody>
+              <DataImportWorkspace organizationId={organizationId} taskId={documentImport.taskId} syncUrl={false} />
+            </ErpModalBody>
+          </ErpModalContent>
         </Dialog>
       ) : null}
       <DocumentViewerDialog organizationId={orgId} documentId={preview ? documentId : null} documentCompanyId={documentViewerCompanyId(document)} versionId={preview?.versionId} onOpenChange={(open) => { if (!open) setPreview(null); }} />

@@ -57,6 +57,29 @@ use super::reviewed_claims::{
 };
 use crate::tools::types::ToolOutput;
 
+/// For RequiresReview only. Each loop owns the retrieval budget and its evidence source.
+pub(super) fn answer_reason_needs_retrieval(reason: &str) -> bool {
+    let reason = reason.to_ascii_lowercase();
+    ["evidence", "citation", "source", "support", "ground"]
+        .iter()
+        .any(|needle| reason.contains(needle))
+}
+
+/// For Blocked only. Neither loop may repair an access or withdrawal failure.
+pub(super) fn answer_reason_is_repairable(reason: &str) -> bool {
+    let reason = reason.to_ascii_lowercase();
+    ![
+        "forbidden",
+        "denied",
+        "revoked",
+        "withdrawn",
+        "out of scope",
+        "unauthorized",
+    ]
+    .iter()
+    .any(|needle| reason.contains(needle))
+}
+
 // ── Source passages ─────────────────────────────────────────────────────────
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1353,6 +1376,27 @@ mod tests {
     use crate::orchestrator::intelligence::{DecisionResponse, MaterialClaim};
     use crate::tools::types::SkillCitation;
     use std::sync::Mutex;
+
+    #[test]
+    fn review_and_block_reasons_have_independent_recovery_rules() {
+        for word in ["Evidence", "Citation", "SOURCE", "support", "grounding"] {
+            assert!(answer_reason_needs_retrieval(word));
+        }
+        assert!(!answer_reason_needs_retrieval("malformed answer"));
+        assert!(answer_reason_is_repairable("malformed answer"));
+        for word in [
+            "Forbidden",
+            "DENIED",
+            "revoked",
+            "withdrawn",
+            "out of scope",
+            "unauthorized",
+        ] {
+            let reason = format!("source {word}");
+            assert!(answer_reason_needs_retrieval(&reason));
+            assert!(!answer_reason_is_repairable(&reason));
+        }
+    }
 
     const AS_OF: i64 = 1_700_000_000_000_000;
 

@@ -412,5 +412,59 @@ pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
     ensure!(audit.1[0][0]["note"] == "Original ticket confirms another sale");
     ensure!(audit.1[0][0]["approvedBy"] == scope.actor);
     tx.commit().await?;
+    drop(client);
+    super::super::durable_runs::exercise_shop_sales_trace_readback(
+        pool,
+        scope,
+        &task_id,
+        batch,
+        &first_receipt,
+    )
+    .await?;
+    Ok(())
+}
+
+pub(in crate::routes::import_reviews) async fn exercise_revoked_product_term(
+    tx: &tokio_postgres::Transaction<'_>,
+    scope: StorageScope<'_>,
+    batch: i64,
+    catalog: Catalog,
+) -> anyhow::Result<()> {
+    let item = tx
+        .query_one(
+            "UPDATE lumiere_platform.import_review_item SET state='confirmed'
+         WHERE batch_id=$1 RETURNING id,revision",
+            &[&batch],
+        )
+        .await?;
+    let body = serde_json::from_value(json!({
+        "companyId": scope.company,
+        "module": "shop_sales",
+        "preview": false,
+        "rows": [{
+            "itemId": item.get::<_,i64>("id").to_string(),
+            "revision": item.get::<_,i32>("revision"),
+        }],
+    }))?;
+    let result = apply_reviewed_rows(
+        tx,
+        scope,
+        batch,
+        body,
+        None,
+        &BackfillLookups {
+            contacts: vec![],
+            catalog,
+        },
+    )
+    .await?;
+    let row = &result["results"][0];
+    ensure!(
+        row["status"] == "held"
+            && row["reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("company wording")),
+        "{result}"
+    );
     Ok(())
 }

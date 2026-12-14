@@ -1,3 +1,4 @@
+import { markdown, readableText } from "./assistant-record-text"
 import { stbTimestampMicros } from "@lumiere/erp-shared/stb-timestamp"
 import { parseAssistantActionId } from "@lumiere/query-hooks/assistant-actions"
 import { parseWorkBoardPage, workStatus, type WorkBoardScope } from "@lumiere/query-hooks/hooks/work-board-model"
@@ -74,16 +75,6 @@ function field(record: Row, camel: keyof Row, snake = camel): unknown {
     if ("none" in value && Object.hasOwn(value, "none")) return null
   }
   return value
-}
-
-function readableText(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined
-  const cleaned = value.replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 180)
-  return cleaned || undefined
-}
-
-function markdown(text: string): string {
-  return text.replace(/[\\`*_{}\[\]()<>#+.!|]/g, "\\$&")
 }
 
 function eventDate(value: unknown): Date | undefined {

@@ -1,3 +1,4 @@
+import { humanTaskAssignment, humanTaskDecision } from "@lumiere/erp-shared/state-registry"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import type { ClaimHumanTaskInput, DecideHumanTaskInput, ResubmitHumanTaskInput } from "./approvals"
 import { approvalTaskStatus } from "./approval-controls"
@@ -129,8 +130,8 @@ export async function humanTaskDecisionExpectation(
   const base = baseExpectation(scope, input)
   const priorRevision = positive(input.expectedTaskRevision, "task revision")
   const instanceRevision = positive(input.expectedInstanceRevision, "workflow revision")
-  const tag = approvalTaskStatus({ status: input.decision })
-  if (tag !== "Approve" && tag !== "Reject" && tag !== "Complete") throw new Error("Invalid workflow decision")
+  const tag = humanTaskDecision.id(input.decision)
+  if (!tag) throw new Error("Invalid workflow decision")
   const decision = tag.toLowerCase() as "approve" | "reject" | "complete"
   return Object.freeze({
     ...base, commandKind: "decision", priorRevision, decision,
@@ -250,7 +251,7 @@ export function resolveHumanTaskCommandEffect(
   }
   const terminalStatus = { approve: "Approved", reject: "Rejected", complete: "Completed" } as const
   const partial = expected.decision !== "reject" &&
-    approvalTaskStatus({ status: row.assignment }) === "AllCandidates" &&
+    humanTaskAssignment.id(row.assignment) === "AllCandidates" &&
     raw.resultStatus === "Open"
   const validStatus = expected.commandKind === "claim"
     ? raw.resultStatus === "Claimed"

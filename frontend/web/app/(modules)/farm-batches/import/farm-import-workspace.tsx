@@ -1,5 +1,7 @@
 "use client"
 
+import Link from "next/link"
+
 import { useTranslation } from "@lumiere/i18n"
 import { useSearchParams } from "next/navigation"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
@@ -57,7 +59,10 @@ function FarmImportContent({ organizationId, companyId }: { organizationId: numb
     )
 
   return (
-    <div className="min-w-0 space-y-5">
+    <div className="min-w-0 space-y-(--group-gap)">
+      <Link className="text-sm text-primary underline underline-offset-4" href={farmBatchPath}>
+        {t("farmBatches.farmBatches")}
+      </Link>
       <DashboardHeader
         breadcrumbs={breadcrumbs}
         title={pageTitle}

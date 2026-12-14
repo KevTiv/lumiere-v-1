@@ -1,4 +1,5 @@
 "use client"
+import { identityToHex as identityHex } from "@lumiere/ui/lib/identity-label"
 import {
   mapDashboardWidgets,
   withDashboardSections,
@@ -61,7 +62,7 @@ import {
 } from "@lumiere/query-hooks/hooks/messages"
 import { useContacts, useUsers } from "@lumiere/query-hooks/hooks/crm"
 import { useAccountMoves } from "@lumiere/query-hooks/hooks/accounting"
-import { optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
+import { optionalBigIntU64, commaSeparatedList as csvList } from "@lumiere/erp-shared/form-coercion"
 import { mailMessageRowsToSelectOptions } from "@/lib/form-lookup"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
 import {
@@ -77,23 +78,6 @@ interface MessagesClientProps {
 
 type MessagesClientLoadedProps = Omit<MessagesClientProps, "organizationId"> & {
   organizationId: number
-}
-
-function csvList(value: unknown): string[] {
-  return String(value ?? "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean)
-}
-
-function identityHex(v: unknown): string {
-  if (v == null) return ""
-  if (typeof v === "string") return v.toLowerCase()
-  if (typeof v === "object" && v !== null && "toHex" in v) {
-    const th = (v as { toHex: () => { toString: () => string } }).toHex
-    if (typeof th === "function") return th.call(v).toString().toLowerCase()
-  }
-  return String(v).toLowerCase()
 }
 
 function MessageWorkspaceLoading() {

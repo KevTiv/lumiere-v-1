@@ -21,19 +21,22 @@ type SavedObservation =
   | Extract<ObservationState, { status: "loading" | "success" }>
   | { status: "unavailable"; error: "transcriptUnauthorized" | "transcriptNotFound" | "transcriptUnavailable" | "transcriptIncomplete" }
 
-/** Read one saved run without lifecycle authority or another provider request. */
-export function SavedRunObservation({ companyId, runId }: { companyId: number; runId: number }) {
+/** Read the stored evidence using the current session's independent inspection grant. */
+export function useSavedRunObservation(companyId: number, runId: number, metadataOnly = false): ObservationState {
   const { t } = useTranslation()
-  const [observation, setObservation] = useState<SavedObservation>({ status: "loading" })
+  const [result, setResult] = useState<{ companyId: number; runId: number; metadataOnly: boolean; observation: SavedObservation } | null>(null)
   useEffect(() => {
     const controller = new AbortController()
-    setObservation({ status: "loading" })
+    const setObservation = (observation: SavedObservation) => {
+      if (!controller.signal.aborted) setResult({ companyId, runId, metadataOnly, observation })
+    }
+    setResult(null)
     void (async () => {
       try {
         const response = await fetch("/api/ai/evidence/runs/inspect", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ companyId, runId }),
+          body: JSON.stringify(metadataOnly ? { companyId, runId, metadataOnly } : { companyId, runId }),
           signal: controller.signal,
         })
         const payload: unknown = await response.json().catch(() => null)
@@ -56,10 +59,17 @@ export function SavedRunObservation({ companyId, runId }: { companyId: number; r
       }
     })()
     return () => controller.abort()
-  }, [companyId, runId])
-  return <RunObservation observation={observation.status === "unavailable"
+  }, [companyId, runId, metadataOnly])
+  if (!result || result.companyId !== companyId || result.runId !== runId || result.metadataOnly !== metadataOnly) return { status: "loading" }
+  const { observation } = result
+  return observation.status === "unavailable"
     ? { status: "unavailable", message: t(`aiHarness.runLifecycle.errors.${observation.error}`) }
-    : observation} />
+    : observation
+}
+
+export function SavedRunObservation({ companyId, runId }: { companyId: number; runId: number }) {
+  const observation = useSavedRunObservation(companyId, runId)
+  return <RunObservation observation={observation} />
 }
 
 export function RunObservation({ observation }: { observation: ObservationState }) {

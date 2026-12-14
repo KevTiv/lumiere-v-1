@@ -1,6 +1,6 @@
 /** SpacetimeDB sum types serialize as `{ Tag: ... }` or `{ tag: "Tag" }`. */
 
-function enumTag(value: unknown): string {
+export function enumTag(value: unknown): string {
   if (value == null) return ""
   if (typeof value === "string") return value
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {

@@ -4,6 +4,7 @@
 //! predecessor stays cancelled, with its original votes and claimant intact.
 //! One immutable link per predecessor serializes competing recovery commands.
 
+use super::encoding::hash_fields;
 use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,7 +25,7 @@ use super::approval_gate::{
     resubmit_guarded_action, GuardedActionGateOutcome, RequestGuardedActionParams,
 };
 use super::approvals::{
-    append_event, hash_fields, insert_receipt, workflow_human_task, WorkflowHumanTask,
+    append_event, insert_receipt, workflow_human_task, WorkflowHumanTask,
     WorkflowHumanTaskCommandKind, WorkflowHumanTaskStatus,
 };
 use super::authorization::{require_workflow_company_access, require_workflow_subject_read};

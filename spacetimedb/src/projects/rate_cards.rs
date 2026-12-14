@@ -5,6 +5,7 @@
 /// |-------|-------------|
 /// | **ProjectRateCard** | Named rate card header (company + optional project scope) |
 /// | **ProjectRateCardLine** | Scoped lines (employee / task / project) with cost & sell rates |
+use crate::helpers::rate_effective_on;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::company_id_from_scope;
@@ -175,20 +176,6 @@ fn validate_line_scope(
     Ok(())
 }
 
-fn ts_in_range(at: Timestamp, from: Option<Timestamp>, to: Option<Timestamp>) -> bool {
-    if let Some(f) = from {
-        if at.to_micros_since_unix_epoch() < f.to_micros_since_unix_epoch() {
-            return false;
-        }
-    }
-    if let Some(t) = to {
-        if at.to_micros_since_unix_epoch() > t.to_micros_since_unix_epoch() {
-            return false;
-        }
-    }
-    true
-}
-
 fn line_specificity(line: &ProjectRateCardLine) -> u8 {
     let has_emp = line.employee_id.is_some();
     let has_task = line.task_id.is_some();
@@ -229,7 +216,7 @@ pub fn lookup_rate_card_rates(
                 continue;
             }
         }
-        if !ts_in_range(at, card.effective_from, card.effective_to) {
+        if !rate_effective_on(at, card.effective_from, card.effective_to) {
             continue;
         }
 
@@ -248,7 +235,7 @@ pub fn lookup_rate_card_rates(
             if line.currency_id != currency_id {
                 continue;
             }
-            if !ts_in_range(at, line.effective_from, line.effective_to) {
+            if !rate_effective_on(at, line.effective_from, line.effective_to) {
                 continue;
             }
 

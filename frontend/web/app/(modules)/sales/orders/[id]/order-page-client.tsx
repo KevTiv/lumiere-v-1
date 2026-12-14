@@ -1,9 +1,11 @@
 'use client';
 
+import { OrderFlowActions, useOrderTabs } from '../../../../../components/order-flow-actions';
 import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
 import { useCallback, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { FileText, ListOrdered, MoreHorizontal, PackagePlus, Truck } from 'lucide-react';
 import { useRBAC } from '@lumiere/ui/lib/rbac-context';
 import { companyCustomerDestination } from '@/lib/first-sale-readiness';
@@ -24,7 +26,6 @@ import {
   RecordPage,
   RecordWorkflowActions,
   SaleOrderLineGrid,
-  SmartButtons,
   StatusBar,
   buildModuleTabHref,
   useFormDialog,
@@ -47,7 +48,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { buttonVariants } from '@lumiere/ui/components/button';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { moduleQueryState } from '@lumiere/ui/lib/module-data-state';
@@ -57,7 +58,7 @@ import {
   isSaleOrderConfirmed,
   isSaleOrderLocked,
   presentableActions,
-  saleOrderState,
+  isSaleOrderEditable,
   withAvailableOrderCashSummary,
   type AnyWorkflowAction,
   type RowValueMap,
@@ -69,7 +70,6 @@ import { useAccountMoves, useAccountPayments } from '@lumiere/query-hooks/hooks/
 import { useContacts, type Contact } from '@lumiere/query-hooks/hooks/crm';
 
 import { useStockLocations, useProducts, useStockPickings } from '@lumiere/query-hooks/hooks/inventory';
-import { orderHandoffs } from '@lumiere/query-hooks/hooks/order-to-cash';
 import {
   useAccrueSaleCommission,
   useApplyOmnichannelAllocation,
@@ -111,6 +111,7 @@ import { saleOrderStatusBar } from '../../sale-order-status';
 import { parseCommissionRatePercent } from '../../sales-ops-panel';
 import { optionRowsForOrder } from '../../commission-plans';
 import { saleOrderNextStep, nextStepActionIds } from '../../sale-order-next-step';
+import { projectSaleOrderRelatedRecords, saleOrderFlowSummary } from '../../sale-order-related-records';
 import { SaleOrderNextAction, SaleOrderWorkspace } from '../../sale-order-workspace';
 import { OrderSummaryNotices } from '../../order-summary-notices';
 import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
@@ -133,8 +134,13 @@ const INLINE_ERROR_TRANSITIONS: ReadonlySet<string> = new Set([
   'sales.order.update',
 ]);
 
+const EMPTY_ROWS: never[] = [];
 const TAB_IDS = ['overview', 'lines', 'options', 'handoffs', 'discussion', 'audit'] as const;
-type TabId = (typeof TAB_IDS)[number];
+
+const SaleOrderRelatedRecords = dynamic(
+  () => import('../../sale-order-related-records-view').then((module) => module.SaleOrderRelatedRecords),
+  { ssr: false },
+);
 
 export function SaleOrderPageClient(props: SaleOrderPageClientProps) {
   if (!hasValidOrganizationId(props.organizationId)) {
@@ -155,7 +161,7 @@ function SaleOrderPageLoaded({
   const { t } = useTranslation();
   const { locale } = useCurrencyFormat();
   const router = useRouter();
-  const pathname = usePathname();
+  const { activeTab, setActiveTab, selectRelatedRecord } = useOrderTabs(TAB_IDS);
   const searchParams = useSearchParams();
   const ordersHref = buildModuleTabHref('sales', 'orders');
   const ordersReturnHref = recordListRoute(searchParams.get('returnTo'), ordersHref);
@@ -173,13 +179,13 @@ function SaleOrderPageLoaded({
   const linesQuery = useSaleOrderLines(orgId, initialOrderLines);
   const { data: orderLines = [] } = linesQuery;
   const stockPickingsQuery = useStockPickings(orgId, initialStockPickings);
-  const stockPickings = stockPickingsQuery.isSuccess && !stockPickingsQuery.isError ? stockPickingsQuery.data ?? [] : [];
+  const stockPickings = stockPickingsQuery.isSuccess && !stockPickingsQuery.isError ? stockPickingsQuery.data ?? EMPTY_ROWS : EMPTY_ROWS;
   const accountMovesQuery = useAccountMoves(orgId);
-  const accountMoves = accountMovesQuery.isSuccess && !accountMovesQuery.isError ? accountMovesQuery.data ?? [] : [];
+  const accountMoves = accountMovesQuery.isSuccess && !accountMovesQuery.isError ? accountMovesQuery.data ?? EMPTY_ROWS : EMPTY_ROWS;
   const accountPaymentsQuery = useAccountPayments(orgId);
-  const accountPayments = accountPaymentsQuery.isSuccess && !accountPaymentsQuery.isError ? accountPaymentsQuery.data ?? [] : [];
+  const accountPayments = accountPaymentsQuery.isSuccess && !accountPaymentsQuery.isError ? accountPaymentsQuery.data ?? EMPTY_ROWS : EMPTY_ROWS;
   const returnOrdersQuery = useReturnOrders(orgId);
-  const returnOrders = returnOrdersQuery.isSuccess && !returnOrdersQuery.isError ? returnOrdersQuery.data ?? [] : [];
+  const returnOrders = returnOrdersQuery.isSuccess && !returnOrdersQuery.isError ? returnOrdersQuery.data ?? EMPTY_ROWS : EMPTY_ROWS;
   const { data: contacts = [] } = useContacts(orgId, initialContacts);
   const productRowsQuery = useProducts(orgId);
   const productRows = productRowsQuery.isSuccess && !productRowsQuery.isError ? productRowsQuery.data ?? [] : [];
@@ -335,6 +341,15 @@ function SaleOrderPageLoaded({
     () => (orders as unknown as OrderRow[]).find((row) => String(row.id) === orderId),
     [orders, orderId],
   );
+  const relatedRecords = useMemo(
+    () => projectSaleOrderRelatedRecords(order ?? {}, { organizationId: orgId, companyId: operatingCompanyId }, {
+      pickings: stockPickings,
+      returns: returnOrders,
+      moves: accountMoves,
+      payments: accountPayments,
+    }),
+    [order, orgId, operatingCompanyId, stockPickings, returnOrders, accountMoves, accountPayments],
+  );
   const lines = useMemo(
     () => linesOfOrder(orderLines as unknown as OrderRow[], orderId),
     [orderLines, orderId],
@@ -392,21 +407,6 @@ function SaleOrderPageLoaded({
           }
         : undefined,
     [navigation, router],
-  );
-
-  const requestedTab = searchParams.get('tab');
-  const activeTab: TabId = (TAB_IDS as readonly string[]).includes(requestedTab ?? '')
-    ? (requestedTab as TabId)
-    : 'overview';
-  const setActiveTab = useCallback(
-    (tab: string) => {
-      const next = new URLSearchParams(searchParams.toString());
-      if (tab === 'overview') next.delete('tab');
-      else next.set('tab', tab);
-      const query = next.toString();
-      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-    },
-    [pathname, router, searchParams],
   );
 
   const report = useCallback((error: unknown, title: string) => {
@@ -477,11 +477,11 @@ function SaleOrderPageLoaded({
   if (!order) {
     if (ordersLoading) {
       return (
-        <div className="space-y-4" data-testid="sale-order-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="sale-order-page-loading"
+        />
       );
     }
     return (
@@ -504,24 +504,14 @@ function SaleOrderPageLoaded({
   }
 
   const record = order as RowValueMap;
-  const state = saleOrderState(record);
   const label = saleOrderPrimaryLabel(order as never) || String(order.reference ?? `#${orderId}`);
   const partnerId = order.partnerId ?? order.partner_id;
   const customer =
     String(order.partnerName ?? order.partner_name ?? '').trim() ||
     (partnerId != null ? (partnerLabelById.get(String(partnerId)) ?? '') : '');
   const status = saleOrderStatusBar(order, t);
-  const editable = (state === 'Draft' || state === 'Sent') && !isSaleOrderLocked(record) && linesQuery.isSuccess;
+  const editable = isSaleOrderEditable(record) && linesQuery.isSuccess;
   const rate = parseCommissionRatePercent(order);
-  const handoffs = orderHandoffs(
-    BigInt(orderId),
-    { organizationId: orgId, companyId: operatingCompanyId },
-    stockPickings as never,
-    accountMoves as never,
-    returnOrders as never,
-    accountPayments as never,
-  );
-
   const createReturnLabel = t('sales.order.createReturn', { defaultValue: 'Create return' });
   const createReturn = async () => {
     const values = await askForm({
@@ -645,7 +635,7 @@ function SaleOrderPageLoaded({
     {
       id: 'accrue-commission',
       label: t('sales.actions.accrueCommission', { defaultValue: 'Accrue commission' }),
-      show: (state === 'Sale' || state === 'Done') && rate > 0,
+      show: isSaleOrderConfirmed(record) && rate > 0,
       run: async () => {
         await accrueSaleCommission.mutateAsync({
           orderId: order.id as string | number | bigint,
@@ -682,6 +672,19 @@ function SaleOrderPageLoaded({
     },
   ].filter((action) => action.show);
 
+  const { handoffs } = relatedRecords;
+  const hasFlow = relatedRecords.edges.length > 0;
+  const summary = saleOrderFlowSummary(relatedRecords, currenciesQuery.isSuccess ? currenciesQuery.data : [], locale);
+  const deliveryLabel = {
+    backorder: summary.deliveryCount === 1 ? t('sales.relatedRecords.pendingBackorder') : t('sales.relatedRecords.pendingBackorders'),
+    pending: summary.deliveryCount === 1 ? t('sales.relatedRecords.deliveryPending') : t('sales.relatedRecords.deliveriesPending'),
+    delivered: t('sales.relatedRecords.delivered'),
+    delivery: t('sales.order.deliveries', { defaultValue: 'Deliveries' }),
+  }[summary.deliveryKind];
+  const invoiceLabel = summary.outstanding ? t('sales.relatedRecords.outstanding')
+    : summary.paid ? (summary.invoiceCount === 1 ? t('sales.relatedRecords.paidInvoice') : t('sales.relatedRecords.paidInvoices'))
+    : t('sales.order.invoices', { defaultValue: 'Invoices' });
+
   const linesReady = linesQuery.isSuccess && !linesQuery.isError;
   const linesUnavailable = t('sales.workspace.linesReadFailed', { defaultValue: 'Order lines are unavailable. Wait for loading to finish or refresh to try again.' });
   const step = saleOrderNextStep(record, lines, linesReady);
@@ -697,7 +700,8 @@ function SaleOrderPageLoaded({
     ? () => void runWorkflowAction(recommendedAction, record)
     : step === 'add-products' ? () => setActiveTab('lines')
     : step === 'approval' ? () => router.push(approvalInboxHref('sale_order', orderId))
-    : step === 'delivery' || step === 'review' ? () => setActiveTab('handoffs')
+    : step === 'delivery' ? () => selectRelatedRecord(summary.deliveryId)
+    : step === 'review' ? () => selectRelatedRecord(null)
     : undefined;
   const destinationMissing = canReadLocations && locationsQuery.isSuccess && !locationsQuery.isError &&
     locationsQuery.fetchStatus === 'idle' && String(order.companyId) === String(operatingCompanyId) &&
@@ -758,7 +762,9 @@ function SaleOrderPageLoaded({
   const currencyId = order.currencyId ?? order.currency_id;
   const currency = currenciesQuery.data?.find((row) => String(row.id) === String(currencyId));
   const code = currenciesQuery.isSuccess && typeof currency?.code === 'string' ? currency.code : undefined;
-  const money = (raw: unknown): string => {
+  const money = (raw: unknown, amountCurrencyId: unknown = currencyId): string => {
+    const currency = currenciesQuery.data?.find((row) => String(row.id) === String(amountCurrencyId));
+    const code = currenciesQuery.isSuccess && typeof currency?.code === 'string' ? currency.code : undefined;
     if (raw == null || raw === '' || !Number.isFinite(Number(raw)) || !code) return t('sales.workspace.amountUnavailable', { defaultValue: 'Unavailable' });
     try { return new Intl.NumberFormat(locale, { style: 'currency', currency: code }).format(Number(raw)); }
     catch { return t('sales.workspace.amountUnavailable', { defaultValue: 'Unavailable' }); }
@@ -788,7 +794,7 @@ function SaleOrderPageLoaded({
   ];
   const formatOrderDate = (value: unknown) =>
     formatTimestampLike(value)?.toLocaleDateString(locale, { dateStyle: 'medium' }) ?? '—';
-  const statusLabel = status.terminal?.label ?? status.steps.find((s) => s.id === status.current)?.label ?? state;
+  const statusLabel = status.terminal?.label ?? status.steps.find((s) => s.id === status.current)?.label ?? '—';
   const confirmWorkflowAction = recordActions.find((action) => action.id === 'sales.order.confirm');
   const sentRecordPreview = { ...record, state: 'Sent' } as RowValueMap;
   const saleRecordPreview = { ...record, state: 'Sale', invoiceStatus: 'ToInvoice' } as RowValueMap;
@@ -883,8 +889,9 @@ function SaleOrderPageLoaded({
         pager={pager}
         smartButtons={
           <div className="space-y-4">
-          <SmartButtons
+          <OrderFlowActions
             testIdPrefix="sale-order"
+            onViewFlow={hasFlow && activeTab !== 'handoffs' ? () => selectRelatedRecord(null) : undefined}
             buttons={[
               {
                 id: 'lines',
@@ -903,23 +910,23 @@ function SaleOrderPageLoaded({
               },
               {
                 id: 'deliveries',
-                label: t('sales.order.deliveries', { defaultValue: 'Deliveries' }),
-                count: handoffs.pickings.length,
+                label: deliveryLabel,
+                count: summary.deliveryCount,
                 icon: <Truck className="h-4 w-4" />,
-                onClick: () => setActiveTab('handoffs'),
+                onClick: () => selectRelatedRecord(summary.deliveryId),
                 hideWhenZero: true,
               },
               {
                 id: 'invoices',
-                label: t('sales.order.invoices', { defaultValue: 'Invoices' }),
-                count: handoffs.invoices.length,
+                label: invoiceLabel,
+                count: summary.outstanding ?? summary.invoiceCount,
                 icon: <FileText className="h-4 w-4" />,
-                onClick: () => setActiveTab('handoffs'),
+                onClick: () => selectRelatedRecord(summary.invoiceId),
                 hideWhenZero: true,
               },
             ]}
           />
-          {nextAction}
+          {step === 'review' && hasFlow && !transitionError ? null : nextAction}
           </div>
         }
         actions={
@@ -1137,14 +1144,23 @@ function SaleOrderPageLoaded({
           },
           {
             id: 'handoffs',
-            label: t('sales.order.handoffs', { defaultValue: 'Deliveries & invoices' }),
-            content: handoffLinks,
+            label: t('sales.relatedRecords.title', { defaultValue: 'Related records' }),
+            content: hasFlow || searchParams.has('relatedRecord') ? (
+              <SaleOrderRelatedRecords
+                graph={relatedRecords}
+                selectedId={searchParams.get('relatedRecord')}
+                onSelect={selectRelatedRecord}
+                formatBalance={money}
+                status={handoffQueries.some((query) => query.isPending) ? 'loading'
+                  : relatedRecords.incompleteInvoices || handoffQueries.some((query) => query.isError) ? 'partial' : 'ready'}
+              />
+            ) : handoffLinks,
           },
           {
             id: 'discussion',
             label: t('sales.order.discussion', { defaultValue: 'Discussion' }),
             content: (
-              <div className="grid gap-6 lg:grid-cols-2" data-testid="sale-order-discussion">
+              <div className="grid gap-(--group-gap) lg:grid-cols-2" data-testid="sale-order-discussion">
                 <RecordChatter
                   organizationId={organizationId}
                   resModel="sale_order"

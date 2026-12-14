@@ -124,7 +124,7 @@ function props(
 }
 
 function click(name: string) {
-  fireEvent.click(screen.getByRole("button", { name, exact: true }))
+  fireEvent.click(screen.getByRole("button", { name }))
 }
 
 function placementOrder() {

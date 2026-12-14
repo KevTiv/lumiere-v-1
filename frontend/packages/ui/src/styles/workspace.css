@@ -10,6 +10,39 @@ td {
   container-name: page-header;
 }
 
+/* The title shares the module gutter. Keep its accent in the gutter. */
+[data-ui="page-header"] {
+  position: relative;
+  container: page-header / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(55%);
+  align-items: start;
+  gap: 0.75rem;
+  padding-inline-start: 0;
+  padding-block-end: var(--page-header-inset, 1.25rem);
+  border-inline-start: 0;
+}
+[data-ui="page-header"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -0.5rem;
+  inset-block: 0 var(--page-header-inset, 1.25rem);
+  width: 2px;
+  background: hsl(var(--primary) / 0.45);
+}
+[data-ui="page-header"] > * {
+  grid-column: 1 / -1;
+}
+@container page-header (min-width: 42rem) {
+  [data-ui="page-header"] > [data-ui="page-header-copy"] {
+    grid-column: 1;
+  }
+  [data-ui="page-header"] > [data-ui="page-header-actions"] {
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+}
+
 [data-ui="page-header-actions"]:is(:empty, :has(> [data-ui="page-composition-action-slot"]:only-child:empty)) {
   display: none;
 }
@@ -23,6 +56,30 @@ td {
   overflow-wrap: anywhere;
 }
 
+/* Keep the shorter layout on touch even when automatic density uses larger controls. */
+@media screen {
+  :root:is([data-density="compact"], [data-density-auto]) {
+    --page-header-inset: 0.5rem;
+    --module-panel-inset: 0.25rem;
+  }
+  :root:is([data-density="compact"], [data-density-auto]) .ui-workspace-content {
+    padding-block: 1rem;
+    padding-inline: clamp(1rem, 2%, 1.5rem);
+  }
+  :root:is([data-density="compact"], [data-density-auto]) .ui-page-title {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+  }
+  /* Let the actual title and action widths determine when to wrap, including in a docked pane. */
+  :root:is([data-density="compact"], [data-density-auto]) [data-ui="page-header"][data-layout="primary"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+}
+
 .ui-surface {
   border-color: hsl(var(--border));
 }
@@ -33,28 +90,6 @@ td {
 
 .ui-document {
   border-block-start: 3px solid hsl(var(--primary));
-}
-
-/* Uniform toolbar/header control height (32px default, 28px compact, 44px coarse touch). */
-.ui-actions > :is(button, a)[data-slot="button"],
-.ui-actions > [data-slot="header-primary-action"] > :is(button, a)[data-slot="button"] {
-  height: var(--control-height, 2rem);
-}
-.ui-actions > :is(button, a)[data-slot="button"][data-size="icon"],
-.ui-actions > [data-slot="header-primary-action"] > :is(button, a)[data-slot="button"][data-size="icon"] {
-  width: var(--control-height, 2rem);
-  height: var(--control-height, 2rem);
-}
-.ui-page-header > .ui-actions {
-  margin-inline-start: auto;
-}
-
-/* Hide native scrollbars on horizontal scroll strips while keeping keyboard/trackpad scroll. */
-.ui-no-scrollbar {
-  scrollbar-width: none;
-}
-.ui-no-scrollbar::-webkit-scrollbar {
-  display: none;
 }
 
 /* Container-query collapse for narrow list toolbars:
@@ -148,6 +183,21 @@ td {
   }
 }
 
+/* Wrapped translated/configured labels grow the row; icon controls stay square. */
+.ui-actions > :is(button, a):not([data-size*="icon"]) {
+  height: auto;
+  padding-block: var(--control-padding-y);
+  overflow-wrap: anywhere;
+}
+@media screen and (pointer: fine) {
+  :root[data-density="compact"] .ui-actions > [data-slot="button"][data-size="default"] {
+    min-height: var(--control-height);
+  }
+  :root[data-density="compact"] .ui-actions > [data-slot="button"][data-size="sm"] {
+    line-height: 1.125rem;
+  }
+}
+
 /* Density changes data whitespace, not the size of touch interaction targets. */
 @media (pointer: coarse) {
   [data-slot="button"],
@@ -168,7 +218,7 @@ td {
   [data-slot="dialog-close"] {
     min-width: 2.75rem;
   }
-  [data-slot="dialog-header"] {
+  [data-slot="dialog-header"]:not([data-modal-region="header"]) {
     padding-inline-end: 3.5rem;
   }
 }

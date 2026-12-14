@@ -1,5 +1,6 @@
 "use client"
 
+import { avatarColor } from "./avatar-color"
 import { useState, type ReactNode } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { Plus, FileText, ChevronDown, ChevronRight, Trash2, Upload } from "lucide-react"
@@ -19,13 +20,6 @@ const STATUS_BADGE_VARIANT: Record<SectionStatus, "secondary" | "outline" | "def
   draft: "secondary",
   complete: "default",
   reviewed: "default",
-}
-
-function avatarColor(userId: string): string {
-  let hash = 0
-  for (let i = 0; i < userId.length; i++) hash = userId.charCodeAt(i) + ((hash << 5) - hash)
-  const h = Math.abs(hash) % 360
-  return `hsl(${h}, 60%, 50%)`
 }
 
 function parseSectionStatus(raw: string): SectionStatus {

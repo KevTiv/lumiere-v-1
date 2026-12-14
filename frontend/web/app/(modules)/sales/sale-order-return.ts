@@ -1,4 +1,4 @@
-import { variantTag } from '@lumiere/erp-workflows';
+import { isSaleOrderConfirmed } from '@lumiere/erp-workflows';
 import type { CreateReturnOrderParams } from '@lumiere/stdb/types';
 
 type Row = Record<string, unknown>;
@@ -26,8 +26,7 @@ export function returnableLines(lines: ReadonlyArray<Row>): Row[] {
 
 /** A return needs a confirmed (sale or done) order that has delivered something. */
 export function canCreateReturn(order: Row, lines: ReadonlyArray<Row>): boolean {
-  const state = variantTag(order.state);
-  return (state === 'Sale' || state === 'Done') && returnableLines(lines).length > 0;
+  return isSaleOrderConfirmed(order) && returnableLines(lines).length > 0;
 }
 
 /** Id of the form field that carries the return quantity of one order line. */

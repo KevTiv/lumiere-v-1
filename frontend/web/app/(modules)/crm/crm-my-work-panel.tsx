@@ -94,14 +94,11 @@ export function CrmMyWorkPanel(props: Props) {
     }
   }
   return (
-    <div className="space-y-4" data-testid="crm-my-work">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h2 className="text-[15px] font-semibold tracking-tight">{t("crm.myWork.title")}</h2>
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
-            Live
-          </span>
+    <div className="space-y-(--group-gap)" data-testid="crm-my-work">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-2xl space-y-1">
+          <h2 className="text-lg font-semibold">{t("crm.myWork.title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("crm.myWork.description")}</p>
         </div>
         {props.canCreateLead && !props.hideCreateButton && (
           <Button size="sm" onClick={props.onCreateLead} disabled={props.leads.state.status !== "ready"}>
@@ -115,11 +112,11 @@ export function CrmMyWorkPanel(props: Props) {
       {props.activities.state.status !== "ready" ? (
         <SourceNotice state={props.activities.state} />
       ) : (
-        <div className="grid items-stretch gap-4 lg:grid-cols-3">
+        <div className="grid items-start gap-(--section-gap) lg:grid-cols-3">
           {(["overdue", "today", "upcoming"] as const).map((queue) => (
             <section
               key={queue}
-              className="ui-surface flex min-w-0 flex-col space-y-3 rounded-lg border border-border bg-card p-4"
+              className="min-w-0 space-y-3 rounded-lg border p-(--panel-padding)"
               aria-label={t(`crm.myWork.${queue}`)}
             >
               <h3 className="flex items-center justify-between gap-2 text-sm font-semibold">
@@ -193,7 +190,7 @@ export function CrmMyWorkPanel(props: Props) {
           ))}
         </div>
       )}
-      <section className="space-y-3 rounded-lg border p-4" aria-label={t("crm.myWork.deals")}>
+      <section className="space-y-3 rounded-lg border p-(--panel-padding)" aria-label={t("crm.myWork.deals")}>
         <h3 className="text-sm font-semibold">{t("crm.myWork.deals")}</h3>
         <p className="text-sm text-muted-foreground">{t("crm.myWork.dealsHint")}</p>
         {props.opportunities.state.status !== "ready" ? (

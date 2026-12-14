@@ -71,3 +71,18 @@ test('a work order finishes only while in progress under a running order', () =>
   assert.equal(canFinishWorkorder(wo('Progress'), mo('Cancelled')), false);
   assert.equal(canFinishWorkorder(wo('Ready'), mo('Progress')), false);
 });
+
+test('order action gates accept registered wire values and reject display labels or malformed units', () => {
+  assert.equal(canFinishOrder({ state: { to_close: [] }, productQty: 4, qtyProduced: 4 }), true);
+  for (const state of ['Planifié', { tag: 'Confirmed', other: [] }, { Draft: [1] }, null]) {
+    assert.equal(canCancelOrder({ state }), false);
+    assert.equal(canConfirmOrder({ state }), false);
+    assert.equal(canStartOrder({ state }), false);
+  }
+});
+
+test('workorder actions decode unit states and fail closed on ambiguous values', () => {
+  assert.equal(canStartWorkorder({ state: { ready: [] } }, { state: { Progress: [] } }, []), true);
+  assert.equal(canStartWorkorder({ state: { tag: 'Ready', Done: [] } }, mo('Progress'), []), false);
+  assert.equal(canFinishWorkorder({ state: { Progress: [1] } }, mo('Progress')), false);
+});

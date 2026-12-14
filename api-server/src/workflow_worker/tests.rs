@@ -100,25 +100,45 @@ fn dispatch_env_flag_defaults_off() {
 fn pending_timer_organizations_filter_deduplicate_sort_and_bound() {
     let mut rows = (1..=105)
         .rev()
-        .map(|organization_id| TimerOrganizationRow {
+        .map(|organization_id| WorkOrganizationRow {
             organization_id,
             status: "Pending".into(),
         })
         .collect::<Vec<_>>();
-    rows.push(TimerOrganizationRow {
+    rows.push(WorkOrganizationRow {
         organization_id: 3,
         status: "Pending".into(),
     });
-    rows.push(TimerOrganizationRow {
+    rows.push(WorkOrganizationRow {
         organization_id: 2,
         status: "Fired".into(),
     });
 
-    let selected = pending_organization_ids(rows);
+    let selected = pending_organization_ids(rows, Vec::new());
 
     assert_eq!(selected.len(), ORGANIZATION_SCAN_LIMIT);
     assert_eq!(selected.first(), Some(&1));
     assert_eq!(selected.last(), Some(&100));
+}
+
+#[test]
+fn discovery_includes_outbox_only_organizations_and_excludes_terminal_work() {
+    let row = |organization_id, status: &str| WorkOrganizationRow {
+        organization_id,
+        status: status.into(),
+    };
+    assert_eq!(
+        pending_organization_ids(
+            vec![row(10, "Pending"), row(20, "Fired")],
+            vec![
+                row(10, "AwaitingDelivery"),
+                row(20, "AwaitingDelivery"),
+                row(30, "Completed"),
+                row(40, "ReconciliationRequired")
+            ],
+        ),
+        vec![10, 20]
+    );
 }
 
 #[test]
@@ -172,36 +192,41 @@ fn due_timer_selection_preserves_tenant_status_order_and_bound() {
 
 #[test]
 fn pending_outbox_selection_preserves_tenant_status_order_and_bound() {
-    let mut rows = (1..=BATCH_SIZE + 2)
-        .rev()
-        .map(|id| QueueJobRow {
-            id: id as u64,
-            organization_id: 7,
-            revision: 1,
-            payload: "{}".into(),
-            status: "Pending".into(),
-        })
-        .collect::<Vec<_>>();
-    rows.push(QueueJobRow {
-        id: 200,
-        organization_id: 8,
+    let job = |id, organization_id| QueueJobRow {
+        id,
+        organization_id,
         revision: 1,
         payload: "{}".into(),
         status: "Pending".into(),
+        available_at: json!(20),
+        lease_expires_at: None,
+        max_attempts: 3,
+        attempt_count: 0,
+    };
+    let mut rows = (1..=BATCH_SIZE as u64 + 2)
+        .rev()
+        .map(|id| job(id, 7))
+        .collect::<Vec<_>>();
+    rows.push(job(0, 8));
+    rows.push(QueueJobRow {
+        available_at: json!(21),
+        ..job(0, 7)
     });
     rows.push(QueueJobRow {
-        id: 201,
-        organization_id: 7,
-        revision: 1,
-        payload: "{}".into(),
         status: "Leased".into(),
+        lease_expires_at: Some(json!(21)),
+        ..job(0, 7)
     });
-
-    let selected = select_pending_jobs(rows, 7);
-
+    let selected = select_pending_jobs(rows, 7, 20);
     assert_eq!(selected.len(), BATCH_SIZE);
     assert_eq!(selected.first().map(|row| row.id), Some(1));
     assert_eq!(selected.last().map(|row| row.id), Some(BATCH_SIZE as u64));
+    let expired = QueueJobRow {
+        status: "Leased".into(),
+        lease_expires_at: Some(json!(20)),
+        ..job(33, 7)
+    };
+    assert_eq!(select_pending_jobs(vec![expired], 7, 20).len(), 1);
 }
 
 #[test]
@@ -290,8 +315,11 @@ fn dispatch_allowlist_fail_closed_with_webhook() {
         3,
         Some("external.test.execute:v1")
     ));
+    config
+        .workflow_external_dispatch_action_keys
+        .push("external.test.execute:v1".into());
     config.workflow_external_webhook_url = None;
-    assert!(dispatch_allowlisted(
+    assert!(!dispatch_allowlisted(
         &config,
         3,
         Some("external.test.execute:v1")

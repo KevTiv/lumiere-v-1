@@ -201,7 +201,12 @@ pub(super) async fn project(
              WHERE item.state<>'excluded' AND EXISTS(SELECT 1 FROM jsonb_array_elements(chunk.source_rows) AS source
                           WHERE source->>'itemId'=item.id::text AND source->>'revision'=item.revision::text)
          ) SELECT (SELECT count(*) FROM items) AS total,(SELECT count(*) FROM verified) AS verified,
-                  (SELECT count(*) FROM items WHERE state='excluded') AS excluded",
+                  (SELECT count(*) FROM items WHERE state='excluded') AS excluded,
+                  ARRAY(SELECT claim.item_id::text FROM lumiere_platform.import_run_source_claim claim
+                        JOIN items ON items.id=claim.item_id
+                        WHERE claim.organization_id=$1::text::numeric AND claim.company_id=$2::text::numeric
+                          AND claim.creator_identity=$3 AND claim.task_id=$4 AND claim.adapter='tracked_master_data'
+                        ORDER BY claim.item_id) AS native_claims",
         &[&org,&company,&scope.actor,&task],
     ).await.map_err(ApiError::internal)?;
     let total: i64 = row.get("total");
@@ -211,6 +216,9 @@ pub(super) async fn project(
         "runs": result,
         "more": more,
         "coverage": {
+            // Pending and failed attempts also own their source rows. A new
+            // approval must never replay them or count them as verified.
+            "nativeClaimedItemIds": row.get::<_, Vec<String>>("native_claims"),
             "reviewRowCount": total,
             "verifiedRowCount": verified,
             "excludedRowCount": excluded,
@@ -225,12 +233,15 @@ async fn run_view(
     detail: bool,
 ) -> Result<Value, ApiError> {
     let id: String = run.get("id");
+    let adapter: String = run.get("adapter");
+    let include_sources = detail && adapter == "shop_sales";
     let chunks = client.query("SELECT id,ordinal,status,attempts,jsonb_array_length(source_rows) AS rows,
            CASE WHEN $2::bool THEN receipt ELSE NULL END AS receipt,receipt IS NULL AS no_proof,
+           CASE WHEN $3::bool AND receipt IS NOT NULL THEN source_rows ELSE NULL END AS pinned_sources,
            cardinality(verified_item_ids) AS verified,COALESCE((receipt->>'failedRows')::int,0) AS failed,
            COALESCE((receipt->>'heldRows')::int,0) AS held,last_error
          FROM lumiere_platform.import_run_chunk WHERE run_id=$1 ORDER BY ordinal",
-         &[&id,&detail]).await.map_err(ApiError::internal)?;
+         &[&id,&detail,&include_sources]).await.map_err(ApiError::internal)?;
     let sum = |column| chunks.iter().map(|r| r.get::<_, i32>(column)).sum::<i32>();
     let (rows, verified, failed, held) = (sum("rows"), sum("verified"), sum("failed"), sum("held"));
     let any = |state| chunks.iter().any(|r| r.get::<_, String>("status") == state);
@@ -252,12 +263,18 @@ async fn run_view(
     } else {
         "blocked"
     };
-    let checkpoints = chunks.iter().map(|r|json!({"id":r.get::<_,String>("id"),"ordinal":r.get::<_,i32>("ordinal"),
-        "status":r.get::<_,String>("status"),"attempts":r.get::<_,i32>("attempts"),"rowCount":r.get::<_,i32>("rows"),
-        "receipt":r.get::<_,Option<Value>>("receipt"),"error":r.get::<_,Option<String>>("last_error")})).collect::<Vec<_>>();
+    let checkpoints = chunks.iter().map(|r| {
+        let mut checkpoint = json!({"id":r.get::<_,String>("id"),"ordinal":r.get::<_,i32>("ordinal"),
+            "status":r.get::<_,String>("status"),"attempts":r.get::<_,i32>("attempts"),"rowCount":r.get::<_,i32>("rows"),
+            "receipt":r.get::<_,Option<Value>>("receipt"),"error":r.get::<_,Option<String>>("last_error")});
+        if let Some(sources) = r.get::<_, Option<Value>>("pinned_sources") {
+            checkpoint["sourceRows"] = sources;
+        }
+        checkpoint
+    }).collect::<Vec<_>>();
     let stamp: String = run.get("created_at");
     Ok(
-        json!({"id":id,"taskId":run.get::<_,String>("task_id"),"adapter":run.get::<_,String>("adapter"),
+        json!({"id":id,"taskId":run.get::<_,String>("task_id"),"adapter":adapter,
        "actor":run.get::<_,String>("approved_by"),"status":status,"createdAt":stamp,"approvedAt":stamp,
        "rowCount":rows,"verifiedRowCount":verified,"failedRows":failed,"heldRows":held,"chunks":checkpoints}),
     )

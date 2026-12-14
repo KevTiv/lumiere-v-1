@@ -39,7 +39,7 @@ export function BillsListView({
   intake,
   ...props
 }: BillsListViewProps) {
-  const [density, setDensity] = useTableDensity("accounting-bills-list")
+  const [density, setDensity, densityOverride] = useTableDensity("accounting-bills-list")
   const { t } = useTranslation()
   const review = useMemo(() => intake?.sourceState.status === "ready" && props.worklistScope
     ? billIntakeReview({ bills, lines: intake.lines, organizationId: props.worklistScope.organizationId, companyId: props.worklistScope.companyId })
@@ -57,48 +57,46 @@ export function BillsListView({
             : null
   return (
     <div
-      className="space-y-4"
+      className="min-w-0 space-y-(--section-gap)"
       data-density={density}
       data-testid="finance-money-list"
     >
-      <div className="space-y-4">
-        {intake && props.worklistScope ? (
-          <Collapsible key={`${String(props.worklistScope.organizationId)}:${String(props.worklistScope.companyId)}`} className="flex min-w-0 flex-col gap-3" data-testid="bill-intake-disclosure">
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-              <CollapsibleTrigger render={<Button variant="ghost" className="h-auto min-h-11 max-w-full justify-between whitespace-normal text-left" />}>
-                {t("accounting.billIntake.title", { defaultValue: "Bill intake review" })}<ChevronDown data-icon="inline-end" />
-              </CollapsibleTrigger>
-              <p role="status" className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="bill-intake-summary">
-                {intakeStatus ?? <>{t("accounting.billIntake.draftCountLabel", { defaultValue: "Draft bills to review" })}: <span className="tabular-nums">{review?.items.length}</span></>}
-              </p>
-            </div>
-            <CollapsibleContent keepMounted>
-              <BillIntakeReview
-                organizationId={props.worklistScope.organizationId}
-                companyId={props.worklistScope.companyId}
-                bills={bills}
-                lines={intake.lines}
-                sourceState={intake.sourceState}
-                onOpenBill={onSelectBill}
-                renderDocuments={intake.renderDocuments}
-              />
-            </CollapsibleContent>
-          </Collapsible>
-        ) : null}
-        <AccountingWorklistView
-          viewSettings={
-            <TableDensityControl value={density} onChange={setDensity} />
-          }
-          {...props}
-          density={density}
-          kind="bill"
-          rows={bills}
-          onSelect={onSelectBill}
-          onCreate={onCreateBill}
-          onPay={onPayBill}
-          onDownload={onDownloadBill}
-        />
-      </div>
+      {intake && props.worklistScope ? (
+        <Collapsible key={`${String(props.worklistScope.organizationId)}:${String(props.worklistScope.companyId)}`} className="flex min-w-0 flex-col gap-3" data-testid="bill-intake-disclosure">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) border px-3 py-1">
+            <CollapsibleTrigger render={<Button variant="ghost" className="h-auto min-h-(--control-height) max-w-full justify-between pointer-coarse:min-h-11 whitespace-normal text-left" />}>
+              {t("accounting.billIntake.title", { defaultValue: "Bill intake review" })}<ChevronDown data-icon="inline-end" />
+            </CollapsibleTrigger>
+            <p role="status" className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="bill-intake-summary">
+              {intakeStatus ?? <>{t("accounting.billIntake.draftCountLabel", { defaultValue: "Draft bills to review" })}: <span className="tabular-nums">{review?.items.length}</span></>}
+            </p>
+          </div>
+          <CollapsibleContent keepMounted>
+            <BillIntakeReview
+              organizationId={props.worklistScope.organizationId}
+              companyId={props.worklistScope.companyId}
+              bills={bills}
+              lines={intake.lines}
+              sourceState={intake.sourceState}
+              onOpenBill={onSelectBill}
+              renderDocuments={intake.renderDocuments}
+            />
+          </CollapsibleContent>
+        </Collapsible>
+      ) : null}
+      <AccountingWorklistView
+        viewSettings={
+          <TableDensityControl value={densityOverride} onChange={setDensity} />
+        }
+        {...props}
+        density={density}
+        kind="bill"
+        rows={bills}
+        onSelect={onSelectBill}
+        onCreate={onCreateBill}
+        onPay={onPayBill}
+        onDownload={onDownloadBill}
+      />
     </div>
   )
 }

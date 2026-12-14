@@ -386,7 +386,6 @@ fn confirmation_recovery_checks_current_authority_and_source(
     cancel(ctx, &fixture, task.id, "confirm-cancel")?;
     let cancelled = task_by_id(ctx, task.id)?;
     let params = recovery_params(ctx, &cancelled, "confirm-recovery")?;
-    let before = workflow_counts(ctx, &fixture);
     let old_version = ctx
         .db
         .workflow_version()
@@ -399,10 +398,15 @@ fn confirmation_recovery_checks_current_authority_and_source(
         old_version.id,
         old_version.draft_revision,
     )?;
+    // Retirement and publication each commit history. Measure denials separately.
+    let after_retirement = workflow_counts(ctx, &fixture);
     expect_error(
         resubmit_workflow_human_task(ctx, fixture.organization_id, params.clone()),
         "currently published",
     )?;
+    if workflow_counts(ctx, &fixture) != after_retirement {
+        return Err("recovery without a published version changed workflow evidence".to_string());
+    }
     // Resubmission chooses current published policy; the original task remains
     // pinned to its retired version, and the fixed source command follows it.
     seed_published_gate(
@@ -412,6 +416,7 @@ fn confirmation_recovery_checks_current_authority_and_source(
         GuardedActionKey::ConfirmPurchaseOrder,
         WorkflowTaskAssignment::AnyCandidate,
     )?;
+    let after_publication = workflow_counts(ctx, &fixture);
     for missing in [
         "workflow_instance:create",
         "workflow_task:write",
@@ -488,7 +493,7 @@ fn confirmation_recovery_checks_current_authority_and_source(
             ..after_edit
         });
         expect_error(changed, "source revision changed")?;
-        if workflow_counts(ctx, &fixture) != before {
+        if workflow_counts(ctx, &fixture) != after_publication {
             return Err("denied recovery created tasks or evidence".to_string());
         }
         resubmit_workflow_human_task(ctx, fixture.organization_id, params.clone())?;

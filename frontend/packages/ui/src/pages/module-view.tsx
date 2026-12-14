@@ -22,6 +22,7 @@ import { useClearModuleUrlFilter, useModuleUrlFilters } from "../lib/module-url-
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { DashboardGrid } from "./dashboard-grid"
 import { ModulePageComposition, PageCompositionActionTargetProvider, usePageCompositionActionSlot } from "./page-composition-host"
+import { ModuleInsightActions } from "./module-insight-actions"
 import { PageCompositionEditActionProvider, usePageCompositionOverflowAction } from "./page-composition"
 import { DashboardHeader, type TimeRangeValue } from "./dashboard-header"
 import { EntityView } from "../entity-views/entity-view"
@@ -40,6 +41,7 @@ import { exportDashboardToPng } from "../lib/export-dashboard-png"
 import { KpiStrip } from "../components/kpi-strip"
 import { filterRowsByKpi, activeKpiTile, toggleKpiKey, type KpiTileDef } from "../lib/kpi-tiles"
 import { WorkspaceNav } from "./workspace-nav"
+import { listLocation, workspaceOwner } from "../lib/workspace-position"
 import { moduleTabHref, moduleWorkspaceNavigation } from "../lib/workspace-navigation"
 import { HistoryPeriodSelect, stepHistoryWindow } from "../components/history-period-select"
 import { parseHistoryPeriod, resolveHistoryPeriod, serializeHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
@@ -132,7 +134,12 @@ interface ModuleViewProps {
    * Actionable KPI strip above an entity tab's list, keyed by tab id. Figures come from rows the
    * module already holds; selecting a tile narrows the list to the rows behind it.
    */
-  kpiStrips?: Record<string, { tiles: KpiTileDef[]; loading?: boolean }>
+  kpiStrips?: Record<string, {
+    tiles: KpiTileDef[]
+    loading?: boolean
+    /** Supply a controlled selection for lists that round-trip a filter through a record URL. */
+    selection?: { key: string | null; onChange: (key: string | null) => void }
+  }>
 }
 
 /**
@@ -187,7 +194,9 @@ export function ModuleView({
   const { checkPermission, permissionsReady } = useRBAC()
   const createGate = (permission: EntitySurfacePermission | undefined) =>
     decideCreateGate(permission, (p) => checkPermission(p.resource, p.action).allowed, permissionsReady !== false)
-  const { companyIds, activeCompanyId, activeCompanyReady } = useErpSession()
+  const session = useErpSession()
+  const { identity, organizationId, companyIds, activeCompanyId, activeCompanyReady } = session
+  const owner = workspaceOwner(session, permissionsReady)
   const aiReporter = useErpAiSelectionReporter()
   const aiSelection = useErpAiSelectionState()
   const defaultCompanyId = activeCompanyReady === false ? undefined : Number(activeCompanyId ?? companyIds?.[0]) || undefined
@@ -206,6 +215,11 @@ export function ModuleView({
   }, [activeTabProp, routeTab, defaultTab])
   const [isHydrated, setIsHydrated] = useState(false)
   const activeTab = activeTabProp ?? internalTab
+  const location = owner && pathname ? listLocation(owner, pathname, activeTab, searchParams?.toString() ?? "", (sort) => {
+    const params = new URLSearchParams(searchParams?.toString())
+    params.set("listSort", sort)
+    router.replace(`${pathname}?${params}`, { scroll: false })
+  }) : undefined
   const rawHistoryPeriod = searchParams?.get("period") ?? null
   const periodTimeZone = historyTimeZone ?? searchParams?.get("periodTimeZone") ?? "UTC"
   const activeEntityView = config.tabs.find((tab) => tab.id === activeTab)?.entityConfig?.view
@@ -377,8 +391,18 @@ export function ModuleView({
   }, [activationEditor, abandonActivation])
   useEffect(() => { onOpenFormChange?.(openForm) }, [openForm, onOpenFormChange])
   const [kpiSelection, setKpiSelection] = useState<Record<string, string | null>>({})
-  const [selectedRecord, setSelectedRecord] = useState<Record<string, unknown> | null>(null)
-  useEffect(() => { setSelectedRecord(null) }, [effectiveRawHistoryPeriod, periodTimeZone])
+  const selectedKpiKey = (tabId: string) => {
+    const selection = kpiStrips?.[tabId]?.selection
+    return selection ? selection.key : kpiSelection[tabId] ?? null
+  }
+  const selectKpi = (tabId: string, key: string | null) => {
+    const selection = kpiStrips?.[tabId]?.selection
+    if (selection) selection.onChange(key)
+    else setKpiSelection((previous) => ({ ...previous, [tabId]: key }))
+  }
+  const [sheet, setSheet] = useState<{ owner?: string; tab: string; row: EntityRow } | null>(null)
+  const selectedRecord = sheet?.owner === owner && sheet?.tab === activeTab ? sheet.row : null
+  useEffect(() => { setSheet(null) }, [owner, effectiveRawHistoryPeriod, periodTimeZone])
   const dashboardGridRef = useRef<HTMLDivElement>(null)
 
   const handleDashboardExport = useCallback(async () => {
@@ -394,7 +418,7 @@ export function ModuleView({
     if (prevActiveTabRef.current === activeTab) return
     prevActiveTabRef.current = activeTab
     aiReporter?.setActiveTab(activeTab)
-    setSelectedRecord(null)
+    setSheet(null)
   }, [activeTab, aiReporter])
 
   // A create form or record sheet must not outlive the collection it was opened from.
@@ -408,7 +432,7 @@ export function ModuleView({
     if (!openFormUsable) setOpenForm(null)
   }, [openFormUsable])
   useEffect(() => {
-    if (!activeTabUsable) setSelectedRecord(null)
+    if (!activeTabUsable) setSheet(null)
   }, [activeTabUsable])
 
   const activeTabConfig = config.tabs.find((tab) => tab.id === activeTab)
@@ -426,6 +450,16 @@ export function ModuleView({
     onAssistantFormScopeChange?.()
   })
   const { target: compositionActionTarget, slot: compositionActionSlot } = usePageCompositionActionSlot()
+  const insightActions =
+    activeTabConfig?.insightSections?.some((section) => section.shortcut) &&
+    permissionsReady !== false && activeCompanyReady !== false &&
+    (!dataState?.[activeTab] || dataState[activeTab].status === "ready") ? (
+      <ModuleInsightActions
+        key={JSON.stringify([identity, String(organizationId), defaultCompanyId, config.id, activeTab, rawHistoryPeriod])}
+        target={compositionActionTarget}
+        sections={activeTabConfig.insightSections}
+      />
+    ) : null
   const { customizePageAction, onRegisterEditAction } = usePageCompositionOverflowAction()
   const showHeaderCreate = activeTabConfig?.type === "entity" &&
     activeTabConfig.createForm &&
@@ -523,7 +557,10 @@ export function ModuleView({
             {activeTabConfig.createLabel ?? "New"}
           </Button>
         ) : activeTabUsable ? activeTabConfig?.primaryAction : undefined}
-        secondaryAction={overflowCustomize ? undefined : compositionActionSlot}
+        secondaryAction={<>
+          {!overflowCustomize && compositionActionSlot}
+          {activeTabConfig?.type === "dashboard" && insightActions}
+        </>}
         customizePageAction={overflowCustomize ? customizePageAction : undefined}
         timeRange={showDashboardTimeRange ? dashboardTimeRange : undefined}
         onTimeRangeChange={showDashboardTimeRange ? onDashboardTimeRangeChange : undefined}
@@ -536,7 +573,7 @@ export function ModuleView({
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-w-0 flex-col">
         {currentArea ? (
           <>
-            <div className="flex flex-wrap items-center gap-3" data-testid={`module-navigation-${config.id}`}>
+            <div className="flex flex-wrap items-center gap-2" data-testid={`module-navigation-${config.id}`}>
               <Label htmlFor={`module-area-${config.id}`}>
                 {t("common.moduleNavigation.area", { defaultValue: "Task area" })}
               </Label>
@@ -544,7 +581,7 @@ export function ModuleView({
                 const area = navigationAreas.find((candidate) => candidate.id === id)
                 if (area?.tabIds[0]) setActiveTab(area.tabIds[0])
               }}>
-                <SelectTrigger id={`module-area-${config.id}`} data-testid={`module-area-${config.id}`} data-tab-areas={JSON.stringify(tabAreas)} className="w-full sm:w-64">
+                <SelectTrigger id={`module-area-${config.id}`} data-testid={`module-area-${config.id}`} data-tab-areas={JSON.stringify(tabAreas)} className="min-w-[min(100%,10rem)] max-w-full flex-1 sm:max-w-64">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent><SelectGroup>
@@ -586,7 +623,7 @@ export function ModuleView({
             key={tab.id}
             value={tab.id}
             keepMounted={onOpenFormChange != null && openForm === tab.id}
-            className="mt-3 space-y-4"
+            className="mt-[var(--module-panel-inset,0.75rem)] space-y-(--section-gap)"
             aria-label={tab.label}
             aria-busy={dataState?.[tab.id]?.status === "loading"}
             data-testid={`module-panel-${config.id}-${tab.id}`}
@@ -621,8 +658,9 @@ export function ModuleView({
                 active={activeTab === tab.id}
                 historyBounds={historyFilter.status === "active" ? historyFilter.bounds : historyFilter.status === "invalid" ? null : undefined}
               >
-                <div className="min-w-0 space-y-4">
+                <div className="min-w-0 space-y-(--section-gap)">
                   {tab.type === "custom" && tab.customContent}
+                  {activeTab === tab.id && insightActions}
 
                   {tab.type === "entity" && tab.entityConfig && tab.entityAltView && (
                     <div
@@ -666,13 +704,9 @@ export function ModuleView({
                             value: kpi.value,
                             hint: kpi.hint,
                             tone: kpi.tone,
-                            active: activeKpiTile(kpiStrips[tab.id]!.tiles, kpiSelection[tab.id] ?? null)?.key === kpi.key,
+                            active: activeKpiTile(kpiStrips[tab.id]!.tiles, selectedKpiKey(tab.id))?.key === kpi.key,
                             onSelect: kpi.matches
-                              ? () =>
-                                  setKpiSelection((prev) => ({
-                                    ...prev,
-                                    [tab.id]: toggleKpiKey(prev[tab.id] ?? null, kpi.key),
-                                  }))
+                              ? () => selectKpi(tab.id, toggleKpiKey(selectedKpiKey(tab.id), kpi.key))
                               : undefined,
                           }))}
                         />
@@ -755,7 +789,10 @@ export function ModuleView({
                         </div>
                       )}
                       <EntityView
+                        key={owner}
+                        listLocation={activeTab === tab.id ? location : undefined}
                         useCard={false}
+                        moduleHeading={config}
                         config={
                           tab.createForm
                             ? {
@@ -774,11 +811,11 @@ export function ModuleView({
                             ? {
                                 active:
                                   (kpiStrips?.[tab.id]
-                                    ? activeKpiTile(kpiStrips[tab.id]!.tiles, kpiSelection[tab.id] ?? null) != null
+                                    ? activeKpiTile(kpiStrips[tab.id]!.tiles, selectedKpiKey(tab.id)) != null
                                     : false) || (activeTab === tab.id && isEmptyPeriod),
                                 onClear: () => {
                                   if (kpiStrips?.[tab.id]) {
-                                    setKpiSelection((prev) => ({ ...prev, [tab.id]: null }))
+                                    selectKpi(tab.id, null)
                                   }
                                   if (activeTab === tab.id && isEmptyPeriod) {
                                     clearHistoryFilter()
@@ -789,10 +826,10 @@ export function ModuleView({
                         }
                         data={
                           kpiStrips?.[tab.id]
-                            ? filterRowsByKpi(entityRows(tab.id), kpiStrips[tab.id]!.tiles, kpiSelection[tab.id] ?? null)
+                            ? filterRowsByKpi(entityRows(tab.id), kpiStrips[tab.id]!.tiles, selectedKpiKey(tab.id))
                             : entityRows(tab.id)
                         }
-                        isLoading={dataState?.[tab.id]?.status === "loading" || dataLoading?.[tab.id]}
+                        isLoading={dataState?.[tab.id]?.status === "loading" || dataLoading?.[tab.id] || kpiStrips?.[tab.id]?.loading}
                         initialFilters={activeTab === tab.id ? urlFilters : undefined}
                         onInitialFilterClear={clearRouteFilter}
                         boardColumns={entityBoardContext?.[tab.id]?.columns}
@@ -818,7 +855,7 @@ export function ModuleView({
                             )
                           }
                           if (tab.recordSheet) {
-                            setSelectedRecord(row)
+                            setSheet({ owner, tab: tab.id, row })
                           } else {
                             // A row has one record presentation owner. Opening the
                             // legacy dialog as well creates competing modal roots.
@@ -829,8 +866,8 @@ export function ModuleView({
 
                       {tab.recordSheet && (
                         <EntityRecordSheet
-                          open={selectedRecord != null}
-                          onOpenChange={(open) => !open && setSelectedRecord(null)}
+                          open={activeTab === tab.id && selectedRecord != null}
+                          onOpenChange={(open) => !open && setSheet(null)}
                           config={tab.recordSheet}
                           record={liveSheetRecord(data[tab.id], selectedRecord, getEntityRowKey(tab.entityConfig!))}
                         />

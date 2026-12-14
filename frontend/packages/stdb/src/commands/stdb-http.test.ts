@@ -31,9 +31,43 @@ test("compact browser IDs and names match every pinned session descriptor", () =
 })
 
 test("denied, unknown, and inherited object keys cannot produce an operation URL", () => {
-  for (const name of ["apply_global_migrations", "not_an_operation", "toString", "constructor", "__proto__"]) {
+  for (const name of [
+    "apply_global_migrations",
+    "claim_project_delivery",
+    "record_project_delivery",
+    "not_an_operation",
+    "toString",
+    "constructor",
+    "__proto__",
+  ]) {
     assert.throws(() => stdbBffCallUrl(name as SessionOperationName), /Unknown session operation/)
   }
+})
+
+test("operator commands carry company scope and leave organization and actor binding to the server", () => {
+  const companyId = 9n
+  const sessionId = 21n
+  const requestId = "587aeb05-21a1-44b2-80d5-3d3f61fe3e90"
+  const commands = [
+    stdbBffCommandPost("cancel_approved_leave", { companyId, leaveId: 11n, reason: "Changed dates" }),
+    stdbBffCommandPost("set_pos_cash_variance_limit", { companyId, configId: 1n, limit: 500 }),
+    stdbBffCommandPost("request_pos_session_close", {
+      companyId, sessionId, requestId, cashRegisterBalanceEndReal: 1500, varianceReason: "Recounted",
+    }),
+    stdbBffCommandPost("review_pos_session_close", {
+      companyId, sessionId, requestId, approve: false, reviewReason: "Recount after shift handover",
+    }),
+  ]
+  const bodies = commands.map(({ init }) => JSON.parse(String(init.body)))
+  for (const body of bodies) {
+    assert.equal(body.companyId, 9)
+    assert.equal(Object.hasOwn(body, "organizationId"), false)
+    assert.equal(Object.hasOwn(body, "actor"), false)
+  }
+  assert.equal(bodies[2].requestId, requestId)
+  assert.equal(bodies[3].requestId, requestId)
+  assert.equal(bodies[3].approve, false)
+  assert.notEqual(commands[2]!.urlPath, commands[3]!.urlPath)
 })
 
 test("assign_ticket accepts and emits the SpacetimeDB identity wire shape", () => {

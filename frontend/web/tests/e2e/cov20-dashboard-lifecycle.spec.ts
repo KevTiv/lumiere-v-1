@@ -29,10 +29,27 @@ async function rows(page: Page, resource: string): Promise<Row[]> {
   return ((await response.json()) as { data?: Row[] }).data ?? []
 }
 
-async function openDashboardView(page: Page, dashboardId: number) {
-  await gotoModule(page, "/reports", "reports")
+async function selectDashboard(page: Page, dashboardId: number) {
+  await gotoModule(page, "/reports?tab=dashboards", "reports")
   await selectModuleTab(page, "reports", "dashboards")
   await selectEntityRowById(page, dashboardId)
+}
+
+async function shareDashboardWithRole(page: Page, dashboardId: number, roleId: number | null) {
+  await selectDashboard(page, dashboardId)
+  await page.getByTestId("entity-action-share-dashboard").click()
+  await fillField(page, "teamId", roleId === null ? "" : String(roleId))
+  const [shared] = await Promise.all([
+    page.waitForResponse((response) => matchesOperationResponse(response, "share_dashboard"), {
+      timeout: 45_000,
+    }),
+    submitForm(page, "share-dashboard"),
+  ])
+  expect(shared.ok(), await shared.text()).toBe(true)
+}
+
+async function openDashboardView(page: Page, dashboardId: number) {
+  await selectDashboard(page, dashboardId)
   const view = page.getByTestId("entity-action-view-dashboard")
   await expect(view).toBeEnabled()
   await view.click()
@@ -288,8 +305,7 @@ test.describe(
         }, { timeout: 30_000 })
         .toEqual({ path: "/sales", tab: "orders", filter: "state" })
 
-      // --- live denial: dashboard and sales reads are admitted, but the lead
-      // source answers 403, so the dashboard cannot be exported. -------------
+      // A report reader needs an explicit share. The share grants no CRM access.
       const reportViewer = await provisionActor(page, "cov20-report-viewer", [
         "report:read",
         "dashboard:read",
@@ -297,34 +313,35 @@ test.describe(
         "sale_order:read",
       ], companyId)
       await withActor(page.context().browser()!, reportViewer, async (viewer) => {
-        expect(
-          (await rows(viewer, "dashboards")).some(
-            (row) => scalarQueryId(row.id) === dashboardId,
-          ),
-          "report viewer can read the dashboard under test",
-        ).toBe(true)
+        const readDashboard = async () =>
+          (await rows(viewer, "dashboards")).find((row) => scalarQueryId(row.id) === dashboardId)
+        expect(await readDashboard(), "new dashboard is private").toBeUndefined()
+        await shareDashboardWithRole(page, dashboardId, reportViewer.roleId)
+        await expect.poll(readDashboard, { timeout: 15_000 }).toBeDefined()
+        const shared = await readDashboard()
+        expect(shared?.shareWith ?? shared?.share_with).toBeUndefined()
+        expect(shared?.shareWithGroups ?? shared?.share_with_groups).toBeUndefined()
+
+        // Restricted definitions are filtered before the browser chooses its source queries.
         const visibleWidgetIds = (await rows(viewer, "dashboard-widgets"))
           .map((row) => scalarQueryId(row.id))
-        expect(visibleWidgetIds).toEqual(expect.arrayContaining([widgetId, leadWidgetId]))
+        expect(visibleWidgetIds).toContain(widgetId)
+        expect(visibleWidgetIds).not.toContain(leadWidgetId)
         await rows(viewer, "sale-orders")
         const denied = await viewer.request.get("/api/query/leads")
         expect(denied.status()).toBe(403)
-        const deniedPayload = await denied.json() as { error?: string }
-        const deniedSourceMessage = deniedPayload.error ?? "Query leads failed"
-        const [sourceRead] = await Promise.all([
-          viewer.waitForResponse((response) =>
-            response.request().method() === "GET"
-            && new URL(response.url()).pathname === "/api/query/leads",
-          ),
-          openDashboardView(viewer, dashboardId),
-        ])
-        expect(sourceRead.status()).toBe(403)
-        const alert = viewer.getByTestId("stored-dashboard-denied")
+
+        await openDashboardView(viewer, dashboardId)
+        const alert = viewer.getByTestId("stored-dashboard-incomplete")
         await expect(alert).toBeVisible({ timeout: 45_000 })
         await expect(alert).toHaveAttribute("role", "alert")
+        await expect(viewer.getByText(leadWidgetName, { exact: true })).toHaveCount(0)
         const blockedExport = viewer.getByTestId("stored-dashboard-export")
         await expect(blockedExport).toBeDisabled()
-        await expect(blockedExport).toHaveAttribute("title", deniedSourceMessage)
+        await expect(blockedExport).toHaveAttribute("title", await alert.innerText())
+
+        await shareDashboardWithRole(page, dashboardId, null)
+        await expect.poll(readDashboard, { timeout: 15_000 }).toBeUndefined()
       })
     })
 

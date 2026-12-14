@@ -1,5 +1,6 @@
 "use client"
 
+import { avatarColor } from "./avatar-color"
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { CheckCheck, MessageSquare, Reply } from "lucide-react"
@@ -34,13 +35,6 @@ function formatDate(ts: unknown): string {
   } catch {
     return ""
   }
-}
-
-function avatarColor(userId: string): string {
-  let hash = 0
-  for (let i = 0; i < userId.length; i++) hash = userId.charCodeAt(i) + ((hash << 5) - hash)
-  const h = Math.abs(hash) % 360
-  return `hsl(${h}, 60%, 50%)`
 }
 
 function CommentCard({ comment, replies, currentUserId, onReply, onResolve }: CommentCardProps) {

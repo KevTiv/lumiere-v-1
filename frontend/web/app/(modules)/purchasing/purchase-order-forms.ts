@@ -3,6 +3,9 @@
  * and the order page so the two cannot drift.
  */
 
+import { purchaseOrderState as orderState } from '@lumiere/erp-shared/state-registry';
+import { isPurchaseOrderOpen } from '@lumiere/erp-workflows';
+
 type Row = Record<string, unknown>;
 
 /** Tag of an enum cell (`{ tag }`) or the plain value. */
@@ -11,7 +14,7 @@ export function enumTag(value: unknown): string {
   return String(value ?? '');
 }
 
-export const purchaseOrderState = (row: Row): string => enumTag(row.state);
+export const purchaseOrderState = (row: Row) => orderState.id(row.state);
 
 /** Currency is owned by the RFQ; a bid must never inherit an unrelated UI default. */
 export function selectedRfqCurrencyId(
@@ -32,10 +35,9 @@ export const canRemovePurchaseOrderLine = canAddPurchaseOrderLine;
 
 /** Locking is refused for finished orders. */
 export function canLockPurchaseOrder(order: Row): boolean {
-  const state = purchaseOrderState(order);
-  return state !== 'Done' && state !== 'Cancelled' && !isPurchaseOrderLocked(order);
+  return isPurchaseOrderOpen(order) && !isPurchaseOrderLocked(order);
 }
-export const canUnlockPurchaseOrder = (order: Row): boolean => isPurchaseOrderLocked(order);
+export const canUnlockPurchaseOrder = (order: Row): boolean => purchaseOrderState(order) != null && isPurchaseOrderLocked(order);
 
 /**
  * Invoiced quantity can be recorded on a line only once more has been received than invoiced

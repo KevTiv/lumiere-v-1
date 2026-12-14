@@ -2,21 +2,16 @@
  * Partner bank forms → SpacetimeDB reducer params.
  */
 
+import { recordIdFromForm } from "@lumiere/erp-shared/u64"
 import type { CreatePartnerBankParams } from '@lumiere/stdb/types'
-
-function numU64(v: unknown): bigint | null {
-  if (v == null || v === '') return null
-  const n = typeof v === 'bigint' ? v : BigInt(Math.trunc(Number(v)))
-  if (n < 0n) return null
-  return n
-}
 
 export function toCreatePartnerBankParams(
   formData: Record<string, unknown>,
 ): CreatePartnerBankParams | null {
-  const partnerId = numU64(formData.partnerId)
+  const partnerId = recordIdFromForm(formData.partnerId)
+  const currencyId = recordIdFromForm(formData.currencyId)
   const accStr = String(formData.accNumber ?? '')
-  if (partnerId == null || accStr.trim() === '') return null
+  if (partnerId == null || currencyId === null || accStr.trim() === '') return null
 
   return {
     partnerId,
@@ -26,7 +21,7 @@ export function toCreatePartnerBankParams(
         ? String(formData.accHolderName)
         : undefined,
     bankId: undefined,
-    currencyId: numU64(formData.currencyId) ?? undefined,
+    currencyId,
     companyId: undefined,
     allowOutPayment: Boolean(formData.allowOutPayment),
     sequence: undefined,
@@ -38,7 +33,7 @@ export function toCreatePartnerBankParams(
 export function toUpdatePartnerBankParams(
   formData: Record<string, unknown>,
 ): { bankId: bigint; params: Record<string, unknown> } | null {
-  const bankId = numU64(formData.bankId)
+  const bankId = recordIdFromForm(formData.bankId)
   if (bankId == null) return null
 
   const accRaw = formData.accNumber

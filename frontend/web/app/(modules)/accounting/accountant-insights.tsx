@@ -7,15 +7,18 @@ import Link from "next/link"
 import { ArrowDownRight, ArrowUpRight, ChartNoAxesCombined } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
+import { ErpModal } from "@lumiere/ui/components/erp-modal"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { reportExportSourceProvenance } from "@lumiere/ui/lib/report-export-provenance"
 import type { BarChartWidget, AreaChartWidget } from "@lumiere/ui/lib/dashboard-types"
 import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import { DashboardWidgetRenderer } from "../../../../packages/ui/src/pages/dashboard-widget-renderer"
-import { buildAccountantInsights, type InsightComparison } from "./accountant-insights-model"
+import { buildAccountantInsights, type InsightAging, type InsightAgingSide, type InsightComparison } from "./accountant-insights-model"
 import { serializeHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
+import { invoiceRecordPageHref } from "@lumiere/erp-shared/record-links"
 import { HistoryPeriodSelect } from "@lumiere/ui/components/history-period-select"
 import type { AccountantOverviewData } from "./accountant-overview-model"
+import { PaymentTimingPreview } from "./payment-timing-preview"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 
 type ChartWidget = BarChartWidget | AreaChartWidget
@@ -30,6 +33,11 @@ function ReadNotice({ state }: { state: ModuleDataState }) {
 export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodChange }: { data: AccountantOverviewData; now?: Date; historyPeriod: HistoryPeriod; onHistoryPeriodChange: (period: HistoryPeriod) => void }) {
   const { t } = useTranslation()
   const [currencyId, setCurrencyId] = useState<string>()
+  const [agingSelection, setAgingSelection] = useState<{
+    bucket: InsightAging["bucket"]
+    side: InsightAgingSide
+    scope: string
+  }>()
   const [comparePrevious, setComparePrevious] = useState(false)
   const model = useMemo(() => buildAccountantInsights(data, historyPeriod, currencyId, now), [data, historyPeriod, currencyId, now])
   const isComparing = comparePrevious && historyPeriod !== "all" && model.previousStartMs !== null && model.startMs !== null
@@ -46,6 +54,30 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
   const actualLabel = t("accounting.insights.actual")
   const series = [{ name: invoiceLabel, color: "hsl(var(--chart-1))" }, { name: billLabel, color: "hsl(var(--chart-2))" }]
   const agingNames = { current: t("accounting.insights.current"), "1-30": "1–30", "31-60": "31–60", "61-90": "61–90", "90+": "90+", undated: t("accounting.insights.undated") }
+  const agingScope = `${data.organizationId}:${data.companyId}:${model.selectedId}`
+  const agingDetail = agingSelection?.scope === agingScope
+    ? model.aging.value?.find((point) => point.bucket === agingSelection.bucket)
+    : undefined
+  const agingSide = agingSelection?.side
+  const agingSideNames = { invoices: invoiceLabel, bills: billLabel }
+
+  function showAgingRecords(point: InsightAging, side: InsightAgingSide) {
+    if (point.records[side].length > 0) setAgingSelection({ bucket: point.bucket, side, scope: agingScope })
+  }
+
+  function agingAmount(point: InsightAging, side: InsightAgingSide) {
+    const formatted = money(point[side])
+    return point.records[side].length > 0 ? (
+      <button
+        type="button"
+        className="rounded-sm font-medium underline decoration-border underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-ring"
+        aria-label={`${agingSideNames[side]} · ${agingNames[point.bucket]} · ${formatted}`}
+        onClick={() => showAgingRecords(point, side)}
+      >
+        {formatted}
+      </button>
+    ) : formatted
+  }
 
   function comparison(value: InsightComparison) {
     const Icon = (value.percent ?? 0) < 0 ? ArrowDownRight : ArrowUpRight
@@ -55,9 +87,9 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
     </div>
   }
   function metric(title: string, state: ModuleDataState, value: number | undefined, hint: ReactNode, testId: string) {
-    return <div className="min-w-0 space-y-3 p-4 sm:p-5" data-testid={testId}>
+    return <div className="min-w-0 space-y-3 p-(--panel-padding)" data-testid={testId}>
       <h3 className="text-xs font-medium leading-5 text-muted-foreground">{title}</h3>
-      {state.status === "ready" && value !== undefined ? <><p className={`${workspaceStyles.metricValue} break-words text-xl sm:text-2xl`}>{money(value)}</p>{hint}</> : <ReadNotice state={state} />}
+      {state.status === "ready" && value !== undefined ? <><p className={`${workspaceStyles.metricValue} break-words text-(length:--metric-size) leading-tight`}>{money(value)}</p>{hint}</> : <ReadNotice state={state} />}
     </div>
   }
   function chart(widget: ChartWidget, state: ModuleDataState, hint: string, table: ReactNode, sourceModel = "account_move") {
@@ -72,40 +104,57 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
       startMs: widget.id === "insight-aging" ? undefined : model.startMs ?? undefined,
       endMs: widget.id === "insight-aging" ? undefined : model.endMs ?? undefined,
     })
-    return <section className={`${workspaceStyles.surface} min-w-0 p-4 sm:p-5`} aria-label={title} data-testid={widget.id}>
+    return <section className={`${workspaceStyles.surface} min-w-0 p-(--panel-padding)`} aria-label={title} data-testid={widget.id}>
       <p className="mb-3 text-xs leading-5 text-muted-foreground">{hint}</p>
-      {state.status === "ready" ? <>
-        <DashboardWidgetRenderer widget={{ ...widget, title, useCard: false }} widthClass="min-w-0" exportProvenance={provenance} emptyMessage={t(sourceModel === "crossovered_budget" && model.budgets.value?.length === 0 ? "accounting.insights.noBudgets" : "accounting.insights.zeroAmounts")} />
-        <div className="mb-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">{widget.data.series.map((item) => <span className="flex items-center gap-2" key={item.name}><span className="size-2.5 rounded-sm" style={{ backgroundColor: item.color }} aria-hidden="true" />{item.name}</span>)}</div>
-        {sourceModel === "crossovered_budget" && <ul className="mb-3 space-y-1 text-xs leading-5 text-muted-foreground">{model.budgets.value?.slice(0, 8).map((item) => <li key={item.id} className="break-words">#{item.id} · {item.name}</li>)}</ul>}
-        {sourceModel === "crossovered_budget" && (model.budgets.value?.length ?? 0) > 8 && <p className="mb-3 text-xs text-muted-foreground">{t("accounting.insights.budgetChartLimit")}</p>}
-        <details><summary className="flex w-fit cursor-pointer items-center rounded-sm text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring">{t("accounting.insights.viewData")}</summary>
-          <div className="max-h-80 overflow-auto"><Table className="w-full min-w-[26rem] text-right text-xs tabular-nums"><caption className="sr-only">{title}</caption>{table}</Table></div>
-        </details>
-      </> : <><h3 className={`${workspaceStyles.sectionTitle} mb-3`}>{title}</h3><ReadNotice state={state} /></>}
+      <div id={widget.id} tabIndex={-1} className="scroll-mt-32">
+        {state.status === "ready" ? <>
+          <DashboardWidgetRenderer widget={{ ...widget, title, useCard: false }} widthClass="min-w-0" exportProvenance={provenance} emptyMessage={t(sourceModel === "crossovered_budget" && model.budgets.value?.length === 0 ? "accounting.insights.noBudgets" : "accounting.insights.zeroAmounts")} />
+          <div className="mb-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">{widget.data.series.map((item) => <span className="flex items-center gap-2" key={item.name}><span className="size-2.5 rounded-sm" style={{ backgroundColor: item.color }} aria-hidden="true" />{item.name}</span>)}</div>
+          {sourceModel === "crossovered_budget" && <ul className="mb-3 space-y-1 text-xs leading-5 text-muted-foreground">{model.budgets.value?.slice(0, 8).map((item) => <li key={item.id} className="break-words">#{item.id} · {item.name}</li>)}</ul>}
+          {sourceModel === "crossovered_budget" && (model.budgets.value?.length ?? 0) > 8 && <p className="mb-3 text-xs text-muted-foreground">{t("accounting.insights.budgetChartLimit")}</p>}
+          <details><summary className="flex w-fit cursor-pointer items-center rounded-sm text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring">{t("accounting.insights.viewData")}</summary>
+            <div className="max-h-80 overflow-auto"><Table className="w-full min-w-[26rem] text-right text-xs tabular-nums"><caption className="sr-only">{title}</caption>{table}</Table></div>
+          </details>
+        </> : <><h3 className={`${workspaceStyles.sectionTitle} mb-3`}>{title}</h3><ReadNotice state={state} /></>}
+      </div>
     </section>
   }
-  const dayMetric = (title: string, value: number | null | undefined, hint: string, testId: string) => <div className="min-w-0 space-y-3 p-4 sm:p-5" data-testid={testId}>
+  const dayMetric = (title: string, value: number | null | undefined, hint: string, testId: string) => <div className="min-w-0 space-y-3 p-(--panel-padding)" data-testid={testId}>
     <h3 className="text-xs font-medium leading-5 text-muted-foreground">{title}</h3>
     {model.turnover.state.status === "ready" && value !== undefined
-      ? <><p className={`${workspaceStyles.metricValue} break-words text-xl sm:text-2xl`}>{value === null ? "—" : t("accounting.insights.daysValue", { count: Math.round(value) })}</p><p className="text-xs leading-5 text-muted-foreground">{model.days === null ? t("accounting.insights.allDuration") : value === null ? t("accounting.insights.noPostings") : hint}</p></>
+      ? <><p className={`${workspaceStyles.metricValue} break-words text-(length:--metric-size) leading-tight`}>{value === null ? "—" : t("accounting.insights.daysValue", { count: Math.round(value) })}</p><p className="text-xs leading-5 text-muted-foreground">{model.days === null ? t("accounting.insights.allDuration") : value === null ? t("accounting.insights.noPostings") : hint}</p></>
       : <ReadNotice state={model.turnover.state} />}
   </div>
   const head = (first: string, left: string, right: string) => <thead><tr className="border-b"><th scope="col" className="py-3 pr-3 text-left font-medium">{first}</th><th scope="col" className="px-2 py-3 font-medium">{left}</th><th scope="col" className="pl-2 py-3 font-medium">{right}</th></tr></thead>
   const trend: AreaChartWidget = { id: "insight-trend", type: "area-chart", width: "full", title: t("accounting.insights.trendTitle"), data: { xAxisKey: "month", series, values: (model.period.value?.months ?? []).map((point) => ({ month: month(point.startMs), [invoiceLabel]: point.invoices, [billLabel]: point.bills })) } }
-  const aging: BarChartWidget = { id: "insight-aging", type: "bar-chart", width: "full", title: t("accounting.insights.agingTitle"), data: { categoryKey: "bucket", layout: "horizontal", series, values: (model.aging.value ?? []).map((point) => ({ bucket: agingNames[point.bucket], [invoiceLabel]: point.invoices, [billLabel]: point.bills })) } }
+  const aging: BarChartWidget = {
+    id: "insight-aging", type: "bar-chart", width: "full", title: t("accounting.insights.agingTitle"),
+    data: {
+      categoryKey: "bucket", layout: "horizontal", series,
+      values: (model.aging.value ?? []).map((point) => ({
+        bucket: agingNames[point.bucket], [invoiceLabel]: point.invoices, [billLabel]: point.bills,
+      })),
+      onSegmentClick: (name, category) => {
+        const point = model.aging.value?.find(({ bucket }) => agingNames[bucket] === category)
+        if (point) showAgingRecords(point, name === invoiceLabel ? "invoices" : "bills")
+      },
+    },
+  }
   const balanceLabel = t("accounting.insights.bankBalance")
   const bankBalance: AreaChartWidget = { id: "insight-bank-balance", type: "area-chart", width: "full", title: t("accounting.insights.bankBalanceTitle"), data: { xAxisKey: "month", series: [{ name: balanceLabel, color: "hsl(var(--chart-1))" }], values: (model.cash.value?.months ?? []).flatMap((point) => point.balance === null ? [] : [{ month: point.label, [balanceLabel]: point.balance }]) } }
   const budgets: BarChartWidget = { id: "insight-budgets", type: "bar-chart", width: "full", title: t("accounting.insights.budgetTitle"), data: { categoryKey: "budget", series: [{ name: plannedLabel, color: "hsl(var(--chart-1))" }, { name: actualLabel, color: "hsl(var(--chart-2))" }], values: (model.budgets.value ?? []).slice(0, 8).map((point) => ({ budget: `#${point.id}`, [plannedLabel]: point.planned, [actualLabel]: point.actual })) } }
 
   return <div className="min-w-0 space-y-5 [&_button]:min-h-11 [&_button]:min-w-11 [&_summary]:min-h-11" data-testid="accountant-insights">
-    <section aria-labelledby="financial-overview-title" className="space-y-4">
-      <div className="flex min-w-0 flex-col justify-between gap-4 xl:flex-row xl:items-end">
+    <section aria-labelledby="financial-overview-title" className="space-y-(--section-gap)">
+      <div className="flex min-w-0 flex-col justify-between gap-(--section-gap) xl:flex-row xl:items-end">
         <div className="space-y-1"><h2 id="financial-overview-title" className="flex scroll-mt-24 items-center gap-2 text-lg font-semibold tracking-tight"><ChartNoAxesCombined className="size-5 text-primary" aria-hidden="true" />{t("accounting.insights.title")}</h2><p className={workspaceStyles.sectionDescription}>{t("accounting.insights.description")}</p></div>
         <div className="flex min-w-0 flex-wrap items-end gap-3">
           <label className="min-w-0 space-y-1 text-xs font-medium"><span>{t("accounting.insights.currency")}</span><Select
             value={model.selectedId || "__none__"}
-            onValueChange={(nextValue) => setCurrencyId(nextValue === "__none__" ? undefined : nextValue)}
+            onValueChange={(nextValue) => {
+              setAgingSelection(undefined)
+              setCurrencyId(nextValue === "__none__" ? undefined : nextValue)
+            }}
           >
             <SelectTrigger
               className="h-11 w-full min-w-[9.5rem] rounded-md border border-input bg-background px-3 text-sm"
@@ -178,20 +227,60 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
       </div>
       <p className="text-xs leading-5 text-muted-foreground">{t("accounting.insights.basisHint")}</p>
     </section>
-    <section aria-labelledby="accounting-insights-title" className="space-y-4">
+    <section aria-labelledby="accounting-insights-title" className="space-y-(--section-gap)">
       <h2 id="accounting-insights-title" className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("accounting.insights.insightsTitle")}</h2>
       {chart(trend, model.period.state, t("accounting.insights.historyTrendHint"), <>{head(t("common.historyPeriod.label"), invoiceLabel, billLabel)}<TableBody>{model.period.value?.months.map((point) => <tr key={point.startMs} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{month(point.startMs)}</th><td className="px-2 py-3">{money(point.invoices)}</td><td className="pl-2 py-3">{money(point.bills)}</td></tr>)}</TableBody></>)}
       {chart(bankBalance, model.cash.state, t("accounting.insights.historyBankHint"), <>
         <thead><tr className="border-b"><th scope="col" className="py-3 pr-3 text-left font-medium">{t("common.historyPeriod.label")}</th><th scope="col" className="pl-2 py-3 font-medium">{balanceLabel}</th></tr></thead>
         <TableBody>{model.cash.value?.months.map((point) => <tr key={point.startMs} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{point.label}</th><td className="pl-2 py-3">{point.balance === null ? "—" : money(point.balance)}</td></tr>)}</TableBody></>, "account_bank_statement")}
-      <div className="grid min-w-0 gap-5 xl:grid-cols-2">
-        {chart(aging, model.aging.state, t("accounting.insights.agingHint"), <>{head(t("accounting.insights.daysOverdue"), invoiceLabel, billLabel)}<TableBody>{model.aging.value?.map((point) => <tr key={point.bucket} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{agingNames[point.bucket]}</th><td className="px-2 py-3">{money(point.invoices)}</td><td className="pl-2 py-3">{money(point.bills)}</td></tr>)}</TableBody></>)}
+      <div className="grid min-w-0 gap-(--section-gap) xl:grid-cols-2">
+        {chart(aging, model.aging.state, t("accounting.insights.agingHint"), <>
+          {head(t("accounting.insights.daysOverdue"), invoiceLabel, billLabel)}
+          <TableBody>{model.aging.value?.map((point) => (
+            <tr key={point.bucket} className="border-b last:border-0">
+              <th scope="row" className="py-3 pr-3 text-left font-normal">{agingNames[point.bucket]}</th>
+              <td className="px-2 py-3">{agingAmount(point, "invoices")}</td>
+              <td className="pl-2 py-3">{agingAmount(point, "bills")}</td>
+            </tr>
+          ))}</TableBody>
+        </>)}
         {chart(budgets, model.budgets.state, `${t("accounting.insights.budgetHint")} ${model.companyCurrencyId && model.companyCurrencyId !== model.selectedId ? t("accounting.insights.budgetCurrencyHint", { currency: model.currencies.find((item) => item.id === model.companyCurrencyId)?.label ?? `#${model.companyCurrencyId}` }) : ""}`, <>{head(t("accounting.insights.budget"), plannedLabel, actualLabel)}<TableBody>{model.budgets.value?.map((point) => <tr key={point.id} className="border-b last:border-0"><th scope="row" className="max-w-48 break-words py-3 pr-3 text-left font-normal">{point.name} (#{point.id})</th><td className="px-2 py-3">{money(point.planned)}</td><td className="pl-2 py-3">{money(point.actual)}<span className="block text-muted-foreground">{t("accounting.insights.variance")}: {money(point.variance)}</span></td></tr>)}</TableBody></>, "crossovered_budget")}
       </div>
+      <PaymentTimingPreview key={agingScope} model={model} money={money} date={date} />
       <nav aria-label={t("accounting.insights.browse")} className="flex flex-wrap gap-2">
         {[{ tab: "invoices", label: t("accounting.insights.browseInvoices") }, { tab: "bills", label: t("accounting.insights.browseBills") }].map((item) => <Link key={item.tab} className="inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" href={`/accounting?tab=${item.tab}&filter=${encodeURIComponent(`currencyId:${model.selectedId}`)}`}>{item.label}<ArrowUpRight className="size-3.5" /></Link>)}
         <Link className="inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" href="/accounting?tab=budgets">{t("accounting.insights.browseBudgets")}<ArrowUpRight className="size-3.5" /></Link>
       </nav>
     </section>
+    {agingDetail && agingSide && (
+      <ErpModal
+        open
+        onOpenChange={(open) => { if (!open) setAgingSelection(undefined) }}
+        size="review"
+        title={`${agingSideNames[agingSide]} · ${agingNames[agingDetail.bucket]}`}
+        description={`${date(model.asOfMs)} · ${money(agingDetail[agingSide])}`}
+        contentProps={{ "data-testid": "accounting-aging-records" }}
+      >
+        <Table>
+          {head(agingSideNames[agingSide], t("accounting.invoices.dueDate"), t(agingSide === "invoices" ? "accounting.insights.openInvoices" : "accounting.insights.openBills"))}
+          <TableBody>
+            {agingDetail.records[agingSide].map((record) => (
+              <tr key={record.id} className="border-b last:border-0">
+                <td className="py-2 pr-3">
+                  <Link
+                    href={invoiceRecordPageHref(record.id)}
+                    className="rounded-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    {record.name ?? `#${record.id}`}
+                  </Link>
+                </td>
+                <td className="px-2 py-2 text-right">{record.due === null ? "—" : date(record.due)}</td>
+                <td className="py-2 pl-2 text-right tabular-nums">{money(record.residual)}</td>
+              </tr>
+            ))}
+          </TableBody>
+        </Table>
+      </ErpModal>
+    )}
   </div>
 }

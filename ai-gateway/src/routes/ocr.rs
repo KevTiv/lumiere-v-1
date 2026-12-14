@@ -168,6 +168,18 @@ pub async fn post_ocr(
             "OCR model is not admitted for the company agent".into(),
         ));
     }
+    let credentials =
+        crate::harness::ActorCredentials::new(actor.token.clone(), actor.identity.clone())
+            .map_err(|error| AppError::Forbidden(error.to_string()))?;
+    let privacy_check = || {
+        crate::providers::privacy::require_unverified_endpoint(
+            &state,
+            actor.organization_id,
+            actor.company_id,
+            &credentials,
+        )
+    };
+    privacy_check().await.map_err(AppError::from_generation)?;
     let scope = MeteredScope {
         organization_id: actor.organization_id,
         company_id: actor.company_id,
@@ -180,11 +192,15 @@ pub async fn post_ocr(
         allowance: req.page_allowance,
     };
     let extracted = execute_metered(state.stdb.as_ref(), reader, scope, || async {
-        let result = state
-            .providers
-            .vision
-            .extract_metered(&bytes, &req.content_type, "document", req.page_allowance)
-            .await?;
+        let result = crate::providers::privacy::extract_ocr_for_actor(
+            &state,
+            &actor,
+            &credentials,
+            &bytes,
+            &req.content_type,
+            req.page_allowance,
+        )
+        .await?;
         Ok(MeteredResult {
             units: result.pages_processed,
             value: result,

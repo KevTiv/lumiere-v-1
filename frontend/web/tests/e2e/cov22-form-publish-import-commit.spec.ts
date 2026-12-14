@@ -151,7 +151,12 @@ test.describe("COV-22 form publish and idempotent import commit", { tag: ["@cov2
       modal.getByRole("button", { name: /^import$/i }).click(),
     ])
     expect(imported.ok(), await imported.text()).toBe(true)
-    const receipt = await imported.json() as { jobId: string; requestId: string }
+    const receipt = await imported.json() as {
+      jobId: string
+      requestId: string
+      recordsCompanyId: string
+      records: { rowNumber: number; recordId: string }[]
+    }
     expect(receipt).toMatchObject({ entity: "hr_payslip", status: "success", totalRows: 1, rowsImported: 1, errorRows: 0 })
     expect(receipt.requestId).toMatch(/^[a-f0-9]{32}$/)
     expect(receipt.jobId).toMatch(/^[1-9]\d*$/)
@@ -161,10 +166,19 @@ test.describe("COV-22 form publish and idempotent import commit", { tag: ["@cov2
       .toEqual({ payslips: before.payslips + 1, jobs: before.jobs + 1 })
     const accepted = await payslipImportSnapshot(page, organizationId, name)
 
+    const payslip = (await queryRows(page, "payslips")).find(row => row.name === name)
+    const company = String(imported.request().postDataJSON().params.companyId)
+    expect(receipt.recordsCompanyId).toBe(company)
+    expect(String(scalarQueryId(payslip?.companyId ?? payslip?.company_id))).toBe(company)
+    expect(receipt.records).toEqual([{ rowNumber: 2, recordId: String(scalarQueryId(payslip?.id)) }])
+
     // Recovering the identical tracked request returns its original receipt.
     const replayed = await replay(page, imported.request())
     expect(replayed.ok(), await replayed.text()).toBe(true)
-    expect(await replayed.json()).toMatchObject({ jobId: receipt.jobId, requestId: receipt.requestId, status: "success" })
+    expect(await replayed.json()).toMatchObject({
+      jobId: receipt.jobId, requestId: receipt.requestId, status: "success",
+      records: receipt.records, recordsCompanyId: company,
+    })
     expect(await payslipImportSnapshot(page, organizationId, name)).toEqual(accepted)
 
     // A new submission of the same committed file is still rejected by hash.
@@ -184,6 +198,11 @@ test.describe("COV-22 form publish and idempotent import commit", { tag: ["@cov2
     } finally {
       await readerContext.close()
     }
+    // A fresh job page cannot rely on the import wizard’s in-memory response.
+    await page.goto(`/settings/import-jobs/${receipt.jobId}`)
+    await expect(page.getByTestId("guided-import-saved-records").getByRole("link")).toHaveAttribute(
+      "href", `/hr?tab=payslips&filter=id%3A${receipt.records[0].recordId}`,
+    )
     await expectNoAppError(page)
   })
 })

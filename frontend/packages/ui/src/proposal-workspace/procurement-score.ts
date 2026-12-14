@@ -1,3 +1,4 @@
+import { unwrapSome } from "./proposal-option"
 export interface ProcurementScoreInput {
   countryPackKey: string
   scoreKind: string
@@ -17,14 +18,6 @@ export interface ProcurementScoreView {
   scoreValue: number
   maxValue: number
   notes: string
-}
-
-function unwrapSome(value: unknown): unknown {
-  if (value != null && typeof value === "object" && !Array.isArray(value)) {
-    if ("some" in value) return (value as { some: unknown }).some
-    if ("none" in value && Object.keys(value).length === 1) return null
-  }
-  return value
 }
 
 function finiteNumber(value: unknown): number | null {
