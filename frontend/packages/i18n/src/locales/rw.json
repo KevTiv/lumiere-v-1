@@ -1139,14 +1139,17 @@
       "more": "Ibindi",
       "clearSelection": "Kuraho ibyo wahisemo",
       "selected": "Byatoranyijwe · {{count}}",
-      "viewSettings": "Igenamiterere ry’uko bigaragara"
+      "viewSettings": "Igenamiterere ry’uko bigaragara",
+      "scrollLeft": "Hindurira muyunguruzi ibumoso",
+      "scrollRight": "Hindurira muyunguruzi iburyo"
     },
     "restore": "Garura",
     "previous": "Ibanje",
     "permissionDenied": "Nta burenganzira ufite",
     "reference": "Nomero iranga",
     "live": "Ako kanya",
-    "related": "Ibifitanye isano"
+    "related": "Ibifitanye isano",
+    "all": "Byose"
   },
   "navigation": {
     "overview": "Incamake",

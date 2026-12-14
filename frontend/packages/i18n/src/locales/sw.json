@@ -1047,14 +1047,17 @@
       "more": "Zaidi",
       "clearSelection": "Ondoa uteuzi",
       "selected": "Zilizochaguliwa · {{count}}",
-      "viewSettings": "Mipangilio ya mwonekano"
+      "viewSettings": "Mipangilio ya mwonekano",
+      "scrollLeft": "Sogeza vichujio kushoto",
+      "scrollRight": "Sogeza vichujio kulia"
     },
     "restore": "Rejesha",
     "previous": "Iliyotangulia",
     "permissionDenied": "Huna ruhusa",
     "reference": "Rejeleo",
     "live": "Moja kwa moja",
-    "related": "Vinavyohusiana"
+    "related": "Vinavyohusiana",
+    "all": "Zote"
   },
   "navigation": {
     "overview": "Muhtasari",

@@ -1209,7 +1209,9 @@
       "more": "More",
       "clearSelection": "Clear selection",
       "selected": "{{count}} selected",
-      "viewSettings": "View settings"
+      "viewSettings": "View settings",
+      "scrollLeft": "Scroll filters left",
+      "scrollRight": "Scroll filters right"
     },
     "restore": "Restore",
     "previous": "Previous",
@@ -1217,7 +1219,8 @@
     "continue": "Continue",
     "reference": "Reference",
     "live": "Live",
-    "related": "Related"
+    "related": "Related",
+    "all": "All"
   },
   "navigation": {
     "overview": "Overview",
