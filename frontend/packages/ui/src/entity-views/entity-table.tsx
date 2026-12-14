@@ -864,8 +864,19 @@ export function EntityTable({
   })() : null
 
   const showExport = canExport && sorted.length > 0
-  const listActions = (showExport || toolbarActions.length > 0) && (
+  const listActions = (canClearFilters || showExport || toolbarActions.length > 0) && (
     <ListToolbarActions>
+      {canClearFilters && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={clearAllFilters}
+          className="ui-list-clear"
+          data-testid="entity-clear-filters"
+        >
+          {t("common.entityView.noResults.clear", { defaultValue: "Clear filters" })}
+        </Button>
+      )}
       {showExport && (
         <Button
           variant="outline"
@@ -942,7 +953,7 @@ export function EntityTable({
             {t("common.entityView.recordLeftList", { defaultValue: "The previous record is no longer in this list." })}
           </p>
         )}
-        {(activeFilterChips.length > 0 || Boolean(externalFilter?.active && externalFilter.onClear)) && (
+        {activeFilterChips.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5" data-testid="entity-active-filters">
             {activeFilterChips.map((chip) => (
               <button
@@ -959,17 +970,6 @@ export function EntityTable({
                 <X className="h-3 w-3 shrink-0" aria-hidden="true" />
               </button>
             ))}
-            {canClearFilters && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={clearAllFilters}
-                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-                data-testid="entity-clear-filters"
-              >
-                {t("common.entityView.clearAll", { defaultValue: "Clear all" })}
-              </Button>
-            )}
           </div>
         )}
 
