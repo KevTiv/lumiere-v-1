@@ -662,6 +662,8 @@ function SaleOrderPageLoaded({
     ? <p role="status" className="text-sm text-muted-foreground">{t('sales.workspace.handoffsUnavailable', { defaultValue: 'Linked records are unavailable. Wait for loading to finish or refresh to try again.' })}</p>
     : <div data-testid="sale-order-handoffs"><OrderHandoffLinks testIdPrefix="sale-order-handoff" handoffs={handoffs} /></div>;
   const currencyId = order.currencyId ?? order.currency_id;
+  const currency = currenciesQuery.data?.find((row) => String(row.id) === String(currencyId));
+  const code = currenciesQuery.isSuccess ? currency?.code : undefined;
   const money = (raw: unknown, amountCurrencyId: unknown = currencyId): string => {
     const currency = currenciesQuery.data?.find((row) => String(row.id) === String(amountCurrencyId));
     const code = currenciesQuery.isSuccess && typeof currency?.code === 'string' ? currency.code : undefined;
@@ -694,7 +696,7 @@ function SaleOrderPageLoaded({
   ];
   const formatOrderDate = (value: unknown) =>
     formatTimestampLike(value)?.toLocaleDateString(locale, { dateStyle: 'medium' }) ?? '—';
-  const statusLabel = status.terminal?.label ?? status.steps.find((s) => s.id === status.current)?.label ?? state;
+  const statusLabel = status.terminal?.label ?? status.steps.find((s) => s.id === status.current)?.label ?? '—';
 
   return (
     <>
