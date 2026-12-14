@@ -2,15 +2,16 @@
    HSL channels remain the shared contract for every renderer and palette. */
 
 :root {
-  --table-cell-y: 0.625rem;
-  --table-head-height: 2.5rem;
+  --table-cell-y: 0.5rem;
+  --table-head-height: 2.25rem;
+  --control-height: 2rem;
   --background: 40 20% 97%;
   --foreground: 215 25% 16%;
 
-  --card: 40 30% 99%;
+  --card: 0 0% 100%;
   --card-foreground: 215 25% 16%;
 
-  --popover: 40 30% 99%;
+  --popover: 0 0% 100%;
   --popover-foreground: 215 25% 16%;
 
   --primary: 176 62% 24%;
@@ -28,7 +29,9 @@
   --destructive: 0 72% 39%;
   --destructive-foreground: 0 0% 100%;
 
-  --border: 40 12% 83%;
+  --divider: 40 10% 92.5%;
+  --border: 40 10% 90%;
+  --ctl-border: 40 8% 85%;
   --input: 215 12% 53%;
   --ring: 176 62% 29%;
 
@@ -38,15 +41,15 @@
   --chart-4: 270 45% 50%;
   --chart-5: 0 0% 42%;
 
-  --radius: 0.625rem;
+  --radius: 0.375rem;
 
-  --sidebar: 40 18% 95%;
+  --sidebar: 40 18% 95.5%;
   --sidebar-foreground: 215 25% 16%;
   --sidebar-primary: 176 62% 24%;
   --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 176 20% 90%;
   --sidebar-accent-foreground: 176 60% 22%;
-  --sidebar-border: 40 12% 83%;
+  --sidebar-border: 40 10% 91.5%;
   --sidebar-ring: 176 62% 29%;
 
   --duration-instant: 90ms;
@@ -59,36 +62,39 @@
 
 /* Compact tables retain control sizes and keyboard targets while reducing row whitespace. */
 :root[data-density="compact"] {
-  --table-cell-y: 0.375rem;
-  --table-head-height: 2.25rem;
+  --table-cell-y: 0.3125rem;
+  --table-head-height: 2rem;
+  --control-height: 1.75rem;
 }
 
 .dark {
-  --background: 212 24% 9%;
+  --background: 212 24% 8.5%;
   --foreground: 40 16% 92%;
 
-  --card: 212 22% 12%;
+  --card: 212 22% 11%;
   --card-foreground: 40 16% 92%;
 
-  --popover: 212 22% 12%;
+  --popover: 212 22% 11.5%;
   --popover-foreground: 40 16% 92%;
 
   --primary: 176 45% 67%;
   --primary-foreground: 212 30% 10%;
 
-  --secondary: 214 16% 18%;
+  --secondary: 214 16% 17%;
   --secondary-foreground: 40 16% 92%;
 
-  --muted: 214 16% 16%;
-  --muted-foreground: 212 12% 70%;
+  --muted: 214 16% 15%;
+  --muted-foreground: 212 12% 68%;
 
-  --accent: 176 18% 19%;
+  --accent: 176 18% 18%;
   --accent-foreground: 176 45% 80%;
 
   --destructive: 0 72% 72%;
   --destructive-foreground: 0 0% 5%;
 
-  --border: 214 14% 25%;
+  --divider: 214 13% 14.5%;
+  --border: 214 13% 17%;
+  --ctl-border: 214 12% 20.5%;
   --input: 214 14% 48%;
   --ring: 176 45% 67%;
 
@@ -98,15 +104,15 @@
   --chart-4: 270 45% 66%;
   --chart-5: 0 0% 72%;
 
-  --radius: 0.625rem;
+  --radius: 0.375rem;
 
-  --sidebar: 212 24% 10%;
+  --sidebar: 212 24% 9.5%;
   --sidebar-foreground: 40 16% 92%;
   --sidebar-primary: 176 45% 67%;
   --sidebar-primary-foreground: 212 30% 10%;
-  --sidebar-accent: 176 18% 19%;
+  --sidebar-accent: 176 18% 18%;
   --sidebar-accent-foreground: 176 45% 80%;
-  --sidebar-border: 214 14% 25%;
+  --sidebar-border: 214 13% 15%;
   --sidebar-ring: 176 45% 67%;
 }
 
@@ -129,7 +135,9 @@
   --color-accent-foreground: hsl(var(--accent-foreground));
   --color-destructive: hsl(var(--destructive));
   --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-divider: hsl(var(--divider));
   --color-border: hsl(var(--border));
+  --color-ctl-border: hsl(var(--ctl-border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
   --color-chart-1: hsl(var(--chart-1));
@@ -137,10 +145,11 @@
   --color-chart-3: hsl(var(--chart-3));
   --color-chart-4: hsl(var(--chart-4));
   --color-chart-5: hsl(var(--chart-5));
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xs: 0.1875rem;
+  --radius-sm: 0.25rem;
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 0.125rem);
+  --radius-xl: calc(var(--radius) + 0.25rem);
   --color-sidebar: hsl(var(--sidebar));
   --color-sidebar-foreground: hsl(var(--sidebar-foreground));
   --color-sidebar-primary: hsl(var(--sidebar-primary));

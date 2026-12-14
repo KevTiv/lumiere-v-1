@@ -28,6 +28,8 @@ export interface EmptyStateCardProps {
   primaryAction?: EmptyStateCardAction
   /** A lesser alternative, e.g. "Import CSV". */
   secondaryAction?: EmptyStateCardAction
+  /** Optional guided lifecycle stages shown as a compact flow preview (e.g. PO -> Receipt -> Bill). */
+  workflowSteps?: readonly string[]
   /** "Learn how" line shown under the buttons. */
   hint?: ReactNode
   /** Shown instead of the buttons when the user may not create records. */
@@ -45,6 +47,7 @@ export function EmptyStateCard({
   description,
   primaryAction,
   secondaryAction,
+  workflowSteps,
   hint,
   readOnlyMessage,
   compact = false,
@@ -63,8 +66,20 @@ export function EmptyStateCard({
         <EmptyTitle className={compact ? undefined : "text-base"}>{title}</EmptyTitle>
         {description ? <EmptyDescription>{description}</EmptyDescription> : null}
       </EmptyHeader>
-      {hasButtons || hint || readOnlyMessage ? (
+      {hasButtons || workflowSteps?.length || hint || readOnlyMessage ? (
         <EmptyContent>
+          {workflowSteps && workflowSteps.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">
+              {workflowSteps.map((step, index) => (
+                <span key={step} className="inline-flex items-center gap-1.5">
+                  <span className="rounded-sm bg-muted px-2 py-0.5 font-medium text-muted-foreground">
+                    {step}
+                  </span>
+                  {index < workflowSteps.length - 1 ? <span aria-hidden="true">→</span> : null}
+                </span>
+              ))}
+            </div>
+          ) : null}
           {hasButtons ? (
             <div className={cn(workspaceStyles.actions, "w-full justify-center")}>
               {primaryAction ? (

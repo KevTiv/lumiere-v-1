@@ -532,28 +532,27 @@ export function ModularForm({
     <>
       {formDraft.banner}
       {aiEnabled ? (
-        <div data-form-ai-panel className={cn(workspaceStyles.surface, "space-y-3 bg-muted/30 p-4")}>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className={workspaceStyles.sectionTitle}>{t("forms.aiAssist.title", { defaultValue: "Fill with AI" })}</p>
-              <p className={cn(workspaceStyles.sectionDescription, "mt-0.5")}>
-                {t("forms.aiAssist.description", { defaultValue: "Suggestions only update this form after you apply them." })}
-              </p>
-            </div>
+        <div data-form-ai-panel className="space-y-2.5">
+          <div className="flex items-center justify-end gap-2">
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
+              className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
               onClick={() => setAiPanelOpen((open) => !open)}
               disabled={busy}
+              aria-expanded={aiPanelOpen}
             >
-              <Sparkles className="mr-2 h-4 w-4" />
+              <Sparkles className="h-3.5 w-3.5" />
               {aiPanelOpen ? t("forms.aiAssist.hide", { defaultValue: "Hide AI" }) : t("forms.aiAssist.title", { defaultValue: "Fill with AI" })}
             </Button>
           </div>
 
           {aiPanelOpen ? (
-            <div className="space-y-3">
+            <div className="space-y-3 rounded-lg border border-divider bg-muted/25 p-3.5">
+              <p className={workspaceStyles.sectionDescription}>
+                {t("forms.aiAssist.description", { defaultValue: "Suggestions only update this form after you apply them." })}
+              </p>
               <Textarea
                 variant="plain"
                 aria-label={t("forms.aiAssist.promptLabel", { defaultValue: "Notes for form suggestions" })}
@@ -720,7 +719,8 @@ export function ModularForm({
           data-form-actions
           className={cn(
             workspaceStyles.formActions,
-            scrollable && "mt-0 shrink-0 bg-card [&_button]:h-auto [&_button]:min-h-9 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] pointer-coarse:[&_button]:min-h-11",
+            "sticky bottom-0 z-10 border-t border-divider bg-background/95 backdrop-blur-sm",
+            scrollable && "mt-0 shrink-0 px-6 py-3 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] pointer-coarse:[&_button]:min-h-11",
             leadingActions ? "justify-between" : "justify-end",
           )}
         >
