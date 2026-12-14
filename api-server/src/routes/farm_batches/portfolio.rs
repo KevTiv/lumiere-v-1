@@ -41,8 +41,10 @@ pub(super) async fn read(
     let cutoff = as_of.to_string();
     let batches = transaction
         .query(
-            "SELECT id, reference FROM lumiere_platform.farm_batch
+            "SELECT id, reference FROM lumiere_platform.farm_batch b
          WHERE organization_id = $1::text::numeric AND company_id = $2::text::numeric
+           AND NOT EXISTS (SELECT 1 FROM lumiere_platform.batch_workflow w
+             WHERE w.id=b.workflow_id AND w.kind <> 'poultry')
            AND start_date <= $3::text::date ORDER BY id DESC LIMIT $4",
             &[&org, &company, &cutoff, &((MAX_BATCHES + 1) as i64)],
         )

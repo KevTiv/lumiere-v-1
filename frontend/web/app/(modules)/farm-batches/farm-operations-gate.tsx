@@ -26,10 +26,10 @@ export function FarmOperationsGate({
     <div className="min-w-0 space-y-5">
       <DashboardHeader title={t("nav.farmBatches")} />
       <div className="space-y-3 rounded-lg border border-border bg-card p-4 text-sm">
-        {status === "loading" ? <p role="status">{t("common.loading")}</p>
+        {status === "loading" ? <p role="status">{t("batchFlow.loading")}</p>
           : status === "no-company" ? <p role="status">{t("farmOperations.selectCompany")}</p>
           : wrongCompany ? <p role="status">{t("farmOperations.switchCompany")}</p>
-          : <p role="status">{t("farmOperations.denied")}</p>}
+          : <p role="status">{t("batchFlow.denied")}</p>}
       </div>
     </div>
   )

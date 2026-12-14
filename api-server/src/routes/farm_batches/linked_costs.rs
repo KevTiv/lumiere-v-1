@@ -27,6 +27,7 @@ const SCALE: i128 = 10_i128.pow(FRACTION_DIGITS);
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct VerifiedCost {
+    step_number: Option<u8>,
     currency_id: String,
     amount: String,
     business_date: String,
@@ -49,6 +50,7 @@ struct PostedCostSummary {
     truncated: bool,
     coverage: &'static str,
     totals: Vec<CurrencyTotal>,
+    step_totals: BTreeMap<u8, Vec<CurrencyTotal>>,
 }
 
 pub(super) fn router() -> Router<Arc<AppState>> {
@@ -108,9 +110,12 @@ async fn summary(
                 let origin: CostSource =
                     serde_json::from_value(row.get("source")).map_err(ApiError::internal)?;
                 match verify_cost(reader, id, &origin).await {
-                    Ok(proof) => serde_json::from_value(proof)
-                        .map(Some)
-                        .map_err(ApiError::internal),
+                    Ok(mut proof) => {
+                        proof["stepNumber"] = json!(origin.step_number);
+                        serde_json::from_value(proof)
+                            .map(Some)
+                            .map_err(ApiError::internal)
+                    }
                     Err(ApiError::NotFound(_) | ApiError::Conflict(_)) => Ok(None),
                     Err(error) => Err(error),
                 }
@@ -135,6 +140,7 @@ fn summarize(
     let mut verified_links = 0;
     let mut unverified_links = 0;
     let mut totals = BTreeMap::<String, i128>::new();
+    let mut by_step = BTreeMap::<u8, BTreeMap<String, i128>>::new();
     for item in checked {
         let Some(line) = item else {
             unverified_links += 1;
@@ -144,10 +150,27 @@ fn summarize(
             continue;
         }
         let amount = decimal_units(&line.amount)?;
+        if let Some(n) = line.step_number {
+            let subtotal = by_step
+                .entry(n)
+                .or_default()
+                .entry(line.currency_id.clone())
+                .or_default();
+            *subtotal = subtotal.checked_add(amount)?;
+        }
         let total = totals.entry(line.currency_id).or_default();
         *total = total.checked_add(amount)?;
         verified_links += 1;
     }
+    let currencies = |items: BTreeMap<String, i128>| {
+        items
+            .into_iter()
+            .map(|(currency_id, amount)| CurrencyTotal {
+                currency_id,
+                amount: format_units(amount),
+            })
+            .collect::<Vec<_>>()
+    };
     Some(PostedCostSummary {
         as_of: as_of.to_string(),
         checked_links,
@@ -155,12 +178,10 @@ fn summarize(
         unverified_links,
         truncated,
         coverage: "linked-posted-lines-only",
-        totals: totals
+        totals: currencies(totals),
+        step_totals: by_step
             .into_iter()
-            .map(|(currency_id, amount)| CurrencyTotal {
-                currency_id,
-                amount: format_units(amount),
-            })
+            .map(|(step, items)| (step, currencies(items)))
             .collect(),
     })
 }
@@ -216,6 +237,7 @@ mod tests {
 
     fn proof(amount: &str, currency: &str, date: &str) -> Option<VerifiedCost> {
         Some(VerifiedCost {
+            step_number: Some(2),
             amount: amount.into(),
             currency_id: currency.into(),
             business_date: date.into(),
@@ -241,6 +263,8 @@ mod tests {
         assert_eq!(result.verified_links, 3);
         assert_eq!(result.unverified_links, 1);
         assert_eq!(result.totals[0].amount, "1.03");
+        assert_eq!(result.step_totals[&2][0].amount, "1.03");
+        assert_eq!(result.step_totals[&2][1].amount, "-125.003");
         assert_eq!(result.totals[1].amount, "-125.003");
     }
 

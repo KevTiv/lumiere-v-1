@@ -8,6 +8,11 @@ test("source previews isolate failures, company switches, and permission revocat
   const due = { microsSinceUnixEpoch: 1_770_000_000_000_000 };
   let contactsAvailable = false;
 
+  await page.route("**/api/farm-batches/related?*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    expect(Object.fromEntries(params)).toEqual({ companyId: "11", source: "sale", id: "31" });
+    await route.fulfill({ json: { data: [{ id: "45", reference: "Service-11" }] } });
+  });
   await page.route("**/api/query/**", async (route) => {
     const url = new URL(route.request().url());
     const resource = url.pathname.split("/").at(-1);
@@ -134,7 +139,10 @@ test("source previews isolate failures, company switches, and permission revocat
     previousActivityReads,
   );
 
+  const relatedJob = page.getByRole("link", { name: "Service-11" });
+  await expect(relatedJob).toHaveAttribute("href", "/farm-batches/45");
   await page.getByRole("button", { name: "Switch company" }).click();
+  await expect(relatedJob).toHaveCount(0);
   await expect(delivery).toHaveAttribute("href", "/distributor?stage=to_deliver");
   await expect(proposals).toContainText("0 loaded");
   await expect(leaves).toContainText("1 loaded");

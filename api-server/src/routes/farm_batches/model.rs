@@ -16,7 +16,7 @@ pub(crate) mod date {
         serializer.serialize_str(&date.to_string())
     }
 
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+    pub(in super::super) fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<NaiveDate, D::Error> {
         let value = String::deserialize(deserializer)?;
@@ -37,6 +37,8 @@ pub(crate) mod date {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(crate) struct BatchInput {
     pub reference: String,
+    // The existing farm table holds the subject label for either kind of batch.
+    #[serde(alias = "productName")]
     pub species: String,
     #[serde(with = "date")]
     pub start_date: NaiveDate,
@@ -183,7 +185,7 @@ impl BatchInput {
     pub(super) fn normalized(&self) -> Result<Self, ApiError> {
         Ok(Self {
             reference: text_field("reference", &self.reference, 128)?,
-            species: text_field("species", &self.species, 80)?,
+            species: text_field("product or species", &self.species, 80)?,
             start_date: self.start_date,
             location: text_field("location", &self.location, 160)?,
         })

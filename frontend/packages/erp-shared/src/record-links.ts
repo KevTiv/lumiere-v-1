@@ -123,6 +123,11 @@ export function moduleBackfillRecordHref(
 /** Native worklists shared by My Work, the command palette and Assistant.
  * The operation permission supplements the parent module and active-company checks. */
 export const workspaceQueueRoutes = {
+  openJobs: {
+    module: "farm-batches",
+    href: "/farm-batches?jobs=open",
+    permission: { resource: "farm_batch", action: "read" },
+  },
   proposalReview: {
     module: "proposals",
     href: moduleTabHref("proposals", "proposal-review"),
