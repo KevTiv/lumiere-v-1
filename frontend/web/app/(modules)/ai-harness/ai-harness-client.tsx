@@ -44,7 +44,7 @@ export function AiHarnessClient({
   })
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-4">
     <DashboardHeader title={t("aiHarness.title")} description={t("aiHarness.description")} />
     <Tabs value={tab} onValueChange={setTab} className="flex flex-col gap-6">
       <TabsList scrollable>

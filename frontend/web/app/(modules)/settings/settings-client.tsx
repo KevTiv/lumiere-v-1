@@ -824,7 +824,7 @@ function SettingsLoaded({
         <button
           key={action.id}
           type="button"
-          className="rounded-lg border border-border bg-background p-3 text-left shadow-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+          className="rounded-md border border-border bg-background p-3 text-left shadow-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
           data-testid={testIdPrefix ? `${testIdPrefix}${action.id}` : undefined}
           onClick={() => openAction(action.id)}
         >
@@ -853,7 +853,7 @@ function SettingsLoaded({
         "Google Drive & WhatsApp Business: connect credentials, manage sync health, verification state, and primary WhatsApp accounts.",
       icon: Plug,
       content: (
-        <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <section className="space-y-3 rounded-lg border border-border bg-card p-4">
           <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
             These administration forms use existing account IDs and credential references. Have them ready before configuring a connection.
           </p>
@@ -868,14 +868,14 @@ function SettingsLoaded({
       description: "Developer & superuser controls for raw sessions, permissions, and audit records.",
       icon: Wrench,
       content: (
-        <section className="space-y-3 rounded-xl border border-dashed border-border bg-card p-4">
+        <section className="space-y-3 rounded-lg border border-dashed border-border bg-card p-4">
           <div className="space-y-1">
             <p className="text-sm font-medium text-foreground">Developer &amp; superuser controls</p>
             <p className="max-w-2xl text-xs leading-5 text-muted-foreground">
               These direct administrative operations modify low-level records and require existing internal IDs. Routine workspace setup is handled in Company setup and Organization settings.
             </p>
           </div>
-          <details data-testid="settings-admin-actions" className="group rounded-lg border border-border/70 bg-muted/20 p-3">
+          <details data-testid="settings-admin-actions" className="group rounded-lg border border-divider bg-muted/20 p-3">
             <summary className="cursor-pointer select-none text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
               Show direct administration actions ({adminActions.length})
             </summary>

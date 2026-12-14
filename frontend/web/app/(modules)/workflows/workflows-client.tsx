@@ -376,10 +376,40 @@ function WorkflowsClientLoaded({
     () => ({
       ...baseConfig,
       tabs: withDashboardSections(baseConfig, liveSections).tabs.map((tab) => {
+        if (
+          (tab.id === "instances" && instancesRead.state.status === "ready") ||
+          (tab.id === "operations" &&
+            timersRead.state.status === "ready" &&
+            instancesRead.state.status === "ready") ||
+          (tab.id === "deadLetters" && outboxRead.state.status === "ready")
+        ) {
+          return {
+            ...tab,
+            primaryAction: (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                title={t("workflows.liveQueueHint", {
+                  defaultValue: "Live workflow operational queue.",
+                })}
+              >
+                <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                {t("common.live", { defaultValue: "Live" })}
+              </span>
+            ),
+          }
+        }
         return tab
       }),
     }),
-    [liveSections, baseConfig, migrationPlanForm],
+    [
+      liveSections,
+      baseConfig,
+      migrationPlanForm,
+      instancesRead.state.status,
+      timersRead.state.status,
+      outboxRead.state.status,
+      t,
+    ],
   )
 
   const data = useMemo(

@@ -427,6 +427,22 @@ function HelpdeskClientLoaded({
       ({
         ...moduleConfig,
         tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
+          if (tab.id === "dashboard" && ticketsRead.state.status === "ready") {
+            return {
+              ...tab,
+              primaryAction: (
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                  title={t("helpdesk.liveQueueHint", {
+                    defaultValue: "Live support ticket queue.",
+                  })}
+                >
+                  <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                  {t("common.live", { defaultValue: "Live" })}
+                </span>
+              ),
+            }
+          }
           if (tab.id === "tickets") {
             return {
               ...tab,
@@ -446,7 +462,7 @@ function HelpdeskClientLoaded({
           return tab
         }),
       }) as ModuleConfig,
-    [liveSections, moduleConfig, ticketFormConfig, teamFormConfig, stageFormConfig, slaFormConfig, ticketsEntityConfig, addCsvToolbar, t],
+    [liveSections, moduleConfig, ticketFormConfig, teamFormConfig, stageFormConfig, slaFormConfig, ticketsEntityConfig, ticketsRead.state.status, addCsvToolbar, t],
   )
 
   const data = useMemo(

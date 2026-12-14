@@ -18,6 +18,7 @@ import { withFormChoiceSetup } from "@lumiere/ui/lib/form-choice-setup"
 import { CompanyModuleInsights } from "../../../components/module-insights"
 
 import { phCapture } from '@/lib/posthog-browser';
+import { Plus } from 'lucide-react';
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { canUseModuleData, mergeModuleStates, moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -2255,17 +2256,19 @@ function SalesClientLoaded({
             return {
               ...tab,
               type: 'custom' as const,
+              primaryAction: (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setOpenReturnForm(true)}
+                  data-testid="module-create-sales-returns"
+                >
+                  <Plus className="size-4" aria-hidden="true" />
+                  {t('sales.actions.newReturnOrder')}
+                </Button>
+              ),
               customContent: (
                 <div className="space-y-6">
-                  <div className="flex justify-end">
-                    <Button
-                      size="lg"
-                      onClick={() => setOpenReturnForm(true)}
-                      data-testid="module-create-sales-returns"
-                    >
-                      {t('sales.actions.newReturnOrder')}
-                    </Button>
-                  </div>
                   <EntityView
                     config={returnsEntityConfig}
                     data={returnOrders as unknown as Record<string, unknown>[]}
@@ -2757,7 +2760,16 @@ function SalesClientLoaded({
       <RecordCreationRecovery organizationId={orgId} companyId={operatingCompanyId} refreshKey={isFormMutationPending} models={[
         { model: 'sale_order', canRead: permissionsReady === true && checkPermission('sale_order', 'read').allowed && ordersRead.state.status === 'ready' },
       ]} />
-      {savedQuotationNotice && <p role="status" className="mx-4 mb-3 rounded-lg border p-4 text-sm">{t('sales.workspace.savedOpenQuotation', { defaultValue: 'Quotation saved. Open it from Quotations & orders to add products.' })}</p>}
+      {savedQuotationNotice && (
+        <p
+          role="status"
+          className="mx-4 mb-3 rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground"
+        >
+          {t('sales.workspace.savedOpenQuotation', {
+            defaultValue: 'Quotation saved. Open it from Quotations & orders to add products.',
+          })}
+        </p>
+      )}
       {activeTab === 'orders' && ordersRead.state.status === 'ready' ? (
         <div className="mx-4 empty:hidden [&:not(:empty)]:mb-3">
           <OrderSummaryNotices lines={orderLinesRead.state} transfers={stockPickingsRead.state} invoices={accountMovesRead.state} />

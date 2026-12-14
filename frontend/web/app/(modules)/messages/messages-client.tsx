@@ -415,6 +415,18 @@ function MessagesClientLoaded({
               ...tab,
               type: "custom" as const,
               createForm: undefined,
+              primaryAction:
+                messagesRead.state.status === "ready" ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                    title={t("messages.liveInboxHint", {
+                      defaultValue: "Live conversation inbox for the active company.",
+                    })}
+                  >
+                    <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                    {t("common.live", { defaultValue: "Live" })}
+                  </span>
+                ) : undefined,
               customContent:
                 messagesRead.state.status === "ready" ? (
                   <MessageConversationWorkspace
@@ -502,14 +514,32 @@ function MessagesClientLoaded({
             return {
               ...tab,
               ...withAuthor,
+              ...(tab.id === "notifications" &&
+              messagesRead.state.status === "ready" &&
+              followersRead.state.status === "ready"
+                ? {
+                    primaryAction: (
+                      <span
+                        className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                        title={t("messages.liveNotificationsHint", {
+                          defaultValue: "Live notifications feed for the active company.",
+                        })}
+                      >
+                        <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                        {t("common.live", { defaultValue: "Live" })}
+                      </span>
+                    ),
+                  }
+                : {}),
 
               recordSheet: {
                 titleKey: "body",
                 openHref: messageRecordHref,
                 actions: (row) => (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="outline"
+                      size="sm"
                       onClick={() => updateConversationUrl(String(row.id))}
                     >
                       {t("messages.workspace.openConversation", {
@@ -521,7 +551,7 @@ function MessagesClientLoaded({
                         identity?.toLowerCase().replace(/^0x/, "") &&
                       !isNotificationRead(row) && (
                         <Button
-                          variant="outline"
+                          size="sm"
                           disabled={
                             markNotificationRead.isPending ||
                             messagesRead.state.status !== "ready"
@@ -600,6 +630,7 @@ function MessagesClientLoaded({
       pendingReplies,
       messages,
       messagesRead.state.status,
+      followersRead.state.status,
       users,
       recordChoices,
       permissionsReady,

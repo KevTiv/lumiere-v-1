@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { DashboardHeader, MissingOrganization, AiActionDraftCard } from "@lumiere/ui"
+import { Button, DashboardHeader, MissingOrganization, AiActionDraftCard } from "@lumiere/ui"
 import {
   aiActionDraftRowToPayload,
   fetchAiActionDraftPayload,
@@ -92,25 +92,47 @@ function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
         description="Review pending AI-proposed ERP mutations before they execute. Elevated drafts require a different approver than the proposer."
       />
 
-      <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-        <span>
-          {pendingCount} pending draft{pendingCount === 1 ? "" : "s"}
-        </span>
-        {inboxQuery.isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-        <Link
-          href="/workflows"
-          className="inline-flex items-center gap-1 text-primary hover:underline"
-        >
-          <GitBranch className="h-3.5 w-3.5" />
-          Workflow definitions
-        </Link>
-        <Link href="/messages" className="text-primary hover:underline">
-          Messages ({notificationsQuery.data?.length ?? 0} draft alerts)
-        </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-divider pb-3 text-sm text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="tabular-nums">
+            {pendingCount} pending draft{pendingCount === 1 ? "" : "s"}
+          </span>
+          {operatingCompanyId != null && !inboxQuery.isError ? (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+              title="Live approval queue for the active company."
+            >
+              <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+              Live
+            </span>
+          ) : null}
+          {inboxQuery.isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            render={<Link href="/workflows" />}
+            nativeButton={false}
+          >
+            <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+            Workflow definitions
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            render={<Link href="/messages" />}
+            nativeButton={false}
+          >
+            <span className="tabular-nums">
+              Messages ({notificationsQuery.data?.length ?? 0} draft alerts)
+            </span>
+          </Button>
+        </div>
       </div>
 
       {(notificationsQuery.data?.length ?? 0) > 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           In-app and email notifications were posted to the Messages feed for pending drafts.
         </p>
       ) : null}
@@ -123,7 +145,10 @@ function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
       ) : null}
 
       {inboxQuery.isError ? (
-        <p className="text-sm text-destructive">
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+        >
           {inboxQuery.error instanceof Error
             ? inboxQuery.error.message
             : "Unable to load approval inbox"}
@@ -131,7 +156,10 @@ function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
       ) : null}
 
       {expireDrafts.isError ? (
-        <p className="text-sm text-destructive">
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+        >
           {expireDrafts.error instanceof Error
             ? expireDrafts.error.message
             : "Unable to expire stale drafts"}
@@ -139,7 +167,7 @@ function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
       ) : null}
 
       {!inboxQuery.isLoading && displayDrafts.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-muted/20 p-8 text-center text-sm text-muted-foreground">
+        <div className="rounded-lg border border-dashed border-border bg-card/50 p-8 text-center text-sm text-muted-foreground">
           No pending AI action drafts. Ask the ERP Assistant to propose a task or order, then return
           here to approve it.
         </div>

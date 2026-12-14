@@ -58,7 +58,7 @@ export function InventoryOpsPanel({
   if (companyId === undefined || permissionsReady === false) {
     return (
       <div aria-busy="true">
-        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-28 w-full rounded-lg" />
       </div>
     );
   }
@@ -102,22 +102,30 @@ export function InventoryOpsPanel({
   return (
     <Tabs
       defaultValue="short_atp"
-      className="min-w-0"
+      className="min-w-0 space-y-3"
       data-testid="inventory-ops-panel"
     >
       <TabsList
         variant="line"
-        className="h-auto max-w-full flex-wrap justify-start"
+        className="h-auto w-full max-w-full flex-wrap justify-start border-b border-divider"
       >
-        {queues.map(({ id, label }) => (
-          <TabsTrigger
-            key={id}
-            value={id}
-            data-testid={`inventory-ops-queue-${id}`}
-          >
-            {label}
-          </TabsTrigger>
-        ))}
+        {queues.map(({ id, label, state, rows }) => {
+          const count = rows.filter((row) => String(row.companyId) === companyKey).length;
+          return (
+            <TabsTrigger
+              key={id}
+              value={id}
+              data-testid={`inventory-ops-queue-${id}`}
+            >
+              <span>{label}</span>
+              {canUseModuleData(state) && state.status !== 'loading' ? (
+                <span className="ml-1.5 rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+                  {count}
+                </span>
+              ) : null}
+            </TabsTrigger>
+          );
+        })}
       </TabsList>
       {queues.map(({ id, label, state, rows }) => {
         const companyRows = rows.filter(
@@ -133,46 +141,48 @@ export function InventoryOpsPanel({
           >
             <ModuleDataNotice state={state} />
             {state.status === 'loading' ? (
-              <Skeleton className="h-28 w-full" />
+              <Skeleton className="h-28 w-full rounded-lg" />
             ) : canUseModuleData(state) ? (
-              <Table bounded viewportLabel={label}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t('inventory.ops.summary')}</TableHead>
-                    <TableHead>
-                      {t('inventory.byRecord.product', {
-                        defaultValue: 'Product',
-                      })}
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {companyRows.length === 0 ? (
+              <div className="rounded-lg border border-border bg-card text-card-foreground">
+                <Table bounded viewportLabel={label}>
+                  <TableHeader>
                     <TableRow>
-                      <TableCell
-                        colSpan={2}
-                        className="py-4 text-muted-foreground"
-                      >
-                        {t('inventory.ops.empty')}
-                      </TableCell>
+                      <TableHead>{t('inventory.ops.summary')}</TableHead>
+                      <TableHead>
+                        {t('inventory.byRecord.product', {
+                          defaultValue: 'Product',
+                        })}
+                      </TableHead>
                     </TableRow>
-                  ) : (
-                    companyRows.map((row) => (
-                      <TableRow key={String(row.id)}>
-                        <TableCell className="whitespace-normal wrap-anywhere">
-                          {row.summary || unknown}
-                        </TableCell>
-                        <TableCell className="whitespace-normal wrap-anywhere">
-                          {row.productId == null
-                            ? '—'
-                            : (productNames.get(String(row.productId)) ??
-                              unknown)}
+                  </TableHeader>
+                  <TableBody>
+                    {companyRows.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={2}
+                          className="py-6 text-center text-sm text-muted-foreground"
+                        >
+                          {t('inventory.ops.empty')}
                         </TableCell>
                       </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
+                    ) : (
+                      companyRows.map((row) => (
+                        <TableRow key={String(row.id)}>
+                          <TableCell className="whitespace-normal wrap-anywhere">
+                            {row.summary || unknown}
+                          </TableCell>
+                          <TableCell className="whitespace-normal wrap-anywhere">
+                            {row.productId == null
+                              ? '—'
+                              : (productNames.get(String(row.productId)) ??
+                                unknown)}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
             ) : null}
           </TabsContent>
         );

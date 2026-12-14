@@ -7,6 +7,7 @@ import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { DashboardHeader } from "@lumiere/ui"
 import { Button } from "@lumiere/ui/components/button"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { useFarmOperationsAvailability } from "@/lib/use-farm-operations-enabled"
 import { FarmOperationsSetting } from "@/lib/farm-operations-setting"
 
@@ -33,14 +34,14 @@ export function FarmOperationsGate({
   return (
     <div className="min-w-0 space-y-5">
       <DashboardHeader title={t("nav.farmBatches")} />
-      <div className="space-y-3 rounded-lg border border-border bg-card p-4 text-sm">
-        {status === "loading" ? <p role="status">{t("farmOperations.checking")}</p>
-          : status === "no-company" ? <p role="status">{t("farmOperations.selectCompany")}</p>
-          : wrongCompany ? <p role="status">{t("farmOperations.switchCompany")}</p>
-          : status === "denied" ? <p role="status">{t("farmOperations.denied")}</p>
+      <div className={`${workspaceStyles.surface} space-y-3 p-4 text-sm`}>
+        {status === "loading" ? <p role="status" className="text-muted-foreground">{t("farmOperations.checking")}</p>
+          : status === "no-company" ? <p role="status" className="text-muted-foreground">{t("farmOperations.selectCompany")}</p>
+          : wrongCompany ? <p role="status" className="text-muted-foreground">{t("farmOperations.switchCompany")}</p>
+          : status === "denied" ? <p role="status" className="text-muted-foreground">{t("farmOperations.denied")}</p>
           : status === "unavailable" ? (
             <>
-              <p role="alert">{t("farmOperations.unavailable")}</p>
+              <p role="alert" className="text-destructive">{t("farmOperations.unavailable")}</p>
               <Button type="button" variant="outline" size="sm" disabled={packs.isFetching} onClick={() => void packs.refetch()}>
                 {t("farmOperations.recheck")}
               </Button>
@@ -53,7 +54,7 @@ export function FarmOperationsGate({
               organizationId={organizationId}
               enableOnly
             />
-          ) : <p role="status">{t("farmOperations.askAdmin", { company: companyName })}</p>}
+          ) : <p role="status" className="text-muted-foreground">{t("farmOperations.askAdmin", { company: companyName })}</p>}
       </div>
     </div>
   )

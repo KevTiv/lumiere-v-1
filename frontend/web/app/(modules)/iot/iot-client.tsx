@@ -599,6 +599,16 @@ function IotClientLoaded({
           if (tab.id === 'iot-actions' && tab.entityConfig) {
             return {
               ...tab,
+              primaryAction:
+                actionsRead.state.status === 'ready' ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                    title={t('iot.liveQueueHint', { defaultValue: 'Live IoT action queue.' })}
+                  >
+                    <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                    {t('common.live', { defaultValue: 'Live' })}
+                  </span>
+                ) : undefined,
               entityConfig: withTableToolbar(tab.entityConfig, [
                 {
                   id: 'mark-sent',
@@ -705,6 +715,16 @@ function IotClientLoaded({
           if (tab.id === 'iot-alerts' && tab.entityConfig) {
             return {
               ...tab,
+              primaryAction:
+                alertsRead.state.status === 'ready' ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                    title={t('iot.liveAlertsHint', { defaultValue: 'Live IoT alert feed.' })}
+                  >
+                    <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                    {t('common.live', { defaultValue: 'Live' })}
+                  </span>
+                ) : undefined,
               entityConfig: withTableToolbar(tab.entityConfig, [
                 {
                   id: 'resolve-alert',
@@ -732,6 +752,21 @@ function IotClientLoaded({
               ]),
             };
           }
+          if (tab.id === 'iot-telemetry') {
+            return {
+              ...tab,
+              primaryAction:
+                telemetryRead.state.status === 'ready' ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                    title={t('iot.liveTelemetryHint', { defaultValue: 'Live IoT telemetry stream.' })}
+                  >
+                    <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                    {t('common.live', { defaultValue: 'Live' })}
+                  </span>
+                ) : undefined,
+            };
+          }
           return tab;
         },
       ),
@@ -740,6 +775,9 @@ function IotClientLoaded({
       moduleConfigBase,
       liveSections,
       t,
+      actionsRead.state.status,
+      alertsRead.state.status,
+      telemetryRead.state.status,
       hubHeartbeat,
       deleteHub,
       markSent,
@@ -976,17 +1014,21 @@ function IotClientLoaded({
     <>
       {banner && (
         <div
+          role={banner.kind === 'err' ? 'alert' : 'status'}
           className={
             banner.kind === 'err'
-              ? 'mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800'
-              : 'mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800'
+              ? 'mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive'
+              : 'mb-4 rounded-lg border border-success/30 bg-success/10 px-3.5 py-2.5 text-sm text-success'
           }
         >
           {banner.text}
         </div>
       )}
       {toolbarError ? (
-        <p className="text-sm text-destructive mb-2" role="alert">
+        <p
+          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+          role="alert"
+        >
           {toolbarError}
         </p>
       ) : null}

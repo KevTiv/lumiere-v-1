@@ -124,7 +124,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
               ))}
             </SelectContent>
           </Select></label>
-          <HistoryPeriodSelect value={historyPeriod} onChange={onHistoryPeriodChange} timeZone={model.timeZone} label={t("accounting.insights.period")} />
+          <HistoryPeriodSelect value={historyPeriod} onChange={onHistoryPeriodChange} timeZone={model.timeZone} label={t("accounting.insights.period")} enableShortcuts />
         </div>
       </div>
       <p className="text-xs leading-5 text-muted-foreground" data-testid="insights-period-label">{periodLabel} · {previousLabel}. {model.timeZone} ({t(data.timeZone !== model.timeZone ? "accounting.insights.timezoneFallback" : "accounting.insights.organizationTimezone")}). {t("accounting.insights.historyDatesHint")}</p>
