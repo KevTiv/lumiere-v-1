@@ -23,6 +23,7 @@ import * as moduleData from "./module-data-state";
 import * as fleetConfigs from "./fleet-entity-configs";
 import * as fleetForms from "./fleet-form-configs";
 import { mergeFieldDefaultValues } from "./form-config-merge";
+import { workspaceStyles } from "./workspace-styles";
 import type { FormConfig, SelectField } from "./form-types";
 import * as fleetWorkspace from "../../../../web/app/(modules)/fleet/fleet-workspace";
 import * as fleetRecord from "../../../../web/app/(modules)/fleet/fleet-record";
@@ -216,6 +217,7 @@ const page = productionExports(
     "@lumiere/ui/components/badge": { Badge },
     "@lumiere/ui/components/skeleton": { Skeleton },
     "@lumiere/ui/lib/workflow-toast": { showWorkflowToast: vi.fn() },
+    "@lumiere/ui/lib/workspace-styles": { workspaceStyles },
     "@lumiere/ui/pages/module-data-notice": { ModuleDataNotice },
     "@lumiere/ui/lib/rbac-context": {
       useRBAC: () => ({
