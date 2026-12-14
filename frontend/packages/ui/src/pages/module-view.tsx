@@ -466,7 +466,7 @@ export function ModuleView({
           (activeTabConfig?.type === "dashboard" || activeTabConfig == null ? config.description : undefined)
         }
         primaryAction={showHeaderCreate ? (
-          <Button onClick={() => openCreateForm(activeTab)} data-testid={`module-create-${config.id}-${activeTab}`}>
+          <Button size="sm" onClick={() => openCreateForm(activeTab)} data-testid={`module-create-${config.id}-${activeTab}`}>
             <Plus className="h-4 w-4" />
             {activeTabConfig.createLabel ?? "New"}
           </Button>
@@ -623,11 +623,15 @@ export function ModuleView({
                         />
                       ) : null}
                       {activeTab === tab.id && historyField && (
-                        <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-2.5">
                           <HistoryPeriodSelect
                             value={historyFilter.status === "active" ? historyFilter.period : "all"}
                             timeZone={historyFilter.status === "active" ? historyFilter.timeZone : "UTC"}
+                            enableShortcuts
                             onChange={(period) => {
+                              try {
+                                window.sessionStorage.setItem("lumiere:workspace-period", serializeHistoryPeriod(period))
+                              } catch { /* Session storage may be unavailable. */ }
                               const params = new URLSearchParams(searchParams?.toString())
                               params.set("period", serializeHistoryPeriod(period))
                               params.set("periodTimeZone", historyTimeZone ?? "UTC")

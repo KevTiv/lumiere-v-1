@@ -5,10 +5,9 @@ import { useErpSession } from "@lumiere/erp-session"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useTranslation } from "@lumiere/i18n"
-import { Building2, ChevronDown, Loader2 } from "lucide-react"
+import { Building2, Check, ChevronsUpDown, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { NavigationEditorContext } from "../forms/navigation-guard-context"
 import {
   DropdownMenu,
@@ -26,12 +25,38 @@ function companyLabel(row: Record<string, unknown>): string {
   return id != null ? `Company #${String(id)}` : "Company"
 }
 
+function companyInitials(label: string): string {
+  const words = label.trim().split(/\s+/).filter(Boolean)
+  if (words.length >= 2) return `${words[0]![0] ?? ""}${words[1]![0] ?? ""}`.toUpperCase()
+  return label.slice(0, 2).toUpperCase() || "CO"
+}
+
+function companySubtitle(row: Record<string, unknown> | undefined): string | null {
+  if (!row) return null
+  const currency = typeof row.currencyCode === "string"
+    ? row.currencyCode
+    : typeof row.currency_code === "string"
+      ? row.currency_code
+      : null
+  const code = typeof row.code === "string" && row.code.trim() ? row.code.trim() : null
+  if (code && currency) return `${code} · ${currency}`
+  if (currency) return currency
+  if (code) return code
+  return null
+}
+
 interface CompanySwitcherProps {
   collapsed?: boolean
   className?: string
+  /** `"sidebar-header"` replaces the brand slot at the top of the sidebar. */
+  variant?: "default" | "sidebar-header"
 }
 
-export function CompanySwitcher({ collapsed = false, className }: CompanySwitcherProps) {
+export function CompanySwitcher({
+  collapsed = false,
+  className,
+  variant = "default",
+}: CompanySwitcherProps) {
   const { t } = useTranslation()
   const { identity, organizationId, companyIds, setActiveCompanyId, activeCompanyReady } = useErpSession()
   const navigation = useContext(NavigationEditorContext)
@@ -63,31 +88,109 @@ export function CompanySwitcher({ collapsed = false, className }: CompanySwitche
     [companies, operatingCompanyId],
   )
 
-  if (!orgReady) return null
+  const isHeader = variant === "sidebar-header"
+
+  if (!orgReady) {
+    if (!isHeader) return null
+    return (
+      <div
+        className={cn(
+          "flex h-10 w-full items-center gap-2.5 rounded-md px-1 text-sidebar-foreground",
+          collapsed && "justify-center px-0",
+          className,
+        )}
+        data-testid="company-switcher-brand"
+      >
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-primary text-xs font-bold text-primary-foreground">
+          L
+        </span>
+        {!collapsed ? (
+          <span className="truncate text-[13.5px] font-semibold tracking-tight">
+            {t("nav.erpSystem")}
+          </span>
+        ) : null}
+      </div>
+    )
+  }
 
   if (companiesQuery.isLoading || !activeCompanyReady) {
     return (
       <div
         className={cn(
-          "flex items-center gap-2 rounded-lg border border-sidebar-border px-2.5 py-2 text-sm text-muted-foreground",
-          collapsed && "justify-center px-2",
+          isHeader
+            ? "flex h-10 w-full items-center gap-2.5 rounded-md px-1 text-sm text-muted-foreground"
+            : "flex items-center gap-2 rounded-md border border-sidebar-border px-2.5 py-2 text-sm text-muted-foreground",
+          collapsed && "justify-center px-0",
           className,
         )}
         data-testid="company-switcher-loading"
       >
-        <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-        {!collapsed ? <span className="truncate">{t("nav.companySwitcher.loading")}</span> : null}
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-muted text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" />
+        </span>
+        {!collapsed ? <span className="truncate text-[13px]">{t("nav.companySwitcher.loading")}</span> : null}
       </div>
     )
   }
 
   if (companies.length <= 1) {
-    if (!currentCompany && operatingCompanyId == null) return null
+    if (!currentCompany && operatingCompanyId == null) {
+      if (!isHeader) return null
+      return (
+        <div
+          className={cn(
+            "flex h-10 w-full items-center gap-2.5 rounded-md px-1 text-sidebar-foreground",
+            collapsed && "justify-center px-0",
+            className,
+          )}
+          data-testid="company-switcher-static"
+        >
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-primary text-xs font-bold text-primary-foreground">
+            L
+          </span>
+          {!collapsed ? (
+            <span className="truncate text-[13.5px] font-semibold tracking-tight">
+              {t("nav.erpSystem")}
+            </span>
+          ) : null}
+        </div>
+      )
+    }
     const label = currentCompany ? companyLabel(currentCompany) : t("nav.companySwitcher.singleCompany")
+    const subtitle = companySubtitle(currentCompany)
+    if (isHeader) {
+      return (
+        <div
+          className={cn(
+            "flex h-10 w-full min-w-0 items-center gap-2.5 rounded-md px-1 text-sidebar-foreground",
+            collapsed && "justify-center px-0",
+            className,
+          )}
+          title={label}
+          data-testid="company-switcher-static"
+        >
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-warning/15 text-[11px] font-bold tracking-wide text-warning">
+            {companyInitials(label)}
+          </span>
+          {!collapsed ? (
+            <span className="min-w-0 flex-1 text-left">
+              <span className="block truncate text-[13.5px] font-semibold leading-tight tracking-tight text-sidebar-foreground">
+                {label}
+              </span>
+              {subtitle ? (
+                <span className="block truncate text-[11.5px] leading-tight text-muted-foreground">
+                  {subtitle}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
+        </div>
+      )
+    }
     return (
       <div
         className={cn(
-          "flex items-center gap-2 rounded-lg border border-sidebar-border bg-sidebar-accent/40 px-2.5 py-2 text-sm text-sidebar-foreground",
+          "flex items-center gap-2 rounded-md border border-sidebar-border bg-sidebar-accent/40 px-2.5 py-1.5 text-sm text-sidebar-foreground",
           collapsed && "justify-center px-2",
           className,
         )}
@@ -103,62 +206,91 @@ export function CompanySwitcher({ collapsed = false, className }: CompanySwitche
   const currentLabel = currentCompany
     ? companyLabel(currentCompany)
     : t("nav.companySwitcher.selectCompany")
+  const currentSub = companySubtitle(currentCompany)
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
-          variant="outline"
+          variant={isHeader ? "ghost" : "outline"}
           className={cn(
-            "h-auto w-full justify-start gap-2 border-sidebar-border bg-sidebar-accent/40 px-2.5 py-2 text-sidebar-foreground hover:bg-sidebar-accent",
-            collapsed && "w-auto justify-center px-2",
+            isHeader
+              ? "h-10 w-full justify-start gap-2.5 rounded-md px-1 text-sidebar-foreground hover:bg-muted aria-expanded:bg-muted"
+              : "h-8 w-full justify-start gap-2 rounded-md border-sidebar-border bg-sidebar-accent/40 px-2.5 text-sidebar-foreground hover:bg-sidebar-accent",
+            collapsed && "w-full justify-center px-0",
             className,
           )}
           title={collapsed ? currentLabel : undefined}
           data-testid="company-switcher-trigger"
         >
-          <Building2 className="h-4 w-4 shrink-0" />
+          {isHeader ? (
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-warning/15 text-[11px] font-bold tracking-wide text-warning">
+              {companyInitials(currentLabel)}
+            </span>
+          ) : (
+            <Building2 className="h-4 w-4 shrink-0" />
+          )}
           {!collapsed ? (
             <>
-              <span className="min-w-0 flex-1 truncate text-left text-sm font-medium">{currentLabel}</span>
-              <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+              <span className="min-w-0 flex-1 text-left">
+                <span className="block truncate text-[13.5px] font-semibold leading-tight tracking-tight text-sidebar-foreground">
+                  {currentLabel}
+                </span>
+                {isHeader && currentSub ? (
+                  <span className="block truncate text-[11.5px] font-normal leading-tight text-muted-foreground">
+                    {currentSub}
+                  </span>
+                ) : null}
+              </span>
+              <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
             </>
           ) : null}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
-        <DropdownMenuLabel className="flex items-center gap-2">
-          <Building2 className="h-4 w-4" />
+      <DropdownMenuContent align="start" sideOffset={6} className="w-[268px]">
+        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
           {t("nav.companySwitcher.switchCompany")}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {companies.map((row) => {
           const id = Number(row.id)
           const label = companyLabel(row)
+          const sub = companySubtitle(row)
           const isCurrent = operatingCompanyId === id
           return (
             <DropdownMenuItem
               key={String(row.id)}
               onClick={() => switchCompany(id)}
-              className="flex items-center gap-2 py-2"
+              className="flex items-center gap-2.5 py-2"
               data-testid={`company-switcher-option-${id}`}
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-xs font-medium">
-                {label.slice(0, 2).toUpperCase()}
+              <div className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-muted text-[11px] font-semibold text-foreground">
+                {companyInitials(label)}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{label}</p>
-                <p className="truncate text-xs text-muted-foreground">#{id}</p>
+                <p className="truncate text-[13px] font-medium leading-tight">{label}</p>
+                <p className="truncate text-xs leading-tight text-muted-foreground">
+                  {sub ?? `#${id}`}
+                </p>
               </div>
               {isCurrent ? (
-                <Badge variant="outline" className="text-xs">
-                  {t("nav.companySwitcher.current")}
-                </Badge>
+                <Check className="size-4 shrink-0 text-primary" aria-label={t("nav.companySwitcher.current")} />
               ) : null}
             </DropdownMenuItem>
           )
         })}
+        {isHeader ? (
+          <>
+            <DropdownMenuSeparator />
+            <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+              <span className="flex size-4 items-center justify-center rounded-[3px] bg-primary text-[10px] font-bold text-primary-foreground">
+                L
+              </span>
+              <span>{t("nav.erpSystem")}</span>
+            </div>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

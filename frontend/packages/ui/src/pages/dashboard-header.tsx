@@ -13,9 +13,25 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "../components/breadcrumb"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../components/dropdown-menu"
 import { HistoryPeriodSelect } from "../components/history-period-select"
-import { RefreshCw, Download } from "lucide-react"
+import { MoreHorizontal, RefreshCw, Download } from "lucide-react"
 import { workspaceStyles } from "../lib/workspace-styles"
+
+export interface HeaderOverflowItem {
+  label: string
+  onClick: () => void
+  icon?: ReactNode
+  destructive?: boolean
+  disabled?: boolean
+  testId?: string
+}
 
 interface ActionItem {
   label: string
@@ -40,6 +56,8 @@ interface DashboardHeaderProps {
   onRefresh?: () => void
   onExport?: () => void
   actions?: ActionItem[]
+  /** Secondary / administrative actions placed inside the trailing `⋯` menu (always last). */
+  overflowActions?: HeaderOverflowItem[]
   timeRange?: TimeRangeValue
   onTimeRangeChange?: (value: TimeRangeValue) => void
   timeZone?: string
@@ -60,6 +78,7 @@ export function DashboardHeader({
   onRefresh,
   onExport,
   actions,
+  overflowActions,
   timeRange = "all",
   onTimeRangeChange,
   timeZone,
@@ -69,10 +88,33 @@ export function DashboardHeader({
   const trailing = useContext(HeaderTrailingContext)
   const hasPrimaryAction = primaryAction != null && primaryAction !== false
   const firstImplicitAction = hasPrimaryAction ? -1 : actions?.findIndex((action) => action.variant == null) ?? -1
+  const resolvedActions = (actions ?? []).map((action, index) => ({
+    ...action,
+    resolvedVariant: action.variant ?? (index === firstImplicitAction ? "default" : "outline"),
+  }))
+  // Keep secondary/supporting actions before the primary CTA, and overflow (`⋯`) always last.
+  const secondaryActionItems = resolvedActions.filter((action) => action.resolvedVariant !== "default")
+  const primaryActionItems = resolvedActions.filter((action) => action.resolvedVariant === "default")
+
+  const builtOverflow: HeaderOverflowItem[] = [
+    ...(overflowActions ?? []),
+    ...(onRefresh ? [{
+      label: "Refresh",
+      onClick: onRefresh,
+      icon: <RefreshCw className="size-3.5 text-muted-foreground" aria-hidden="true" />,
+      testId: "header-overflow-refresh",
+    }] : []),
+    ...(onExport ? [{
+      label: "Export",
+      onClick: onExport,
+      icon: <Download className="size-3.5 text-muted-foreground" aria-hidden="true" />,
+      testId: "header-overflow-export",
+    }] : []),
+  ]
 
   return (
     <header className={workspaceStyles.pageHeader} data-ui="page-header">
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 flex-1 basis-[200px] space-y-0.5">
         {breadcrumbs && breadcrumbs.length > 0 ? (
           <Breadcrumb>
             <BreadcrumbList>
@@ -98,21 +140,10 @@ export function DashboardHeader({
         ) : null}
         <h1 className={workspaceStyles.pageTitle} data-ui="page-title">{title}</h1>
         {description && (
-          <p className={workspaceStyles.pageDescription}>{description}</p>
+          <p className={workspaceStyles.pageDescription} title={description}>{description}</p>
         )}
       </div>
       <div className={workspaceStyles.actions} data-ui="page-header-actions">
-        {primaryAction}
-        {actions?.map((action, index) => (
-          <Button
-            key={action.label}
-            variant={action.variant ?? (index === firstImplicitAction ? "default" : "outline")}
-            onClick={action.onClick}
-            data-testid={action.testId}
-          >
-            {action.label}
-          </Button>
-        ))}
         {onTimeRangeChange ? (
           <HistoryPeriodSelect
             value={timeRange}
@@ -120,19 +151,64 @@ export function DashboardHeader({
             timeZone={timeZone}
             coverage={historyCoverage}
             coverageDates={historyCoverageDates}
+            enableShortcuts
           />
         ) : null}
-        {onRefresh ? (
-          <Button variant="outline" size="icon" onClick={onRefresh} aria-label="Refresh dashboard">
-            <RefreshCw className="h-4 w-4" />
+        {secondaryActionItems.map((action) => (
+          <Button
+            key={action.label}
+            size="sm"
+            variant={action.resolvedVariant}
+            onClick={action.onClick}
+            data-testid={action.testId}
+          >
+            {action.label}
           </Button>
-        ) : null}
-        {onExport ? (
-          <Button variant="outline" size="icon" onClick={onExport} aria-label="Export dashboard">
-            <Download className="h-4 w-4" />
+        ))}
+        {primaryAction}
+        {primaryActionItems.map((action) => (
+          <Button
+            key={action.label}
+            size="sm"
+            variant="default"
+            onClick={action.onClick}
+            data-testid={action.testId}
+          >
+            {action.label}
           </Button>
-        ) : null}
+        ))}
         {secondaryAction}
+        {builtOverflow.length > 0 ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                aria-label="More actions"
+                data-testid="page-header-overflow"
+              >
+                <MoreHorizontal className="size-4" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              {builtOverflow.map((item, idx) => (
+                <Fragment key={item.label}>
+                  {item.destructive && idx > 0 ? <DropdownMenuSeparator /> : null}
+                  <DropdownMenuItem
+                    disabled={item.disabled}
+                    onClick={item.onClick}
+                    data-testid={item.testId}
+                    className={item.destructive ? "text-destructive focus:text-destructive" : undefined}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </DropdownMenuItem>
+                </Fragment>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
         {trailing}
       </div>
     </header>

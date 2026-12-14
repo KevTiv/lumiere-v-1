@@ -49,16 +49,8 @@ const iconMap: Record<string, LucideIcon> = {
 }
 
 export function QuickActionsWidget({ data }: { data: QuickActionsData }) {
-  const columns = data.columns || 4
-
   return (
-    <div className={cn(
-      "grid gap-3",
-      columns === 2 && "grid-cols-2",
-      columns === 3 && "grid-cols-3",
-      columns === 4 && "grid-cols-2 sm:grid-cols-4",
-      columns === 6 && "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
-    )}>
+    <div className="flex flex-wrap items-center gap-2">
       {data.actions.map((action) => {
         const IconComponent = iconMap[action.icon] || Plus
         const accentKey: WidgetAccentKey =
@@ -72,18 +64,12 @@ export function QuickActionsWidget({ data }: { data: QuickActionsData }) {
             onClick={action.onClick}
             data-testid={`quick-action-${action.id}`}
             className={cn(
-              "group flex flex-col items-center gap-3 rounded-xl p-4",
-              "border border-border bg-card shadow-xs hover:border-border/90 hover:bg-muted/20",
-              "transition-[background-color,border-color,box-shadow] duration-150"
+              "ui-surface group inline-flex h-9 pointer-coarse:min-h-11 items-center gap-2 rounded-md border border-ctl-border bg-card px-3 text-[13px] font-medium text-foreground",
+              "transition-[background-color,border-color] duration-150 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             )}
           >
-            <div className={cn(
-              "rounded-lg border border-border bg-muted/40 p-2.5 transition-colors",
-              colors.icon
-            )}>
-              <IconComponent className="h-4 w-4" />
-            </div>
-            <span className="text-center text-sm font-medium">{action.label}</span>
+            <IconComponent className={cn("size-4 shrink-0", colors.icon)} aria-hidden="true" />
+            <span className="whitespace-nowrap">{action.label}</span>
           </button>
         )
       })}

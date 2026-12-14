@@ -529,14 +529,18 @@ export function PageComposition({
   const editLabel = insights
     ? t("pageComposition.editInsights", { defaultValue: "Customize insights" })
     : t("pageComposition.edit", { defaultValue: "Edit page" })
+  // When mounted inside a DashboardHeader slot, render as a compact icon-only button
+  // placed at the far right after the primary CTA so "Edit page" never competes visually.
   const launcher =
     canEdit && !editing ? (
       <Button
         ref={launcherRef}
         type="button"
         variant="outline"
-        size="sm"
+        size={actionTarget ? "icon-sm" : "sm"}
         disabled={isLoading}
+        title={editLabel}
+        aria-label={editLabel}
         onClick={() => {
           if (startEditing()) {
             restoreLauncher.current = true
@@ -544,7 +548,7 @@ export function PageComposition({
         }}
       >
         <Pencil aria-hidden="true" />
-        {editLabel}
+        {actionTarget ? null : editLabel}
       </Button>
     ) : null
   const focusPlacement = focusSavedWidgetId

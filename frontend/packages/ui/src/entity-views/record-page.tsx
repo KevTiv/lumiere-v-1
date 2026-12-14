@@ -53,6 +53,8 @@ export interface RecordPageProps {
   smartButtons?: ReactNode
   /** Task guidance that remains visible when switching record views. */
   guidance?: ReactNode
+  /** Optional 1/3 right rail (details, AI suggestions, related links) alongside the 2/3 tabbed work area. */
+  rail?: ReactNode
   navigation?: RecordPageNavigation
   tabs: ReadonlyArray<RecordPageTab>
   activeTab: string
@@ -76,6 +78,7 @@ export function RecordPage({
   actions,
   smartButtons,
   guidance,
+  rail,
   navigation,
   tabs,
   activeTab,
@@ -143,26 +146,54 @@ export function RecordPage({
 
       {guidance}
 
-      <Tabs value={activeTab} onValueChange={(tabId) => onTabChange(String(tabId))} className="flex min-w-0 flex-col">
-        <div className="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
-          <ContextTabsList aria-label="Record views">
-            {tabs.map((tab) => (
-              <ContextTabsTrigger
-                key={tab.id}
-                value={tab.id}
-                data-testid={`${testIdPrefix}-tab-${tab.id}`}
-              >
-                {tab.label}
-              </ContextTabsTrigger>
-            ))}
-          </ContextTabsList>
+      {rail ? (
+        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-3">
+          <div className="min-w-0 lg:col-span-2">
+            <Tabs value={activeTab} onValueChange={(tabId) => onTabChange(String(tabId))} className="flex min-w-0 flex-col">
+              <div className="-mx-1 overflow-x-auto px-1 pb-1 ui-no-scrollbar">
+                <ContextTabsList aria-label="Record views">
+                  {tabs.map((tab) => (
+                    <ContextTabsTrigger
+                      key={tab.id}
+                      value={tab.id}
+                      data-testid={`${testIdPrefix}-tab-${tab.id}`}
+                    >
+                      {tab.label}
+                    </ContextTabsTrigger>
+                  ))}
+                </ContextTabsList>
+              </div>
+              {tabs.map((tab) => (
+                <TabsContent key={tab.id} value={tab.id} className="mt-4">
+                  {tab.content}
+                </TabsContent>
+              ))}
+            </Tabs>
+          </div>
+          <aside className="min-w-0 space-y-4">{rail}</aside>
         </div>
-        {tabs.map((tab) => (
-          <TabsContent key={tab.id} value={tab.id} className="mt-6">
-            {tab.content}
-          </TabsContent>
-        ))}
-      </Tabs>
+      ) : (
+        <Tabs value={activeTab} onValueChange={(tabId) => onTabChange(String(tabId))} className="flex min-w-0 flex-col">
+          <div className="-mx-1 overflow-x-auto px-1 pb-1 ui-no-scrollbar">
+            <ContextTabsList aria-label="Record views">
+              {tabs.map((tab) => (
+                <ContextTabsTrigger
+                  key={tab.id}
+                  value={tab.id}
+                  data-testid={`${testIdPrefix}-tab-${tab.id}`}
+                >
+                  {tab.label}
+                </ContextTabsTrigger>
+              ))}
+            </ContextTabsList>
+          </div>
+          {tabs.map((tab) => (
+            <TabsContent key={tab.id} value={tab.id} className="mt-5">
+              {tab.content}
+            </TabsContent>
+          ))}
+        </Tabs>
+      )}
     </div>
   )
 }
@@ -180,7 +211,7 @@ function NavButton({
   const label = direction === "previous" ? "Previous record" : "Next record"
   if (!target) {
     return (
-      <Button variant="outline" size="icon" disabled aria-label={label} data-testid={`${testIdPrefix}-${direction}`}>
+      <Button variant="outline" size="icon-sm" disabled aria-label={label} data-testid={`${testIdPrefix}-${direction}`}>
         <Icon className="h-4 w-4" />
       </Button>
     )
@@ -188,7 +219,7 @@ function NavButton({
   return (
     <Button
       variant="outline"
-      size="icon"
+      size="icon-sm"
       aria-label={`${label}: ${target.label}`}
       title={target.label}
       data-testid={`${testIdPrefix}-${direction}`}

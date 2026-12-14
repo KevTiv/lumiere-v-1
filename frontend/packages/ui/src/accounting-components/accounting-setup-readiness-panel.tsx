@@ -80,22 +80,22 @@ export function AccountingSetupReadinessPanel({
     : `Complete the required items below before you can ${actionCopy?.subject ?? "use accounting workflows"}.`;
 
   return (
-    <Card className={className} data-testid="accounting-setup-readiness">
-      <CardHeader>
-        <div className="flex items-start gap-3">
+    <Card size="sm" className={cn("gap-0 py-0", className)} data-testid="accounting-setup-readiness">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 py-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
           {readiness.isReady ? (
             <CheckCircle2
-              className="mt-0.5 size-5 text-success"
+              className="size-4 shrink-0 text-success"
               aria-hidden="true"
             />
           ) : (
             <AlertCircle
-              className="mt-0.5 size-5 text-destructive"
+              className="size-4 shrink-0 text-destructive"
               aria-hidden="true"
             />
           )}
-          <div className="space-y-1">
-            <CardTitle>
+          <div className="min-w-0">
+            <CardTitle className="text-[13px] font-medium leading-snug">
               {t(
                 `accounting.readiness.${action ?? "all"}.${readiness.isReady ? "ready" : "blocked"}.title`,
                 {
@@ -103,7 +103,7 @@ export function AccountingSetupReadinessPanel({
                 },
               )}
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="text-xs leading-snug">
               {t(
                 `accounting.readiness.${action ?? "all"}.${readiness.isReady ? "ready" : "blocked"}.description`,
                 {
@@ -114,6 +114,7 @@ export function AccountingSetupReadinessPanel({
           </div>
         </div>
         {compact && readiness.items.length > 0 ? <Button type="button" variant="outline" size="sm"
+          className="shrink-0"
           data-testid="accounting-setup-toggle" aria-expanded={expanded} aria-controls={detailsId}
           onClick={() => setExpanded((value) => !value)}>
           {expanded ? t("accounting.readiness.hideDetails", { defaultValue: "Hide setup details" })
@@ -121,7 +122,7 @@ export function AccountingSetupReadinessPanel({
         </Button> : null}
       </CardHeader>
       {readiness.items.length > 0 && (!compact || expanded) ? (
-        <CardContent id={detailsId} className="flex flex-col gap-3">
+        <CardContent id={detailsId} className="flex flex-col gap-3 border-t border-divider py-3">
           {readiness.items.map((item) => {
             const isBlocking = item.severity === "blocking";
             return (

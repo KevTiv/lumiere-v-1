@@ -126,32 +126,34 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
     : selectedQueue === "draft-invoices" ? "/accounting?tab=invoices&filter=status%3ADraft"
     : selectedQueue === "draft-bills" ? "/accounting?tab=bills&filter=status%3ADraft" : undefined
 
-  return <div className="space-y-6" data-testid="accountant-overview">
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{companyName || tr("workspace", "Company workspace")}</p>
-        <h2 className={`${workspaceStyles.sectionTitle} text-xl`}>{tr("deskTitle", "Your accounting desk")}</h2>
-        <p className={workspaceStyles.pageDescription}>{tr("description", "Keep balances in view and the next task within reach.")}</p>
+  return <div className="space-y-5" data-testid="accountant-overview">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="space-y-0.5">
+        <h2 className="text-[15px] font-semibold tracking-tight text-foreground">{tr("deskTitle", "Your accounting desk")}</h2>
+        <p className={workspaceStyles.sectionDescription}>{companyName ? `${companyName} · ` : ""}{tr("description", "Keep balances in view and the next task within reach.")}</p>
       </div>
       <div className={workspaceStyles.actions}>
-        {onCreateJournalEntry && <Button variant="ghost" onClick={onCreateJournalEntry} data-testid="quick-action-journal_entry"><FileText />{tr("newJournalEntry", "Journal entry")}</Button>}
-        {onCreateBill && <Button variant="outline" onClick={onCreateBill} data-testid="quick-action-create_bill"><ReceiptText />{tr("newBill", "New bill")}</Button>}
-        {onCreateInvoice && <Button onClick={onCreateInvoice} data-testid="quick-action-create_invoice"><FilePlus2 />{tr("newInvoice", "New invoice")}</Button>}
+        {onCreateJournalEntry && <Button size="sm" variant="outline" onClick={onCreateJournalEntry} data-testid="quick-action-journal_entry"><FileText />{tr("newJournalEntry", "Journal entry")}</Button>}
+        {onCreateBill && <Button size="sm" variant="outline" onClick={onCreateBill} data-testid="quick-action-create_bill"><ReceiptText />{tr("newBill", "New bill")}</Button>}
+        {onCreateInvoice && <Button size="sm" onClick={onCreateInvoice} data-testid="quick-action-create_invoice"><FilePlus2 />{tr("newInvoice", "New invoice")}</Button>}
       </div>
     </div>
 
-    <nav aria-label={t("accounting.insights.sections")} className="flex flex-wrap gap-2 text-sm">
-      {[["financial-overview-title", t("accounting.insights.title")], ["accounting-insights-title", t("accounting.insights.insightsTitle")], ["accountant-action-queues", t("accounting.insights.queuesTitle")]].map(([target, label]) => <a key={target} href={`#${target}`} className="inline-flex min-h-11 items-center rounded-md border px-3 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">{label}</a>)}
+    <nav aria-label={t("accounting.insights.sections")} className="flex flex-wrap gap-1.5 text-xs">
+      {[["financial-overview-title", t("accounting.insights.title")], ["accounting-insights-title", t("accounting.insights.insightsTitle")], ["accountant-action-queues", t("accounting.insights.queuesTitle")]].map(([target, label]) => <a key={target} href={`#${target}`} className="inline-flex h-7 items-center rounded-sm px-2.5 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">{label}</a>)}
     </nav>
 
-    <h2 id="accountant-action-queues" className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("accounting.insights.queuesTitle")}</h2>
-    <div className={`${workspaceStyles.surface} grid grid-cols-1 overflow-hidden min-[360px]:grid-cols-2`}>
-      {summaryCards.slice(2).map((card, index) => {
-        const className = `flex min-w-0 flex-col gap-3 p-4 text-left transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring sm:gap-4 sm:p-5 ${index > 0 ? "border-t min-[360px]:border-t-0" : ""} ${index > 1 ? "min-[360px]:border-t xl:border-t-0" : ""} ${index % 2 === 1 ? "min-[360px]:border-l" : ""} ${index === 2 ? "xl:border-l" : ""}`
+    <div className="flex items-center gap-2">
+      <h2 id="accountant-action-queues" className="scroll-mt-24 text-[15px] font-semibold tracking-tight">{t("accounting.insights.queuesTitle")}</h2>
+      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span className="size-1.5 rounded-full bg-success" aria-hidden="true" />Live</span>
+    </div>
+    <div className={`${workspaceStyles.surface} ui-no-scrollbar flex overflow-x-auto snap-x snap-proximity divide-x divide-divider`}>
+      {summaryCards.slice(2).map((card) => {
+        const className = "flex min-w-[240px] flex-1 shrink-0 snap-start flex-col gap-1.5 px-4 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring"
         const content = <>
-        <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground"><span>{card.label}</span><span className="[&>svg]:size-4">{card.icon}</span></div>
+        <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground"><span>{card.label}</span><span className="[&>svg]:size-3.5">{card.icon}</span></div>
         <div className="flex-1">{card.key === "bank-lines"
-          ? <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{card.collection.state.status === "ready" ? card.collection.rows.length : <span className="text-sm font-normal text-muted-foreground">{stateText(card.collection)}</span>}</p>
+          ? <p className="text-lg font-semibold leading-6 tracking-tight tabular-nums">{card.collection.state.status === "ready" ? card.collection.rows.length : <span className="text-xs font-normal text-muted-foreground">{stateText(card.collection)}</span>}</p>
           : money(card.collection, card.empty!, true)}</div>
         <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>{card.hint}</span><ArrowRight className="size-3.5 shrink-0" /></p>
         </>
@@ -161,9 +163,9 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
       })}
     </div>
 
-    <div className="grid gap-3 xl:gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-      <section className="min-w-0 overflow-hidden rounded-xl border bg-card" aria-labelledby="accountant-attention-title">
-        <div className="space-y-3 px-4 py-3 xl:space-y-0 xl:border-b xl:px-5 xl:py-4">
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <section className={`${workspaceStyles.surface} min-w-0 overflow-hidden`} aria-labelledby="accountant-attention-title">
+        <div className="space-y-3 px-4 py-3 xl:space-y-0 xl:border-b xl:border-divider xl:px-4 xl:py-3.5">
           <div className="flex items-center justify-between gap-3">
             <h3 id="accountant-attention-title" className="font-semibold">{tr("attention", "Needs attention")}</h3>
             <span id="accountant-selected-queue-status" className="flex xl:hidden">{queueStatus(selectedQueue)}</span>
