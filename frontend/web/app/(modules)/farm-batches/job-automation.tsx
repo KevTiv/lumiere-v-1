@@ -11,7 +11,7 @@ import {
   type Automation, type AutomationKind, type FarmTranslation, type StepCompletion,
 } from "./farm-batch-model"
 import { FarmSelect, fieldValue } from "./farm-forms"
-import { CompanyRecordPicker } from "./job-records"
+import { CompanyRecordPicker, type CompanyRecord } from "./job-records"
 
 const mappings = {
   consume: [],
@@ -30,7 +30,7 @@ export function readAutomation(data: FormData, step: string, kind: AutomationKin
   return config
 }
 
-function matches(row: Record<string, unknown>, role: string) {
+function matches(row: CompanyRecord, role: string) {
   if (role === "Sale" || role === "General") return row.active === true && enumTag(row.type ?? row.type_) === role
   const type = enumTag(row.internalType ?? row.internal_type)
   const group = enumTag(row.internalGroup ?? row.internal_group)

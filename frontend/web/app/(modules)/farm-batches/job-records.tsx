@@ -26,6 +26,39 @@ const resources = {
   timesheet: ["timesheets", "/projects?tab=timesheets", (id: string) => moduleTabHref("projects", "timesheets", { id })],
 } as const
 
+export interface CompanyRecord {
+  id?: string | number
+  companyId?: string | number
+  company_id?: string | number
+  name?: string
+  origin?: string
+  reference?: string
+  number?: string
+  description?: string
+  code?: string
+  state?: unknown
+  validationStatus?: unknown
+  validation_status?: unknown
+  moveRawIds?: unknown
+  move_raw_ids?: unknown
+  bomId?: string | number
+  bom_id?: string | number
+  invoiceStatus?: unknown
+  invoice_status?: unknown
+  accountMoveId?: string | number
+  account_move_id?: string | number
+  exportIntentId?: string | number
+  export_intent_id?: string | number
+  active?: boolean
+  type?: unknown
+  type_?: unknown
+  internalType?: unknown
+  internal_type?: unknown
+  internalGroup?: unknown
+  internal_group?: unknown
+  deprecated?: boolean
+}
+
 export function sourceOptions(t: FarmTranslation) {
   return [
     ["none", t("batchFlow.noSource")] as const,
@@ -43,7 +76,7 @@ export function JobRecordLink({ source, id }: { source: JobSource; id?: string }
   )
 }
 
-function eligibleTarget(row: Record<string, unknown>, kind?: AutomationKind) {
+function eligibleTarget(row: CompanyRecord, kind?: AutomationKind) {
   const state = enumTag(row.state).toLowerCase()
   if (kind === "consume") {
     const raw = row.moveRawIds ?? row.move_raw_ids
@@ -78,7 +111,7 @@ export function CompanyRecordPicker({ resource, companyId, name, label, initial 
   name: string
   label: string
   initial?: string
-  eligible: (row: Record<string, unknown>) => boolean
+  eligible: (row: CompanyRecord) => boolean
   optional?: boolean
 }) {
   const { t } = useTranslation()
@@ -88,7 +121,7 @@ export function CompanyRecordPicker({ resource, companyId, name, label, initial 
   const [value, setValue] = useState(initial)
   const records = useQuery({
     queryKey: ["job-records", identity, organizationId, companyId, resource],
-    queryFn: ({ signal }) => farmRequest<Record<string, unknown>[]>("/api/query/" + resource + "?companyId=" + companyId, { signal }),
+    queryFn: ({ signal }) => farmRequest<CompanyRecord[]>("/api/query/" + resource + "?companyId=" + companyId, { signal }),
     retry: false,
     gcTime: 0,
   })
