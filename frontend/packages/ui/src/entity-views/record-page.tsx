@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { Fragment, type ReactNode } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react"
 
 import { cn } from "../lib/utils"
 import { Button } from "../components/button"
@@ -243,6 +243,69 @@ export function RecordPage({
         </Tabs>
       )}
     </div>
+  )
+}
+
+export interface RecordNextStepCardProps {
+  title: string
+  description: string
+  actionLabel: string
+  onAction: () => void
+  disabled?: boolean
+  variant?: "default" | "outline"
+  testId?: string
+  className?: string
+}
+
+/**
+ * Factual, state-driven next-step callout placed at the top of a record page's right rail.
+ * Render only when a real, permitted next workflow step exists on the page.
+ */
+export function RecordNextStepCard({
+  title,
+  description,
+  actionLabel,
+  onAction,
+  disabled,
+  variant = "default",
+  testId,
+  className,
+}: RecordNextStepCardProps) {
+  return (
+    <section
+      aria-label={title}
+      data-testid={testId}
+      className={cn(
+        "rounded-lg border border-primary/25 bg-primary/[0.04] p-4 space-y-3",
+        className,
+      )}
+    >
+      <div className="flex items-start gap-2.5">
+        <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </div>
+        <div className="min-w-0 space-y-1">
+          <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+            {title}
+          </h2>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {description}
+          </p>
+        </div>
+      </div>
+      <Button
+        type="button"
+        size="sm"
+        variant={variant}
+        disabled={disabled}
+        onClick={onAction}
+        className="w-full justify-between"
+        data-testid={testId ? `${testId}-action` : undefined}
+      >
+        <span>{actionLabel}</span>
+        <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      </Button>
+    </section>
   )
 }
 

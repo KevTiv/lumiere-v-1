@@ -2189,11 +2189,19 @@ function SalesClientLoaded({
                   actions: [
                     {
                       id: 'csv-sale-order-lines',
+                      toolbarGroup: {
+                        id: 'more-line-actions',
+                        label: t('common.moreActions', { defaultValue: 'More actions' }),
+                      },
                       label: t('sales.csvImport.toolbarOrderLines'),
                       onClick: () => setCsvKind('orderLine'),
                     },
                     {
                       id: 'edit-sale-order-line',
+                      toolbarGroup: {
+                        id: 'more-line-actions',
+                        label: t('common.moreActions', { defaultValue: 'More actions' }),
+                      },
                       label: t('sales.actions.editOrderLine', {
                         defaultValue: 'Edit line',
                       }),
@@ -2288,9 +2296,27 @@ function SalesClientLoaded({
             };
           }
           if (tab.id === 'commission-plans') {
+            const canCreateCommissionPlan = canUseModuleData(
+              mergeModuleStates([ordersRead.state, orderLinesRead.state]),
+            );
             return {
               ...tab,
               type: 'custom' as const,
+              primaryAction: canCreateCommissionPlan ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    void promptCreateCommissionPlan().catch((e: unknown) => {
+                      toast.error(e instanceof Error ? e.message : String(e));
+                    });
+                  }}
+                  data-testid="module-create-sales-commission-plans"
+                >
+                  <Plus className="size-4" aria-hidden="true" />
+                  {t('sales.ops.createCommissionPlan', { defaultValue: 'New commission plan' })}
+                </Button>
+              ) : undefined,
               customContent: <CommissionPlansTab orgId={orgId} partnerNameById={partnerNameById} />,
             };
           }
@@ -2505,7 +2531,7 @@ function SalesClientLoaded({
       recordSalesIntegrationResult,
       scheduleSalesSlaEscalation,
       saleOrderLineWorkflow.remove,
-      saleOrdersToApproveRead.state, ordersRead.state, partnerCreditHoldsRead.state,
+      saleOrdersToApproveRead.state, ordersRead.state, orderLinesRead.state, partnerCreditHoldsRead.state,
       stockPickingsRead.state, returnOrdersRead.state, saleCommissionsRead.state,
       saleCommissionsPendingRead.state, accountJournalsRead.state, accountAccountsRead.state,
     ],

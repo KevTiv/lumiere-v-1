@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { RecordPage, type RecordPageProps } from "./record-page"
+import { RecordNextStepCard, RecordPage, type RecordPageProps } from "./record-page"
 import { StatusBar } from "./status-bar"
 import { workspaceStyles } from "../lib/workspace-styles"
 
@@ -130,5 +130,100 @@ describe("RecordPage", () => {
     renderPage({ navigation: { position: 1, total: 1 } })
 
     expect(screen.queryByTestId("order-navigation")).toBeNull()
+  })
+
+  it("renders pager status and invokes previous/next callbacks", () => {
+    const onPrev = vi.fn()
+    const onNext = vi.fn()
+    renderPage({ pager: { current: 2, total: 5, onPrev, onNext } })
+
+    expect(screen.getByTestId("order-pager-status").textContent).toBe("2 of 5")
+    const prev = screen.getByTestId("order-pager-prev") as HTMLButtonElement
+    const next = screen.getByTestId("order-pager-next") as HTMLButtonElement
+    expect(prev.disabled).toBe(false)
+    expect(next.disabled).toBe(false)
+
+    fireEvent.click(prev)
+    fireEvent.click(next)
+    expect(onPrev).toHaveBeenCalledTimes(1)
+    expect(onNext).toHaveBeenCalledTimes(1)
+  })
+
+  it("disables pager arrows at the start and end boundaries", () => {
+    const onPrev = vi.fn()
+    const onNext = vi.fn()
+    const { rerender } = render(
+      <RecordPage
+        testIdPrefix="order"
+        breadcrumbs={[{ label: "Sales", href: "/sales" }, { label: "SO-1" }]}
+        title="SO-1"
+        activeTab="overview"
+        onTabChange={vi.fn()}
+        tabs={[{ id: "overview", label: "Overview", content: <p>Body</p> }]}
+        pager={{ current: 1, total: 5, onPrev, onNext }}
+      />,
+    )
+
+    expect((screen.getByTestId("order-pager-prev") as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByTestId("order-pager-next") as HTMLButtonElement).disabled).toBe(false)
+
+    rerender(
+      <RecordPage
+        testIdPrefix="order"
+        breadcrumbs={[{ label: "Sales", href: "/sales" }, { label: "SO-5" }]}
+        title="SO-5"
+        activeTab="overview"
+        onTabChange={vi.fn()}
+        tabs={[{ id: "overview", label: "Overview", content: <p>Body</p> }]}
+        pager={{ current: 5, total: 5, onPrev, onNext }}
+      />,
+    )
+
+    expect((screen.getByTestId("order-pager-prev") as HTMLButtonElement).disabled).toBe(false)
+    expect((screen.getByTestId("order-pager-next") as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it("renders RecordNextStepCard inside the right rail and runs its action", () => {
+    const onAction = vi.fn()
+    renderPage({
+      rail: (
+        <RecordNextStepCard
+          title="Confirm order"
+          description="Confirming locks prices and creates delivery transfers."
+          actionLabel="Confirm sales order"
+          onAction={onAction}
+          testId="order-rail-next-step"
+        />
+      ),
+    })
+
+    const card = screen.getByTestId("order-rail-next-step")
+    expect(card.textContent).toContain("Confirm order")
+    expect(card.textContent).toContain("Confirming locks prices and creates delivery transfers.")
+    const button = screen.getByTestId("order-rail-next-step-action") as HTMLButtonElement
+    expect(button.disabled).toBe(false)
+    fireEvent.click(button)
+    expect(onAction).toHaveBeenCalledTimes(1)
+  })
+
+  it("disables RecordNextStepCard action when disabled is true", () => {
+    const onAction = vi.fn()
+    renderPage({
+      rail: (
+        <RecordNextStepCard
+          title="Post invoice"
+          description="Post this draft invoice to unlock payment registration."
+          actionLabel="Post"
+          onAction={onAction}
+          disabled
+          testId="order-rail-next-step"
+        />
+      ),
+    })
+
+    const button = screen.getByTestId("order-rail-next-step-action") as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    fireEvent.click(button)
+    expect(onAction).not.toHaveBeenCalled()
   })
 })

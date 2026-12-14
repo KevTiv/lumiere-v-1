@@ -15,7 +15,13 @@ import type {
   PageWidgetCatalogItem,
   PageWidgetPlacement,
 } from "../lib/page-composition"
-import { PageComposition, type PageCompositionProps } from "./page-composition"
+import {
+  PageComposition,
+  PageCompositionEditActionProvider,
+  usePageCompositionOverflowAction,
+  type PageCompositionProps,
+} from "./page-composition"
+import { DashboardHeader } from "./dashboard-header"
 
 const sensor = vi.hoisted(() => ({
   props: undefined as DndContextProps | undefined,
@@ -601,5 +607,42 @@ describe("PageComposition adding and editing", () => {
       screen.getAllByRole("button", { name: "Remove Late invoices" }),
     ).toHaveLength(2)
     expect(initial.onSave).not.toHaveBeenCalled()
+  })
+
+  it("registers Customize page into DashboardHeader overflow menu when wired via PageCompositionEditActionProvider", async () => {
+    function ShellWithOverflow() {
+      const { customizePageAction, onRegisterEditAction } =
+        usePageCompositionOverflowAction()
+      return (
+        <>
+          <DashboardHeader
+            title="Sales"
+            customizePageAction={customizePageAction}
+          />
+          <PageCompositionEditActionProvider value={onRegisterEditAction}>
+            <PageComposition {...props()} />
+          </PageCompositionEditActionProvider>
+        </>
+      )
+    }
+
+    render(<ShellWithOverflow />)
+    expect(screen.queryByRole("button", { name: "Edit page" })).toBeNull()
+
+    const overflow = screen.getByTestId("page-header-overflow")
+    fireEvent.keyDown(overflow, { key: "ArrowDown" })
+    const customizeItem = await screen.findByTestId(
+      "header-overflow-customize-page",
+    )
+    expect(customizeItem.textContent).toContain("Edit page")
+    fireEvent.click(customizeItem)
+
+    expect(screen.getByRole("button", { name: "Done" })).toBeTruthy()
+    expect(screen.queryByTestId("page-header-overflow")).toBeNull()
+
+    click("Cancel")
+    await waitFor(() =>
+      expect(screen.getByTestId("page-header-overflow")).toBeTruthy(),
+    )
   })
 })

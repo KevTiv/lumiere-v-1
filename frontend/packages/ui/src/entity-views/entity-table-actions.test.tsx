@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { EntityAction, EntityTableConfig } from "../lib/entity-view-types"
+import type { EntityAction, EntityRowAction, EntityTableConfig } from "../lib/entity-view-types"
 import { RBACProvider } from "../lib/rbac-context"
 import { EntityTable } from "./entity-table"
 
@@ -220,5 +220,60 @@ describe("EntityTable action execution", () => {
     selectRow("1")
     selectRow("3")
     expect((screen.getByTestId("entity-action-reopen") as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it("reveals an opt-in quickAction on row hover/focus and runs onClick without toggling row selection", async () => {
+    const onApprove = vi.fn()
+    const onDelete = vi.fn()
+    const onRowClick = vi.fn()
+    const rowActions: EntityRowAction[] = [
+      {
+        id: "approve",
+        label: "Approve",
+        quickAction: true,
+        isApplicable: (row) => row.state === "open",
+        onClick: onApprove,
+      },
+      {
+        id: "delete",
+        label: "Delete",
+        quickAction: true,
+        destructive: true,
+        onClick: onDelete,
+      },
+    ]
+    const config: EntityTableConfig = {
+      mode: "table",
+      rowKey: "id",
+      columns: [
+        { key: "id", label: "ID" },
+        { key: "reference", label: "Reference" },
+      ],
+      actions: [{ id: "close", label: "Close", requiresSelection: true, onClick: vi.fn() }],
+      rowActions,
+    }
+    render(
+      <RBACProvider>
+        <EntityTable config={config} data={rows} onRowClick={onRowClick} />
+      </RBACProvider>,
+    )
+
+    const row1 = screen.getByTestId("entity-row-1")
+    expect(row1.className).toContain("group/row")
+
+    const quickBtn = screen.getByTestId("entity-row-quick-action-approve-1")
+    expect(quickBtn.className).toContain("opacity-0")
+    expect(quickBtn.className).toContain("group-hover/row:opacity-100")
+    expect(quickBtn.className).toContain("group-focus-within/row:opacity-100")
+    expect(quickBtn.className).toContain("pointer-coarse:opacity-100")
+
+    // Inapplicable row ("closed") and destructive quickAction are not promoted.
+    expect(screen.queryByTestId("entity-row-quick-action-approve-3")).toBeNull()
+    expect(screen.queryByTestId("entity-row-quick-action-delete-1")).toBeNull()
+
+    fireEvent.click(quickBtn)
+    await waitFor(() => expect(onApprove).toHaveBeenCalledWith(rows[0]))
+    expect(onRowClick).not.toHaveBeenCalled()
+    expect(screen.queryByText("1 selected")).toBeNull()
   })
 })

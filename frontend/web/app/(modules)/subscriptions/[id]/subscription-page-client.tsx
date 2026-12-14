@@ -1,7 +1,7 @@
 'use client';
 
 import { AskAboutRecordButton } from '../../../../components/ask-about-record-button';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ListOrdered, MoreHorizontal } from 'lucide-react';
@@ -18,6 +18,7 @@ import {
   MissingOrganization,
   RecordAuditTab,
   RecordChatter,
+  RecordNextStepCard,
   RecordPage,
   SmartButtons,
   StatusBar,
@@ -140,6 +141,18 @@ function SubscriptionPageLoaded({
     basePath: '/subscriptions',
     labelOf: (row) => String(row.code || row.id),
   });
+  const pager = useMemo(
+    () =>
+      navigation && navigation.total > 1
+        ? {
+            current: navigation.position,
+            total: navigation.total,
+            onPrev: navigation.previous ? () => router.push(navigation.previous!.href) : undefined,
+            onNext: navigation.next ? () => router.push(navigation.next!.href) : undefined,
+          }
+        : undefined,
+    [navigation, router],
+  );
 
   const requestedTab = searchParams.get('tab');
   const activeTab: TabId = (TAB_IDS as readonly string[]).includes(requestedTab ?? '')
@@ -155,6 +168,48 @@ function SubscriptionPageLoaded({
     },
     [pathname, router, searchParams],
   );
+
+  const pendingActionRef = useRef<{ subscriptionId: string; fromState: string; action: SubscriptionActionId } | null>(null);
+  const prevStateRef = useRef<{ subscriptionId: string; state: string }>({ subscriptionId, state: '' });
+  const handoffRef = useRef<{ canGenerateInvoice: boolean; generateInvoiceLabel: string; runGenerateInvoice: () => void }>({
+    canGenerateInvoice: false,
+    generateInvoiceLabel: '',
+    runGenerateInvoice: () => undefined,
+  });
+  const currentState = subscription ? subscriptionStateOf(subscription) : '';
+
+  useEffect(() => {
+    if (prevStateRef.current.subscriptionId !== subscriptionId) {
+      pendingActionRef.current = null;
+      prevStateRef.current = { subscriptionId, state: currentState };
+      return;
+    }
+    const prevState = prevStateRef.current.state;
+    prevStateRef.current = { subscriptionId, state: currentState };
+    const pending = pendingActionRef.current;
+    if (!subscription || !pending || pending.subscriptionId !== subscriptionId || prevState !== pending.fromState || currentState === prevState) {
+      return;
+    }
+    pendingActionRef.current = null;
+    const toastLabel = entityScalarText(subscription.code) ?? `#${subscriptionId}`;
+    if (pending.action === 'activate' && currentState === 'active') {
+      const ctx = handoffRef.current;
+      showWorkflowToast({
+        kind: 'success',
+        title: t('subscriptions.page.activatedHandoffTitle', { defaultValue: 'Subscription activated' }),
+        description: toastLabel,
+        action: ctx.canGenerateInvoice
+          ? {
+              label: ctx.generateInvoiceLabel,
+              onClick: ctx.runGenerateInvoice,
+            }
+          : {
+              label: t('subscriptions.page.viewInvoices', { defaultValue: 'View invoices' }),
+              onClick: () => setActiveTab('billing'),
+            },
+      });
+    }
+  }, [subscriptionId, currentState, subscription, setActiveTab, t]);
 
   if (subscriptionsState.status === 'denied' || subscriptionsState.status === 'error') return <SubscriptionSourceNotice state={subscriptionsState} />;
 
@@ -229,7 +284,10 @@ function SubscriptionPageLoaded({
     'advance-dunning': t('subscriptions.actions.advanceDunning', { defaultValue: 'Advance dunning' }),
     'refresh-flags': t('subscriptions.actions.refreshFlags', { defaultValue: 'Refresh exception flags' }),
   };
-  const runAction = (action: SubscriptionActionId) => subscriptionActions.openDialog(action, BigInt(subscriptionId));
+  const runAction = (action: SubscriptionActionId) => {
+    pendingActionRef.current = { subscriptionId, fromState: state, action };
+    subscriptionActions.openDialog(action, BigInt(subscriptionId));
+  };
   const billingReady = !runsLoading && !runsError && !movesLoading && !movesError;
   const invoices = billingReady ? subscriptionInvoices(subscription, billingRuns, accountMoves, { organizationId: orgId, companyId: operatingCompanyId }) : [];
   const unpaidInvoices = invoices.filter((invoice) => (invoiceOutstanding(invoice) ?? 0) > 0);
@@ -269,6 +327,31 @@ function SubscriptionPageLoaded({
   const subPartnerId = subscription.partnerId ?? subscription.partner_id;
   const partnerSummary = entityScalarText(subscription.partnerName ?? subscription.partner_name)
     ?? (subPartnerId != null ? `#${String(subPartnerId)}` : '—');
+  const pendingRenewal = subscriptionActions.hasPendingRenewal(BigInt(subscriptionId));
+  const primaryAction = primaryActions[0];
+  handoffRef.current = {
+    canGenerateInvoice: canAct('generate-invoice'),
+    generateInvoiceLabel: actionLabels['generate-invoice'],
+    runGenerateInvoice: () => runAction('generate-invoice'),
+  };
+
+  const railNextStep = pendingRenewal
+    ? {
+        title: t('subscriptions.lifecycle.checkRenewal', { defaultValue: 'Review renewal' }),
+        description: t('subscriptions.page.nextStep.renewalDesc', { defaultValue: 'A renewal attempt is pending verification for this subscription.' }),
+        actionLabel: t('subscriptions.lifecycle.checkRenewal'),
+        onAction: () => runAction('renew'),
+      }
+    : primaryAction
+      ? {
+          title: actionLabels[primaryAction.id],
+          description: t(`subscriptions.workflow.next.${primaryAction.id}`, {
+            defaultValue: 'Run the next permitted workflow step for this subscription.',
+          }),
+          actionLabel: actionLabels[primaryAction.id],
+          onAction: () => runAction(primaryAction.id),
+        }
+      : null;
 
   return (
     <CurrencyFormatProvider currencies={currencies} rowCurrencyKey="currencyId">
@@ -283,7 +366,7 @@ function SubscriptionPageLoaded({
       subtitle={String(subscription.description ?? '').trim() || undefined}
       badge={<Badge variant={stateBadge.variant}>{stateBadge.label}</Badge>}
       statusBar={<StatusBar steps={status.steps} current={status.current} />}
-      navigation={navigation}
+      pager={pager}
       smartButtons={
         <SmartButtons
           testIdPrefix="subscription"
@@ -319,7 +402,15 @@ function SubscriptionPageLoaded({
               const params = toPaymentIntentParams(values, requestKey);
               if (!params) throw new Error(t('subscriptions.workflow.invalidPayment'));
               await createPaymentIntent.mutateAsync({ subscriptionId: BigInt(subscriptionId), params });
-              showWorkflowToast({ kind: 'success', title: t('subscriptions.workflow.requestCreated'), description: t('subscriptions.workflow.requestExplanation') });
+              showWorkflowToast({
+                kind: 'success',
+                title: t('subscriptions.workflow.requestCreated'),
+                description: t('subscriptions.workflow.requestExplanation'),
+                action: {
+                  label: t('subscriptions.page.viewInvoices', { defaultValue: 'View invoices' }),
+                  onClick: () => setActiveTab('billing'),
+                },
+              });
             }} />
           <AskAboutRecordButton entityType="subscription" recordId={subscriptionId} label={label} activeTab={activeTab} />
           {subscriptionActions.hasPendingRenewal(BigInt(subscriptionId)) && <Button variant="outline" size="sm" disabled={busy} data-testid="subscription-review-renewal" onClick={() => runAction('renew')}>{t('subscriptions.lifecycle.checkRenewal')}</Button>}
@@ -373,6 +464,16 @@ function SubscriptionPageLoaded({
       }
       rail={
         <>
+          {railNextStep ? (
+            <RecordNextStepCard
+              testId="subscription-rail-next-step"
+              title={railNextStep.title}
+              description={railNextStep.description}
+              actionLabel={railNextStep.actionLabel}
+              onAction={railNextStep.onAction}
+              disabled={busy}
+            />
+          ) : null}
           <section
             className={workspaceStyles.surface}
             aria-label={t('subscriptions.page.summary', { defaultValue: 'Subscription summary' })}

@@ -76,4 +76,31 @@ describe("DashboardHeader action hierarchy", () => {
     fireEvent.click(extraItem)
     expect(onExtra).toHaveBeenCalledOnce()
   })
+
+  it("marks header container, collapsible secondary action labels, and protected primary CTA slot", () => {
+    render(
+      <DashboardHeader
+        title="Orders"
+        actions={[
+          { label: "Sync", icon: <svg aria-hidden="true" />, variant: "outline", onClick: vi.fn(), testId: "hdr-sync" },
+          { label: "New order", variant: "default", onClick: vi.fn(), testId: "hdr-new" },
+        ]}
+        onRefresh={vi.fn()}
+      />,
+    )
+
+    const header = document.querySelector('[data-ui="page-header"]') as HTMLElement
+    expect(header.className).toContain("@container/page-header")
+    expect(header.className).toContain("ui-page-header")
+
+    const syncButton = screen.getByTestId("hdr-sync")
+    expect(syncButton.querySelector('[data-slot="header-action-label"]')?.textContent).toBe("Sync")
+
+    const primaryButton = screen.getByTestId("hdr-new")
+    expect(primaryButton.closest('[data-slot="header-primary-action"]')).toBeTruthy()
+
+    const actionsRow = document.querySelector('[data-ui="page-header-actions"]') as HTMLElement
+    const buttons = Array.from(actionsRow.querySelectorAll("button"))
+    expect(buttons.at(-1)).toBe(screen.getByTestId("page-header-overflow"))
+  })
 })

@@ -124,6 +124,8 @@ interface EntityTableProps {
   allowExport?: boolean
   /** Narrowing applied above the table (a KPI tile): counts as an active filter for the empty state. */
   externalFilter?: { active: boolean; onClear?: () => void }
+  /** Optional assistant shortcut shown below primary/secondary CTAs on first-time empty states. */
+  emptyAssistantAction?: { label?: string; onClick: () => void }
 }
 
 /** "Status" → "All statuses", "Priority" → "All priorities". */
@@ -168,6 +170,7 @@ export function EntityTable({
   onInitialFilterClear,
   allowExport,
   externalFilter,
+  emptyAssistantAction,
 }: EntityTableProps) {
   const { t } = useTranslation()
   const currencyFormat = useCurrencyFormat()
@@ -522,6 +525,8 @@ export function EntityTable({
   const showSelectColumn = selectionActions.length > 0 || config.selectable === true
   const selectColumnCount = showSelectColumn ? 1 : 0
   const rowActionColumnCount = rowActions.length > 0 ? 1 : 0
+  const hasQuickRowAction = rowActions.some((action) => action.quickAction === true && !action.destructive)
+  const actionColumnRem = hasQuickRowAction ? 10 : ACTION_COLUMN_REM
   const hasColumnLayouts = columns.some((column) => column.layout)
   const fixedTracks = hasColumnLayouts && (isLoading || pageRows.length > 0)
   const bounded = pageRows.length >= BOUNDED_TABLE_ROW_COUNT
@@ -546,7 +551,7 @@ export function EntityTable({
     if (viewportRef.current) viewportRef.current.scrollTop = 0
   }, [currentPage, pageSize])
 
-  const controlsRem = selectColumnCount * SELECTION_COLUMN_REM + rowActionColumnCount * ACTION_COLUMN_REM
+  const controlsRem = selectColumnCount * SELECTION_COLUMN_REM + rowActionColumnCount * actionColumnRem
   const trackWidths = useMemo(() =>
     fixedTracks ? allocateEntityColumnWidths(columns, viewportRem == null ? undefined : viewportRem - controlsRem) : [],
   [columns, controlsRem, fixedTracks, viewportRem])
@@ -587,6 +592,7 @@ export function EntityTable({
     filters,
     externalFilterActive: externalFilter?.active,
   })
+  const resolvedEmptyAssistantAction = emptyAssistantAction ?? config.emptyAssistantAction
   const emptyCtas = resolveEmptyCtas(
     config.emptyState,
     actions,
@@ -840,9 +846,10 @@ export function EntityTable({
           <ListToolbar data-testid="entity-table-toolbar">
             <ListToolbarFields
               leading={statusSegmentsControl}
+              searchHasValue={Boolean(search)}
               search={config.searchable && (
                 <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
-                  <div className="relative min-w-0">
+                  <div className="relative min-w-0 w-full">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       ref={searchInputRef}
@@ -1169,7 +1176,7 @@ export function EntityTable({
               <colgroup>
                 {showSelectColumn && <col style={{ width: `${SELECTION_COLUMN_REM}rem` }} />}
                 {columns.map((col, index) => <col key={col.key} style={{ width: `${trackWidths[index]}rem` }} />)}
-                {rowActionColumnCount > 0 && <col style={{ width: `${ACTION_COLUMN_REM}rem` }} />}
+                {rowActionColumnCount > 0 && <col style={{ width: `${actionColumnRem}rem` }} />}
               </colgroup>
             ) : null}
             <TableHeader className="bg-muted/25">
@@ -1251,7 +1258,7 @@ export function EntityTable({
                   )
                 })}
                 {rowActionColumnCount > 0 && (
-                  <TableHead className="w-10">
+                  <TableHead className={hasQuickRowAction ? "w-auto" : "w-10"}>
                     <span className="sr-only">Row actions</span>
                   </TableHead>
                 )}
@@ -1299,6 +1306,19 @@ export function EntityTable({
                         description={config.emptyState?.description}
                         primaryAction={ctaFromAction(emptyCtas.primary, "entity-empty-cta")}
                         secondaryAction={ctaFromAction(emptyCtas.secondary, "entity-empty-secondary-cta")}
+                        assistantAction={
+                          resolvedEmptyAssistantAction && !emptyCtas.readOnly
+                            ? {
+                                label:
+                                  resolvedEmptyAssistantAction.label ??
+                                  t("common.entityView.firstTime.assistantDraft", {
+                                    defaultValue: "Or let the assistant draft one",
+                                  }),
+                                onClick: resolvedEmptyAssistantAction.onClick,
+                                testId: "entity-empty-assistant-cta",
+                              }
+                            : undefined
+                        }
                         hint={config.emptyState?.relatedLink ? (
                           <>
                             {config.emptyState.learnHint}
@@ -1380,6 +1400,14 @@ export function EntityTable({
                   const isSelected = tableRow.getIsSelected()
                   const isAiFocused =
                     aiFocusRowKey != null && aiFocusRowKey !== "" && key === aiFocusRowKey
+                  const quickRowAction = rowActionColumnCount > 0
+                    ? rowActions.find(
+                        (action) =>
+                          action.quickAction === true &&
+                          !action.destructive &&
+                          action.isApplicable?.(row) !== false,
+                      )
+                    : undefined
                   return (
                     <TableRow
                       key={key}
@@ -1400,6 +1428,7 @@ export function EntityTable({
                       aria-selected={selectionToggleOnRowClick ? isSelected : undefined}
                       data-state={isSelected ? "selected" : undefined}
                       className={cn(
+                        "group/row",
                         rowsAreInteractive &&
                           "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/20",
                         isAiFocused && "bg-primary/10 ring-1 ring-inset ring-primary/40",
@@ -1470,41 +1499,73 @@ export function EntityTable({
                         )
                       })}
                       {rowActionColumnCount > 0 && (
-                        <TableCell className="w-10 text-right" onClick={(event) => event.stopPropagation()}>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8"
-                                aria-label="Row actions"
-                                data-testid={`entity-row-actions-${key}`}
-                              >
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" collisionPadding={8} className="max-w-[min(20rem,var(--radix-dropdown-menu-content-available-width))]">
-                              {rowActions.map((action) => {
-                                const Icon = action.icon
-                                return (
-                                  <DropdownMenuItem
-                                    key={action.id}
-                                    className="pointer-coarse:min-h-11"
-                                    variant={action.destructive ? "destructive" : undefined}
-                                    disabled={
-                                      action.isApplicable?.(row) === false ||
-                                      pendingActionIds.has(`row:${key}:${action.id}`)
-                                    }
-                                    onClick={() => runRowAction(action, row, key)}
-                                    data-testid={`entity-row-action-${action.id}-${key}`}
-                                  >
-                                    {Icon ? <Icon className="h-4 w-4" /> : null}
-                                    <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{action.label}</span>
-                                  </DropdownMenuItem>
-                                )
-                              })}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                        <TableCell
+                          className={cn(hasQuickRowAction ? "w-auto whitespace-nowrap text-right" : "w-10 text-right")}
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center justify-end gap-1">
+                            {quickRowAction && (() => {
+                              const QuickIcon = quickRowAction.icon
+                              const quickPending = pendingActionIds.has(`row:${key}:${quickRowAction.id}`)
+                              return (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={quickPending}
+                                  aria-busy={quickPending || undefined}
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    runRowAction(quickRowAction, row, key)
+                                  }}
+                                  className="h-7 px-2 text-xs opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                                  data-slot="row-quick-action"
+                                  data-testid={`entity-row-quick-action-${quickRowAction.id}-${key}`}
+                                >
+                                  {quickPending ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                  ) : QuickIcon ? (
+                                    <QuickIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                                  ) : null}
+                                  <span>{quickRowAction.label}</span>
+                                </Button>
+                              )
+                            })()}
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  aria-label="Row actions"
+                                  data-testid={`entity-row-actions-${key}`}
+                                >
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" collisionPadding={8} className="max-w-[min(20rem,var(--radix-dropdown-menu-content-available-width))]">
+                                {rowActions.map((action) => {
+                                  const Icon = action.icon
+                                  return (
+                                    <DropdownMenuItem
+                                      key={action.id}
+                                      className="pointer-coarse:min-h-11"
+                                      variant={action.destructive ? "destructive" : undefined}
+                                      disabled={
+                                        action.isApplicable?.(row) === false ||
+                                        pendingActionIds.has(`row:${key}:${action.id}`)
+                                      }
+                                      onClick={() => runRowAction(action, row, key)}
+                                      data-testid={`entity-row-action-${action.id}-${key}`}
+                                    >
+                                      {Icon ? <Icon className="h-4 w-4" /> : null}
+                                      <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{action.label}</span>
+                                    </DropdownMenuItem>
+                                  )
+                                })}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
                         </TableCell>
                       )}
                     </TableRow>

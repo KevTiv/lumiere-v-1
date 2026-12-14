@@ -13,6 +13,7 @@ import { CompanyModuleInsights } from "../../../components/module-insights"
 import { PurchaseDiscrepancyPanel } from "./purchase-discrepancy-panel"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { Plus } from "lucide-react"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import type { QueryResourceState } from "@lumiere/api-client"
 import { useModuleTab } from "@/hooks/use-module-tab"
@@ -1663,6 +1664,10 @@ function PurchasingClientLoaded({
         actions: [
           {
             id: "csv-purchase-order-lines",
+            toolbarGroup: {
+              id: "more-line-actions",
+              label: t("common.moreActions", { defaultValue: "More actions" }),
+            },
             label: t("purchasing.csvImport.toolbarOrderLines"),
             permission: { resource: CSV_IMPORT_CONTRACTS.purchaseOrderLine.resource, action: "create" },
             onClick: () => setCsvKind("orderLine"),
@@ -1675,6 +1680,10 @@ function PurchasingClientLoaded({
           },
           {
             id: "pol-edit-form",
+            toolbarGroup: {
+              id: "more-line-actions",
+              label: t("common.moreActions", { defaultValue: "More actions" }),
+            },
             label: t("purchasing.actions.editLineForm"),
             onClick: () =>
               setQuickActionForm({ form: editLineFormConfig, action: "updatePurchaseOrderLine" }),
@@ -1687,6 +1696,10 @@ function PurchasingClientLoaded({
           },
           {
             id: "pol-invoice-form",
+            toolbarGroup: {
+              id: "more-line-actions",
+              label: t("common.moreActions", { defaultValue: "More actions" }),
+            },
             label: t("purchasing.actions.invoiceQtyForm"),
             onClick: () =>
               setQuickActionForm({ form: invoiceLineFormConfig, action: "invoicePurchaseOrderLine" }),
@@ -1858,18 +1871,30 @@ function PurchasingClientLoaded({
         },
         {
           id: "lc-add-line-form",
+          toolbarGroup: {
+            id: "manage-landed-costs",
+            label: t("common.moreActions", { defaultValue: "More actions" }),
+          },
           label: t("purchasing.actions.addLandedCostLineForm"),
           onClick: () =>
             setQuickActionForm({ form: addLandedCostLineFormConfig, action: "addLandedCostLine" }),
         },
         {
           id: "lc-remove-line-form",
+          toolbarGroup: {
+            id: "manage-landed-costs",
+            label: t("common.moreActions", { defaultValue: "More actions" }),
+          },
           label: t("purchasing.actions.removeLandedCostLineForm"),
           onClick: () =>
             setQuickActionForm({ form: removeLandedCostLineFormConfig, action: "removeLandedCostLine" }),
         },
         {
           id: "lc-edit-form",
+          toolbarGroup: {
+            id: "manage-landed-costs",
+            label: t("common.moreActions", { defaultValue: "More actions" }),
+          },
           label: t("purchasing.actions.editLandedCostForm"),
           onClick: () =>
             setQuickActionForm({ form: editLandedCostFormConfig, action: "updateLandedCost" }),
@@ -1983,12 +2008,20 @@ function PurchasingClientLoaded({
       actions: [
         {
           id: "si-review-form",
+          toolbarGroup: {
+            id: "manage-supplier-intakes",
+            label: t("common.moreActions", { defaultValue: "More actions" }),
+          },
           label: t("purchasing.actions.reviewSupplierIntakeForm"),
           onClick: () =>
             setQuickActionForm({ form: reviewSupplierIntakeFormConfig, action: "reviewSupplierIntake" }),
         },
         {
           id: "si-edit-form",
+          toolbarGroup: {
+            id: "manage-supplier-intakes",
+            label: t("common.moreActions", { defaultValue: "More actions" }),
+          },
           label: t("purchasing.actions.editSupplierIntakeForm"),
           onClick: () =>
             setQuickActionForm({ form: editSupplierIntakeFormConfig, action: "updateSupplierIntake" }),
@@ -2335,18 +2368,51 @@ function PurchasingClientLoaded({
             id: "rfqs",
             label: t("purchasing.rfqs.title"),
             type: "entity",
+            primaryAction: (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setOperationDialogRequest({ kind: "create-rfq" })}
+                data-testid="module-create-purchasing-rfqs"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                {t("purchasing.actions.createRfq", { defaultValue: "Create RFQ" })}
+              </Button>
+            ),
             entityConfig: purchaseRfqsTableConfig(t),
           },
           {
             id: "rfq-bids",
             label: t("purchasing.rfqBids.title"),
             type: "entity",
+            primaryAction: (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setOperationDialogRequest({ kind: "add-rfq-bid" })}
+                data-testid="module-create-purchasing-rfq-bids"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                {t("purchasing.ops.addRfqBid", { defaultValue: "Add RFQ bid" })}
+              </Button>
+            ),
             entityConfig: rfqBidsEntityConfig,
           },
           {
             id: "purchase-returns",
             label: t("purchasing.purchaseReturns.title", { defaultValue: "Purchase returns" }),
             type: "entity",
+            primaryAction: (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setOperationDialogRequest({ kind: "create-purchase-return" })}
+                data-testid="module-create-purchasing-purchase-returns"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                {t("purchasing.ops.createPurchaseReturn", { defaultValue: "Create purchase return" })}
+              </Button>
+            ),
             entityConfig: purchaseReturnsEntityConfig,
           },
           {
@@ -2355,6 +2421,7 @@ function PurchasingClientLoaded({
             type: "entity",
             entityConfig: landedCostsEntityConfig,
             createForm: landedCostFormConfig,
+            createLabel: t("purchasing.actions.newLandedCost", { defaultValue: "Create landed cost" }),
             createAction: "createLandedCost",
           },
           {
@@ -2363,6 +2430,7 @@ function PurchasingClientLoaded({
             type: "entity",
             entityConfig: supplierIntakesEntityConfig,
             createForm: supplierIntakeFormConfig,
+            createLabel: t("purchasing.actions.newSupplierIntake", { defaultValue: "Submit supplier intake" }),
             createAction: "submitSupplierIntake",
           },
         ],

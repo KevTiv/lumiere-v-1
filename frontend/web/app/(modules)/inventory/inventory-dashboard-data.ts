@@ -4,6 +4,18 @@ import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import { normalizedTag } from '@lumiere/erp-workflows';
 import { moduleHistoryTimestampMs } from '@lumiere/ui/lib/module-history-filter';
 
+function formatInventoryCurrency(amount: number, currency: string, locale?: string): string {
+  const { minimumFractionDigits, maximumFractionDigits } = new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+  }).resolvedOptions();
+  const formatted = new Intl.NumberFormat(locale, {
+    minimumFractionDigits,
+    maximumFractionDigits,
+  }).format(amount);
+  return `${formatted} ${currency}`;
+}
+
 export function inventoryStockValue(
   quants: readonly RowValueMap[],
   currencyCodes: ReadonlyMap<string, string>,
@@ -27,7 +39,7 @@ export function inventoryStockValue(
     byCurrency.set(companyCurrency, 0);
   }
   return [...byCurrency].sort(([left], [right]) => left.localeCompare(right)).map(([currency, amount]) =>
-    new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amount),
+    formatInventoryCurrency(amount, currency, locale),
   ).join(' · ') || '—';
 }
 

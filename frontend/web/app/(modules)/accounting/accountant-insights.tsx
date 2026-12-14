@@ -30,7 +30,9 @@ function ReadNotice({ state }: { state: ModuleDataState }) {
 export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodChange }: { data: AccountantOverviewData; now?: Date; historyPeriod: HistoryPeriod; onHistoryPeriodChange: (period: HistoryPeriod) => void }) {
   const { t } = useTranslation()
   const [currencyId, setCurrencyId] = useState<string>()
+  const [comparePrevious, setComparePrevious] = useState(false)
   const model = useMemo(() => buildAccountantInsights(data, historyPeriod, currencyId, now), [data, historyPeriod, currencyId, now])
+  const isComparing = comparePrevious && historyPeriod !== "all" && model.previousStartMs !== null && model.startMs !== null
   const currency = model.currency
   const currencyLabel = currency ? `${currency.label} (#${currency.id})` : t("accounting.insights.currencyUnavailable")
   const money = (value: number) => `${new Intl.NumberFormat(undefined, { minimumFractionDigits: currency?.decimals ?? 2, maximumFractionDigits: currency?.decimals ?? 2 }).format(value)} ${currency?.label ?? ""}`
@@ -47,9 +49,9 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
 
   function comparison(value: InsightComparison) {
     const Icon = (value.percent ?? 0) < 0 ? ArrowDownRight : ArrowUpRight
-    return <div className="mt-2 space-y-1 text-xs leading-5 text-muted-foreground">
+    return <div className={isComparing ? "mt-2 space-y-1 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs leading-5 text-muted-foreground ring-1 ring-border/70" : "mt-2 space-y-1 text-xs leading-5 text-muted-foreground"}>
       <p className="flex flex-wrap items-center gap-x-1.5">{value.percent === null ? t("accounting.insights.noBaseline") : <><Icon className="size-3.5 shrink-0" aria-hidden="true" /><span className="font-medium tabular-nums text-foreground">{value.percent > 0 ? "+" : ""}{new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value.percent)}%</span><span>{t("accounting.insights.vsPrevious")}</span></>}</p>
-      <p>{value.previous === null ? t("accounting.insights.allNoPrior") : <>{t("accounting.insights.previous")}: {money(value.previous)}</>}</p>
+      <p className="tabular-nums">{value.previous === null ? t("accounting.insights.allNoPrior") : <>{t("accounting.insights.previous")}: {money(value.previous)}</>}</p>
     </div>
   }
   function metric(title: string, state: ModuleDataState, value: number | undefined, hint: ReactNode, testId: string) {
@@ -100,13 +102,13 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
     <section aria-labelledby="financial-overview-title" className="space-y-4">
       <div className="flex min-w-0 flex-col justify-between gap-4 xl:flex-row xl:items-end">
         <div className="space-y-1"><h2 id="financial-overview-title" className="flex scroll-mt-24 items-center gap-2 text-lg font-semibold tracking-tight"><ChartNoAxesCombined className="size-5 text-primary" aria-hidden="true" />{t("accounting.insights.title")}</h2><p className={workspaceStyles.sectionDescription}>{t("accounting.insights.description")}</p></div>
-        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <div className="flex min-w-0 flex-wrap items-end gap-3">
           <label className="min-w-0 space-y-1 text-xs font-medium"><span>{t("accounting.insights.currency")}</span><Select
             value={model.selectedId || "__none__"}
             onValueChange={(nextValue) => setCurrencyId(nextValue === "__none__" ? undefined : nextValue)}
           >
             <SelectTrigger
-              className="h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+              className="h-11 w-full min-w-[9.5rem] rounded-md border border-input bg-background px-3 text-sm"
               aria-label={t("accounting.insights.currency")}
             >
               <SelectValue />
@@ -124,10 +126,45 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
               ))}
             </SelectContent>
           </Select></label>
-          <HistoryPeriodSelect value={historyPeriod} onChange={onHistoryPeriodChange} timeZone={model.timeZone} label={t("accounting.insights.period")} enableShortcuts />
+          <HistoryPeriodSelect value={historyPeriod} onChange={onHistoryPeriodChange} timeZone={model.timeZone} label={t("accounting.insights.period")} enableShortcuts showCompare compare={comparePrevious} onCompareChange={setComparePrevious} />
         </div>
       </div>
       <p className="text-xs leading-5 text-muted-foreground" data-testid="insights-period-label">{periodLabel} · {previousLabel}. {model.timeZone} ({t(data.timeZone !== model.timeZone ? "accounting.insights.timezoneFallback" : "accounting.insights.organizationTimezone")}). {t("accounting.insights.historyDatesHint")}</p>
+      {isComparing && model.previousStartMs !== null && model.startMs !== null && (
+        <div
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs leading-5 text-muted-foreground"
+          data-testid="accountant-insights-compare-summary"
+        >
+          <span className="inline-flex items-center rounded-sm bg-card px-1.5 py-0.5 font-medium text-foreground ring-1 ring-border">
+            {t("common.historyPeriod.comparingPrevious", { defaultValue: "Comparing against previous equivalent window" })}
+          </span>
+          <span className="font-medium tabular-nums text-foreground">
+            {date(model.previousStartMs)} – {date(model.startMs - 1)}
+          </span>
+          {model.period.state.status === "ready" && model.period.value && (
+            <>
+              <span className="tabular-nums">
+                {t("accounting.insights.postedInvoices")}:{" "}
+                <strong className="font-medium text-foreground">
+                  {model.period.value.invoices.percent === null
+                    ? t("accounting.insights.noBaseline")
+                    : `${model.period.value.invoices.percent > 0 ? "+" : ""}${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(model.period.value.invoices.percent)}%`}
+                </strong>
+                {model.period.value.invoices.previous !== null && ` (${t("accounting.insights.previous")}: ${money(model.period.value.invoices.previous)})`}
+              </span>
+              <span className="tabular-nums">
+                {t("accounting.insights.postedBills")}:{" "}
+                <strong className="font-medium text-foreground">
+                  {model.period.value.bills.percent === null
+                    ? t("accounting.insights.noBaseline")
+                    : `${model.period.value.bills.percent > 0 ? "+" : ""}${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(model.period.value.bills.percent)}%`}
+                </strong>
+                {model.period.value.bills.previous !== null && ` (${t("accounting.insights.previous")}: ${money(model.period.value.bills.previous)})`}
+              </span>
+            </>
+          )}
+        </div>
+      )}
       <div className={`${workspaceStyles.surface} grid min-w-0 divide-y sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 [&>div]:sm:border-b [&>div]:xl:border-b-0 [&>div:nth-child(even)]:sm:border-l [&>div:nth-child(3)]:xl:border-l`}>
         {metric(t("accounting.insights.openInvoices"), model.balances.state, model.balances.value?.invoices, <p className="text-xs leading-5 text-muted-foreground">{t("accounting.insights.currentBalanceHint")}</p>, "insight-open-invoices")}
         {metric(t("accounting.insights.openBills"), model.balances.state, model.balances.value?.bills, <p className="text-xs leading-5 text-muted-foreground">{t("accounting.insights.currentBalanceHint")}</p>, "insight-open-bills")}

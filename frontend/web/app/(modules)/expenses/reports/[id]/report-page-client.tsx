@@ -6,7 +6,7 @@ import { entityScalarText, formatTimestampLike } from '@lumiere/ui/lib/entity-ro
 import { formatCurrencyAmount, resolveCurrencyCode } from '@lumiere/ui/lib/entity-row-utils';
 import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FinanceReviewWorkspace } from '@lumiere/ui/composed/finance-review-workspace';
 import { ExpenseSourcePreview } from '../../../../../components/finance-source-preview';
@@ -26,6 +26,7 @@ import {
   MissingOrganization,
   RecordAuditTab,
   RecordChatter,
+  RecordNextStepCard,
   RecordPage,
   SmartButtons,
   StatusBar,
@@ -35,6 +36,7 @@ import {
 } from '@lumiere/ui';
 import { Badge } from '@lumiere/ui/components/badge';
 import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { useExpenseReportDecision, type ExpenseReportDecision } from '../../expense-report-decision';
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
@@ -49,7 +51,7 @@ import { expenseVariantTag, mapExpenseRow, mapExpenseSheetRow } from '@/lib/expe
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
 import { useExpensesModuleSubscription } from '@/lib/module-subscription-hooks';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
-import { financeKindsFor } from '../../expense-report-finance';
+import { financeKindsFor, type FinanceKind } from '../../expense-report-finance';
 import { useExpenseReportFinance } from '../../expense-report-finance-dialogs';
 import { expenseReportStatusBar, expensesOfReport, reportMoveIds } from '../../expense-report';
 
@@ -109,12 +111,33 @@ function ExpenseReportPageLoaded({
     [expensesRaw, sheetId],
   );
 
+  const scopedSheets = useMemo(() => {
+    if (operatingCompanyId <= 0n) return sheets;
+    const filtered = sheets.filter((row) => {
+      const cid = row.companyId ?? row.company_id;
+      return cid == null || String(cid) === String(operatingCompanyId);
+    });
+    return filtered.some((row) => String(row.id) === sheetId) ? filtered : sheets;
+  }, [sheets, operatingCompanyId, sheetId]);
+
   const navigation = useRecordNavigation<Row>({
-    rows: sheets as unknown as Row[],
+    rows: scopedSheets as unknown as Row[],
     currentId: sheetId,
     basePath: '/expenses/reports',
     labelOf: (row) => String(row.name || row.id),
   });
+  const pager = useMemo(
+    () =>
+      navigation && navigation.total > 1
+        ? {
+            current: navigation.position,
+            total: navigation.total,
+            onPrev: navigation.previous ? () => router.push(navigation.previous!.href) : undefined,
+            onNext: navigation.next ? () => router.push(navigation.next!.href) : undefined,
+          }
+        : undefined,
+    [navigation, router],
+  );
 
   const requestedTab = searchParams.get('tab');
   const activeTab: TabId = (TAB_IDS as readonly string[]).includes(requestedTab ?? '')
@@ -130,6 +153,96 @@ function ExpenseReportPageLoaded({
     },
     [pathname, router, searchParams],
   );
+
+  const pendingActionRef = useRef<{
+    sheetId: string;
+    fromState: string;
+    action: ExpenseReportDecision | FinanceKind;
+  } | null>(null);
+  const prevStateRef = useRef<{ sheetId: string; state: string }>({ sheetId, state: '' });
+  const currentState = sheet ? expenseVariantTag(sheet.state) : '';
+
+  useEffect(() => {
+    if (prevStateRef.current.sheetId !== sheetId) {
+      pendingActionRef.current = null;
+      prevStateRef.current = { sheetId, state: currentState };
+      return;
+    }
+    const prevState = prevStateRef.current.state;
+    prevStateRef.current = { sheetId, state: currentState };
+    const pending = pendingActionRef.current;
+    if (!sheet || !pending || pending.sheetId !== sheetId || prevState !== pending.fromState || currentState === prevState) {
+      return;
+    }
+    pendingActionRef.current = null;
+    const toastLabel = entityScalarText(sheet.name) ?? `#${sheetId}`;
+    const toastMoves = reportMoveIds(sheet);
+
+    if (pending.action === 'submit' && currentState === 'Submitted') {
+      showWorkflowToast({
+        kind: 'success',
+        title: t('expenses.workflow.submittedToast', { defaultValue: 'Expense report submitted' }),
+        description: toastLabel,
+        action: decision.can('approve')
+          ? {
+              label: t('expenses.workflow.approveReport'),
+              onClick: () => {
+                pendingActionRef.current = { sheetId, fromState: 'Submitted', action: 'approve' };
+                decision.open('approve', sheet);
+              },
+            }
+          : {
+              label: t('expenses.workflow.approvalTimeline'),
+              onClick: () => setActiveTab('approvals'),
+            },
+      });
+    } else if (pending.action === 'approve' && currentState === 'Approved') {
+      showWorkflowToast({
+        kind: 'success',
+        title: t('expenses.workflow.approvedToast', { defaultValue: 'Expense report approved' }),
+        description: toastLabel,
+        action: {
+          label: t('expenses.workflow.postReport'),
+          onClick: () => {
+            pendingActionRef.current = { sheetId, fromState: 'Approved', action: 'postReport' };
+            finance.open('postReport', sheet);
+          },
+        },
+      });
+    } else if (pending.action === 'postReport' && currentState === 'Posted') {
+      const postMove = toastMoves.find((m) => m.key === 'post') ?? toastMoves[0];
+      showWorkflowToast({
+        kind: 'success',
+        title: t('expenses.workflow.postedToast', { defaultValue: 'Expense report posted' }),
+        description: toastLabel,
+        action: postMove
+          ? {
+              label: t('expenses.workflow.viewAccounting', { defaultValue: 'View accounting' }),
+              onClick: () => router.push(accountMoveHref(postMove.id)),
+            }
+          : {
+              label: t('expenses.workflow.reimburseReport'),
+              onClick: () => {
+                pendingActionRef.current = { sheetId, fromState: 'Posted', action: 'reimburseReport' };
+                finance.open('reimburseReport', sheet);
+              },
+            },
+      });
+    } else if (pending.action === 'reimburseReport' && currentState === 'Done') {
+      const reimbMove = toastMoves.find((m) => m.key === 'reimbursement') ?? toastMoves[0];
+      showWorkflowToast({
+        kind: 'success',
+        title: t('expenses.workflow.reimbursedToast', { defaultValue: 'Reimbursement recorded' }),
+        description: toastLabel,
+        action: reimbMove
+          ? {
+              label: t('expenses.workflow.viewAccounting', { defaultValue: 'View accounting' }),
+              onClick: () => router.push(accountMoveHref(reimbMove.id)),
+            }
+          : undefined,
+      });
+    }
+  }, [sheetId, currentState, sheet, decision, finance, router, setActiveTab, t]);
 
   if (!sourcesReady && !isLoading) return <ModuleDataNotice state={sheetsRead.state} />;
 
@@ -198,6 +311,46 @@ function ExpenseReportPageLoaded({
   const lineTable = expensesTableConfig(t);
   const lineColumns = lineTable.view.mode === 'table' ? lineTable.view.columns : [];
 
+  const openDecision = (kind: ExpenseReportDecision) => {
+    pendingActionRef.current = { sheetId, fromState: state, action: kind };
+    decision.open(kind, sheet);
+  };
+  const openFinance = (kind: FinanceKind) => {
+    pendingActionRef.current = { sheetId, fromState: state, action: kind };
+    finance.open(kind, sheet);
+  };
+
+  const railNextStep =
+    state === 'Draft' && decision.can('submit')
+      ? {
+          title: t('expenses.page.nextStep.submitTitle', { defaultValue: 'Submit for approval' }),
+          description: t('expenses.page.nextStep.submitDesc', { defaultValue: 'Send this draft expense report to the approval queue.' }),
+          actionLabel: confirmTitle.submit,
+          onAction: () => openDecision('submit'),
+        }
+      : state === 'Submitted' && decision.can('approve')
+        ? {
+            title: t('expenses.page.nextStep.approveTitle', { defaultValue: 'Approve expense report' }),
+            description: t('expenses.page.nextStep.approveDesc', { defaultValue: 'Review submitted expense lines and approve to unlock posting.' }),
+            actionLabel: confirmTitle.approve,
+            onAction: () => openDecision('approve'),
+          }
+        : primaryFinanceKinds.includes('postReport')
+          ? {
+              title: t('expenses.page.nextStep.postTitle', { defaultValue: 'Post journal entry' }),
+              description: t('expenses.page.nextStep.postDesc', { defaultValue: 'Post this approved expense report to accounting before reimbursement.' }),
+              actionLabel: t('expenses.workflow.postReport'),
+              onAction: () => openFinance('postReport'),
+            }
+          : primaryFinanceKinds.includes('reimburseReport')
+            ? {
+                title: t('expenses.page.nextStep.reimburseTitle', { defaultValue: 'Reimburse employee' }),
+                description: t('expenses.page.nextStep.reimburseDesc', { defaultValue: 'Record the reimbursement payment for this posted expense report.' }),
+                actionLabel: t('expenses.workflow.reimburseReport'),
+                onAction: () => openFinance('reimburseReport'),
+              }
+            : null;
+
   return (
     <CurrencyFormatProvider currencies={currencies} rowCurrencyKey="currencyId">
       <RecordPage
@@ -215,7 +368,7 @@ function ExpenseReportPageLoaded({
           </Badge>
         }
         statusBar={<StatusBar steps={status.steps} current={status.current} terminal={status.terminal} />}
-        navigation={navigation}
+        pager={pager}
         smartButtons={
           <SmartButtons
             testIdPrefix="expense-report"
@@ -241,7 +394,7 @@ function ExpenseReportPageLoaded({
           <>
             <AskAboutRecordButton entityType="hr_expense_sheet" recordId={sheetId} label={label} activeTab={activeTab} />
             {state === 'Submitted' ? (
-              <Button variant="outline" size="sm" disabled={busy || !decision.can("refuse")} data-testid="expense-report-refuse" onClick={() => decision.open('refuse', sheet)}>
+              <Button variant="outline" size="sm" disabled={busy || !decision.can("refuse")} data-testid="expense-report-refuse" onClick={() => openDecision('refuse')}>
                 {confirmTitle.refuse}
               </Button>
             ) : null}
@@ -252,18 +405,18 @@ function ExpenseReportPageLoaded({
                 variant="outline"
                 disabled={busy}
                 data-testid="expense-report-rebill"
-                onClick={() => finance.open(kind, sheet)}
+                onClick={() => openFinance(kind)}
               >
                 {t(`expenses.workflow.${kind}`)}
               </Button>
             ))}
             {state === 'Draft' ? (
-              <Button size="sm" disabled={busy || !decision.can("submit")} data-testid="expense-report-submit" onClick={() => decision.open('submit', sheet)}>
+              <Button size="sm" disabled={busy || !decision.can("submit")} data-testid="expense-report-submit" onClick={() => openDecision('submit')}>
                 {confirmTitle.submit}
               </Button>
             ) : null}
             {state === 'Submitted' ? (
-              <Button size="sm" disabled={busy || !decision.can("approve")} data-testid="expense-report-approve" onClick={() => decision.open('approve', sheet)}>
+              <Button size="sm" disabled={busy || !decision.can("approve")} data-testid="expense-report-approve" onClick={() => openDecision('approve')}>
                 {confirmTitle.approve}
               </Button>
             ) : null}
@@ -274,7 +427,7 @@ function ExpenseReportPageLoaded({
                 variant="default"
                 disabled={busy}
                 data-testid={`expense-report-${kind === 'postReport' ? 'post' : 'reimburse'}`}
-                onClick={() => finance.open(kind, sheet)}
+                onClick={() => openFinance(kind)}
               >
                 {t(`expenses.workflow.${kind}`)}
               </Button>
@@ -283,6 +436,16 @@ function ExpenseReportPageLoaded({
         }
         rail={
           <>
+            {railNextStep ? (
+              <RecordNextStepCard
+                testId="expense-report-rail-next-step"
+                title={railNextStep.title}
+                description={railNextStep.description}
+                actionLabel={railNextStep.actionLabel}
+                onAction={railNextStep.onAction}
+                disabled={busy}
+              />
+            ) : null}
             <section
               className={workspaceStyles.surface}
               aria-label={t('expenses.page.summary', { defaultValue: 'Report summary' })}

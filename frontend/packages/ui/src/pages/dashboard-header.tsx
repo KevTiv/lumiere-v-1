@@ -36,6 +36,7 @@ export interface HeaderOverflowItem {
 interface ActionItem {
   label: string
   onClick: () => void
+  icon?: ReactNode
   variant?: "default" | "outline" | "destructive" | "secondary" | "ghost" | "link"
   testId?: string
 }
@@ -180,23 +181,34 @@ export function DashboardHeader({
             size="sm"
             variant={action.resolvedVariant}
             onClick={action.onClick}
+            title={action.icon ? action.label : undefined}
             data-testid={action.testId}
           >
-            {action.label}
+            {action.icon}
+            {action.icon ? (
+              <span data-slot="header-action-label">{action.label}</span>
+            ) : (
+              action.label
+            )}
           </Button>
         ))}
-        {primaryAction}
-        {primaryActionItems.map((action) => (
-          <Button
-            key={action.label}
-            size="sm"
-            variant="default"
-            onClick={action.onClick}
-            data-testid={action.testId}
-          >
-            {action.label}
-          </Button>
-        ))}
+        {hasPrimaryAction || primaryActionItems.length > 0 ? (
+          <div className="contents" data-slot="header-primary-action">
+            {primaryAction}
+            {primaryActionItems.map((action) => (
+              <Button
+                key={action.label}
+                size="sm"
+                variant="default"
+                onClick={action.onClick}
+                data-testid={action.testId}
+              >
+                {action.icon}
+                {action.label}
+              </Button>
+            ))}
+          </div>
+        ) : null}
         {secondaryAction}
         {hasOverflowMenu ? (
           <DropdownMenu>

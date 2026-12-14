@@ -31,6 +31,7 @@ import {
   RecordAuditTab,
   AccountMoveChanges,
   RecordChatter,
+  RecordNextStepCard,
   RecordPage,
   RecordWorkflowActions,
   SmartButtons,
@@ -72,7 +73,7 @@ import { mergeModuleStates, moduleCollection } from '@lumiere/ui/lib/module-data
 import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
-import { WorkflowError, variantTag, type AnyWorkflowAction, type RowValueMap } from '@lumiere/erp-workflows';
+import { WorkflowError, variantTag, type AnyWorkflowAction, type RowValueMap, type TransitionNotice } from '@lumiere/erp-workflows';
 import { buildAccountLabelMap, buildSourceDocumentLabelMap } from '@lumiere/stdb/read-models';
 import {
   useAccountAccounts,
@@ -219,6 +220,21 @@ function InvoicePageLoaded({
   const updateLine = useUpdateAccountMoveLine(organizationId, operatingCompanyId);
   const deleteLine = useDeleteAccountMoveLine(organizationId);
 
+  const handoffRef = useRef<{
+    label: string;
+    kind: string;
+    isCommercialDocument: boolean;
+    paymentAllowed: boolean;
+    canQueueEmail: boolean;
+    openEmailReview: () => void;
+  }>({
+    label: `#${moveId}`,
+    kind: 'entry',
+    isCommercialDocument: false,
+    paymentAllowed: false,
+    canQueueEmail: false,
+    openEmailReview: () => undefined,
+  });
   const workflowSurface = useWorkflowSurface({ organizationId });
   const resolvePostingAccounts = useCallback(() => {
     const resolved = resolveDefaultCogsInventoryAccountIds(accounts as readonly Row[]);
@@ -236,7 +252,43 @@ function InvoicePageLoaded({
       resolvePostingAccounts,
       missingAccountsMessage: t('accounting.invoices.postMissingCogsAccounts'),
     },
-    { navigate: workflowSurface.navigate, record: workflowSurface.record, notify: workflowSurface.notify },
+    {
+      navigate: workflowSurface.navigate,
+      record: workflowSurface.record,
+      notify: (notice: TransitionNotice) => {
+        if (notice.kind === 'success' && notice.transitionId === 'accounting.invoice.post') {
+          const ctx = handoffRef.current;
+          if (ctx.isCommercialDocument && ctx.paymentAllowed) {
+            showWorkflowToast({
+              kind: 'success',
+              title:
+                ctx.kind === 'bill'
+                  ? t('accounting.invoices.billPostedToast', { defaultValue: 'Vendor bill posted' })
+                  : t('accounting.invoices.invoicePostedToast', { defaultValue: 'Invoice posted' }),
+              description: ctx.label,
+              action: {
+                label: t('accounting.invoices.invoiceActions.registerPayment', { defaultValue: 'Register payment' }),
+                onClick: () => setRegisterOpen(true),
+              },
+            });
+            return;
+          }
+          if ((ctx.kind === 'invoice' || ctx.kind === 'creditNote') && ctx.canQueueEmail) {
+            showWorkflowToast({
+              kind: 'success',
+              title: t('accounting.invoices.invoicePostedToast', { defaultValue: 'Invoice posted' }),
+              description: ctx.label,
+              action: {
+                label: t('accounting.invoices.invoiceActions.reviewEmail', { defaultValue: 'Review email' }),
+                onClick: ctx.openEmailReview,
+              },
+            });
+            return;
+          }
+        }
+        workflowSurface.notify(notice);
+      },
+    },
   );
 
   const [nextStepUnconfirmed, setNextStepUnconfirmed] = useState(false);
@@ -387,6 +439,18 @@ function InvoicePageLoaded({
     basePath: '/accounting/invoices',
     labelOf: (row) => String(row.name || row.id),
   });
+  const pager = useMemo(
+    () =>
+      navigation && navigation.total > 1
+        ? {
+            current: navigation.position,
+            total: navigation.total,
+            onPrev: navigation.previous ? () => router.push(navigation.previous!.href) : undefined,
+            onNext: navigation.next ? () => router.push(navigation.next!.href) : undefined,
+          }
+        : undefined,
+    [navigation, router],
+  );
 
   if (!companyAvailable) return <>{emailDialog}{emailRecoveryButton}<div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground" role="status">Select an active company to open this document. Any original email queue review has been retained.</div></>;
   if (!move) {
@@ -738,6 +802,70 @@ function InvoicePageLoaded({
     },
   };
 
+  handoffRef.current = {
+    label,
+    kind,
+    isCommercialDocument,
+    paymentAllowed,
+    canQueueEmail,
+    openEmailReview,
+  };
+
+  const runPostMove = () => {
+    if (!postAction || postBlockedReason || workflow.isPending) return;
+    setNextStepError(null);
+    void postAction.execute(postAction.prepare?.(record)).catch((error: unknown) => {
+      setNextStepError(error instanceof Error ? error.message : String(error));
+      if (error instanceof WorkflowError && error.needsReadback) setNextStepUnconfirmed(true);
+    });
+  };
+
+  const railNextStep =
+    documentReady && isDraft && postAction && !postBlockedReason
+      ? {
+          title:
+            kind === 'bill'
+              ? t('accounting.workflowGuide.postBill', { defaultValue: 'Post bill' })
+              : kind === 'invoice'
+                ? t('accounting.workflowGuide.postInvoice', { defaultValue: 'Post invoice' })
+                : t('accounting.invoices.invoiceActions.postDraft', { defaultValue: 'Post draft' }),
+          description:
+            kind === 'bill'
+              ? t('accounting.invoices.nextStep.postBillDesc', { defaultValue: 'Finalize this draft vendor bill to post journal items and unlock payment.' })
+              : t('accounting.invoices.nextStep.postInvoiceDesc', { defaultValue: 'Finalize this draft document to post journal items and track payment.' }),
+          actionLabel:
+            kind === 'bill'
+              ? t('accounting.workflowGuide.postBill', { defaultValue: 'Post bill' })
+              : kind === 'invoice'
+                ? t('accounting.workflowGuide.postInvoice', { defaultValue: 'Post invoice' })
+                : postAction.label,
+          onAction: runPostMove,
+          variant: 'default' as const,
+          disabled: workflow.isPending,
+        }
+      : documentReady && isCommercialDocument && canRegisterPayment(move, kind) && paymentAllowed
+        ? {
+            title: t('accounting.invoices.invoiceActions.registerPayment', { defaultValue: 'Register payment' }),
+            description: t('accounting.invoices.nextStep.registerPaymentDesc', {
+              defaultValue: '{{amount}} remains open on this posted document.',
+              amount: money(residual),
+            }),
+            actionLabel: t('accounting.invoices.invoiceActions.registerPayment', { defaultValue: 'Register payment' }),
+            onAction: () => setRegisterOpen(true),
+            variant: 'default' as const,
+            disabled: workflow.isPending,
+          }
+        : documentReady && state === 'Posted' && (kind === 'invoice' || kind === 'creditNote') && (Boolean(emailReview) || canQueueEmail)
+          ? {
+              title: t('accounting.invoices.nextStep.reviewEmailTitle', { defaultValue: 'Review customer email' }),
+              description: t('accounting.invoices.nextStep.reviewEmailDesc', { defaultValue: 'Review and send the posted document email to the customer.' }),
+              actionLabel: t('accounting.invoices.invoiceActions.reviewEmail', { defaultValue: 'Review email' }),
+              onAction: openEmailReview,
+              variant: 'outline' as const,
+              disabled: false,
+            }
+          : null;
+
   return (
     <>
       {emailDialog}
@@ -753,7 +881,7 @@ function InvoicePageLoaded({
         subtitle={partner || undefined}
         badge={<Badge variant={status.badge.variant}>{status.badge.label}</Badge>}
         statusBar={<StatusBar steps={status.steps} current={status.current} terminal={status.terminal} />}
-        navigation={navigation}
+        pager={pager}
         smartButtons={
           <SmartButtons
             testIdPrefix="invoice"
@@ -843,6 +971,17 @@ function InvoicePageLoaded({
         }
         rail={
           <>
+            {railNextStep ? (
+              <RecordNextStepCard
+                testId="invoice-rail-next-step"
+                title={railNextStep.title}
+                description={railNextStep.description}
+                actionLabel={railNextStep.actionLabel}
+                onAction={railNextStep.onAction}
+                variant={railNextStep.variant}
+                disabled={railNextStep.disabled}
+              />
+            ) : null}
             <section
               className={workspaceStyles.surface}
               aria-label={t('accounting.invoices.summary', { defaultValue: 'Document summary' })}
