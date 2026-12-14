@@ -1457,7 +1457,8 @@
     "open": "Ouvrir",
     "status": "Statut",
     "summary": "Résumé",
-    "viewAll": "Tout afficher"
+    "viewAll": "Tout afficher",
+    "related": "Éléments liés"
   },
   "navigation": {
     "overview": "Vue d’ensemble",
