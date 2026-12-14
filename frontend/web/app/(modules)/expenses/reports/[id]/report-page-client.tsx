@@ -2,7 +2,9 @@
 import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
 import { CurrencyFormatProvider } from '@lumiere/ui';
 import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
-import { entityScalarText } from '@lumiere/ui/lib/entity-row-values';
+import { entityScalarText, formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
+import { formatCurrencyAmount, resolveCurrencyCode } from '@lumiere/ui/lib/entity-row-utils';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -179,6 +181,19 @@ function ExpenseReportPageLoaded({
 
   const busy = decision.isPending || finance.isPending;
   const financeKinds = financeKindsFor(sheet.state);
+  const secondaryFinanceKinds = financeKinds.filter((kind) => kind === 'projectRebill');
+  const primaryFinanceKinds = financeKinds.filter((kind) => kind !== 'projectRebill');
+  const statusLabel = status.terminal?.label ?? status.steps.find((step) => step.id === status.current)?.label ?? state;
+  const sheetCurrencyId = sheet.currencyId ?? sheet.currency_id;
+  const sheetCurrencyRow = (currencies as unknown as Row[]).find((row) => String(row.id) === String(sheetCurrencyId));
+  const sheetCurrencyCode = resolveCurrencyCode(sheetCurrencyRow?.code ?? sheetCurrencyId);
+  const rawTotalAmount = sheet.totalAmount ?? sheet.total_amount;
+  const totalAmountLabel =
+    rawTotalAmount != null && rawTotalAmount !== '' && Number.isFinite(Number(rawTotalAmount))
+      ? formatCurrencyAmount(Number(rawTotalAmount), sheetCurrencyCode)
+      : '—';
+  const formatSheetDate = (value: unknown) =>
+    formatTimestampLike(value)?.toLocaleDateString(undefined, { dateStyle: 'medium' }) ?? '—';
 
   const lineTable = expensesTableConfig(t);
   const lineColumns = lineTable.view.mode === 'table' ? lineTable.view.columns : [];
@@ -225,33 +240,133 @@ function ExpenseReportPageLoaded({
         actions={
           <>
             <AskAboutRecordButton entityType="hr_expense_sheet" recordId={sheetId} label={label} activeTab={activeTab} />
+            {state === 'Submitted' ? (
+              <Button variant="outline" size="sm" disabled={busy || !decision.can("refuse")} data-testid="expense-report-refuse" onClick={() => decision.open('refuse', sheet)}>
+                {confirmTitle.refuse}
+              </Button>
+            ) : null}
+            {secondaryFinanceKinds.map((kind) => (
+              <Button
+                key={kind}
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                data-testid="expense-report-rebill"
+                onClick={() => finance.open(kind, sheet)}
+              >
+                {t(`expenses.workflow.${kind}`)}
+              </Button>
+            ))}
             {state === 'Draft' ? (
               <Button size="sm" disabled={busy || !decision.can("submit")} data-testid="expense-report-submit" onClick={() => decision.open('submit', sheet)}>
                 {confirmTitle.submit}
               </Button>
             ) : null}
             {state === 'Submitted' ? (
-              <>
-                <Button size="sm" disabled={busy || !decision.can("approve")} data-testid="expense-report-approve" onClick={() => decision.open('approve', sheet)}>
-                  {confirmTitle.approve}
-                </Button>
-                <Button variant="outline" size="sm" disabled={busy || !decision.can("refuse")} data-testid="expense-report-refuse" onClick={() => decision.open('refuse', sheet)}>
-                  {confirmTitle.refuse}
-                </Button>
-              </>
+              <Button size="sm" disabled={busy || !decision.can("approve")} data-testid="expense-report-approve" onClick={() => decision.open('approve', sheet)}>
+                {confirmTitle.approve}
+              </Button>
             ) : null}
-            {financeKinds.map((kind) => (
+            {primaryFinanceKinds.map((kind) => (
               <Button
                 key={kind}
                 size="sm"
-                variant={kind === 'projectRebill' ? 'outline' : 'default'}
+                variant="default"
                 disabled={busy}
-                data-testid={`expense-report-${kind === 'postReport' ? 'post' : kind === 'reimburseReport' ? 'reimburse' : 'rebill'}`}
+                data-testid={`expense-report-${kind === 'postReport' ? 'post' : 'reimburse'}`}
                 onClick={() => finance.open(kind, sheet)}
               >
                 {t(`expenses.workflow.${kind}`)}
               </Button>
             ))}
+          </>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('expenses.page.summary', { defaultValue: 'Report summary' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('expenses.page.summary', { defaultValue: 'Report summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('expenses.expenseReports.columns.employeeId')}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">
+                    {String(sheet.employeeName ?? '').trim() || '—'}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('expenses.expenseReports.columns.state')}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{statusLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('expenses.expenseReports.columns.totalAmount')}</dt>
+                  <dd className="min-w-0 truncate text-right font-semibold tabular-nums text-foreground">{totalAmountLabel}</dd>
+                </div>
+                {sheetCurrencyCode ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('common.currency', { defaultValue: 'Currency' })}</dt>
+                    <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{sheetCurrencyCode}</dd>
+                  </div>
+                ) : null}
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('expenses.expenseReports.columns.accountingDate')}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {formatSheetDate(sheet.accountingDate ?? sheet.accounting_date)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('expenses.expenseReports.columns.createdAt')}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {formatSheetDate(sheet.createdAt ?? sheet.created_at)}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('expenses')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('expenses.expenses.title', { defaultValue: 'Expenses' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{expenses.length}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('approvals')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('expenses.workflow.approvalTimeline')}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">
+                    {timeline.isLoading ? '…' : timeline.rows.length}
+                  </span>
+                </button>
+                {moves.map((move) => (
+                  <Link
+                    key={move.key}
+                    href={accountMoveHref(move.id)}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{MOVE_LABEL[move.key]}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-primary">#{move.id}</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
           </>
         }
         activeTab={activeTab}

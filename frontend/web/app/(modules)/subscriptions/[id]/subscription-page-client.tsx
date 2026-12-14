@@ -49,7 +49,9 @@ import {
   type Subscription,
 } from '@lumiere/query-hooks/hooks/subscriptions';
 import { CurrencyFormatProvider } from '@lumiere/ui';
-import { entityScalarText } from '@lumiere/ui/lib/entity-row-values';
+import { entityScalarText, formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
+import { formatCurrencyAmount, resolveCurrencyCode } from '@lumiere/ui/lib/entity-row-utils';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
 import { useSubscriptionsModuleSubscription } from '@/lib/module-subscription-hooks';
@@ -253,6 +255,20 @@ function SubscriptionPageLoaded({
     ] }],
   };
   const id = BigInt(subscriptionId);
+  const subCurrencyId = subscription.currencyId ?? subscription.currency_id;
+  const subCurrencyRow = (currencies as unknown as Row[]).find((row) => String(row.id) === String(subCurrencyId));
+  const subCurrencyCode = resolveCurrencyCode(subCurrencyRow?.code ?? subCurrencyId);
+  const rawMrr = subscription.recurringMonthly ?? subscription.recurring_monthly;
+  const mrrLabel =
+    rawMrr != null && rawMrr !== '' && Number.isFinite(Number(rawMrr))
+      ? formatCurrencyAmount(Number(rawMrr), subCurrencyCode)
+      : '—';
+  const formatSubDate = (value: unknown) =>
+    formatTimestampLike(value)?.toLocaleDateString(undefined, { dateStyle: 'medium' }) ?? '—';
+  const healthLabel = entityScalarText(subscription.health);
+  const subPartnerId = subscription.partnerId ?? subscription.partner_id;
+  const partnerSummary = entityScalarText(subscription.partnerName ?? subscription.partner_name)
+    ?? (subPartnerId != null ? `#${String(subPartnerId)}` : '—');
 
   return (
     <CurrencyFormatProvider currencies={currencies} rowCurrencyKey="currencyId">
@@ -291,9 +307,7 @@ function SubscriptionPageLoaded({
       }
       actions={
         <>
-          <AskAboutRecordButton entityType="subscription" recordId={subscriptionId} label={label} activeTab={activeTab} />
           {subscriptionActions.dialogs}
-          {subscriptionActions.hasPendingRenewal(BigInt(subscriptionId)) && <Button variant="outline" disabled={busy} data-testid="subscription-review-renewal" onClick={() => runAction('renew')}>{t('subscriptions.lifecycle.checkRenewal')}</Button>}
           <FormModal key={`${orgId}:${operatingCompanyId}:${subscriptionId}:${requestKey}`} open={requestOpen} onOpenChange={setRequestOpen} config={paymentRequestForm} draft={false}
             isPending={createPaymentIntent.isPending} submissionDisabled={!billingReady || !canRequestPayment || unpaidInvoices.length === 0}
             showSubmitSuccessToast={false}
@@ -307,17 +321,8 @@ function SubscriptionPageLoaded({
               await createPaymentIntent.mutateAsync({ subscriptionId: BigInt(subscriptionId), params });
               showWorkflowToast({ kind: 'success', title: t('subscriptions.workflow.requestCreated'), description: t('subscriptions.workflow.requestExplanation') });
             }} />
-          {primaryActions.map((action) => (
-            <Button
-              key={action.id}
-              size="sm"
-              disabled={busy}
-              data-testid={`subscription-action-${action.id}`}
-              onClick={() => runAction(action.id)}
-            >
-              {actionLabels[action.id]}
-            </Button>
-          ))}
+          <AskAboutRecordButton entityType="subscription" recordId={subscriptionId} label={label} activeTab={activeTab} />
+          {subscriptionActions.hasPendingRenewal(BigInt(subscriptionId)) && <Button variant="outline" size="sm" disabled={busy} data-testid="subscription-review-renewal" onClick={() => runAction('renew')}>{t('subscriptions.lifecycle.checkRenewal')}</Button>}
           {state === 'active' && canRequestPayment && billingReady && unpaidInvoices.length > 0 ? (
             <Button
               variant="outline"
@@ -329,6 +334,17 @@ function SubscriptionPageLoaded({
               {t('subscriptions.workflow.requestPayment')}
             </Button>
           ) : null}
+          {primaryActions.map((action) => (
+            <Button
+              key={action.id}
+              size="sm"
+              disabled={busy}
+              data-testid={`subscription-action-${action.id}`}
+              onClick={() => runAction(action.id)}
+            >
+              {actionLabels[action.id]}
+            </Button>
+          ))}
           {moreActions.length > 0 ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -353,6 +369,102 @@ function SubscriptionPageLoaded({
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}
+        </>
+      }
+      rail={
+        <>
+          <section
+            className={workspaceStyles.surface}
+            aria-label={t('subscriptions.page.summary', { defaultValue: 'Subscription summary' })}
+          >
+            <div className="border-b border-divider px-4 py-3">
+              <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                {t('subscriptions.page.summary', { defaultValue: 'Subscription summary' })}
+              </h2>
+            </div>
+            <dl className="divide-y divide-divider px-4 text-[13px]">
+              <div className="flex items-baseline justify-between gap-3 py-2.5">
+                <dt className="shrink-0 text-muted-foreground">{t('subscriptions.subscriptions.columns.customer', { defaultValue: 'Customer' })}</dt>
+                <dd className="min-w-0 truncate text-right font-medium text-foreground">{partnerSummary}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 py-2.5">
+                <dt className="shrink-0 text-muted-foreground">{t('subscriptions.subscriptions.columns.state')}</dt>
+                <dd className="min-w-0 truncate text-right font-medium text-foreground">{stateBadge.label}</dd>
+              </div>
+              {healthLabel ? (
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('subscriptions.subscriptions.columns.health')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{healthLabel}</dd>
+                </div>
+              ) : null}
+              <div className="flex items-baseline justify-between gap-3 py-2.5">
+                <dt className="shrink-0 text-muted-foreground">{t('subscriptions.subscriptions.columns.recurringMonthly')}</dt>
+                <dd className="min-w-0 truncate text-right font-semibold tabular-nums text-foreground">{mrrLabel}</dd>
+              </div>
+              {subCurrencyCode ? (
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('common.currency', { defaultValue: 'Currency' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{subCurrencyCode}</dd>
+                </div>
+              ) : null}
+              <div className="flex items-baseline justify-between gap-3 py-2.5">
+                <dt className="shrink-0 text-muted-foreground">{t('subscriptions.subscriptions.columns.dateStart')}</dt>
+                <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                  {formatSubDate(subscription.dateStart ?? subscription.date_start)}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 py-2.5">
+                <dt className="shrink-0 text-muted-foreground">{t('subscriptions.subscriptions.columns.recurringNextDate')}</dt>
+                <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                  {formatSubDate(subscription.recurringNextDate ?? subscription.recurring_next_date)}
+                </dd>
+              </div>
+              {billingReady ? (
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('subscriptions.page.unpaidInvoices', { defaultValue: 'Unpaid invoices' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{unpaidInvoices.length}</dd>
+                </div>
+              ) : null}
+            </dl>
+          </section>
+          <section
+            className={workspaceStyles.surface}
+            aria-label={t('common.related', { defaultValue: 'Related' })}
+          >
+            <div className="border-b border-divider px-4 py-3">
+              <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                {t('common.related', { defaultValue: 'Related' })}
+              </h2>
+            </div>
+            <div className="divide-y divide-divider text-[13px]">
+              <button
+                type="button"
+                onClick={() => setActiveTab('lines')}
+                className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+              >
+                <span className="truncate text-muted-foreground">{t('subscriptions.lines.title', { defaultValue: 'Lines' })}</span>
+                <span className="shrink-0 font-medium tabular-nums text-foreground">{ownLines.length}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('amendments')}
+                className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+              >
+                <span className="truncate text-muted-foreground">{t('subscriptions.amendments.title', { defaultValue: 'Amendments' })}</span>
+                <span className="shrink-0 font-medium tabular-nums text-foreground">{ownAmendments.length}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('billing')}
+                className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+              >
+                <span className="truncate text-muted-foreground">{t('subscriptions.page.billing', { defaultValue: 'Invoices & payments' })}</span>
+                <span className="shrink-0 font-medium tabular-nums text-foreground">
+                  {billingReady ? invoices.length : '—'}
+                </span>
+              </button>
+            </div>
+          </section>
         </>
       }
       activeTab={activeTab}

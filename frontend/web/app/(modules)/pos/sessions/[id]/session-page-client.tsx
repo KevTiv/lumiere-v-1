@@ -28,6 +28,8 @@ import {
 } from '@lumiere/ui';
 import { Badge } from '@lumiere/ui/components/badge';
 import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import {
   useClosePosSession,
@@ -146,7 +148,7 @@ function PosSessionPageLoaded({
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button variant="outline" render={<Link href={buildModuleTabHref('pos', 'admin')} />} nativeButton={false}>
+          <Button variant="outline" size="sm" render={<Link href={buildModuleTabHref('pos', 'admin')} />} nativeButton={false}>
             {t('pos.session.backToSessions', { defaultValue: 'Back to sessions' })}
           </Button>
         </EmptyContent>
@@ -157,8 +159,25 @@ function PosSessionPageLoaded({
   const id = BigInt(sessionId);
   const label = String(session.name || '').trim() || `#${sessionId}`;
   const status = posSessionStatusBar(session, t);
+  const statusLabel = status.steps.find((step) => step.id === status.current)?.label ?? '—';
   const open = isPosSessionOpen(session);
   const difference = cashDifference(session);
+  const orderCountRaw = session.orderCount ?? session.order_count;
+  const orderCount =
+    orderCountRaw != null && orderCountRaw !== '' && Number.isFinite(Number(orderCountRaw))
+      ? Number(orderCountRaw)
+      : sessionOrders.length;
+  const startLabel = formatTimestampLike(session.startAt ?? session.start_at)?.toLocaleString() ?? '—';
+  const stopLabel = formatTimestampLike(session.stopAt ?? session.stop_at)?.toLocaleString() ?? null;
+  const formatAmount = (value: unknown): string | null => {
+    if (value == null || value === '') return null;
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return null;
+    return numeric.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+  const cashStartLabel = formatAmount(session.cashRegisterBalanceStart ?? session.cash_register_balance_start) ?? '—';
+  const cashEndLabel = formatAmount(session.cashRegisterBalanceEndReal ?? session.cash_register_balance_end_real);
+  const differenceLabel = difference != null ? formatAmount(difference) : null;
 
   const closeForm: FormConfig = {
     id: 'pos-close-session-page',
@@ -244,6 +263,113 @@ function PosSessionPageLoaded({
               {t('pos.session.openNew', { defaultValue: 'Open a new session' })}
             </Button>
           ) : undefined
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.summary', { defaultValue: 'Summary' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.summary', { defaultValue: 'Summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('pos.admin.sessions.columns.state', { defaultValue: 'Status' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{statusLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('pos.admin.sessions.columns.configId', { defaultValue: 'Point of sale' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{configName || '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('pos.admin.sessions.columns.orderCount', { defaultValue: 'Orders' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{orderCount.toLocaleString()}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('pos.session.startAt', { defaultValue: 'Opened' })}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{startLabel}</dd>
+                </div>
+                {stopLabel ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('pos.session.stopAt', { defaultValue: 'Closed' })}</dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{stopLabel}</dd>
+                  </div>
+                ) : null}
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('pos.session.cashStart', { defaultValue: 'Opening cash' })}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{cashStartLabel}</dd>
+                </div>
+                {cashEndLabel ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('pos.session.cashEnd', { defaultValue: 'Counted cash' })}</dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{cashEndLabel}</dd>
+                  </div>
+                ) : null}
+                {differenceLabel != null ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('pos.session.cashDifference', { defaultValue: 'Difference' })}</dt>
+                    <dd
+                      className={
+                        difference != null && difference < 0
+                          ? 'min-w-0 truncate text-right font-semibold tabular-nums text-destructive'
+                          : difference != null && difference > 0
+                            ? 'min-w-0 truncate text-right font-semibold tabular-nums text-success'
+                            : 'min-w-0 truncate text-right font-medium tabular-nums text-foreground'
+                      }
+                    >
+                      {differenceLabel}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('orders')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('pos.session.orders', { defaultValue: 'Orders' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{orderCount.toLocaleString()}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('discussion')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('pos.session.discussion', { defaultValue: 'Discussion' })}</span>
+                  <span className="shrink-0 font-medium text-primary">→</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('audit')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('common.audit', { defaultValue: 'Audit' })}</span>
+                  <span className="shrink-0 font-medium text-primary">→</span>
+                </button>
+                <Link
+                  href={buildModuleTabHref('pos', 'admin')}
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('pos.session.backToSessions', { defaultValue: 'All sessions' })}</span>
+                  <span className="shrink-0 font-medium text-primary">→</span>
+                </Link>
+              </div>
+            </section>
+          </>
         }
         activeTab={activeTab}
         onTabChange={setActiveTab}

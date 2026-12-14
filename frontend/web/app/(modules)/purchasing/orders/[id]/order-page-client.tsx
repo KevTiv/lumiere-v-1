@@ -27,7 +27,10 @@ import {
   purchaseOrderDetailConfig,
   purchaseOrderLinesTableConfig,
   purchaseOrderStatusBadges,
+  useCurrencyFormat,
 } from '@lumiere/ui';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
+import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -162,6 +165,7 @@ function PurchaseOrderPageLoaded({
 }: PurchaseOrderPageClientProps & { organizationId: number }) {
   usePurchasingModuleSubscription();
   const { t } = useTranslation();
+  const currencyFormat = useCurrencyFormat();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -327,6 +331,17 @@ function PurchaseOrderPageLoaded({
   const status = purchaseOrderStatusBar(order, t);
   const stateTag = variantTag(order.state);
   const badges = purchaseOrderStatusBadges(t);
+  const statusLabel = (badges.badgeLabels as Record<string, string>)[stateTag] ?? stateTag;
+  const formatPoDate = (value: unknown) =>
+    formatTimestampLike(value)?.toLocaleDateString(undefined, { dateStyle: 'medium' }) ?? '—';
+  const formatPoMoney = (value: unknown) => {
+    const amount = Number(value);
+    return value != null && value !== '' && Number.isFinite(amount)
+      ? currencyFormat.money(amount, order.currencyId ?? order.currency_id)
+      : '—';
+  };
+  const invoiceStatusTag = variantTag(order.invoiceStatus ?? order.invoice_status);
+  const receiptStatusTag = variantTag(order.receiptStatus ?? order.receipt_status) || String(order.receiptStatus ?? order.receipt_status ?? '').trim();
 
   const receipts = purchaseHandoffSectionData(pickingsQuery, (rows) => purchaseDiscrepancyReceipts(order, scope, rows));
   const bills = purchaseHandoffSectionData(movesQuery, (rows) => purchaseDiscrepancyBills(order, scope, rows));
@@ -546,15 +561,18 @@ function PurchaseOrderPageLoaded({
           />
         }
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             <AskAboutRecordButton entityType="purchase_order" recordId={orderId} label={label} activeTab={activeTab} />
-            <RecordWorkflowActions
-              actions={headerActions}
-              record={record}
-              onRun={(action, row) => void runWorkflowAction(action, row)}
-              primaryActionIds={PRIMARY_ACTION_IDS}
-              pendingActionIds={workflow.isPending ? new Set(headerActions.map((action) => action.id)) : undefined}
-            />
+            {editable ? (
+              <Button
+                size="sm"
+                variant="outline"
+                data-testid="purchase-order-edit-header"
+                onClick={() => setFormDialog({ kind: 'header' })}
+              >
+                {t('purchasing.actions.editHeader', { defaultValue: 'Edit header' })}
+              </Button>
+            ) : null}
             {receivable.length > 0 ? (
               <Button
                 size="sm"
@@ -566,16 +584,13 @@ function PurchaseOrderPageLoaded({
                 {t('purchasing.actions.receiveGoodsForm')}
               </Button>
             ) : null}
-            {editable ? (
-              <Button
-                size="sm"
-                variant="outline"
-                data-testid="purchase-order-edit-header"
-                onClick={() => setFormDialog({ kind: 'header' })}
-              >
-                {t('purchasing.actions.editHeader', { defaultValue: 'Edit header' })}
-              </Button>
-            ) : null}
+            <RecordWorkflowActions
+              actions={headerActions}
+              record={record}
+              onRun={(action, row) => void runWorkflowAction(action, row)}
+              primaryActionIds={PRIMARY_ACTION_IDS}
+              pendingActionIds={workflow.isPending ? new Set(headerActions.map((action) => action.id)) : undefined}
+            />
             {moreActions.length > 0 ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -599,7 +614,107 @@ function PurchaseOrderPageLoaded({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
-          </div>
+          </>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('purchasing.order.summary', { defaultValue: 'Order summary' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('purchasing.order.summary', { defaultValue: 'Order summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('purchasing.purchaseOrders.columns.partnerId')}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">
+                    {vendor || (partnerId != null ? `Vendor ${String(partnerId)}` : '—')}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('common.status', { defaultValue: 'Status' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{statusLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('purchasing.purchaseOrders.columns.dateOrder')}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {formatPoDate(order.dateOrder ?? order.date_order)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('purchasing.purchaseOrders.columns.datePlanned')}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {formatPoDate(order.datePlanned ?? order.date_planned)}
+                  </dd>
+                </div>
+                {receiptStatusTag ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('purchasing.purchaseOrders.columns.receiptStatus')}</dt>
+                    <dd className="min-w-0 truncate text-right text-foreground">{receiptStatusTag}</dd>
+                  </div>
+                ) : null}
+                {invoiceStatusTag ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('purchasing.purchaseOrders.columns.invoiceStatus')}</dt>
+                    <dd className="min-w-0 truncate text-right text-foreground">{invoiceStatusTag}</dd>
+                  </div>
+                ) : null}
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('purchasing.purchaseOrders.columns.amountUntaxed')}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">
+                    {formatPoMoney(order.amountUntaxed ?? order.amount_untaxed)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('purchasing.purchaseOrders.columns.amountTotal')}</dt>
+                  <dd className="min-w-0 truncate text-right font-semibold tabular-nums text-foreground">
+                    {formatPoMoney(order.amountTotal ?? order.amount_total)}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('lines')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('purchasing.orderLines.title')}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">
+                    {linesState.status === 'ready' && linesQuery.data ? lines.length : relatedCount({ state: linesState })}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('handoffs')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('purchasing.order.receipts', { defaultValue: 'Receipts' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{relatedCount(receipts)}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('handoffs')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('purchasing.order.bills', { defaultValue: 'Vendor bills' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{relatedCount(bills)}</span>
+                </button>
+              </div>
+            </section>
+          </>
         }
         activeTab={activeTab}
         onTabChange={setActiveTab}

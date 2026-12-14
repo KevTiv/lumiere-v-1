@@ -50,6 +50,8 @@ import { Skeleton } from '@lumiere/ui/components/skeleton';
 import { buttonVariants } from '@lumiere/ui/components/button';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { moduleQueryState } from '@lumiere/ui/lib/module-data-state';
+import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import {
   isSaleOrderConfirmed,
   isSaleOrderLocked,
@@ -686,6 +688,9 @@ function SaleOrderPageLoaded({
     { label: t('sales.workspace.tax', { defaultValue: 'Tax' }), value: money(order.amountTax ?? order.amount_tax) },
     { label: t('sales.workspace.total', { defaultValue: 'Total' }), value: money(order.amountTotal ?? order.amount_total) },
   ];
+  const formatOrderDate = (value: unknown) =>
+    formatTimestampLike(value)?.toLocaleDateString(locale, { dateStyle: 'medium' }) ?? '—';
+  const statusLabel = status.terminal?.label ?? status.steps.find((s) => s.id === status.current)?.label ?? state;
 
   return (
     <>
@@ -777,6 +782,122 @@ function SaleOrderPageLoaded({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
+          </>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('sales.order.summary', { defaultValue: 'Order summary' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('sales.order.summary', { defaultValue: 'Order summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('sales.salesOrders.columns.partnerName', { defaultValue: 'Customer' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{customer || '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('common.status', { defaultValue: 'Status' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{statusLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('sales.salesOrders.columns.dateOrder', { defaultValue: 'Order date' })}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {formatOrderDate(order.dateOrder ?? order.date_order)}
+                  </dd>
+                </div>
+                {(order.validityDate ?? order.validity_date ?? order.commitmentDate ?? order.commitment_date) != null ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">
+                      {(order.commitmentDate ?? order.commitment_date) != null
+                        ? t('sales.salesOrders.columns.commitmentDate', { defaultValue: 'Delivery date' })
+                        : t('sales.salesOrders.columns.validityDate', { defaultValue: 'Valid until' })}
+                    </dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                      {formatOrderDate(order.commitmentDate ?? order.commitment_date ?? order.validityDate ?? order.validity_date)}
+                    </dd>
+                  </div>
+                ) : null}
+                {code ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('common.currency', { defaultValue: 'Currency' })}</dt>
+                    <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{code}</dd>
+                  </div>
+                ) : null}
+                {totals.map((item, idx) => (
+                  <div key={item.label} className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{item.label}</dt>
+                    <dd
+                      className={`min-w-0 truncate text-right tabular-nums text-foreground ${
+                        idx === totals.length - 1 ? 'font-semibold' : 'font-medium'
+                      }`}
+                    >
+                      {item.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('lines')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('sales.orderLines.title')}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{lines.length}</span>
+                </button>
+                {optionRows.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('options')}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('sales.order.optionalProducts', { defaultValue: 'Optional products' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-foreground">{optionRows.length}</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('handoffs')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('sales.order.deliveries', { defaultValue: 'Deliveries' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{handoffs.pickings.length}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('handoffs')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('sales.order.invoices', { defaultValue: 'Invoices' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{handoffs.invoices.length}</span>
+                </button>
+                {(handoffs.returns?.length ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('handoffs')}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('sales.returnOrders.title', { defaultValue: 'Returns' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-foreground">{handoffs.returns?.length ?? 0}</span>
+                  </button>
+                ) : null}
+              </div>
+            </section>
           </>
         }
         activeTab={activeTab}
