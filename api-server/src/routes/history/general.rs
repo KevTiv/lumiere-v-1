@@ -475,8 +475,11 @@ fn history_field_allowed(field: &str) -> bool {
             | "refresh_token"
             | "api_key"
             | "private_key"
+            | "storage_key"
+            | "integration_keys"
             | "credentials"
-    ) && !field.ends_with("_secret")
+    ) && !field.ends_with("_api_key")
+        && !field.ends_with("_secret")
         && !field.ends_with("_token")
         && !field.ends_with("_password")
 }

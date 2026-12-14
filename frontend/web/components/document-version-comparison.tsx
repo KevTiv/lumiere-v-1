@@ -5,13 +5,20 @@ import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
 import {
   Dialog,
-  DialogBody,
-  DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogSkeleton,
   DialogTitle,
 } from "@lumiere/ui/components/dialog"
+import {
+  ErpModalBody,
+  ErpModalContent,
+  ErpModalHeader,
+} from "@lumiere/ui/components/erp-modal"
+import {
+  HistoryFieldDiff,
+  type HistoryDiffValue,
+} from "@lumiere/ui/entity-views/history-field-diff"
+import { cellLabel } from "@lumiere/ui/documents/spreadsheet-grid-model"
 import { FileIdentity } from "@lumiere/ui/components/file-identity"
 import {
   Select,
@@ -22,7 +29,9 @@ import {
 } from "@lumiere/ui/components/select"
 import { apiFetch } from "../lib/api-fetch"
 import {
+  changedCells,
   changedLines,
+  changedPassages,
   readDocumentVersionComparison,
   type ComparisonSide,
   type LineChange,
@@ -62,8 +71,8 @@ export function DocumentVersionComparison({
   )
   return (
     <Dialog open={documentId !== null} onOpenChange={onOpenChange}>
-      <DialogContent size="document" layout="bounded" finalFocus={access.finalFocus}>
-        <DialogHeader>
+      <ErpModalContent size="document" finalFocus={access.finalFocus}>
+        <ErpModalHeader>
           <DialogTitle>
             {t("documents.compare.title", { defaultValue: "Compare versions" })}
           </DialogTitle>
@@ -72,8 +81,8 @@ export function DocumentVersionComparison({
               defaultValue: "Choose two saved versions to see what changed.",
             })}
           </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
+        </ErpModalHeader>
+        <ErpModalBody>
           {!documentId ? null : !access.currentScope ? (
             <p role="alert">
               {t("documents.compare.scopeChanged", {
@@ -97,8 +106,8 @@ export function DocumentVersionComparison({
               initial={{ beforeVersionId, afterVersionId }}
             />
           )}
-        </DialogBody>
-      </DialogContent>
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }
@@ -252,7 +261,11 @@ function VersionDetails({
           ))}
         </SelectContent>
       </Select>
-      <FileIdentity fileName={source.fileName} mimetype={source.mimeType} size={source.size} />
+      <FileIdentity
+        fileName={source.fileName}
+        mimetype={source.mimeType}
+        size={source.size}
+      />
       {source.createdAt && (
         <time dateTime={source.createdAt} className="block text-xs text-muted-foreground">
           {new Date(source.createdAt).toLocaleString(i18n?.resolvedLanguage, {
@@ -295,6 +308,17 @@ function ComparisonContent({ comparison }: { comparison: VersionComparison }) {
         : null,
     [before, after, identical],
   )
+  const sameFormat = before.preview.kind === after.preview.kind
+  const passagePair =
+    sameFormat && (before.preview.kind === "docx" || before.preview.kind === "pdf")
+  const passages = useMemo(
+    () => (!identical && passagePair ? changedPassages(before, after) : null),
+    [before, after, identical, passagePair],
+  )
+  const cells = useMemo(
+    () => (!identical ? changedCells(before, after) : null),
+    [before, after, identical],
+  )
   const textPair = before.preview.kind === "text" && after.preview.kind === "text"
   const hasCsv = [before, after].some(
     (side) => documentPreviewKind(side.source.mimeType) === "csv",
@@ -303,10 +327,22 @@ function ComparisonContent({ comparison }: { comparison: VersionComparison }) {
     <section className="space-y-3 border-t pt-3">
       <p role="status" className="font-medium">
         {identical
-          ? t("documents.compare.identical", { defaultValue: "File contents are identical." })
+          ? t("documents.compare.identical", {
+              defaultValue: "File contents are identical.",
+            })
           : t("documents.compare.changed", { defaultValue: "File contents changed." })}
       </p>
-      {!identical && textPair && !changes && (
+      {cells && <CellChanges result={cells} />}
+      {!identical && sameFormat && before.preview.kind === "xlsx" && !cells && (
+        <p>
+          {t("documents.compare.sheetsUnavailable", {
+            defaultValue:
+              "The worksheets could not be matched by name. Check both previews.",
+          })}
+        </p>
+      )}
+      {!identical && passagePair && <PassageChanges passages={passages} />}
+      {!identical && textPair && !changes && !cells && (
         <p className="text-muted-foreground">
           {t("documents.compare.large", {
             defaultValue:
@@ -314,7 +350,7 @@ function ComparisonContent({ comparison }: { comparison: VersionComparison }) {
           })}
         </p>
       )}
-      {changes && changes.length === 0 && (
+      {changes && changes.length === 0 && !cells && (
         <p>
           {t("documents.compare.sameText", {
             defaultValue:
@@ -324,7 +360,7 @@ function ComparisonContent({ comparison }: { comparison: VersionComparison }) {
       )}
       {changes && changes.length > 0 && (
         <>
-          {hasCsv && (
+          {hasCsv && !cells && (
             <p className="text-xs text-muted-foreground">
               {t("documents.compare.csv", {
                 defaultValue:
@@ -332,7 +368,18 @@ function ComparisonContent({ comparison }: { comparison: VersionComparison }) {
               })}
             </p>
           )}
-          <TextChanges changes={changes} />
+          {cells ? (
+            <details>
+              <summary className="w-fit cursor-pointer underline underline-offset-2">
+                {t("documents.compare.sourceLines", {
+                  defaultValue: "Show changed CSV lines",
+                })}
+              </summary>
+              <TextChanges changes={changes} />
+            </details>
+          ) : (
+            <TextChanges changes={changes} />
+          )}
         </>
       )}
       {textPair && (identical || changes) ? (
@@ -349,6 +396,133 @@ function ComparisonContent({ comparison }: { comparison: VersionComparison }) {
   )
 }
 
+function diffValue(value: string | undefined): HistoryDiffValue {
+  return value === undefined ? { kind: "absent" } : { kind: "value", value }
+}
+
+function PassageChanges({ passages }: { passages: ReturnType<typeof changedPassages> }) {
+  const { t } = useTranslation()
+  if (!passages) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {t("documents.compare.textUnavailable", {
+          defaultValue:
+            "Text comparison is unavailable for scans, incomplete previews or long documents. Check both versions below.",
+        })}
+      </p>
+    )
+  }
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">
+        {t("documents.compare.textScope", {
+          defaultValue:
+            "Only extracted text is compared. Check the originals for images, formatting and page layout.",
+        })}
+      </p>
+      {passages.length === 0 && (
+        <p>
+          {t("documents.compare.sameExtract", {
+            defaultValue: "No changes found in the extracted text.",
+          })}
+        </p>
+      )}
+      <HistoryFieldDiff
+        beforeLabel={t("documents.compare.before", { defaultValue: "Earlier version" })}
+        afterLabel={t("documents.compare.after", { defaultValue: "Later version" })}
+        fields={passages.map(({ earlierLine, laterLine, before, after }) => ({
+          id: JSON.stringify([earlierLine, laterLine]),
+          label:
+            earlierLine && laterLine && earlierLine !== laterLine
+              ? t("documents.compare.shiftedLine", {
+                  defaultValue: "Line {{from}} → {{to}}",
+                  from: earlierLine,
+                  to: laterLine,
+                })
+              : t("documents.compare.line", {
+                  defaultValue: "Line {{line}}",
+                  line: earlierLine ?? laterLine,
+                }),
+          before: diffValue(before),
+          after: diffValue(after),
+        }))}
+      />
+    </div>
+  )
+}
+
+function CellChanges({ result }: { result: NonNullable<ReturnType<typeof changedCells>> }) {
+  const { t } = useTranslation()
+  const { changes, count, addedSheets, removedSheets, skippedSheets } = result
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">
+        {t("documents.compare.cellScope", {
+          defaultValue:
+            "Saved values are compared by cell position. Moving rows or columns can also change the results.",
+        })}
+      </p>
+      {addedSheets.map((sheet) => (
+        <p key={sheet} className="break-words">
+          {t("documents.compare.sheetAdded", {
+            defaultValue: "Added worksheet · {{sheet}}",
+            sheet,
+          })}
+        </p>
+      ))}
+      {removedSheets.map((sheet) => (
+        <p key={sheet} className="break-words">
+          {t("documents.compare.sheetRemoved", {
+            defaultValue: "Removed worksheet · {{sheet}}",
+            sheet,
+          })}
+        </p>
+      ))}
+      {skippedSheets.length > 0 && (
+        <p className="break-words text-sm">
+          {t("documents.compare.skippedSheets", {
+            defaultValue:
+              "Incomplete previews prevented comparison of these worksheets — {{sheets}}.",
+            sheets: skippedSheets.join(", "),
+          })}
+        </p>
+      )}
+      {count === 0 &&
+        !skippedSheets.length &&
+        !addedSheets.length &&
+        !removedSheets.length && (
+          <p>
+            {t("documents.compare.sameCells", {
+              defaultValue: "No changes found in the displayed cell values.",
+            })}
+          </p>
+        )}
+      {count > changes.length && (
+        <p>
+          {t("documents.compare.cellLimit", {
+            defaultValue: "Showing the first {{shown}} of {{total}} changed cells.",
+            shown: changes.length,
+            total: count,
+          })}
+        </p>
+      )}
+      <HistoryFieldDiff
+        beforeLabel={t("documents.compare.before", { defaultValue: "Earlier version" })}
+        afterLabel={t("documents.compare.after", { defaultValue: "Later version" })}
+        fields={changes.map((change) => {
+          const address = cellLabel(change)
+          return {
+            id: JSON.stringify([change.sheet, address]),
+            label: change.sheet ? `${change.sheet} · ${address}` : address,
+            before: diffValue(change.before),
+            after: diffValue(change.after),
+          }
+        })}
+      />
+    </div>
+  )
+}
+
 function TextChanges({ changes }: { changes: LineChange[] }) {
   const { t } = useTranslation()
   return (
@@ -361,7 +535,10 @@ function TextChanges({ changes }: { changes: LineChange[] }) {
           <div className="grid gap-1 px-3 py-2 sm:grid-cols-[9rem_minmax(0,1fr)]">
             <span className="text-xs font-medium tabular-nums">
               {kind === "added"
-                ? t("documents.compare.added", { defaultValue: "Added · line {{line}}", line })
+                ? t("documents.compare.added", {
+                    defaultValue: "Added · line {{line}}",
+                    line,
+                  })
                 : t("documents.compare.removed", {
                     defaultValue: "Removed · line {{line}}",
                     line,

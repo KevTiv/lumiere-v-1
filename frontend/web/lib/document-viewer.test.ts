@@ -8,6 +8,7 @@ import {
   documentViewerCompanyId,
   parseDocumentCsv,
   readDocumentOfficePreview,
+  readDocumentPdfText,
   readDocumentViewerFile,
   readDocumentViewerManifest,
   resolveDocumentViewerManifest,
@@ -579,6 +580,54 @@ test("Office preview requests the exact historical source and validates its resp
   ] as const) {
     await assert.rejects(
       readDocumentOfficePreview(selected, scope, async () => response, signal),
+      errorCode(code),
+    )
+  }
+})
+
+test("PDF text is bound to the exact readable file and approved version", async () => {
+  const selected = {
+    ...resolve({ versionId: "10" }).source,
+    fileName: "report.pdf",
+    mimeType: "application/pdf",
+  }
+  const signal = new AbortController().signal
+  const body = {
+    sourceSha256: selected.checksum,
+    sourceSize: selected.size,
+    preview: { kind: "pdf", text: "Payment in 60 days" },
+  }
+  assert.equal(
+    await readDocumentPdfText(
+      selected,
+      scope,
+      async (url, init) => {
+        assert.equal(
+          url,
+          `${oldVersion.url}?sha256=${checksum}&preview=true&documentId=1&versionId=10&companyId=3`,
+        )
+        assert.equal(init.cache, "no-store")
+        assert.equal(init.signal, signal)
+        return Response.json(body)
+      },
+      signal,
+    ),
+    body.preview.text,
+  )
+  for (const [response, code] of [
+    [new Response("", { status: 403 }), "denied"],
+    [Response.json({ ...body, sourceSize: selected.size + 1 }), "integrity"],
+    [Response.json({ ...body, preview: { kind: "docx" } }), "invalid"],
+    [
+      Response.json({
+        ...body,
+        preview: { kind: "pdf", text: "x".repeat(65_537) },
+      }),
+      "invalid",
+    ],
+  ] as const) {
+    await assert.rejects(
+      readDocumentPdfText(selected, scope, async () => response, signal),
       errorCode(code),
     )
   }

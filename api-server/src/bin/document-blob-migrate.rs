@@ -4,7 +4,8 @@ use std::path::PathBuf;
 
 use anyhow::{bail, Context, Result};
 use api_server::document_blob_migration::{
-    backup, copy_verified, plan_local, purge, verify, MigrationManifest, MigrationReference,
+    archive, backup, copy_verified, plan_local, purge, verify, MigrationManifest,
+    MigrationReference,
 };
 use api_server::document_blob_store::DocumentBlobStoreConfig;
 use tokio::io::AsyncWriteExt;
@@ -16,8 +17,11 @@ document-blob-migrate recover TARGET_DIR MANIFEST_JSON --writers-fenced\n\n\
 document-blob-migrate backup SOURCE_DIR REFERENCES_JSON RECOVERY_ID --writers-fenced [--local-backup ROOT]\n\
 document-blob-migrate check-backup RECOVERY_ID SNAPSHOT_SHA256 [--local-backup ROOT]\n\
 document-blob-migrate restore-backup NEW_DIR RECOVERY_ID SNAPSHOT_SHA256 [--local-backup ROOT]\n\n\
-document-blob-migrate preview-purge SOURCE_DIR INTENTS_JSON CURRENT_SCOPE_JSON\n\
-document-blob-migrate apply-purge SOURCE_DIR INTENTS_JSON CURRENT_SCOPE_JSON PLAN_SHA256 --writers-fenced --confirm-delete\n\n\
+document-blob-migrate archive-versions ORG_ID ARCHIVE_DIR KEY_FILE RECOVERY_ID SNAPSHOT_SHA256 [--local-backup ROOT]\n\
+document-blob-migrate check-archive ORG_ID ARCHIVE_DIR KEY_FILE VERSION_ID ARCHIVE_SHA256\n\
+document-blob-migrate restore-archive NEW_DIR ORG_ID ARCHIVE_DIR KEY_FILE VERSION_ID ARCHIVE_SHA256\n\n\
+document-blob-migrate preview-purge SOURCE_DIR INTENTS_JSON CURRENT_SCOPE_JSON [--archives ARCHIVE_DIR KEY_FILE]\n\
+document-blob-migrate apply-purge SOURCE_DIR INTENTS_JSON CURRENT_SCOPE_JSON PLAN_SHA256 --writers-fenced --confirm-delete [--archives ARCHIVE_DIR KEY_FILE]\n\n\
 S3 uses LUMIERE_DOCUMENT_S3_* settings; credentials are never stored in the manifest.\n\
 Backup, copy and recover require an operator-established fence over every blob writer.\n\
 Use the database snapshot ID as RECOVERY_ID. Save the backup report independently.\n\
@@ -53,7 +57,22 @@ enum Mode {
         digest: String,
         local: Option<PathBuf>,
     },
+    Archive {
+        organization: u64,
+        location: archive::Location,
+        id: String,
+        digest: String,
+        local: Option<PathBuf>,
+    },
+    InspectArchive {
+        organization: u64,
+        location: archive::Location,
+        version: u64,
+        digest: String,
+        target: Option<PathBuf>,
+    },
     Purge {
+        archives: Option<archive::Location>,
         source: PathBuf,
         intents: PathBuf,
         scope: PathBuf,
@@ -77,13 +96,51 @@ fn backup_store(local: Option<PathBuf>) -> Result<DocumentBlobStoreConfig> {
     }
 }
 
+fn archive_location(root: &str, key: &str) -> archive::Location {
+    archive::Location {
+        root: root.into(),
+        key_file: key.into(),
+    }
+}
+
 fn mode(args: &[String]) -> Result<Mode> {
     match args {
         [] => Ok(Mode::Help),
         [help] if matches!(help.as_str(), "--help" | "-h") => Ok(Mode::Help),
+        [command, org, root, key, id, digest, rest @ ..] if command == "archive-versions" => {
+            Ok(Mode::Archive {
+                organization: org.parse()?,
+                location: archive_location(root, key),
+                id: id.clone(),
+                digest: digest.clone(),
+                local: backup_options(rest)?,
+            })
+        }
+        [command, args @ ..] if matches!(command.as_str(), "check-archive" | "restore-archive") => {
+            let (target, args) = match (command.as_str(), args) {
+                ("restore-archive", [path, rest @ ..]) => (Some(path.into()), rest),
+                _ => (None, args),
+            };
+            let [org, root, key, version, digest] = args else {
+                bail!("invalid archive arguments; use --help");
+            };
+            Ok(Mode::InspectArchive {
+                organization: org.parse()?,
+                location: archive_location(root, key),
+                version: version.parse()?,
+                digest: digest.clone(),
+                target,
+            })
+        }
         [command, source, intents, scope, rest @ ..]
             if matches!(command.as_str(), "preview-purge" | "apply-purge") =>
         {
+            let (rest, archives) = match rest {
+                [args @ .., flag, root, key] if flag == "--archives" => {
+                    (args, Some(archive_location(root, key)))
+                }
+                _ => (rest, None),
+            };
             let confirmation = match (command.as_str(), rest) {
                 ("preview-purge", []) => None,
                 ("apply-purge", [pin, fence, confirm])
@@ -94,6 +151,7 @@ fn mode(args: &[String]) -> Result<Mode> {
                 _ => bail!("invalid local purge arguments; use --help"),
             };
             Ok(Mode::Purge {
+                archives,
                 source: source.into(),
                 intents: intents.into(),
                 scope: scope.into(),
@@ -179,7 +237,31 @@ async fn main() -> Result<()> {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     match mode(&std::env::args().skip(1).collect::<Vec<_>>())? {
         Mode::Help => println!("{USAGE}"),
+        Mode::Archive {
+            organization,
+            location,
+            id,
+            digest,
+            local,
+        } => {
+            let report =
+                archive::capture(&backup_store(local)?, &id, &digest, organization, location)
+                    .await?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Mode::InspectArchive {
+            organization,
+            location,
+            version,
+            digest,
+            target,
+        } => {
+            let report =
+                archive::check_or_restore(location, organization, version, &digest, target).await?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
+        }
         Mode::Purge {
+            archives,
             source,
             intents,
             scope,
@@ -190,6 +272,7 @@ async fn main() -> Result<()> {
                 &read_inventory(&intents).await?,
                 &read_inventory(&scope).await?,
                 confirmation.as_deref(),
+                archives,
             )
             .await?;
             println!("{}", serde_json::to_string_pretty(&report)?);
@@ -304,6 +387,79 @@ mod tests {
     #[test]
     fn invalid_flags_cannot_enable_copy_or_recovery() {
         let parse = |args: &[&str]| mode(&args.iter().map(|arg| (*arg).into()).collect::<Vec<_>>());
+        assert!(parse(&["archive-versions", "7", "archive", "key", "id"]).is_err());
+        assert!(parse(&["check-archive", "target", "7", "archive", "key", "1", "pin"]).is_err());
+        assert!(parse(&["restore-archive", "7", "archive", "key", "1", "pin"]).is_err());
+        assert!(matches!(
+            parse(&["restore-archive", "new", "7", "archive", "key", "1", "pin"]).unwrap(),
+            Mode::InspectArchive {
+                target: Some(_),
+                version: 1,
+                ..
+            }
+        ));
+        assert!(matches!(
+            parse(&[
+                "archive-versions",
+                "7",
+                "archive",
+                "key",
+                "id",
+                "pin",
+                "--local-backup",
+                "backup"
+            ])
+            .unwrap(),
+            Mode::Archive { local: Some(_), .. }
+        ));
+        assert!(parse(&[
+            "apply-purge",
+            "source",
+            "intents",
+            "scope",
+            "pin",
+            "--archives",
+            "archive",
+            "key"
+        ])
+        .is_err());
+        assert!(matches!(
+            parse(&[
+                "preview-purge",
+                "source",
+                "intents",
+                "scope",
+                "--archives",
+                "archive",
+                "key"
+            ])
+            .unwrap(),
+            Mode::Purge {
+                confirmation: None,
+                archives: Some(_),
+                ..
+            }
+        ));
+        assert!(matches!(
+            parse(&[
+                "apply-purge",
+                "source",
+                "intents",
+                "scope",
+                "pin",
+                "--writers-fenced",
+                "--confirm-delete",
+                "--archives",
+                "archive",
+                "key"
+            ])
+            .unwrap(),
+            Mode::Purge {
+                confirmation: Some(_),
+                archives: Some(_),
+                ..
+            }
+        ));
         assert!(parse(&["copy", "source", "manifest"]).is_err());
         assert!(parse(&["recover", "target", "manifest"]).is_err());
         assert!(parse(&[

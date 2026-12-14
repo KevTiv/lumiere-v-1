@@ -230,6 +230,7 @@ fn request_guarded_action_internal(
             subject_revision_hash: Some(snapshot.subject_revision_hash.clone()),
         },
     )?;
+    super::finance_persistence::record_payment_review(ctx, &task)?;
     Ok(GuardedActionGateOutcome::HumanTaskCreated {
         workflow_instance_id: instance.id,
         task_id: task.id,

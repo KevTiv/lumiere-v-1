@@ -775,7 +775,7 @@ describe("document version comparison", () => {
     expect(fixture.fetcher).not.toHaveBeenCalled()
   })
 
-  it("shows only changed CSV lines and uses fresh pinned reads for both versions", async () => {
+  it("compares CSV cells and retains the changed source lines and uses fresh pinned reads for both versions", async () => {
     Object.assign(fixture.versions[0]!, {
       changes_description: "Updated order",
       createdBy: "Maya",
@@ -788,6 +788,13 @@ describe("document version comparison", () => {
     expect(document.querySelector("time")?.dateTime).toBe(
       "2023-11-14T22:13:20.000000Z",
     )
+    const comparison = within(screen.getByTestId("history-field-diff"))
+    expect(comparison.getByText("A2")).toBeTruthy()
+    expect(comparison.getByText("B2")).toBeTruthy()
+    expect(comparison.getByText("1200")).toBeTruthy()
+    expect(comparison.getByText("300")).toBeTruthy()
+    expect(comparison.queryByText("Name")).toBeNull()
+    fireEvent.click(screen.getByText("Show changed CSV lines"))
     expect(screen.getByText("Removed · line 2")).toBeTruthy()
     expect(screen.getByText("Added · line 2")).toBeTruthy()
     expect(screen.getByText("Tea,300")).toBeTruthy()
@@ -937,35 +944,21 @@ describe("document version comparison", () => {
   })
 
   it("renders two checksum-bound PDF previews and revokes both URLs when access is lost", async () => {
-    setupFile("new", "invoice.pdf", "application/pdf")
-    const previous = file("old", "old-invoice.pdf", "application/pdf")
-    fixture.versions.push({
-      ...fixture.versions[0]!,
-      ...previous,
-      id: "10",
-      versionNumber: 1,
-      isCurrent: false,
-      url: olderUrl,
-    })
-    fixture.files.set(olderUrl, {
-      bytes: previous.bytes,
-      mime: previous.mimetype,
-    })
+    revisions("application/pdf", "invoice.pdf", () => ({ kind: "pdf", text: null }))
     const { rerender } = render(<DocumentVersionComparison {...props} />)
     await waitFor(() =>
       expect(screen.getAllByTestId("document-viewer-pdf")).toHaveLength(2),
     )
+    expect(screen.getByText(/Text comparison is unavailable/)).toBeTruthy()
     fixture.versionsAllowed = false
     rerender(<DocumentVersionComparison {...props} />)
     expect(screen.queryByTestId("document-viewer-pdf")).toBeNull()
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2)
   })
 
-  it("uses inspected Office previews pinned to each version and shows clipping notices", async () => {
-    const mime =
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    setupFile("new", "terms.docx", mime)
-    const previous = file("old", "old.docx", mime)
+  function pair(left: string, right: string, name = "records.csv", mime = "text/csv") {
+    setupFile(right, name, mime)
+    const previous = file(left, name, mime)
     fixture.versions.push({
       ...fixture.versions[0]!,
       ...previous,
@@ -974,6 +967,15 @@ describe("document version comparison", () => {
       isCurrent: false,
       url: olderUrl,
     })
+    fixture.files.set(olderUrl, { bytes: previous.bytes, mime })
+  }
+
+  function revisions(
+    mime: string,
+    name: string,
+    preview: (current: boolean) => unknown,
+  ) {
+    pair("old", "new", name, mime)
     fixture.fetcher.mockImplementation(async (url: string) => {
       if (!url.includes("preview=true")) return responseFor(url)
       const version = fixture.versions.find((item) => url.startsWith(item.url))!
@@ -985,23 +987,148 @@ describe("document version comparison", () => {
       return Response.json({
         sourceSha256: version.checksum,
         sourceSize: version.fileSize,
-        preview: {
-          kind: "docx",
-          blocks: [
-            {
-              kind: "paragraph",
-              text: version.isCurrent
-                ? "Payment in 60 days"
-                : "Payment in 30 days",
-            },
-          ],
-          truncated: !version.isCurrent,
-        },
+        preview: preview(version.isCurrent),
       })
     })
+  }
+
+  it("highlights PDF text changes and clears both previews when extracted text fails verification", async () => {
+    revisions("application/pdf", "order.pdf", (current) => ({
+      kind: "pdf",
+      text: current ? "Order\nPay in 60 days" : "Order\nPay in 30 days",
+    }))
+    render(<DocumentVersionComparison {...props} />)
+    const diff = await screen.findByTestId("history-field-diff")
+    expect(diff.querySelector("del")?.textContent).toBe("30")
+    expect(diff.querySelector("ins")?.textContent).toBe("60")
+    expect(diff.textContent).not.toContain("Order")
+    expect(screen.getAllByTestId("document-viewer-pdf")).toHaveLength(2)
+    fixture.fetcher.mockImplementation(async (url: string) =>
+      url.includes("preview=true")
+        ? Response.json({
+            sourceSha256: "a".repeat(64),
+            sourceSize: 3,
+            preview: { kind: "pdf", text: "Wrong account" },
+          })
+        : responseFor(url),
+    )
+    fireEvent.focus(window)
+    await screen.findByRole("alert")
+    expect(screen.queryByTestId("history-field-diff")).toBeNull()
+    expect(screen.queryByTestId("document-viewer-pdf")).toBeNull()
+    expect(screen.queryByText("Wrong account")).toBeNull()
+  })
+
+  it("pairs DOCX text replacements, additions and table rows around unchanged passages", async () => {
+    revisions(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "terms.docx",
+      (current) => ({
+        kind: "docx",
+        truncated: false,
+        blocks: [
+          { kind: "paragraph", text: current ? "In 60 days" : "In 30 days" },
+          ...(current
+            ? [{ kind: "paragraph", text: "Additional clause" }]
+            : []),
+          { kind: "paragraph", text: "Signature" },
+          { kind: "table", rows: [["Freight", current ? "120" : "45"]] },
+        ],
+      }),
+    )
+    render(<DocumentVersionComparison {...props} />)
+    const diff = await screen.findByTestId("history-field-diff")
+    expect(diff.textContent).toContain("Additional clause")
+    expect(diff.textContent).not.toContain("Signature")
+    expect([...diff.querySelectorAll("del")].map((e) => e.textContent)).toEqual(
+      ["30", "45"],
+    )
+    expect([...diff.querySelectorAll("ins")].map((e) => e.textContent)).toEqual(
+      ["60", "120"],
+    )
+    expect(blobRequests()).toHaveLength(2)
+  })
+
+  it("matches XLSX values by sheet and cell, omitting clipped sheets and reporting sheet removals", async () => {
+    revisions(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "ledger.xlsx",
+      (current) => {
+        const ledger = {
+          name: "Ledger",
+          columns: 2,
+          rows: [["Tea", current ? "7" : "3"]],
+          truncated: false,
+        }
+        const clipped = {
+          name: "Total",
+          columns: 1,
+          rows: [[current ? "999" : "1"]],
+          truncated: !current,
+        }
+        return {
+          kind: "xlsx",
+          sheets: current
+            ? [clipped, ledger]
+            : [
+                ledger,
+                clipped,
+                { name: "Last year", rows: [], columns: 0, truncated: false },
+              ],
+        }
+      },
+    )
+    render(<DocumentVersionComparison {...props} />)
+    const diff = within(await screen.findByTestId("history-field-diff"))
+    expect(diff.getByText("Ledger · B1")).toBeTruthy()
+    expect(diff.getByText("7")).toBeTruthy()
+    expect(diff.getByText("3")).toBeTruthy()
+    expect(diff.queryByText("Tea")).toBeNull()
+    expect(diff.queryByText("999")).toBeNull()
+    expect(screen.getByText(/Incomplete previews.*Total/)).toBeTruthy()
+    expect(screen.getByText("Removed worksheet · Last year")).toBeTruthy()
+  })
+
+  it("uses logical CSV rows with quoted line breaks and keeps ambiguous rows as source text", async () => {
+    pair('Item;Amount\n"Tea\nBox";1', 'Item;Amount\n"Tea\nBox";2')
+    render(<DocumentVersionComparison {...props} />)
+    const diff = await screen.findByTestId("history-field-diff")
+    expect(diff.textContent).toContain("B2")
+    expect(diff.textContent).not.toContain("B3")
+    pair("Item,Qty;Price\nTea,1;3", "Item,Qty;Price\nTea,2;4")
+    fireEvent.focus(window)
+    await screen.findByText("Tea,2;4")
+    expect(screen.queryByTestId("history-field-diff")).toBeNull()
+  })
+
+  it("bounds the visible cell changes and still counts the remaining edits", async () => {
+    const rows = (text: string) =>
+      Array.from({ length: 201 }, () => text).join("\n")
+    pair(rows("Tea"), rows("Coffee"))
+    render(<DocumentVersionComparison {...props} />)
+    await screen.findByText("Showing the first 200 of 201 changed cells.")
+    const diff = within(screen.getByTestId("history-field-diff"))
+    expect(diff.getByText("A200")).toBeTruthy()
+    expect(diff.queryByText("A201")).toBeNull()
+  })
+
+  it("uses inspected Office previews pinned to each version and shows clipping notices", async () => {
+    const mime =
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    revisions(mime, "terms.docx", (current) => ({
+      kind: "docx",
+      blocks: [
+        {
+          kind: "paragraph",
+          text: current ? "Payment in 60 days" : "Payment in 30 days",
+        },
+      ],
+      truncated: !current,
+    }))
     render(<DocumentVersionComparison {...props} />)
     await screen.findByText("Payment in 30 days")
     expect(screen.getByText("Payment in 60 days")).toBeTruthy()
+    expect(screen.queryByTestId("history-field-diff")).toBeNull()
     expect(screen.getByText(/Some content is omitted/)).toBeTruthy()
     expect(blobRequests()).toHaveLength(2)
     expect(URL.createObjectURL).not.toHaveBeenCalled()

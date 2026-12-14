@@ -928,6 +928,14 @@
       "callers": [
         {
           "source": "spacetimedb/src/workflow/finance_persistence.rs",
+          "function": "record_payment_review",
+          "argument": "\"erp.post_payment_transaction\"",
+          "operations": {
+            "post_payment_transaction": "erp.post_payment_transaction"
+          }
+        },
+        {
+          "source": "spacetimedb/src/workflow/finance_persistence.rs",
           "function": "record_claim",
           "argument": "\"erp.claim_workflow_human_task\"",
           "operations": {

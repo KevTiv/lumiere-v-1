@@ -387,6 +387,19 @@ test("submits a private revision, rejects self-approval and withdraws its grant"
   await panel.getByRole("button", { name: /refresh/i }).click()
   await expect(panel).toContainText("supplier-terms.txt")
   await panel.getByRole("textbox").fill("Revised delivery terms")
+  const [directory] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.pathname === "/api/documents/publications/reviewers"
+        && url.searchParams.get("documentId") === String(documentId)
+        && url.searchParams.get("versionId") === revision.id
+    }),
+    panel.getByRole("button", { name: "Choose a reviewer" }).click(),
+  ])
+  expect(directory.status()).toBe(200)
+  expect(Array.isArray(await directory.json())).toBe(true)
+  await expect(panel.getByRole("button", { name: "Send for review" })).toBeDisabled()
+  await panel.getByRole("button", { name: "Use the shared queue" }).click()
   const nextChange = () => page.waitForResponse(response =>
     response.request().method() === "POST" && new URL(response.url()).pathname === "/api/documents/publications")
   const [submitted] = await Promise.all([
@@ -404,6 +417,19 @@ test("submits a private revision, rejects self-approval and withdraws its grant"
   const review = await page.request.get(download)
   expect(review.status()).toBe(200)
   expect(await review.body()).toEqual(bytes)
+  await panel.getByRole("button", { name: "Add comment" }).click()
+  const message = "Please verify the delivery date"
+  await panel.getByRole("textbox", { name: "Private comment" }).fill(message)
+  const [commented] = await Promise.all([
+    nextChange(),
+    panel.getByRole("button", { name: "Add comment" }).click(),
+  ])
+  expect(commented.status()).toBe(204)
+  expect(commented.request().postDataJSON()).toMatchObject({
+    ...selection, action: "comment", commentCount: 0, reviewNote: message,
+  })
+  await expect(panel.getByText(message, { exact: true })).toHaveCount(1)
+  expect((await replay(page, commented.request())).status()).toBe(409)
   await panel.getByRole("button", { name: "Withdraw" }).click()
   await expect(panel).toContainText("Stop sharing this version?")
   const [withdrawn] = await Promise.all([

@@ -11,6 +11,7 @@ pub mod config;
 pub mod document_blob_migration;
 pub mod document_blob_store;
 pub mod document_blobs;
+mod document_pdf_preview;
 mod document_render;
 pub mod domain_queries;
 pub mod error;
@@ -68,6 +69,9 @@ pub async fn run() -> anyhow::Result<()> {
 pub async fn run_command(args: Vec<String>) -> anyhow::Result<()> {
     if args.is_empty() {
         return run().await;
+    }
+    if document_pdf_preview::is_worker(&args) {
+        return document_pdf_preview::run_worker();
     }
     let mode = platform_operator::Mode::parse(&args)?;
     install_rustls_crypto_provider();

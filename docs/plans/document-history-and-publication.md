@@ -4,26 +4,34 @@
 
 Railway reported no recovery points on the API document volume during the initial inspection. A manual backup of `api-documents-eu` was subsequently created at 19:48 UTC and the **daily** schedule was enabled and confirmed. The production API continues to use its volume. The change to backups did not migrate files, deploy this application code or prove an isolated production restore. See the [backup and recovery runbook](document-file-management.md#backup-and-recovery-of-a-local-document-volume).
 
-### Implemented in this change
+### What users can do
 
-- **History & sources** and **Activity** show recorded field additions, removals and edits. New document events preserve exact version references and selected metadata. When both revisions are readable, **Compare versions** opens the recorded pair. Older summary events stay summaries. ERP attachment lists link to the document's version tools.
-- **Documents → My files** groups permitted files by company, ERP module, folder and user. A visible parent company is shown when available. Moving or renaming a folder leaves storage keys intact.
-- **Documents → Review and publishing** separates private work, submissions, published copies and archived publications. A different document administrator reviews a standalone company file. [Publication rules](document-publications.md) specify eligibility, audience, withdrawal and recovery. No review grants access to the rest of the author's working files.
-- **Versions** supports bounded text and CSV line comparisons, supported format previews and restoring an earlier file as a new private revision with a reason. Restore preserves the existing history and checks the reviewed current version. It leaves ERP values and prior publication decisions unchanged.
-- **Discarded** is restricted to document administrators. ZIP downloads are generated per file on demand, with checksums and a manifest, for historical versions or for all revisions of a discarded file. The limit is 100 revisions and 50 MiB of source data. Purge records cleanup evidence. [Verified local byte removal](document-file-management.md#verified-cleanup-after-retention-purge) requires a separate maintenance job. Remote copies, derivatives and backups keep their own lifecycle.
+- Open **History & sources** or **Activity** to see authorized field changes and compare the file revisions recorded in a change. The new capture paths cover selected activities in Accounting, CRM, Expenses, Fleet, Inventory, Purchasing, Sales and other modules. Earlier summary-only events stay summaries. The [coverage inventory](../evidence/alpha-history-inventory.md) records where capture code exists. It cannot certify every operation.
+- Use **Documents → My files** to browse the signed-in user's documents by company, ERP module and folder. The view shows an accessible parent company where available. Renaming a folder leaves storage keys intact.
+- Use **Review and publishing** to choose a company reviewer or send a standalone file to the shared queue. Reviewers and authors can discuss the submitted version privately. After publication, a new draft stays private. See [eligibility and withdrawal](document-publications.md).
+- For **payment transaction posting**, an author can submit up to ten eligible supporting files to a configured human approval workflow. The task records exact revision IDs and checksums. The reviewer can inspect the files and decide on the payment. Changing the evidence invalidates the reviewed payment state. Approval posts the payment through the existing finance operation. Task access does not publish the files to other company readers.
+- In **Versions**, compare text, Word paragraphs, native PDF text and spreadsheet cells. Restore a previous file as a new private revision with a reason. Restore preserves the later versions and leaves ERP values and publication decisions unchanged.
+- Use **Discarded** with document administrator access. Download an on-demand ZIP of historical or discarded versions, with a manifest and checksums, up to 100 revisions and 50 MiB of source data per document. The [scheduled archive job](document-file-management.md#scheduled-encrypted-version-archives) creates separate encrypted recovery copies. A [reviewed offline job](document-file-management.md#verified-cleanup-after-retention-purge) removes eligible managed local files and encrypted archives. Remote objects, derivatives and backups keep their own lifecycles.
+
+### Checks completed in isolation
+
+The four [document browser journeys](../../frontend/web/tests/e2e/cov18-document-lock-version.spec.ts) passed on a seeded development stack. They covered locking and denied retries, upload replay, comparison and restore, private comments, self-approval denial and withdrawal. A separate two-account check exercised named assignment, stale comment counts, independent approval, download integrity and the loss of access after withdrawal.
+
+The [payment workflow test](../../spacetimedb/tests/workflow/payment_review_test.rs) changed a supporting file between submission and approval. The old decision failed and left the payment in draft. A fresh submission posted the payment after approval. The [recovery rehearsal](document-recovery-drill.md#rehearsal-on-14-december-2026) used synthetic data. Production snapshots still require a coordinated rehearsal.
 
 ### Release requirements
 
-1. Capture a coordinated recovery point for PostgreSQL, SpacetimeDB and managed objects. Rehearse recovery in isolation, including revoked publications and purge evidence. The local fixture drill exercises the tools only.
-2. Run the [contracts release workflow](../../.github/workflows/release-contracts.yml) for the new optional restore fields on `AddDocumentVersionParams`. Verify the resulting consumer pin and HTTP option metadata against the generated bindings. Apply application migration 64 through the storage migration job. Roll out compatible database module, API and web builds together.
-3. Exercise the [document browser journeys](../../frontend/web/tests/e2e/cov18-document-lock-version.spec.ts) in a seeded test stack. Include a second administrator, an ordinary reader and an unrelated company. Recheck file access after role withdrawal, discard and restore.
-4. Approval of a record and its supporting file in one transaction, individually assigned reviewers and optional Git export remain design work. The roadmap below describes these goals separately from current behavior.
+1. Rehearse a consistent PostgreSQL, SpacetimeDB and managed file restore in isolation. Follow the [recovery drill](document-recovery-drill.md), including withdrawn grants and purge evidence. Keep the environment disconnected from production integrations.
+2. Use generated contracts **0.3.197** or a compatible successor for the two restore references. Apply application migrations **64** and **65** through the storage migration job. Deploy compatible database module, API and web builds together.
+3. Exercise the [document browser journeys](../../frontend/web/tests/e2e/cov18-document-lock-version.spec.ts) in a seeded test stack. Include a second administrator, an ordinary reader and an unrelated company. Recheck access after role withdrawal, discard and restore.
+4. Provision the private archive volume, key, retention procedure and schedule before enabling automatic archival. The Git export is optional and disabled by default. See [approved template exports](document-publications.md#optional-git-export).
+5. Configure a human approval route for posting payment transactions with evidence before enabling that flow. Review outstanding payment tasks after upgrading because the payment fingerprint now covers additional material fields. Other ERP operations retain their existing approval flows.
 
 ## Product decision
 
 Give a business user one **Review changes** view for a record and its supporting documents. A buyer should be able to answer “Who changed the delivery date, what did the supplier agree to, who approved it, and can I recover the previous terms?” without opening an audit log or learning Git.
 
-Keep transactional decisions in the ERP and immutable file versions in private storage. Borrow Git's named revisions, comparisons, explicit publication and preservation of old versions. A Git repository can compare text well, but a branch does not isolate a user's draft from other repository readers. PDF and Office files need format-aware comparison anyway. A deletion commit retains earlier bytes, and copying files to Git or Git LFS adds another store to secure, back up and purge. If a team later needs Git interoperability, test an opt-in export of approved, non-sensitive text templates per tenant. Do not put business records, private drafts or deletion archives in that export.
+Keep transactional decisions in the ERP and immutable file versions in private storage. A Git branch alone cannot isolate private drafts from repository readers. A deletion commit also retains earlier bytes. For teams using Git, a one-way export lets a document administrator download approved history for explicitly enabled text templates. Keep the exported copy private and include it in the recipient's retention procedure.
 
 ## Baseline before this change at `215f896d8`
 
@@ -53,7 +61,13 @@ Northstar Group / Riverside Foods / Purchasing / Supplier agreements
 
 These are views over stable IDs. A user's draft area is logically keyed by user ID. Never list other users' private folder names or counts. Keep [storage keys](document-storage-access.md) under `org-<id>/<residency>/<object-id>` with the original binary and metadata. Renaming a company, changing category or restoring a version should preserve links and checksums. Treat cross-company transfer as a separately authorized operation.
 
-## Roadmap for joint record and file review
+## Payment review pilot
+
+Configure a published human approval route for posting a payment transaction. The author selects up to ten of their own unlocked, standalone company files. Use managed uploads in unrestricted folders. Records with a partner link, classification or fiscal designation are ineligible. A payment with files stays unposted if the route is missing.
+
+In the approval task, check the payment reference, currency and settlement amount. Download and inspect each submitted revision. The web client verifies each download against the submitted checksum before enabling approval. The database checks the payment and file revision metadata again at decision time. If a revision changes, return to the draft and submit it for fresh review. Publishing a document to company readers requires a separate decision.
+
+## Roadmap for joint record and file review in other modules
 
 1. **Save privately.** Keep a draft separate from the published version chain. Record the base record revision, published version ID, author and private file revision. Never advance the shared document pointer on autosave.
 2. **Send for review.** Freeze a submission with a reason, proposed record operation, exact file version and checksum, reviewers and intended audience. Pin related evidence by ID. A later edit requires a new submission and decision. Reuse the [Finance proposal and approval design](finance-alpha-change-review-plan.md).
@@ -65,7 +79,7 @@ Keep private lineage separate from the visible publication history. Grant review
 
 ### File comparison
 
-Start with two authorized, checksum-pinned versions of one document. Show filename, size, uploader, date, note and whether the bytes changed. When the bytes differ, compare bounded plain text by line. Compare structured rows by stable keys where available and clearly label positional comparisons. Reuse the [bounded previews](document-file-management.md) for supported Office formats. Flag truncation and unavailable content. Offer side-by-side previews for PDFs and scans. A checksum mismatch cannot identify which clause changed.
+Both revisions require a fresh authorized read. The viewer can compare literal text, body text from inspected Word previews and native text extracted in a bounded PDF worker. Scans, unavailable text and clipped previews fall back to visual review. Static spreadsheet and reliable CSV previews compare cells by sheet and position. Moving a row can affect several positions. The viewer does not evaluate formulas or reconstruct layout changes. Ambiguous CSV keeps a line comparison. Visual previews remain available for supported formats.
 
 ## Lifecycle design and remaining work
 

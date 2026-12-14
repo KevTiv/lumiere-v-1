@@ -482,17 +482,13 @@ function isWordPreviewBlock(value: unknown): value is WordPreviewBlock {
     : kind === "table" && isPreviewRows(field(value, "rows"))
 }
 
-/** Request bounded display data from the authorized blob route, without transferring Office bytes. */
-export async function readDocumentOfficePreview(
+/** Refresh access to the exact version before accepting any derived text or cells. */
+async function readPinnedPreview(
   source: DocumentViewerSource,
   scope: DocumentViewerScope,
   fetcher: DocumentViewerFetch,
   signal: AbortSignal,
-): Promise<OfficeDocumentPreview> {
-  const kind = documentPreviewKind(source.mimeType)
-  if (kind !== "xlsx" && kind !== "docx")
-    throw new DocumentViewerError("invalid")
-  if (source.size > 5_000_000) throw new DocumentViewerError("tooLarge")
+): Promise<unknown> {
   const url = financeSourceUrl(source.url, scope.organizationId)
   if (!url || !/^[a-f0-9]{64}$/.test(source.checksum))
     throw new DocumentViewerError("invalid")
@@ -526,7 +522,39 @@ export async function readDocumentOfficePreview(
   )
     throw new DocumentViewerError("integrity")
   const preview = field(body, "preview")
-  if (field(preview, "kind") !== kind) throw new DocumentViewerError("invalid")
+  if (field(preview, "kind") !== documentPreviewKind(source.mimeType))
+    throw new DocumentViewerError("invalid")
+  return preview
+}
+
+export async function readDocumentPdfText(
+  source: DocumentViewerSource,
+  scope: DocumentViewerScope,
+  fetcher: DocumentViewerFetch,
+  signal: AbortSignal,
+): Promise<string | null> {
+  if (source.mimeType !== "application/pdf" || !source.versionId)
+    throw new DocumentViewerError("invalid")
+  const preview = await readPinnedPreview(source, scope, fetcher, signal)
+  const value = field(preview, "text")
+  if (value === null) return null
+  if (!isPreviewText(value, 65_536) || !value.trim())
+    throw new DocumentViewerError("invalid")
+  return value
+}
+
+/** Request bounded display data from the authorized blob route, without transferring Office bytes. */
+export async function readDocumentOfficePreview(
+  source: DocumentViewerSource,
+  scope: DocumentViewerScope,
+  fetcher: DocumentViewerFetch,
+  signal: AbortSignal,
+): Promise<OfficeDocumentPreview> {
+  const kind = documentPreviewKind(source.mimeType)
+  if (kind !== "xlsx" && kind !== "docx")
+    throw new DocumentViewerError("invalid")
+  if (source.size > 5_000_000) throw new DocumentViewerError("tooLarge")
+  const preview = await readPinnedPreview(source, scope, fetcher, signal)
   if (kind === "xlsx") {
     const sheets = field(preview, "sheets")
     if (

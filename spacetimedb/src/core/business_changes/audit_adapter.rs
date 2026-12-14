@@ -46,6 +46,8 @@ fn material_field(field: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == b'_')
         && ![
             "metadata",
+            "credentials",
+            "purge_intent",
             "password",
             "password_hash",
             "secret",
@@ -64,6 +66,10 @@ fn material_field(field: &str) -> bool {
             "updated_at",
         ]
         .contains(&field)
+        && !field.ends_with("_secret")
+        && !field.ends_with("_token")
+        && !field.ends_with("_password")
+        && !field.ends_with("_api_key")
 }
 
 fn object(raw: Option<&str>) -> Option<Map<String, Value>> {
@@ -78,8 +84,20 @@ fn object(raw: Option<&str>) -> Option<Map<String, Value>> {
 }
 
 fn evidence(params: &AuditLogParams) -> AuditEvidence {
-    let old = object(params.old_values.as_deref());
-    let new = object(params.new_values.as_deref());
+    evidence_from(
+        params,
+        params.old_values.as_deref(),
+        params.new_values.as_deref(),
+    )
+}
+
+fn evidence_from(
+    params: &AuditLogParams,
+    old_raw: Option<&str>,
+    new_raw: Option<&str>,
+) -> AuditEvidence {
+    let old = object(old_raw);
+    let new = object(new_raw);
     let fields: BTreeSet<_> = old
         .iter()
         .flat_map(|v| v.keys())
@@ -95,12 +113,13 @@ fn evidence(params: &AuditLogParams) -> AuditEvidence {
         old.as_ref().and_then(|row| row.get(**field))
             == new.as_ref().and_then(|row| row.get(**field))
     });
+    let action = params.action.to_ascii_uppercase();
     for field in ordered_fields.into_iter().take(MAX_FIELDS) {
         let old_value = old.as_ref().and_then(|v| v.get(*field));
         let new_value = new.as_ref().and_then(|v| v.get(*field));
-        let pair = match params.action.to_ascii_uppercase().as_str() {
-            "CREATE" if old.is_none() => new_value.and_then(scalar).map(|v| (Value::Null, v)),
-            "DELETE" if new.is_none() => old_value.and_then(scalar).map(|v| (v, Value::Null)),
+        let pair = match action.as_str() {
+            "CREATE" if old_raw.is_none() => new_value.and_then(scalar).map(|v| (Value::Null, v)),
+            "DELETE" if new_raw.is_none() => old_value.and_then(scalar).map(|v| (v, Value::Null)),
             _ => old_value.and_then(scalar).zip(new_value.and_then(scalar)),
         };
         let Some((old_value, new_value)) = pair else {
@@ -138,10 +157,8 @@ fn evidence(params: &AuditLogParams) -> AuditEvidence {
     } else {
         "partial-audit-fields"
     };
-    let unchanged = matches!(
-        params.action.to_ascii_uppercase().as_str(),
-        "UPDATE" | "WRITE"
-    ) && old.is_some()
+    let unchanged = matches!(action.as_str(), "UPDATE" | "WRITE")
+        && old.is_some()
         && (old == new || (before == after && complete_fields))
         && !before.is_empty();
     AuditEvidence {
@@ -150,6 +167,123 @@ fn evidence(params: &AuditLogParams) -> AuditEvidence {
         deltas,
         coverage,
         unchanged,
+    }
+}
+
+/// The public audit and private comparison can have different projections.
+/// Keep the legacy payload intact even for consumers that expect non-JSON text.
+pub(crate) struct BusinessAudit {
+    legacy: AuditLogParams,
+    comparison: Option<AuditEvidence>,
+}
+
+impl From<AuditLogParams> for BusinessAudit {
+    fn from(legacy: AuditLogParams) -> Self {
+        Self {
+            legacy,
+            comparison: None,
+        }
+    }
+}
+
+impl AuditLogParams {
+    pub(crate) fn with_private_changes(self, before: String, after: String) -> BusinessAudit {
+        let mut comparison = evidence_from(&self, Some(&before), Some(&after));
+        // A projection can omit a real edit (e.g. article body, note or raw
+        // template). Equal projected values alone do not prove a no-op in
+        // that case. Preserve the previous summary behavior without copying
+        // any omitted values or names into private history.
+        if comparison.unchanged
+            && self
+                .changed_fields
+                .iter()
+                .any(|field| comparison.before.get(field).is_none())
+        {
+            comparison.unchanged = evidence(&self).unchanged;
+        }
+        BusinessAudit {
+            legacy: self,
+            comparison: Some(comparison),
+        }
+    }
+}
+
+/// Project only producer-selected columns. Field names are checked against the
+/// actual row type. Do not serialize a whole record, a request patch or a map
+/// of values supplied by the caller.
+macro_rules! history_fields {
+    ($row:expr, $($field:ident),+ $(,)?) => {{
+        let source = &$row;
+        let mut selected = serde_json::Map::new();
+        $(
+            $crate::core::business_changes::select_native_field(
+                &mut selected, stringify!($field), &source.$field,
+            );
+        )+
+        serde_json::Value::Object(selected).to_string()
+    }};
+}
+pub(crate) use history_fields;
+
+pub(crate) fn select_native_field<T: spacetimedb_sats::Serialize>(
+    fields: &mut Map<String, Value>,
+    name: &'static str,
+    value: &T,
+) {
+    if !material_field(name) {
+        return;
+    }
+    let Ok(value) = serde_json::to_value(spacetimedb_sats::serde::SerdeWrapper::from_ref(value))
+    else {
+        return;
+    };
+    if let Some(value) = native_scalar(name, value) {
+        fields.insert(name.into(), value);
+    }
+}
+
+// Decode only known, exactly shaped SATS values from the typed projection.
+// A raw audit object is never interpreted as an option or an enum. An explicit
+// None is a known clear; missing, nested and nonfinite values remain unknown.
+fn native_scalar(field: &str, value: Value) -> Option<Value> {
+    let value = match value {
+        Value::Object(mut object) if object.len() == 1 && object.contains_key("some") => {
+            object.remove("some")?
+        }
+        Value::Object(object)
+            if object.len() == 1
+                && object
+                    .get("none")
+                    .is_some_and(|v| v.as_array().is_some_and(Vec::is_empty)) =>
+        {
+            return Some(Value::Null)
+        }
+        value => value,
+    };
+    match value {
+        Value::Object(object) if object.len() == 1 => {
+            let (key, value) = object.into_iter().next()?;
+            if key == "__timestamp_micros_since_unix_epoch__" {
+                let timestamp =
+                    spacetimedb::Timestamp::from_micros_since_unix_epoch(value.as_i64()?);
+                return timestamp.to_rfc3339().ok().map(Value::String);
+            }
+            // SATS unit variants encode e.g. Draft as {"Draft":[]}.
+            (matches!(
+                field,
+                "state"
+                    | "line_kind"
+                    | "payment_mode"
+                    | "internal_type"
+                    | "internal_group"
+                    | "widget_type"
+            ) && key != "none"
+                && key != "some"
+                && value.as_array().is_some_and(Vec::is_empty))
+            .then_some(Value::String(key))
+        }
+        Value::Bool(_) | Value::Number(_) | Value::String(_) => Some(value),
+        _ => None,
     }
 }
 
@@ -163,7 +297,7 @@ pub(crate) fn write_business_audit(
     ctx: &ReducerContext,
     organization_id: u64,
     operation: &'static str,
-    params: AuditLogParams,
+    params: impl Into<BusinessAudit>,
 ) -> Result<(), String> {
     write_business_audit_inner(ctx, organization_id, operation, params, false)
 }
@@ -197,7 +331,7 @@ pub(crate) fn capture_business_audit(
     operation: &'static str,
     params: AuditLogParams,
 ) -> Result<Vec<RowChange>, String> {
-    capture_business_audit_inner(ctx, organization_id, operation, params, false)
+    capture_business_audit_inner(ctx, organization_id, operation, params, false, None)
 }
 
 pub(crate) fn capture_private_business_audit(
@@ -206,7 +340,45 @@ pub(crate) fn capture_private_business_audit(
     operation: &'static str,
     params: AuditLogParams,
 ) -> Result<Vec<RowChange>, String> {
-    capture_business_audit_inner(ctx, organization_id, operation, params, true)
+    let comparison = if params.table_name == "document_version"
+        && matches!(
+            operation,
+            "purge_expired_documents" | "purge_reviewed_expired_documents"
+        ) {
+        if organization_id == 0 || params.company_id == Some(0) || params.record_id == 0 {
+            return Err("Missing private document purge identity".into());
+        }
+        Some(private_purge_evidence(&params)?)
+    } else {
+        None
+    };
+    capture_business_audit_inner(ctx, organization_id, operation, params, true, comparison)
+}
+
+// Purge receipts are required by the offline cleanup job. They must survive
+// the removal of the version row, but never enter ordinary field history.
+fn private_purge_evidence(params: &AuditLogParams) -> Result<AuditEvidence, String> {
+    let fields = object(params.old_values.as_deref())
+        .filter(|fields| {
+            fields.len() == 1 && params.action == "DELETE" && params.new_values.is_none()
+        })
+        .ok_or("Invalid private document purge evidence")?;
+    let intent = fields
+        .get("purge_intent")
+        .and_then(Value::as_str)
+        .filter(|raw| !raw.is_empty())
+        .ok_or("Missing private document purge intent")?;
+    let deltas = serde_json::json!([{"field":"purge_intent","before":intent,"after":null}]);
+    if deltas.to_string().len() > MAX_BYTES {
+        return Err("Private document purge evidence exceeds the limit".into());
+    }
+    Ok(AuditEvidence {
+        before: Value::Object(fields),
+        after: serde_json::json!({"purge_intent":null}),
+        deltas,
+        coverage: "private-purge",
+        unchanged: false,
+    })
 }
 
 fn standalone_journal_blocked(operation: &str) -> Result<bool, String> {
@@ -232,9 +404,13 @@ fn write_business_audit_inner(
     ctx: &ReducerContext,
     organization_id: u64,
     operation: &'static str,
-    mut params: AuditLogParams,
+    params: impl Into<BusinessAudit>,
     private_values: bool,
 ) -> Result<(), String> {
+    let BusinessAudit {
+        legacy: mut params,
+        comparison,
+    } = params.into();
     if standalone_journal_blocked(operation)? {
         // A native owner already commits the complete business outcome. Until
         // its explicit capture vector is integrated, retain legacy audit only
@@ -246,8 +422,14 @@ fn write_business_audit_inner(
         write_audit_log_v2_returning(ctx, organization_id, params);
         return Ok(());
     }
-    let rows =
-        capture_business_audit_inner(ctx, organization_id, operation, params, private_values)?;
+    let rows = capture_business_audit_inner(
+        ctx,
+        organization_id,
+        operation,
+        params,
+        private_values,
+        comparison,
+    )?;
     let Some(evidence) = rows.iter().find(|row| {
         matches!(
             row.table_name.as_str(),
@@ -359,6 +541,7 @@ fn capture_business_audit_inner(
     operation: &'static str,
     mut params: AuditLogParams,
     private_values: bool,
+    comparison: Option<AuditEvidence>,
 ) -> Result<Vec<RowChange>, String> {
     let company_id = params.company_id;
     if organization_id == 0 || company_id == Some(0) || params.record_id == 0 {
@@ -372,7 +555,7 @@ fn capture_business_audit_inner(
         write_audit_log_v2_returning(ctx, organization_id, params);
         return Ok(Vec::new());
     }
-    let captured = evidence(&params);
+    let captured = comparison.unwrap_or_else(|| evidence(&params));
     if private_values {
         params.old_values = None;
         params.new_values = None;
@@ -465,6 +648,119 @@ mod tests {
             changed_fields: vec![],
             metadata: None,
         }
+    }
+
+    #[test]
+    fn purge_receipts_are_required_privately_and_never_ordinary_changes() {
+        let intent = serde_json::json!({"documentId":9, "versionId":12}).to_string();
+        let mut audit = params(
+            "DELETE",
+            Some(serde_json::json!({"purge_intent":intent})),
+            None,
+        );
+        audit.table_name = "document_version";
+        assert_eq!(evidence(&audit).deltas, serde_json::json!([]));
+        assert_eq!(
+            private_purge_evidence(&audit).unwrap().deltas[0]["before"],
+            intent
+        );
+        audit.old_values = None;
+        assert!(private_purge_evidence(&audit).is_err());
+        audit.old_values =
+            Some(serde_json::json!({"purge_intent":"x".repeat(MAX_BYTES)}).to_string());
+        assert!(private_purge_evidence(&audit).is_err());
+    }
+
+    #[test]
+    fn typed_projection_handles_explicit_clears_and_normalized_dates_without_changing_the_audit() {
+        struct Row {
+            partner_id: Option<u64>,
+            date_planned: Option<spacetimedb::Timestamp>,
+            state: crate::types::PoState,
+            api_token: String,
+            metadata: String,
+            hidden_note: String,
+        }
+
+        let mut row = Row {
+            partner_id: Some(u64::MAX),
+            date_planned: None,
+            state: crate::types::PoState::Draft,
+            api_token: "do not persist".into(),
+            metadata: "do not persist".into(),
+            hidden_note: "do not persist".into(),
+        };
+        let history = |source: &Row| {
+            history_fields!(source, partner_id, date_planned, state, api_token, metadata)
+        };
+        let before = history(&row);
+        assert!(!before.contains(&row.hidden_note));
+        row.partner_id = None;
+        row.state = crate::types::PoState::Cancelled;
+        row.date_planned = Some(spacetimedb::Timestamp::from_micros_since_unix_epoch(123456));
+        let mut audit = params("UPDATE", None, None);
+        audit.table_name = "purchase_order";
+        audit.new_values = Some("updated".into());
+        let projected = audit.with_private_changes(before, history(&row));
+        assert_eq!(projected.legacy.new_values.as_deref(), Some("updated"));
+        assert_eq!(projected.legacy.old_values, None);
+        let evidence = projected.comparison.expect("projected evidence");
+        assert_eq!(
+            evidence.deltas,
+            serde_json::json!([
+                {"field":"date_planned","before":null,"after":"1970-01-01T00:00:00.123456+00:00"},
+                {"field":"partner_id","before":"18446744073709551615","after":null},
+                {"field":"state","before":"Draft","after":"Cancelled"}
+            ])
+        );
+    }
+
+    #[test]
+    fn projected_no_op_does_not_hide_unprojected_edits_or_duplicate_retries() {
+        let known = serde_json::json!({"state": "Draft"});
+        let mut audit = params("UPDATE", None, None);
+        audit.changed_fields = vec!["body".into()];
+        let compare = |audit: AuditLogParams| {
+            audit
+                .with_private_changes(known.to_string(), known.to_string())
+                .comparison
+                .expect("comparison")
+        };
+        let summary = compare(audit.clone());
+        assert!(!summary.unchanged);
+        assert_eq!(summary.deltas, serde_json::json!([]));
+        audit.changed_fields = vec!["state".into()];
+        assert!(compare(audit).unchanged);
+        let mut retry = params("UPDATE", Some(known.clone()), Some(known.clone()));
+        retry.changed_fields = vec!["note".into()];
+        assert!(compare(retry).unchanged);
+    }
+
+    #[test]
+    fn untyped_lookalikes_and_unknown_values_do_not_mint_field_changes() {
+        let captured = evidence(&params(
+            "UPDATE",
+            Some(serde_json::json!({"state":{"Draft":[]},"partner_id":{"some":20}})),
+            Some(serde_json::json!({"state":{"Cancelled":[]},"partner_id":{"none":[]}})),
+        ));
+        assert_eq!(captured.coverage, "summary-only");
+        assert_eq!(
+            native_scalar("state", serde_json::json!({"some":{"none":[]}})),
+            None
+        );
+        assert_eq!(
+            native_scalar("name", serde_json::json!({"some":{"secret":[]}})),
+            None
+        );
+        assert_eq!(native_scalar("name", serde_json::json!({"none":64})), None);
+        assert_eq!(native_scalar("amount", Value::Null), None);
+        let mut input = params(
+            "DELETE",
+            Some(serde_json::json!({"name":"will remain"})),
+            None,
+        );
+        input.new_values = Some("invalid".into());
+        assert_eq!(evidence(&input).coverage, "summary-only");
     }
 
     #[test]

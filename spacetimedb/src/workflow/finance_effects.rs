@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use spacetimedb::ReducerContext;
 
 use crate::accounting::journal_entries::{account_move, account_move_line};
+use crate::accounting::payment_management::{payment_account, payment_fee, payment_transaction};
 use crate::accounting::payments::account_payment;
 use crate::core::audit::audit_log;
 use crate::core::persistence::{RowChange, RowChangeKind};
@@ -48,6 +49,9 @@ pub(super) fn append_source_effects(
     match subject_model {
         "purchase_order" => append_purchase_order(ctx, scope, subject_id, &mut rows, &mut audits)?,
         "account_payment" => append_payment(ctx, scope, subject_id, &mut rows, &mut audits)?,
+        "payment_transaction" => {
+            append_transaction(ctx, scope, subject_id, &mut rows, &mut audits)?
+        }
         _ => return Err("unsupported finance persistence source".to_string()),
     }
     let mut audit_rows: Vec<_> = ctx
@@ -254,6 +258,61 @@ fn append_purchase_order(
             &movement,
         )?)?;
         track(audits, "stock_move", movement.id);
+    }
+    Ok(())
+}
+
+fn append_transaction(
+    ctx: &ReducerContext,
+    scope: Scope,
+    transaction_id: u64,
+    rows: &mut Rows<'_>,
+    audits: &mut AuditTargets,
+) -> Result<(), String> {
+    let payment = ctx
+        .db
+        .payment_transaction()
+        .id()
+        .find(&transaction_id)
+        .ok_or("Payment transaction missing")?;
+    scope.require(payment.organization_id, payment.company_id)?;
+    let account = ctx
+        .db
+        .payment_account()
+        .id()
+        .find(&payment.payment_account_id)
+        .ok_or("Payment account missing")?;
+    scope.require(account.organization_id, account.company_id)?;
+    rows.push(RowChange::upsert_stdb_row(
+        "payment_account",
+        serde_json::json!({"id":account.id}),
+        &account,
+    )?)?;
+    if let Some(ledger_id) = payment.account_payment_id {
+        append_payment(ctx, scope, ledger_id, rows, audits)?;
+    }
+    rows.push(RowChange::upsert_stdb_row(
+        "payment_transaction",
+        serde_json::json!({"id":transaction_id}),
+        &payment,
+    )?)?;
+    track(audits, "payment_transaction", transaction_id);
+    let mut fees: Vec<_> = ctx
+        .db
+        .payment_fee()
+        .payment_fee_by_transaction()
+        .filter(&transaction_id)
+        .take(MAX_SNAPSHOT_ROWS + 1)
+        .collect();
+    fees.sort_by_key(|fee| fee.id);
+    for fee in fees {
+        scope.require(fee.organization_id, fee.company_id)?;
+        rows.push(RowChange::upsert_stdb_row(
+            "payment_fee",
+            serde_json::json!({"id":fee.id}),
+            &fee,
+        )?)?;
+        track(audits, "payment_fee", fee.id);
     }
     Ok(())
 }

@@ -10,9 +10,38 @@ fn pending() -> Grant {
         decision: None,
         decided_at: None,
         reviewer: None,
+        assigned_reviewer: None,
+        comments: json!([]),
+        review_note: None,
         withdrawn: false,
         archived: false,
     }
+}
+
+#[test]
+fn assigned_reviews_remain_private_and_never_fall_back_to_the_queue() {
+    let mut grant = pending();
+    let assigned = "cd".repeat(32);
+    let another_admin = "de".repeat(32);
+    grant.assigned_reviewer = Some(assigned.clone());
+    assert!(grant.may_review(&assigned, true));
+    assert!(grant.may_comment(&assigned, true, false));
+    assert!(grant.may_comment(&grant.author, false, true));
+    assert!(!grant.may_comment(&grant.author, true, false));
+    assert!(!grant.may_comment(&assigned, false, true));
+    assert!(!grant.accessible(&assigned, false));
+    assert!(!grant.may_review(&assigned, false));
+    assert!(!grant.accessible(&another_admin, true));
+    assert!(!grant.may_withdraw(&another_admin, true));
+    assert!(!grant.may_review(&another_admin, true));
+    assert!(!grant.may_comment(&another_admin, true, true));
+    grant.comments = Value::Array(vec![Value::Null; 50]);
+    assert!(!grant.may_comment(&assigned, true, false));
+    assert!(grant.may_review(&assigned, true));
+    grant.decision = Some("published".into());
+    assert!(grant.accessible(&another_admin, false));
+    assert!(grant.may_withdraw(&another_admin, true));
+    assert!(!grant.may_review(&assigned, true));
 }
 
 #[test]
@@ -121,6 +150,10 @@ async fn postgres_publication_scope_and_decision_pins() -> anyhow::Result<()> {
     let table = |sql: &str| sql.replace("lumiere_platform.", "pg_temp.");
     let ddl = table(include_str!("cold_tier/document_publications_expand.sql"));
     tx.batch_execute(&ddl).await?;
+    tx.batch_execute(&table(include_str!(
+        "cold_tier/document_reviewers_expand.sql"
+    )))
+    .await?;
     let org = "7";
     let company = "4";
     let author = "ab".repeat(32);
@@ -131,8 +164,10 @@ async fn postgres_publication_scope_and_decision_pins() -> anyhow::Result<()> {
     let list = tx.prepare(&table(LIST_SQL)).await?;
     let submit = tx.prepare(&table(SUBMIT_SQL)).await?;
     let decide = tx.prepare(&table(DECIDE_SQL)).await?;
+    let comment = tx.prepare(&table(COMMENT_SQL)).await?;
     let withdraw = tx.prepare(&table(WITHDRAW_SQL)).await?;
     for version in ["1", "2"] {
+        let assignee = (version == "2").then_some(admin.as_str());
         for expected in [1, 0] {
             assert_eq!(
                 tx.execute(
@@ -144,7 +179,8 @@ async fn postgres_publication_scope_and_decision_pins() -> anyhow::Result<()> {
                         &version,
                         &digest,
                         &author,
-                        &"Updated terms"
+                        &"Updated terms",
+                        &assignee
                     ]
                 )
                 .await?,
@@ -167,11 +203,119 @@ async fn postgres_publication_scope_and_decision_pins() -> anyhow::Result<()> {
             )
             .await?;
         assert!(visible.is_empty());
+        if assignee.is_some() {
+            assert!(tx
+                .query(
+                    &list,
+                    &[
+                        &org,
+                        &company,
+                        &reader,
+                        &true,
+                        &doc,
+                        &version,
+                        &0_i64,
+                        &None::<String>
+                    ]
+                )
+                .await?
+                .is_empty());
+            assert_eq!(
+                tx.execute(
+                    &decide,
+                    &[
+                        &org,
+                        &company,
+                        &doc,
+                        &version,
+                        &digest,
+                        &reader,
+                        &"published",
+                        &None::<String>,
+                        &0_i32
+                    ]
+                )
+                .await?,
+                0
+            );
+            assert_eq!(
+                tx.execute(
+                    &withdraw,
+                    &[&org, &company, &doc, &version, &digest, &reader, &"admin"]
+                )
+                .await?,
+                0
+            );
+            assert_eq!(
+                tx.execute(
+                    &comment,
+                    &[
+                        &org,
+                        &company,
+                        &doc,
+                        &version,
+                        &digest,
+                        &reader,
+                        &"private reply",
+                        &true,
+                        &0_i32
+                    ]
+                )
+                .await?,
+                0
+            );
+        }
+        assert_eq!(
+            tx.execute(
+                &comment,
+                &[
+                    &org,
+                    &company,
+                    &doc,
+                    &version,
+                    &digest,
+                    &admin,
+                    &"private reply",
+                    &true,
+                    &0_i32
+                ]
+            )
+            .await?,
+            1
+        );
+        assert_eq!(
+            tx.execute(
+                &decide,
+                &[
+                    &org,
+                    &company,
+                    &doc,
+                    &version,
+                    &digest,
+                    &admin,
+                    &"published",
+                    &None::<String>,
+                    &0_i32
+                ]
+            )
+            .await?,
+            0
+        );
         for (actor, expected) in [(&author, 0), (&admin, 1), (&admin, 0)] {
             assert_eq!(
                 tx.execute(
                     &decide,
-                    &[&org, &company, &doc, &version, &digest, actor, &"published"]
+                    &[
+                        &org,
+                        &company,
+                        &doc,
+                        &version,
+                        &digest,
+                        actor,
+                        &"published",
+                        &"review feedback",
+                        &1_i32
+                    ]
                 )
                 .await?,
                 expected
@@ -179,6 +323,43 @@ async fn postgres_publication_scope_and_decision_pins() -> anyhow::Result<()> {
         }
     }
     let all: Option<String> = None;
+    for (actor, is_admin, private) in [
+        (&reader, false, false),
+        (&reader, true, false),
+        (&admin, false, false),
+        (&author, false, true),
+        (&admin, true, true),
+    ] {
+        let rows = tx
+            .query(
+                &list,
+                &[
+                    &org,
+                    &company,
+                    actor,
+                    &is_admin,
+                    &doc,
+                    &all,
+                    &0_i64,
+                    &None::<String>,
+                ],
+            )
+            .await?;
+        assert_eq!(rows.len(), 2);
+        for row in rows {
+            let assignment = row.get::<_, Option<String>>(11);
+            let note = row.get::<_, Option<String>>(12);
+            let comments = row.get::<_, Value>(13);
+            if private {
+                assert_eq!(assignment.is_some(), row.get::<_, String>(1) == "2");
+                assert_eq!(note.as_deref(), Some("review feedback"));
+                assert_eq!(comments[0]["message"], "private reply");
+            } else {
+                assert!(assignment.is_none() && note.is_none());
+                assert_eq!(comments, json!([]));
+            }
+        }
+    }
     let visible = tx
         .query(
             &list,

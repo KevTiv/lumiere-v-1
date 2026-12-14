@@ -356,6 +356,78 @@ fn field_redaction_preserves_exact_values_and_hides_private_only_events() {
 }
 
 #[test]
+fn native_comparisons_follow_current_registry_and_field_permissions() {
+    for (table, field, operation) in [
+        ("sale_order", "commitment_date", "update_sale_order"),
+        (
+            "sale_order_line",
+            "product_uom_qty",
+            "update_sale_order_line",
+        ),
+        (
+            "purchase_order",
+            "date_planned",
+            "clear_purchase_order_field",
+        ),
+        (
+            "purchase_order_line",
+            "product_id",
+            "update_purchase_order_line",
+        ),
+        ("hr_expense", "total_amount", "update_expense"),
+        ("hr_expense_sheet", "currency_rate", "submit_expense_sheet"),
+        ("scheduled_report", "next_run", "record_report_run"),
+        (
+            "fleet_vehicle",
+            "odometer_km",
+            "update_fleet_vehicle_details",
+        ),
+        ("warehouse", "wh_qc_stock_loc_id", "update_warehouse"),
+        ("opportunity", "probability", "update_opportunity"),
+        (
+            "account_journal",
+            "default_account_id",
+            "update_account_journal",
+        ),
+        ("subscription", "close_date", "close_subscription"),
+    ] {
+        let adapter = record_adapter(table).unwrap();
+        let grant = format!("{}:read", adapter.resource);
+        assert!(visible_fields(&access(&[&grant], None), &adapter).is_err());
+        assert!(visible_fields(&access(&["business_history:read"], None), &adapter).is_err());
+        let mut reader = access(&["business_history:read", &grant], None);
+        let mut row = evidence(json!([{"field":field,"before":"recorded","after":null}]));
+        row["resource"] = json!(table);
+        row["subject_resource"] = json!(table);
+        row["operation"] = json!(operation);
+        let fields = visible_fields(&reader, &adapter).unwrap();
+        assert!(fields.contains(field), "{table}.{field}");
+        let event = generic_entry(&row, 42, Some(7), &adapter, &fields)
+            .unwrap()
+            .unwrap();
+        assert_eq!(event.entry.changes.len(), 1);
+        assert_eq!(event.entry.changes[0].before.as_deref(), Some("recorded"));
+        assert!(event.entry.changes[0].after.is_none());
+        assert!(generic_entry(&row, 42, Some(8), &adapter, &fields).is_err());
+
+        reader.field_permissions.push(
+            serde_json::from_value(json!({
+                "organizationId":42, "roleId":2, "resource":adapter.resource, "action":"read",
+                "allowedFields":["id","storage_key","integration_keys","provider_api_key"]
+            }))
+            .unwrap(),
+        );
+        let restricted = visible_fields(&reader, &adapter).unwrap();
+        for denied in [field, "storage_key", "integration_keys", "provider_api_key"] {
+            assert!(!restricted.contains(denied), "{table}.{denied}");
+        }
+        assert!(generic_entry(&row, 42, Some(7), &adapter, &restricted)
+            .unwrap()
+            .is_none());
+    }
+}
+
+#[test]
 fn document_comparison_requires_both_exact_visible_versions_and_fields() {
     let adapter = record_adapter("document").unwrap();
     let access = access(&["document:read", "business_history:read"], None);

@@ -56,6 +56,46 @@ document-blob-migrate restore-backup "/recovery/$id" "$id" "$pin" \
 
 An unsuccessful restore may leave an incomplete target. Keep it offline and choose a new directory for the next drill. After a successful restore, verify matching inventory hashes and totals. Bring up the corresponding database snapshots and restored files together in isolation. Apply any subsequent purge and access revocation records before opening access. Run the [application recovery checks](#4-rehearse-application-access-and-recovery), including a denied historical download, and record elapsed time and results. The command never points a running application at the recovered directory. Expire complete backups, interrupted copies and drill volumes under the approved retention and legal-hold policy.
 
+## Scheduled encrypted version archives
+
+This optional maintenance job creates independent, compressed recovery copies from a **completed, pinned** document backup. It leaves live files, publication rules, database rows and the on-demand ZIP download unchanged. The archive can recover an individual version after the original backup expires. Retain the coordinated database and full-volume backup process for disaster recovery.
+
+### Select the versions
+
+Export one `document` reference per live document's current binary and one `discarded_document` reference per soft-deleted document's current binary. Use `document_version` for **every** retained revision, including current revisions. Record each version's canonical positive decimal ID as a string. The job selects that organization's versions whose binary key has no live document pointer. An object still current on another document stays out of the archive. For older backups that labeled every parent `document`, the current version of a discarded file is skipped until a new capture with the correct references. Missing live pointers in an incomplete export can misclassify current files. Reconcile the export before publishing its report.
+
+Each revision has a separate deflated ZIP containing the binary, its original metadata and a checksummed manifest. The command encrypts the ZIP with AES-256-GCM using a random nonce and authenticates the tenant and version IDs. It verifies source hashes against the backup inventory, checks uploader and company provenance, then reads back and verifies the encrypted file. Repeating the job keeps existing matching archives and their original sidecars. A conflicting version fails the job. The output lists encrypted file hashes for recovery, original hashes, sizes and counts of current and expired versions skipped.
+
+### Run after a successful capture
+
+On an isolated Linux maintenance host, provision a dedicated owner-only local archive directory per organization and residency, a separate owner-only file containing a random 32-byte key encoded as 64 hex digits, and a private audit directory outside both storage roots. The archive directory must support local advisory directory locks and atomic hard links. Restrict key access to recovery and retention operators. Escrow the key separately and keep the original key for the life of the archive. Do not mount the archive or key in the application. First use writes an `archive.identity` fingerprint that binds this directory to the organization and key. Preserve it together with the encrypted versions and expiry markers. Archive jobs, restores and purges acquire the same exclusive directory lock.
+
+The wrapper needs Bash, jq, GNU coreutils and `document-blob-migrate` on PATH. Supply a protected capture report from the [backup job](#capture-and-check). For S3 backups omit the final `--local-backup ROOT` and provide read-only backup credentials. The example runs against a local backup.
+
+```sh
+bash scripts/archive-document-versions.sh 7 /audit/latest.capture.json \
+  /archives/org-7 /keys/org-7.hex /archive-receipts --local-backup /mnt/private-backups
+```
+
+Invoke this after each accepted capture or atomically replace `/audit/latest.capture.json` on success and schedule the wrapper. An example crontab entry follows.
+
+```cron
+15 3 * * * /bin/bash /opt/lumiere/scripts/archive-document-versions.sh 7 /audit/latest.capture.json /archives/org-7 /keys/org-7.hex /archive-receipts --local-backup /mnt/private-backups
+```
+
+Monitor the source report's recovery ID and capture time as well as job exit status. Reprocessing yesterday's backup does not prove a new backup was taken. Keep each successful `archive-*.json` receipt in independent audit storage. A failed job may leave a `.partial` report and some encrypted versions. Resolve the cause and rerun against the same capture. Never use a partial report as a trusted pin. No schedule is installed by the CLI.
+
+### Restore a single version
+
+Read the version ID and `archiveSha256` pair from an independently trusted receipt. Check the encrypted bytes, authenticated identity, bounded ZIP contents, metadata and original checksums before restoring to a **new** directory with an existing private parent.
+
+```sh
+document-blob-migrate check-archive 7 /archives/org-7 /keys/org-7.hex 202 "$archive_sha256"
+document-blob-migrate restore-archive /recovery/version-202 7 /archives/org-7 /keys/org-7.hex 202 "$archive_sha256"
+```
+
+The output contains the original managed object and sidecar at their logical paths. Keep them isolated, reconcile purge and withdrawal history and check current authority before any application recovery. A local restore does not grant application access or publish a revision.
+
 ## Verified cleanup after retention purge
 
 The retention reducer checks policy and removes eligible rows. A separate privileged, offline maintenance process can verify and remove their managed **local** binary and metadata pairs. This is the only destructive mode of `document-blob-migrate`. Keep the operators, private exports and reports under administrative access controls. Never use a user-supplied payload or an export filtered by one person's access.
@@ -76,7 +116,7 @@ The retention reducer checks policy and removes eligible rows. A separate privil
 }
 ```
 
-4. Run the read-only preview. Match the root, organization, exact document and version IDs, object paths, hashes and presence flags to the authorized batch. Keep the report in an independent audit log.
+4. Run the read-only preview. Match the root, organization, exact document and version IDs, object paths, hashes and presence flags to the authorized batch. Keep the report in an independent audit log. For an organization with encrypted version archives, append `--archives /archives/org-7 /keys/org-7.hex` to **both** commands, using the organization's actual paths. Match the report's `archiveRoot` and each `archiveSha256` to the independently logged receipts. Investigate missing or unexpected copies before proceeding. Omitting the option limits verification to the live local volume.
 
 ```sh
 document-blob-migrate preview-purge /data/document-blobs /audit/intents.json /audit/scope.json
@@ -89,7 +129,9 @@ document-blob-migrate apply-purge /data/document-blobs /audit/intents.json /audi
   "${REVIEWED_PLAN_SHA256:?supply the authorized review pin}" --writers-fenced --confirm-delete
 ```
 
-The process removes the selected binary first, then its sidecar. Retain the output and require `verifiedAbsent: true`. Failures may leave a partially processed batch. Repeat the export and preview under a new fence before resuming. Missing binaries with intact matching metadata can finish cleanup. A binary without trusted metadata blocks the batch.
+With `--archives`, the plan also binds the canonical archive path, each encrypted file's digest and expiry state. The command authenticates the archive against the purge intent before accepting the plan. For each selected version it records a durable local expiry marker, removes the encrypted archive if present and verifies its absence. Retain the markers under the same protected root so rerunning an older backup cannot recreate expired versions. Restoring an older archive volume or changing the archive root requires replaying the purge journal before running any archive job.
+
+The process removes the selected live binary first, then its sidecar. Retain the output and require `verifiedAbsent: true`. Failures may leave a partially processed batch. Repeat the export and preview under a new fence before resuming. Missing binaries with intact matching metadata can finish cleanup. A binary without trusted metadata blocks the batch.
 
 The report covers the selected local paths only. Manage remote copies, derived indexes, exported archives, database journals and backup expiry separately. Replay deletion evidence during disaster recovery. An application purge alone cannot certify permanent erasure.
 
@@ -128,7 +170,7 @@ Convert each managed reference into a logical storage key and its independently 
 ]
 ```
 
-Accepted reference kinds are `document`, `document_version`, `import_original`, `import_preparation`, and `import_review_binding`. Distinct records may legitimately refer to the same immutable object. Preserve export evidence outside the blob directory.
+Accepted reference kinds are `document`, `discarded_document`, `document_version`, `import_original`, `import_preparation`, and `import_review_binding`. Distinct records may legitimately refer to the same immutable object. Preserve export evidence outside the blob directory.
 
 The tool verifies supplied reference bindings against object checksums, but **cannot prove that an external database export was complete**. A zero/subset reference list is not migration acceptance. Reconcile counts and missing references explicitly. Legacy metadata repair needs independently reviewed provenance; this tool does not infer an uploader from a copied URL or silently backfill ownership.
 

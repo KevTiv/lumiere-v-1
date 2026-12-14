@@ -76,6 +76,7 @@ export type HumanTaskRow = {
   subject_model?: string
   subjectId?: number
   subject_id?: number
+  paymentPosting?: boolean
   subjectRevisionHash?: string
   subject_revision_hash?: string
   status?: string | { tag?: string }

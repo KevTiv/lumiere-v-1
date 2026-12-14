@@ -8,13 +8,26 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use stdb_auth::{has_resource_field_read_permission, permission_allowed};
 
+#[path = "document_git_export.rs"]
+mod git_export;
+#[path = "payment_review_evidence.rs"]
+mod payment_review;
+#[path = "document_reviewers.rs"]
+mod reviewers;
+
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
+        .route("/documents/payment-review", get(payment_review::read))
         .route(
             "/documents/publications",
             get(list).post(change).layer(DefaultBodyLimit::max(4096)),
         )
         .route("/documents/publications/download", get(download))
+        .route("/documents/publications/reviewers", get(reviewers::list))
+        .route(
+            "/documents/publications/git-export",
+            get(git_export::download),
+        )
 }
 
 #[derive(Deserialize)]
@@ -41,6 +54,7 @@ struct Selection {
 #[serde(rename_all = "camelCase")]
 enum Action {
     Submit,
+    Comment,
     Publish,
     Decline,
     Withdraw,
@@ -54,6 +68,10 @@ struct Change {
     version_id: String,
     checksum: String,
     reason: Option<String>,
+    assigned_reviewer: Option<String>,
+    review_note: Option<String>,
+    #[serde(default)]
+    comment_count: i32,
 }
 
 struct Scope {
@@ -62,6 +80,24 @@ struct Scope {
     company: u64,
     admin: bool,
     writer: bool,
+    git_exports: Arc<BTreeSet<(u64, u64, u64)>>,
+}
+
+fn publication_read_allowed(access: &stdb_auth::FieldAccessContext) -> bool {
+    ["id", "company_id", "owner_id", "url", "checksum"]
+        .iter()
+        .all(|field| has_resource_field_read_permission(Some(access), "documents", field))
+        && [
+            "id",
+            "document_id",
+            "url",
+            "checksum",
+            "file_name",
+            "version_number",
+            "created_by",
+        ]
+        .iter()
+        .all(|field| has_resource_field_read_permission(Some(access), "document-versions", field))
 }
 
 impl Scope {
@@ -76,22 +112,7 @@ impl Scope {
         if org != ctx.organization_id()
             || company == 0
             || parse_stdb_identity_hex(ctx.actor_identity()).is_none()
-            || !["id", "company_id", "owner_id", "url", "checksum"]
-                .iter()
-                .all(|field| has_resource_field_read_permission(Some(access), "documents", field))
-            || ![
-                "id",
-                "document_id",
-                "url",
-                "checksum",
-                "file_name",
-                "version_number",
-                "created_by",
-            ]
-            .iter()
-            .all(|field| {
-                has_resource_field_read_permission(Some(access), "document-versions", field)
-            })
+            || !publication_read_allowed(access)
         {
             return Err(ApiError::Forbidden(
                 "Company document access required".into(),
@@ -107,6 +128,7 @@ impl Scope {
         .await?;
         Ok(Self {
             history: state.stdb.clone(),
+            git_exports: state.config.document_git_exports.clone(),
             admin: permission_allowed(access, "document", "admin"),
             writer: permission_allowed(access, "document", "write"),
             ctx,
@@ -158,6 +180,9 @@ struct Grant {
     decision: Option<String>,
     decided_at: Option<String>,
     reviewer: Option<String>,
+    assigned_reviewer: Option<String>,
+    comments: Value,
+    review_note: Option<String>,
     withdrawn: bool,
     archived: bool,
 }
@@ -175,23 +200,46 @@ impl Grant {
 
     fn accessible(&self, actor: &str, admin: bool) -> bool {
         !self.withdrawn
-            && (self.author == actor || admin || self.decision.as_deref() == Some("published"))
+            && (self.author == actor
+                || self.review_admin(actor, admin)
+                || self.decision.as_deref() == Some("published"))
+    }
+
+    fn review_admin(&self, actor: &str, admin: bool) -> bool {
+        admin
+            && self
+                .assigned_reviewer
+                .as_deref()
+                .is_none_or(|id| id == actor)
     }
 
     fn may_review(&self, actor: &str, admin: bool) -> bool {
-        admin && self.author != actor && self.status() == "pending"
+        self.review_admin(actor, admin) && self.author != actor && self.status() == "pending"
+    }
+
+    fn may_comment(&self, actor: &str, admin: bool, writer: bool) -> bool {
+        self.status() == "pending"
+            && ((writer && self.author == actor) || self.may_review(actor, admin))
+            && self
+                .comments
+                .as_array()
+                .is_some_and(|comments| comments.len() < 50)
     }
 
     fn may_withdraw(&self, actor: &str, admin: bool) -> bool {
-        (admin || self.author == actor)
-            && matches!(self.status(), "pending" | "published" | "archived")
+        match self.status() {
+            "pending" => self.review_admin(actor, admin) || self.author == actor,
+            "published" | "archived" => admin || self.author == actor,
+            _ => false,
+        }
     }
 }
 
 const PAGE: usize = 30;
 
 const LIST_SQL: &str = "WITH visible AS (
-    SELECT p.*, decision IS NOT DISTINCT FROM 'published' AND EXISTS (
+    SELECT p.*, (author = $3 OR ($4 AND coalesce(reviewer, assigned_reviewer, $3) = $3)) AS participant,
+           decision IS NOT DISTINCT FROM 'published' AND EXISTS (
         SELECT 1 FROM lumiere_platform.document_publication newer
         WHERE newer.organization_id = p.organization_id AND newer.company_id = p.company_id
             AND newer.document_id = p.document_id AND newer.version_id > p.version_id
@@ -199,13 +247,17 @@ const LIST_SQL: &str = "WITH visible AS (
     ) AS archived
     FROM lumiere_platform.document_publication p
     WHERE organization_id = $1::text::numeric AND company_id = $2::text::numeric
-    AND (author = $3 OR $4 OR (decision = 'published' AND withdrawn_at IS NULL))
+    AND (author = $3 OR ($4 AND (assigned_reviewer IS NULL OR assigned_reviewer = $3))
+         OR (decision = 'published' AND withdrawn_at IS NULL))
     AND ($5::text IS NULL OR document_id = $5::text::numeric)
     AND ($6::text IS NULL OR version_id = $6::text::numeric)
 )
 SELECT document_id::text, version_id::text, checksum, author, reason,
     to_json(submitted_at) #>> '{}', decision, to_json(decided_at) #>> '{}',
-    reviewer, withdrawn_at IS NOT NULL, archived
+    reviewer, withdrawn_at IS NOT NULL, archived,
+    CASE WHEN participant THEN assigned_reviewer END,
+    CASE WHEN participant THEN review_note END,
+    CASE WHEN participant THEN review_comments ELSE '[]'::jsonb END
 FROM visible
 WHERE $8::text IS NULL OR $8 = CASE
     WHEN withdrawn_at IS NOT NULL THEN 'withdrawn'
@@ -214,19 +266,33 @@ WHERE $8::text IS NULL OR $8 = CASE
 ORDER BY submitted_at DESC, visible.version_id DESC LIMIT 31 OFFSET $7";
 
 const SUBMIT_SQL: &str = "INSERT INTO lumiere_platform.document_publication
-             (organization_id, company_id, document_id, version_id, checksum, author, reason)
-             VALUES ($1::text::numeric, $2::text::numeric, $3::text::numeric, $4::text::numeric, $5, $6, $7)
+             (organization_id, company_id, document_id, version_id, checksum, author, reason, assigned_reviewer)
+             VALUES ($1::text::numeric, $2::text::numeric, $3::text::numeric, $4::text::numeric, $5, $6, $7, $8)
              ON CONFLICT DO NOTHING";
 
-const DECIDE_SQL: &str = "UPDATE lumiere_platform.document_publication SET decision = $7, reviewer = $6, decided_at = now()
+// Appending and deciding both compare the discussion length under the row lock.
+// A concurrent reply must be seen before a decision can succeed.
+const COMMENT_SQL: &str = "UPDATE lumiere_platform.document_publication
+             SET review_comments = review_comments || jsonb_build_array(
+                 jsonb_build_object('actor', $6::text, 'message', $7::text, 'createdAt', now()))
              WHERE organization_id = $1::text::numeric AND company_id = $2::text::numeric
                AND document_id = $3::text::numeric AND version_id = $4::text::numeric AND checksum = $5
-               AND author <> $6 AND decision IS NULL AND withdrawn_at IS NULL";
+               AND (author = $6 OR ($8 AND (assigned_reviewer IS NULL OR assigned_reviewer = $6)))
+               AND jsonb_array_length(review_comments) = $9 AND jsonb_array_length(review_comments) < 50
+               AND decision IS NULL AND withdrawn_at IS NULL";
+
+const DECIDE_SQL: &str = "UPDATE lumiere_platform.document_publication SET decision = $7, reviewer = $6, decided_at = now(), review_note = $8
+             WHERE organization_id = $1::text::numeric AND company_id = $2::text::numeric
+               AND document_id = $3::text::numeric AND version_id = $4::text::numeric AND checksum = $5
+               AND author <> $6 AND decision IS NULL AND withdrawn_at IS NULL
+               AND (assigned_reviewer IS NULL OR assigned_reviewer = $6)
+               AND jsonb_array_length(review_comments) = $9";
 
 const WITHDRAW_SQL: &str = "UPDATE lumiere_platform.document_publication SET withdrawn_by = $6, withdrawn_at = now()
              WHERE organization_id = $1::text::numeric AND company_id = $2::text::numeric
                AND document_id = $3::text::numeric AND version_id = $4::text::numeric AND checksum = $5
-               AND (author = $6 OR $7 = 'admin') AND decision IS DISTINCT FROM 'declined' AND withdrawn_at IS NULL";
+               AND (author = $6 OR ($7 = 'admin' AND (decision = 'published' OR assigned_reviewer IS NULL OR assigned_reviewer = $6)))
+               AND decision IS DISTINCT FROM 'declined' AND withdrawn_at IS NULL";
 
 async fn grants(
     scope: &Scope,
@@ -270,6 +336,9 @@ async fn grants(
                 reviewer: r.get(8),
                 withdrawn: r.get(9),
                 archived: r.get(10),
+                assigned_reviewer: r.get(11),
+                review_note: r.get(12),
+                comments: r.get(13),
             })
         })
         .collect()
@@ -384,15 +453,25 @@ impl Sources {
     /// Bounded batch over exact grant IDs. Only the authenticated owner's
     /// detail page can request a private head that has no grant yet.
     async fn load(scope: &Scope, grants: &[Grant], own: Option<u64>) -> Result<Self, ApiError> {
+        Self::load_revisions(
+            scope,
+            grants.iter().map(|g| g.doc).chain(own).collect(),
+            grants.iter().map(|g| g.version).collect(),
+            own,
+        )
+        .await
+    }
+
+    async fn load_revisions(
+        scope: &Scope,
+        ids: BTreeSet<u64>,
+        mut versions: BTreeSet<u64>,
+        own: Option<u64>,
+    ) -> Result<Self, ApiError> {
         let mut sources = Self {
             parents: BTreeMap::new(),
             versions: BTreeMap::new(),
         };
-        let ids = grants
-            .iter()
-            .map(|g| g.doc)
-            .chain(own)
-            .collect::<BTreeSet<_>>();
         if ids.is_empty() {
             return Ok(sources);
         }
@@ -409,7 +488,6 @@ impl Sources {
                 }
             }
         }
-        let mut versions = grants.iter().map(|g| g.version).collect::<BTreeSet<_>>();
         if let Some(parent) = own
             .and_then(|id| sources.parents.get(&id))
             .filter(|p| p.author == scope.actor())
@@ -498,6 +576,10 @@ async fn list(
                 "reason":g.reason, "canReview":current && g.may_review(scope.actor(), scope.admin),
                 "canDownload":allowed && (g.status() != "pending" || current),
                 "canWithdraw":g.may_withdraw(scope.actor(), scope.admin),
+                "canExportHistory": git_export::eligible(&scope, g, v),
+                "assignedReviewer":g.assigned_reviewer,
+                "reviewNote":g.review_note, "comments":g.comments,
+                "canComment":current && g.may_comment(scope.actor(), scope.admin, scope.writer),
                 "stale":g.status()=="pending" && !current,
             }))
         })
@@ -553,7 +635,7 @@ async fn transition_source(scope: &Scope, body: &Change) -> Result<Option<Revisi
     validate_pinned_checksum(&body.checksum)?;
     if body.action == Action::Submit {
         let reason = body.reason.as_deref().unwrap_or_default().trim();
-        if reason.is_empty() || reason.chars().count() > 500 {
+        if reason.is_empty() || reason.chars().count() > 500 || reason.contains('\0') {
             return Err(ApiError::BadRequest(
                 "Give a reason of 1–500 characters".into(),
             ));
@@ -566,6 +648,9 @@ async fn transition_source(scope: &Scope, body: &Change) -> Result<Option<Revisi
             .draft(doc, scope.actor())
             .filter(|v| v.id == version && v.checksum == body.checksum)
             .ok_or_else(stale)?;
+        if let Some(reviewer) = &body.assigned_reviewer {
+            reviewers::validate(scope, reviewer).await?;
+        }
         return Ok(sources.versions.remove(&version));
     }
     let rows = grants(scope, Some(doc), Some(version), 0, None).await?;
@@ -579,7 +664,14 @@ async fn transition_source(scope: &Scope, body: &Change) -> Result<Option<Revisi
             .then_some(None)
             .ok_or_else(stale);
     }
-    if !grant.may_review(scope.actor(), scope.admin) {
+    let allowed = if body.action == Action::Comment {
+        grant.may_comment(scope.actor(), scope.admin, scope.writer)
+    } else {
+        grant.may_review(scope.actor(), scope.admin)
+    };
+    if !allowed
+        || grant.comments.as_array().map(Vec::len) != usize::try_from(body.comment_count).ok()
+    {
         return Err(stale());
     }
     let mut sources = Sources::load(scope, &rows, None).await?;
@@ -601,6 +693,18 @@ async fn change(
     let session = resolve_session(&state, &headers, &cookies)
         .await?
         .ok_or(ApiError::Unauthorized)?;
+    let note = body
+        .review_note
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if (body.assigned_reviewer.is_some() && body.action != Action::Submit)
+        || (body.review_note.is_some() && matches!(body.action, Action::Submit | Action::Withdraw))
+        || (body.action == Action::Comment && note.is_none())
+        || note.is_some_and(|s| s.chars().count() > 500 || s.contains('\0'))
+    {
+        return Err(ApiError::BadRequest("Invalid review details".into()));
+    }
     let original = Scope::checked(&state, &session, q.organization_id, q.company_id).await?;
     let revision = transition_source(&original, &body).await?;
     if let Some(revision) = &revision {
@@ -623,34 +727,47 @@ async fn change(
     scope
         .ctx
         .require_current_placement(&state.organization_placements)?;
-    let (sql, extra) = match body.action {
-        Action::Submit => (
-            SUBMIT_SQL,
-            body.reason.as_deref().unwrap_or_default().trim(),
-        ),
-        Action::Publish | Action::Decline => (
-            DECIDE_SQL,
-            if body.action == Action::Publish {
-                "published"
+    let org = scope.org().to_string();
+    let company = scope.company.to_string();
+    let actor = scope.actor();
+    let reason = body.reason.as_deref().unwrap_or_default().trim();
+    let mut args: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = vec![
+        &org,
+        &company,
+        &body.document_id,
+        &body.version_id,
+        &body.checksum,
+        &actor,
+    ];
+    let sql = match body.action {
+        Action::Submit => {
+            args.push(&reason);
+            args.push(&body.assigned_reviewer);
+            SUBMIT_SQL
+        }
+        Action::Comment => {
+            args.push(&note);
+            args.push(&scope.admin);
+            args.push(&body.comment_count);
+            COMMENT_SQL
+        }
+        Action::Publish | Action::Decline => {
+            args.push(if body.action == Action::Publish {
+                &"published"
             } else {
-                "declined"
-            },
-        ),
-        Action::Withdraw => (WITHDRAW_SQL, if scope.admin { "admin" } else { "owner" }),
+                &"declined"
+            });
+            args.push(&note);
+            args.push(&body.comment_count);
+            DECIDE_SQL
+        }
+        Action::Withdraw => {
+            args.push(if scope.admin { &"admin" } else { &"owner" });
+            WITHDRAW_SQL
+        }
     };
     let written = client
-        .execute(
-            sql,
-            &[
-                &scope.org().to_string(),
-                &scope.company.to_string(),
-                &body.document_id,
-                &body.version_id,
-                &body.checksum,
-                &scope.actor(),
-                &extra,
-            ],
-        )
+        .execute(sql, &args)
         .await
         .map_err(ApiError::internal)?;
     if written != 1 {
@@ -709,7 +826,11 @@ async fn download(
     if fresh.url != version.url || fresh.checksum != version.checksum {
         return Err(stale());
     }
-    Ok((
+    Ok(file_response(bytes))
+}
+
+fn file_response(bytes: Vec<u8>) -> Response {
+    (
         [
             (header::CACHE_CONTROL, "private, no-store"),
             (header::CONTENT_TYPE, "application/octet-stream"),
@@ -722,7 +843,7 @@ async fn download(
         ],
         bytes,
     )
-        .into_response())
+        .into_response()
 }
 
 #[cfg(test)]

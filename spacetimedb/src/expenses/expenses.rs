@@ -1,4 +1,6 @@
-use crate::core::business_changes::write_business_audit;
+use crate::core::business_changes::{
+    history_fields, write_business_audit, write_private_business_audit,
+};
 /// Expenses — HrExpense & HrExpenseSheet
 ///
 /// Individual expense lines (receipts) grouped into expense reports (sheets).
@@ -681,6 +683,36 @@ fn employee_remittance_partner(ctx: &ReducerContext, employee_id: u64) -> Option
 
 // ── Reducers: Expenses ────────────────────────────────────────────────────────
 
+fn expense_history(source: &HrExpense) -> String {
+    history_fields!(
+        source,
+        state,
+        unit_amount,
+        quantity,
+        total_amount,
+        currency_id,
+        product_id,
+        payment_mode,
+        line_kind,
+        account_id,
+        has_receipt,
+        mileage_distance,
+        per_diem_days
+    )
+}
+
+fn sheet_history(source: &HrExpenseSheet) -> String {
+    history_fields!(
+        source,
+        state,
+        total_amount,
+        currency_id,
+        currency_rate,
+        company_currency_id,
+        accounting_date
+    )
+}
+
 #[reducer]
 pub fn create_expense(
     ctx: &ReducerContext,
@@ -984,7 +1016,7 @@ pub(super) fn create_expense_inner(
             },
         );
     }
-    write_business_audit(
+    write_private_business_audit(
         ctx,
         organization_id,
         "create_expense",
@@ -994,7 +1026,7 @@ pub(super) fn create_expense_inner(
             record_id: expense.id,
             action: "CREATE",
             old_values: None,
-            new_values: None,
+            new_values: Some(expense_history(&expense)),
             changed_fields: vec![],
             metadata: None,
         },
@@ -1227,7 +1259,8 @@ pub fn update_expense(
         changed.push("per_diem_days".to_string());
         changed.push("per_diem_rate_id".to_string());
     }
-    ctx.db.hr_expense().id().update(HrExpense {
+    let history_before = expense_history(&expense);
+    let saved = ctx.db.hr_expense().id().update(HrExpense {
         name: params.name.unwrap_or(expense.name),
         unit_amount: new_unit,
         quantity: new_qty,
@@ -1259,7 +1292,8 @@ pub fn update_expense(
             new_values: None,
             changed_fields: changed,
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, expense_history(&saved)),
     )?;
     Ok(())
 }
@@ -1354,7 +1388,9 @@ pub fn submit_expense(
         return Err("Expenses can only be added to draft or submitted sheets".to_string());
     }
     let company_id = expense.company_id;
-    ctx.db.hr_expense().id().update(HrExpense {
+    let history = |source: &HrExpense| history_fields!(source, state, sheet_id);
+    let history_before = history(&expense);
+    let saved = ctx.db.hr_expense().id().update(HrExpense {
         sheet_id: Some(sheet_id),
         state: ExpenseState::Submitted,
         ..expense
@@ -1372,7 +1408,8 @@ pub fn submit_expense(
             new_values: None,
             changed_fields: vec!["sheet_id".to_string(), "state".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
     Ok(())
 }
@@ -1430,7 +1467,7 @@ pub fn create_expense_sheet(
         metadata: None,
         created_at: ctx.timestamp,
     });
-    write_business_audit(
+    write_private_business_audit(
         ctx,
         organization_id,
         "create_expense_sheet",
@@ -1440,7 +1477,7 @@ pub fn create_expense_sheet(
             record_id: sheet.id,
             action: "CREATE",
             old_values: None,
-            new_values: None,
+            new_values: Some(sheet_history(&sheet)),
             changed_fields: vec![],
             metadata: None,
         },
@@ -1552,7 +1589,8 @@ pub fn submit_expense_sheet(
             }
         }),
     );
-    ctx.db.expense_sheet().id().update(HrExpenseSheet {
+    let history_before = sheet_history(&sheet);
+    let saved = ctx.db.expense_sheet().id().update(HrExpenseSheet {
         total_amount,
         currency_rate,
         company_currency_id,
@@ -1589,7 +1627,8 @@ pub fn submit_expense_sheet(
                 "company_currency_id".to_string(),
             ],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, sheet_history(&saved)),
     )?;
     Ok(())
 }

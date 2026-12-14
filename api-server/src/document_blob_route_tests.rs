@@ -80,6 +80,18 @@ async fn sql(State(rows): State<Arc<Mutex<Rows>>>, headers: HeaderMap, query: St
     let role_id = if subject == ACTOR { 9 } else { 10 };
     let data = if query == "SELECT id FROM organization LIMIT 1" {
         vec![json!({"id": 7})]
+    } else if query.starts_with("SELECT user_identity, organization_id, role_id, company_id, is_active FROM user_organization WHERE organization_id = 7 AND is_active = true LIMIT ") {
+        assert_eq!(token, "Bearer authority-token");
+        vec![
+            json!({"user_identity":ACTOR, "organization_id":7,"role_id":9,"company_id":3,"is_active":true}),
+            json!({"user_identity":OTHER, "organization_id":7,"role_id":10,"company_id":3,"is_active":true}),
+        ]
+    } else if query.contains(" FROM user_profile WHERE organization_id = 7 AND is_active = true LIMIT ") {
+        assert_eq!(token, "Bearer authority-token");
+        vec![
+            json!({"identity":ACTOR,"organization_id":7,"name":"Author","is_active":true}),
+            json!({"identity":OTHER,"organization_id":7,"name":"Reviewer","is_active":true}),
+        ]
     } else if query.contains(" FROM user_profile ") {
         assert_eq!(token, "Bearer authority-token");
         assert!(query.contains(subject), "{query}");
@@ -352,6 +364,7 @@ impl Fixture {
         let mut config = crate::session::test_support::test_config(Some("authority-token"));
         config.stdb_host = format!("http://{address}");
         config.document_blob_store = DocumentBlobStoreConfig::Local { root: root.clone() };
+        config.document_git_exports = Arc::new(std::collections::BTreeSet::from([(7, 3, 21)]));
         let state = Arc::new(AppState::new(config));
         let app = Router::new()
             .nest("/v1", crate::routes::domain_router())
@@ -746,6 +759,53 @@ async fn current_and_historical_blobs_recheck_trash_and_ancestor_access() {
             .await
             .expect_status(StatusCode::NOT_FOUND);
     }
+}
+
+#[tokio::test]
+async fn pdf_text_preview_rechecks_exact_version_access_and_pins_even_for_a_scan() {
+    let fixture = Fixture::new().await;
+    let bytes = b"%PDF-1.7 invoice\n%%EOF";
+    let slot = fixture
+        .completed("document", "application/pdf", bytes)
+        .await;
+    let current = fixture.completed("document", "text/plain", b"new").await;
+    {
+        let mut rows = fixture.rows.lock().unwrap();
+        rows.documents = vec![current.document(ACTOR)];
+        rows.versions = vec![json!({
+            "id":31, "organization_id":7, "document_id":21, "version_number":1,
+            "url":slot.url, "checksum":slot.checksum, "created_by":ACTOR
+        })];
+    }
+    let url = format!(
+        "{}&preview=true&documentId=21&companyId=3&versionId=31",
+        slot.pinned_url()
+    );
+    fixture
+        .get("other-token", &url)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    fixture
+        .get("actor-token", &url.replace("versionId=31", "versionId=32"))
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    let response = fixture
+        .get("actor-token", &url)
+        .await
+        .expect_status(StatusCode::OK);
+    assert_eq!(response.headers[header::CACHE_CONTROL], "private, no-store");
+    assert_eq!(
+        response.json(),
+        json!({
+            "sourceSha256":slot.checksum, "sourceSize":bytes.len(),
+            "preview":{"kind":"pdf", "text":null}
+        })
+    );
+    fixture.rows.lock().unwrap().restrict_after_versions = true;
+    fixture
+        .get("actor-token", &url)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -1807,6 +1867,8 @@ async fn postgres_document_publication_workflow() -> anyhow::Result<()> {
         db.batch_execute("CREATE SCHEMA lumiere_platform").await?;
         db.batch_execute(include_str!("cold_tier/document_publications_expand.sql"))
             .await?;
+        db.batch_execute(include_str!("cold_tier/document_reviewers_expand.sql"))
+            .await?;
     }
     let fixture = Fixture::new().await;
     let slot = fixture
@@ -1829,10 +1891,12 @@ async fn postgres_document_publication_workflow() -> anyhow::Result<()> {
     }
     let base = "/api/documents/publications?organizationId=7&companyId=3&documentId=21";
     let download = "/api/documents/publications/download?organizationId=7&companyId=3&documentId=21&versionId=31";
-    let body = |action: &str| {
+    let export = "/api/documents/publications/git-export?organizationId=7&companyId=3&documentId=21&versionId=31";
+    let reviewers = "/api/documents/publications/reviewers?organizationId=7&companyId=3&documentId=21&versionId=31";
+    let body = |action: &str, assignee: Option<&str>, note: Option<&str>, comments: i32| {
         json!({
             "action":action,"documentId":"21","versionId":"31","checksum":slot.checksum,
-            "reason":"Approved terms"
+            "reason":"Approved terms", "assignedReviewer":assignee, "reviewNote":note, "commentCount":comments
         })
         .to_string()
         .into_bytes()
@@ -1849,16 +1913,101 @@ async fn postgres_document_publication_workflow() -> anyhow::Result<()> {
         .expect_status(StatusCode::OK)
         .json();
     assert!(other["draft"].is_null());
+    assert_eq!(
+        fixture
+            .get("actor-token", reviewers)
+            .await
+            .expect_status(StatusCode::OK)
+            .json(),
+        json!([])
+    );
     fixture
-        .request("actor-token", "POST", base, body("submit"))
+        .get("other-token", reviewers)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    for unavailable in [ACTOR, OTHER, "malformed"] {
+        fixture
+            .request(
+                "actor-token",
+                "POST",
+                base,
+                body("submit", Some(unavailable), None, 0),
+            )
+            .await
+            .expect_status(StatusCode::CONFLICT);
+    }
+    fixture
+        .rows
+        .lock()
+        .unwrap()
+        .other_permissions
+        .push("document:admin".into());
+    let directory = fixture
+        .get("actor-token", reviewers)
+        .await
+        .expect_status(StatusCode::OK)
+        .json();
+    assert_eq!(directory, json!([{"id":OTHER,"name":"Reviewer"}]));
+    fixture
+        .request(
+            "actor-token",
+            "POST",
+            base,
+            body("submit", Some(OTHER), None, 0),
+        )
         .await
         .expect_status(StatusCode::NO_CONTENT);
     fixture
-        .request("actor-token", "POST", base, body("publish"))
+        .get("actor-token", reviewers)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    fixture
+        .request("actor-token", "POST", base, body("publish", None, None, 0))
         .await
         .expect_status(StatusCode::CONFLICT);
     fixture
+        .request(
+            "other-token",
+            "POST",
+            base,
+            body("comment", None, Some("  "), 0),
+        )
+        .await
+        .expect_status(StatusCode::BAD_REQUEST);
+    fixture
+        .request(
+            "other-token",
+            "POST",
+            base,
+            body("comment", None, Some("Any special terms?"), 0),
+        )
+        .await
+        .expect_status(StatusCode::NO_CONTENT);
+    fixture
+        .request(
+            "actor-token",
+            "POST",
+            base,
+            body("comment", None, Some("No"), 1),
+        )
+        .await
+        .expect_status(StatusCode::NO_CONTENT);
+    fixture
+        .request("other-token", "POST", base, body("publish", None, None, 1))
+        .await
+        .expect_status(StatusCode::CONFLICT);
+    fixture
+        .rows
+        .lock()
+        .unwrap()
+        .other_permissions
+        .retain(|p| p != "document:admin");
+    fixture
         .get("other-token", download)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    fixture
+        .request("other-token", "POST", base, body("publish", None, None, 2))
         .await
         .expect_status(StatusCode::NOT_FOUND);
     fixture
@@ -1873,8 +2022,16 @@ async fn postgres_document_publication_workflow() -> anyhow::Result<()> {
         .expect_status(StatusCode::OK)
         .json();
     assert_eq!(review["items"][0]["canReview"], true);
+    assert_eq!(review["items"][0]["assignedReviewer"], OTHER);
+    assert_eq!(review["items"][0]["comments"][0]["actor"], OTHER);
+    assert_eq!(review["items"][0]["comments"][1]["message"], "No");
     fixture
-        .request("other-token", "POST", base, body("publish"))
+        .request(
+            "other-token",
+            "POST",
+            base,
+            body("publish", None, Some("Read and verified"), 2),
+        )
         .await
         .expect_status(StatusCode::NO_CONTENT);
     fixture
@@ -1883,6 +2040,32 @@ async fn postgres_document_publication_workflow() -> anyhow::Result<()> {
         .unwrap()
         .other_permissions
         .retain(|p| p != "document:admin");
+    let author = fixture
+        .get("actor-token", base)
+        .await
+        .expect_status(StatusCode::OK)
+        .json();
+    assert_eq!(author["items"][0]["reviewNote"], "Read and verified");
+    assert_eq!(author["items"][0]["canExportHistory"], true);
+    let stream = fixture
+        .get("actor-token", export)
+        .await
+        .expect_status(StatusCode::OK);
+    let exported = std::str::from_utf8(&stream.bytes)?;
+    assert!(exported.contains("terms for review"));
+    assert!(!exported.contains("Read and verified"));
+    assert!(!exported.contains("Any special terms?"));
+    fixture
+        .get("other-token", export)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    let reader = fixture
+        .get("other-token", base)
+        .await
+        .expect_status(StatusCode::OK)
+        .json();
+    assert!(reader["items"][0]["reviewNote"].is_null());
+    assert_eq!(reader["items"][0]["comments"], json!([]));
     let approved = fixture
         .get("other-token", download)
         .await
@@ -1894,11 +2077,15 @@ async fn postgres_document_publication_workflow() -> anyhow::Result<()> {
         .await
         .expect_status(StatusCode::NOT_FOUND);
     fixture
-        .request("actor-token", "POST", base, body("withdraw"))
+        .request("actor-token", "POST", base, body("withdraw", None, None, 0))
         .await
         .expect_status(StatusCode::NO_CONTENT);
     fixture
         .get("other-token", download)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    fixture
+        .get("actor-token", export)
         .await
         .expect_status(StatusCode::NOT_FOUND);
     Ok(())

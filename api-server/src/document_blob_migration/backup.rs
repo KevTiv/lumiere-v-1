@@ -57,7 +57,7 @@ fn validate_references(references: &[MigrationReference]) -> Result<()> {
     for reference in references {
         let namespace = reference.key.split('/').nth(1);
         let valid = match reference.kind.as_str() {
-            "document" | "document_version" => {
+            "document" | "discarded_document" | "document_version" => {
                 reference.key.ends_with(".bin")
                     && !matches!(
                         namespace,
@@ -85,7 +85,7 @@ fn validate_references(references: &[MigrationReference]) -> Result<()> {
     Ok(())
 }
 
-async fn private_dir(path: &Path) -> Result<()> {
+pub(super) async fn private_dir(path: &Path) -> Result<()> {
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     builder.mode(0o700);
@@ -235,6 +235,25 @@ impl Location {
         validate_references(&snapshot.inventory.references)?;
         Ok(snapshot)
     }
+}
+
+/// Open only a published inventory authenticated by an independent audit pin.
+/// The archive reader verifies the selected objects against this inventory.
+pub(super) async fn inventory(
+    store: &DocumentBlobStoreConfig,
+    id: &str,
+    digest: &str,
+) -> Result<(DocumentBlobStoreConfig, MigrationManifest)> {
+    let location = Location::new(store, id).await?;
+    let snapshot = location.read(id, digest).await?;
+    super::validate_manifest(&snapshot.inventory)?;
+    if let DocumentBlobStoreConfig::Local { root } = &location.objects {
+        ensure!(
+            fs::symlink_metadata(root).await?.is_dir(),
+            "invalid backup objects directory"
+        );
+    }
+    Ok((location.objects, snapshot.inventory))
 }
 
 /// Back up a fenced local volume to a dedicated store and publish a final manifest.

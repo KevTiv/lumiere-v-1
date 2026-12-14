@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
-import {
-  Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Textarea } from "@lumiere/ui/components/textarea"
 import { apiFetch } from "../lib/api-fetch"
 import {
@@ -112,8 +111,8 @@ function RestoreAction({ organizationId, companyId, documentId, versionId, uploa
         {t("documents.versionRestore.action", { defaultValue: "Restore as new version" })}
       </Button>
       <Dialog open={open} onOpenChange={(value) => { if (!value) close() }}>
-        <DialogContent layout="bounded" showCloseButton={!saving}>
-          <DialogHeader>
+        <ErpModalContent size="form" showCloseButton={!saving}>
+          <ErpModalHeader>
             <DialogTitle>
               {t("documents.versionRestore.title", { defaultValue: "Restore an earlier file" })}
             </DialogTitle>
@@ -122,8 +121,8 @@ function RestoreAction({ organizationId, companyId, documentId, versionId, uploa
                 defaultValue: "Save a copy as the current file. Earlier versions and linked business records stay unchanged.",
               })}
             </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
+          </ErpModalHeader>
+          <ErpModalBody>
             {saved ? (
               <p role="status">{t("documents.versionRestore.saved", {
                 defaultValue: "The earlier file was saved as a new version.",
@@ -148,8 +147,8 @@ function RestoreAction({ organizationId, companyId, documentId, versionId, uploa
                 </label>
               </div>
             )}
-          </DialogBody>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button type="button" variant="outline" disabled={saving} onClick={close}>
               {saved || error ? t("common.close", { defaultValue: "Close" }) : t("common.cancel", { defaultValue: "Cancel" })}
             </Button>
@@ -160,8 +159,8 @@ function RestoreAction({ organizationId, companyId, documentId, versionId, uploa
                   : t("documents.versionRestore.save", { defaultValue: "Save new version" })}
               </Button>
             )}
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </>
   )

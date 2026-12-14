@@ -6,6 +6,13 @@ import { useErpSession } from "@lumiere/erp-session"
 import { useTranslation } from "@lumiere/i18n"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { Button } from "@lumiere/ui/components/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@lumiere/ui/components/select"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { apiFetch } from "../lib/api-fetch"
 
@@ -17,7 +24,9 @@ type Revision = {
   fileName: string
   checksum: string
 }
-type Action = "submit" | "publish" | "decline" | "withdraw"
+type Action = "submit" | "publish" | "decline" | "withdraw" | "comment"
+type Reviewer = { id: string; name: string }
+type Comment = { actor: string; message: string; createdAt: string }
 type Status = "pending" | "published" | "archived" | "withdrawn" | "declined"
 type Entry = {
   revision: Revision
@@ -26,9 +35,14 @@ type Entry = {
   submittedAt: string
   author: string
   reviewer: string | null
+  assignedReviewer: string | null
+  comments: Comment[]
+  reviewNote: string | null
+  canComment: boolean
   decidedAt: string | null
   canReview: boolean
   canDownload: boolean
+  canExportHistory: boolean
   canWithdraw: boolean
   stale: boolean
 }
@@ -89,12 +103,20 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
     "all" | "pending" | "published" | "archived"
   >("all")
   const [reason, setReason] = useState("")
+  // null means the shared queue. A blank choice means the user requested a
+  // private review and must choose someone before submitting.
+  const [assignee, setAssignee] = useState<string | null>(null)
+  const [directory, setDirectory] = useState<Reviewer[] | null>()
+  const named = assignee !== null
+  const draftId = data?.draft?.versionId
   const draftVersion = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [confirm, setConfirm] = useState<{
     revision: Revision
     action: Action
+    note: string
+    commentCount: number
   } | null>(null)
   const request = useRef<AbortController | null>(null)
   const failed = t("documents.publications.unavailable", {
@@ -116,6 +138,9 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
     all: t("documents.publications.all", { defaultValue: "All" }),
   }
   const actionLabels = {
+    comment: t("documents.publications.comment", {
+      defaultValue: "Add comment",
+    }),
     submit: t("documents.publications.submit", {
       defaultValue: "Send for review",
     }),
@@ -127,6 +152,37 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
       defaultValue: "Withdraw",
     }),
   }
+  const reviewerLabel = t("documents.publications.reviewer", {
+    defaultValue: "Choose a reviewer",
+  })
+  useEffect(() => {
+    if (!named || !documentId || !draftId) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const query = new URLSearchParams({ documentId, versionId: draftId })
+    setDirectory(undefined)
+    const load = async () => {
+      try {
+        const response = await apiFetch(
+          base + "/reviewers?" + scope + "&" + query,
+          { cache: "no-store", signal },
+        )
+        if (!response.ok) throw new Error()
+        const reviewers: Reviewer[] = await response.json()
+        if (!Array.isArray(reviewers)) throw new Error()
+        if (!signal.aborted) {
+          setDirectory(reviewers)
+          setAssignee((previous) =>
+            reviewers.some((person) => person.id === previous) ? previous : "",
+          )
+        }
+      } catch {
+        if (!signal.aborted) setDirectory(null)
+      }
+    }
+    void load()
+    return () => controller.abort()
+  }, [named, scope, documentId, draftId])
   useEffect(() => {
     const controller = new AbortController()
     request.current = controller
@@ -150,7 +206,11 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
         if (!Array.isArray(result.items)) throw new Error()
         if (!signal.aborted && current === generation) {
           const nextDraft = result.draft?.versionId ?? null
-          if (draftVersion.current !== nextDraft) setReason("")
+          if (draftVersion.current !== nextDraft) {
+            setReason("")
+            setAssignee(null)
+            setDirectory(undefined)
+          }
           draftVersion.current = nextDraft
           setError("")
           setData(result)
@@ -164,12 +224,15 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
             )
             if (
               !entry ||
+              (entry.comments?.length ?? 0) !== previous.commentCount ||
               !(previous.action === "withdraw"
                 ? entry.canWithdraw
-                : entry.canReview)
+                : previous.action === "comment"
+                  ? entry.canComment
+                  : entry.canReview)
             )
               return null
-            return { action: previous.action, revision: entry.revision }
+            return { ...previous, revision: entry.revision }
           })
         }
       } catch {
@@ -202,17 +265,17 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
     setRefresh((v) => v + 1)
   }
 
-  const act = async (revision: Revision, action: Action | "download") => {
+  const act = async (revision: Revision, action: Action | "download" | "git-export") => {
     const signal = request.current?.signal
     if (!signal || signal.aborted || busy) return
     setBusy(true)
     setError("")
     try {
       const { documentId, versionId, checksum } = revision
-      if (action === "download") {
+      if (action === "download" || action === "git-export") {
         const query = new URLSearchParams({ documentId, versionId })
         const response = await apiFetch(
-          base + "/download?" + scope + "&" + query,
+          base + "/" + action + "?" + scope + "&" + query,
           { cache: "no-store", signal },
         )
         if (!response.ok) throw new Error()
@@ -221,13 +284,18 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
           new Uint8Array(await crypto.subtle.digest("SHA-256", content)),
           (n) => n.toString(16).padStart(2, "0"),
         ).join("")
-        if (checksum !== actual) throw new Error()
+        const expected = action === "download"
+          ? checksum
+          : response.headers.get("x-content-sha256")
+        if (expected !== actual) throw new Error()
         if (signal.aborted) return
         const url = URL.createObjectURL(
           new Blob([content], { type: "application/octet-stream" }),
         )
         const link = document.createElement("a")
-        link.download = revision.fileName
+        link.download = action === "download"
+          ? revision.fileName
+          : `template-${organizationId}-${companyId}-${documentId}.fi`
         link.href = url
         link.click()
         window.setTimeout(() => URL.revokeObjectURL(url), 1000)
@@ -242,6 +310,16 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
           versionId,
           checksum,
           reason: action === "submit" ? reason.trim() : undefined,
+          assignedReviewer:
+            action === "submit" ? (assignee ?? undefined) : undefined,
+          reviewNote:
+            action !== "withdraw" && action !== "submit"
+              ? confirm?.note.trim() || undefined
+              : undefined,
+          commentCount:
+            action !== "withdraw" && action !== "submit"
+              ? confirm?.commentCount
+              : undefined,
         }),
         signal,
       })
@@ -276,25 +354,54 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
     return (
       <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted p-3">
         <p className="basis-full">
-          {confirm.action === "publish"
-            ? t("documents.publications.confirmPublish", {
+          {confirm.action === "comment"
+            ? t("documents.publications.commentAudience", {
                 defaultValue:
-                  "Publish this version to document readers at {{company}}?",
-                company,
+                  "Only the author and eligible reviewers can see these messages.",
               })
-            : confirm.action === "withdraw"
-              ? t("documents.publications.confirmWithdraw", {
+            : confirm.action === "publish"
+              ? t("documents.publications.confirmPublish", {
                   defaultValue:
-                    "Stop sharing this version? A new version will be required for another review.",
+                    "Publish this version to document readers at {{company}}?",
+                  company,
                 })
-              : t("documents.publications.confirmDecline", {
-                  defaultValue:
-                    "Decline this version? The author will need to submit a new version.",
-                })}
+              : confirm.action === "withdraw"
+                ? t("documents.publications.confirmWithdraw", {
+                    defaultValue:
+                      "Stop sharing this version? A new version will be required for another review.",
+                  })
+                : t("documents.publications.confirmDecline", {
+                    defaultValue:
+                      "Decline this version? The author will need to submit a new version.",
+                  })}
         </p>
+        {confirm.action !== "withdraw" ? (
+          <label className="basis-full space-y-1">
+            <span>
+              {confirm.action === "comment"
+                ? t("documents.publications.commentLabel", {
+                    defaultValue: "Private comment",
+                  })
+                : t("documents.publications.feedbackLabel", {
+                    defaultValue: "Private note to the author (optional)",
+                  })}
+            </span>
+            <textarea
+              className="block w-full rounded-md border bg-background p-2"
+              disabled={busy}
+              maxLength={500}
+              value={confirm.note}
+              onChange={(event) =>
+                setConfirm({ ...confirm, note: event.target.value })
+              }
+            />
+          </label>
+        ) : null}
         <Button
           size="sm"
-          disabled={busy}
+          disabled={
+            busy || (confirm.action === "comment" && !confirm.note.trim())
+          }
           onClick={() => void act(revision, confirm.action)}
         >
           {actionLabels[confirm.action]}
@@ -376,9 +483,89 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
               onChange={(event) => setReason(event.target.value)}
             />
           </label>
+          <div className="flex flex-wrap items-center gap-2">
+            {named ? (
+              <>
+                {directory === undefined ? (
+                  <span role="status">
+                    {t("common.loading", { defaultValue: "Loading…" })}
+                  </span>
+                ) : directory === null ? (
+                  <span role="alert">
+                    {t("documents.publications.reviewerError", {
+                      defaultValue:
+                        "Could not check reviewer access. Refresh to try again.",
+                    })}
+                  </span>
+                ) : directory.length === 0 ? (
+                  <span role="status">
+                    {t("documents.publications.noReviewers", {
+                      defaultValue:
+                        "No other document administrators are available for this company.",
+                    })}
+                  </span>
+                ) : (
+                  <Select
+                    value={assignee}
+                    onValueChange={setAssignee}
+                    disabled={busy}
+                  >
+                    <SelectTrigger
+                      aria-label={reviewerLabel}
+                      className="max-w-sm"
+                    >
+                      <SelectValue placeholder={reviewerLabel} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {directory.map((person) => (
+                        <SelectItem key={person.id} value={person.id}>
+                          {person.name ? person.name + " · " : ""}
+                          {short(person.id)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setAssignee(null)}
+                >
+                  {t("documents.publications.useQueue", {
+                    defaultValue: "Use the shared queue",
+                  })}
+                </Button>
+              </>
+            ) : (
+              <>
+                <span className="text-muted-foreground">
+                  {t("documents.publications.queue", {
+                    defaultValue:
+                      "Any other document administrator in this company can review the file.",
+                  })}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    setAssignee("")
+                    setDirectory(undefined)
+                  }}
+                >
+                  {reviewerLabel}
+                </Button>
+              </>
+            )}
+          </div>
           <Button
             size="sm"
-            disabled={busy || !reason.trim()}
+            disabled={
+              busy ||
+              !reason.trim() ||
+              (named && !directory?.some((person) => person.id === assignee))
+            }
             onClick={() => void act(draft, "submit")}
           >
             {actionLabels.submit}
@@ -448,6 +635,14 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
                 actor: short(row.author),
                 date: when(row.submittedAt),
               })}
+              {row.assignedReviewer && row.status === "pending" ? (
+                <p>
+                  {t("documents.publications.assigned", {
+                    defaultValue: "Assigned to {{actor}}",
+                    actor: short(row.assignedReviewer),
+                  })}
+                </p>
+              ) : null}
               {row.reviewer && row.decidedAt ? (
                 <p>
                   {t("documents.publications.reviewed", {
@@ -458,6 +653,37 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
                 </p>
               ) : null}
             </div>
+            {row.comments?.length || row.reviewNote ? (
+              <div className="space-y-2 rounded-md border-l-2 bg-muted/40 p-3">
+                <h4 className="font-medium">
+                  {t("documents.publications.discussion", {
+                    defaultValue: "Private review",
+                  })}
+                </h4>
+                {row.comments?.map((message, index) => (
+                  <div key={index}>
+                    <p className="text-xs text-muted-foreground">
+                      {short(message.actor)} · {when(message.createdAt)}
+                    </p>
+                    <p className="whitespace-pre-wrap break-words">
+                      {message.message}
+                    </p>
+                  </div>
+                ))}
+                {row.reviewNote ? (
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground">
+                      {t("documents.publications.feedback", {
+                        defaultValue: "Reviewer feedback",
+                      })}
+                    </p>
+                    <p className="whitespace-pre-wrap break-words">
+                      {row.reviewNote}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <div className="flex flex-wrap gap-2">
               {row.canDownload ? (
                 <Button
@@ -473,20 +699,59 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
                 </Button>
               ) : null}
               {confirm?.revision !== v &&
-                (["publish", "decline", "withdraw"] as const).map((action) =>
-                  (action === "withdraw" ? row.canWithdraw : row.canReview) ? (
-                    <Button
-                      size="sm"
-                      variant={action === "publish" ? "default" : "outline"}
-                      key={action}
-                      disabled={busy}
-                      onClick={() => setConfirm({ revision: v, action })}
-                    >
-                      {actionLabels[action]}
-                    </Button>
-                  ) : null,
+                (["comment", "publish", "decline", "withdraw"] as const).map(
+                  (action) =>
+                    (
+                      action === "withdraw"
+                        ? row.canWithdraw
+                        : action === "comment"
+                          ? row.canComment
+                          : row.canReview
+                    ) ? (
+                      <Button
+                        size="sm"
+                        variant={action === "publish" ? "default" : "outline"}
+                        key={action}
+                        disabled={busy}
+                        onClick={() =>
+                          setConfirm({
+                            revision: v,
+                            action,
+                            note: "",
+                            commentCount: row.comments?.length ?? 0,
+                          })
+                        }
+                      >
+                        {actionLabels[action]}
+                      </Button>
+                    ) : null,
                 )}
             </div>
+            {row.canExportHistory && row.canDownload && row.status === "published" ? (
+              <details className="text-sm">
+                <summary className="cursor-pointer font-medium">
+                  {t("documents.publications.gitDetails", {
+                    defaultValue: "Export approved versions to Git",
+                  })}
+                </summary>
+                <p className="my-2 max-w-prose text-muted-foreground">
+                  {t("documents.publications.gitScope", {
+                    defaultValue: "Download the approved text history for this template. Private drafts and review comments stay in Lumiere. Keep the download private because copies cannot be recalled.",
+                  })}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void act(v, "git-export")}
+                >
+                  <Download aria-hidden="true" className="size-4" />
+                  {t("documents.publications.gitDownload", {
+                    defaultValue: "Download Git import file",
+                  })}
+                </Button>
+              </details>
+            ) : null}
             {confirmation(v)}
           </article>
         )

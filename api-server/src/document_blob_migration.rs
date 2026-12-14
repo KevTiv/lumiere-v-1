@@ -15,6 +15,7 @@ use sha2::{Digest, Sha256};
 use crate::document_blob_store::{self as storage, DocumentBlobStoreConfig};
 use crate::wire_format::sha256_hex;
 
+pub mod archive;
 pub mod backup;
 pub mod purge;
 
@@ -164,12 +165,19 @@ fn validate_manifest(manifest: &MigrationManifest) -> Result<()> {
         if !matches!(
             reference.kind.as_str(),
             "document"
+                | "discarded_document"
                 | "document_version"
                 | "import_original"
                 | "import_preparation"
                 | "import_review_binding"
         ) || reference.record_id.trim().is_empty()
-            || !references.insert((&reference.kind, &reference.record_id))
+            || !references.insert((
+                match reference.kind.as_str() {
+                    "discarded_document" => "document",
+                    kind => kind,
+                },
+                &reference.record_id,
+            ))
             || !sha256_hex(&reference.sha256)
         {
             bail!("invalid or duplicate source reference");

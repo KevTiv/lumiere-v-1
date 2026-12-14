@@ -20,6 +20,7 @@ pub mod knowledge;
 pub mod knowledge_guides;
 pub mod legal_hold;
 pub mod pack_locale;
+pub(crate) mod payment_evidence;
 pub mod presence;
 pub mod regional;
 pub mod templates;

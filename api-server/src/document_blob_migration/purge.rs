@@ -7,7 +7,7 @@ use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use tokio::fs;
 
-use super::{checksum, local_keys, read_object, storage, DocumentBlobStoreConfig};
+use super::{archive, checksum, local_keys, read_object, storage, DocumentBlobStoreConfig};
 use crate::wire_format::sha256_hex;
 
 // JSON through database export tools may represent u64 identifiers as strings.
@@ -71,6 +71,7 @@ struct Candidate {
     sha256: String,
     binary_present: bool,
     metadata_sha256: Option<String>,
+    archive: Option<archive::Removal>,
 }
 
 /// Reviewable plan. Only a successful apply checks final absence on this volume.
@@ -79,6 +80,7 @@ struct Candidate {
 pub struct Report {
     pub plan_sha256: String,
     root: PathBuf,
+    archive_root: Option<PathBuf>,
     organization_id: String,
     objects: Vec<Candidate>,
     pub verified_absent: bool,
@@ -91,6 +93,45 @@ fn creator(raw: &str) -> Result<String> {
         "invalid creator identity"
     );
     Ok(identity)
+}
+
+/// Verify the same uploader, organization and document bytes during archiving
+/// and purge. Missing company scope is different from an explicit null.
+#[derive(PartialEq, Eq)]
+pub(super) struct Provenance {
+    pub company: Option<u64>,
+    pub author: String,
+    pub size: u64,
+}
+
+impl Provenance {
+    pub fn parse(bytes: &[u8], organization: u64, key: &str, digest: &str) -> Result<Self> {
+        let meta: serde_json::Value = serde_json::from_slice(bytes)?;
+        let author = meta
+            .get("createdBy")
+            .and_then(|v| v.as_str())
+            .or_else(|| {
+                (meta["generatedPdf"] == true)
+                    .then(|| meta["generatedBy"].as_str())
+                    .flatten()
+            })
+            .context("missing uploader")?;
+        let company = meta["companyId"].as_u64().filter(|id| *id != 0);
+        ensure!(
+            meta["organizationId"] == organization
+                && meta.get("companyId") == Some(&serde_json::json!(company))
+                && meta["objectKey"] == key
+                && meta["completed"] == true
+                && meta["actualChecksum"] == digest
+                && meta.get("purpose").is_none_or(|p| p == "document"),
+            "document provenance mismatch"
+        );
+        Ok(Self {
+            company,
+            author: creator(author)?,
+            size: meta["actualSize"].as_u64().context("missing size")?,
+        })
+    }
 }
 
 fn object_key(organization: u64, url: &str) -> Result<String> {
@@ -122,6 +163,7 @@ pub async fn review_or_apply(
     intents_json: &[u8],
     scope_json: &[u8],
     confirmation: Option<&str>,
+    archives: Option<archive::Location>,
 ) -> Result<Report> {
     let intents: Vec<Intent> = serde_json::from_slice(intents_json)?;
     let scope: CurrentScope = serde_json::from_slice(scope_json)?;
@@ -157,6 +199,18 @@ pub async fn review_or_apply(
             "refusing to purge a backup object directory"
         );
     }
+    let archives = if let Some(location) = archives {
+        let archive = archive::Store::open(location, organization).await?;
+        archive.check_binding(false).await?;
+        ensure!(
+            !archive.root.starts_with(&root) && !root.starts_with(&archive.root),
+            "archive and document storage overlap"
+        );
+        Some(archive)
+    } else {
+        None
+    };
+    let archive_root = archives.as_ref().map(|store| store.root.clone());
     let store = DocumentBlobStoreConfig::Local { root: root.clone() };
     let files: BTreeSet<_> = local_keys(&root).await?.into_iter().collect();
     let mut versions = BTreeSet::new();
@@ -211,30 +265,15 @@ pub async fn review_or_apply(
         }
         let metadata_sha256 = if files.contains(&metadata) {
             let bytes = read_object(&store, &metadata).await?;
-            let meta: serde_json::Value = serde_json::from_slice(&bytes)?;
-            let author = meta
-                .get("createdBy")
-                .and_then(|v| v.as_str())
-                .or_else(|| {
-                    (meta["generatedPdf"] == true)
-                        .then(|| meta["generatedBy"].as_str())
-                        .flatten()
-                })
-                .context("missing uploader")?;
+            let origin = Provenance::parse(&bytes, organization, &key, &intent.sha256)?;
             ensure!(
-                meta["organizationId"] == organization
-                    && meta.get("companyId") == Some(&serde_json::json!(company))
-                    && meta["objectKey"] == key
-                    && meta["completed"] == true
-                    && meta["actualChecksum"] == intent.sha256
-                    && meta.get("purpose").is_none_or(|p| p == "document")
-                    && creator(author)? == actor,
-                "document provenance mismatch"
+                origin.company == company && origin.author == actor,
+                "owner mismatch"
             );
             if binary_present {
                 let bytes = read_object(&store, &binary).await?;
                 ensure!(
-                    checksum(&bytes) == intent.sha256 && meta["actualSize"] == bytes.len() as u64,
+                    checksum(&bytes) == intent.sha256 && origin.size == bytes.len() as u64,
                     "binary mismatch"
                 );
             }
@@ -242,7 +281,16 @@ pub async fn review_or_apply(
         } else {
             None
         };
+        let archive = match &archives {
+            Some(store) => Some(
+                store
+                    .preview_removal(version, &binary, &intent.sha256, company, &actor)
+                    .await?,
+            ),
+            None => None,
+        };
         objects.push(Candidate {
+            archive,
             document_id: document.to_string(),
             version_id: version.to_string(),
             key,
@@ -252,8 +300,9 @@ pub async fn review_or_apply(
         });
     }
     let plan_sha256 = checksum(&serde_json::to_vec(&(
-        "local-document-purge-v1",
+        "local-document-purge-v2",
         &root,
+        &archive_root,
         checksum(intents_json),
         checksum(scope_json),
         &objects,
@@ -264,6 +313,13 @@ pub async fn review_or_apply(
             "purge preview changed or expired"
         );
         for candidate in &objects {
+            ensure!(
+                chrono::Utc::now().timestamp_micros() < scope.expires_at_micros,
+                "maintenance window ended, preview again before resuming"
+            );
+            if let (Some(store), Some(plan)) = (&archives, &candidate.archive) {
+                store.remove(candidate.version_id.parse()?, plan).await?;
+            }
             // Keep the sidecar until the binary is gone so retries can verify provenance.
             for (suffix, present) in [
                 (".bin", candidate.binary_present),
@@ -283,6 +339,7 @@ pub async fn review_or_apply(
     Ok(Report {
         plan_sha256,
         root,
+        archive_root,
         organization_id: organization.to_string(),
         objects,
         verified_absent: confirmation.is_some(),
@@ -356,6 +413,7 @@ mod tests {
                 &serde_json::to_vec(&self.intents)?,
                 &serde_json::to_vec(&self.scope)?,
                 pin,
+                None,
             )
             .await
         }
