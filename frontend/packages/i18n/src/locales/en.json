@@ -1209,12 +1209,15 @@
       "more": "More",
       "clearSelection": "Clear selection",
       "selected": "{{count}} selected",
-      "viewSettings": "View settings"
+      "viewSettings": "View settings",
+      "scrollLeft": "Scroll filters left",
+      "scrollRight": "Scroll filters right"
     },
     "restore": "Restore",
     "previous": "Previous",
     "permissionDenied": "Permission denied",
-    "continue": "Continue"
+    "continue": "Continue",
+    "all": "All"
   },
   "navigation": {
     "overview": "Overview",

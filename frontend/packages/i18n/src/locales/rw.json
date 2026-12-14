@@ -1139,11 +1139,14 @@
       "more": "Ibindi",
       "clearSelection": "Kuraho ibyo wahisemo",
       "selected": "Byatoranyijwe · {{count}}",
-      "viewSettings": "Igenamiterere ry’uko bigaragara"
+      "viewSettings": "Igenamiterere ry’uko bigaragara",
+      "scrollLeft": "Hindurira muyunguruzi ibumoso",
+      "scrollRight": "Hindurira muyunguruzi iburyo"
     },
     "restore": "Garura",
     "previous": "Ibanje",
-    "permissionDenied": "Nta burenganzira ufite"
+    "permissionDenied": "Nta burenganzira ufite",
+    "all": "Byose"
   },
   "navigation": {
     "overview": "Incamake",

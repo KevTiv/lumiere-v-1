@@ -1448,11 +1448,14 @@
       "more": "Plus",
       "clearSelection": "Effacer la sélection",
       "selected": "Sélection · {{count}}",
-      "viewSettings": "Paramètres d’affichage"
+      "viewSettings": "Paramètres d’affichage",
+      "scrollLeft": "Faire défiler les filtres vers la gauche",
+      "scrollRight": "Faire défiler les filtres vers la droite"
     },
     "restore": "Restaurer",
     "previous": "Précédent",
-    "permissionDenied": "Accès refusé"
+    "permissionDenied": "Accès refusé",
+    "all": "Tous"
   },
   "navigation": {
     "overview": "Vue d’ensemble",
