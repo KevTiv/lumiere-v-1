@@ -94,7 +94,7 @@ export function FxRevaluationPanel({
   )
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <Card>
         <CardHeader>
           <CardTitle>{t("accounting.fxRevaluation.panelTitle")}</CardTitle>

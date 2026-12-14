@@ -976,7 +976,9 @@ impl LlmCompletion for SpendAdmittedLlm<'_> {
         let response = match completion.await {
             Ok(response) => response,
             Err(error) => {
-                if error.downcast_ref::<ProviderRejection>().is_some() {
+                if error.is::<ProviderRejection>()
+                    || error.is::<crate::providers::privacy::DisclosureDenied>()
+                {
                     self.ledger
                         .record_attempt_result(
                             organization_id,

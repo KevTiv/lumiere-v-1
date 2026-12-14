@@ -17,6 +17,9 @@ use crate::inventory::stock_correction::{
 };
 use serde_json;
 
+mod plan;
+pub(crate) mod rotation;
+
 // ── Tables ───────────────────────────────────────────────────────────────────
 
 /// Stock Cycle Count Plan / Session
@@ -178,6 +181,27 @@ pub fn create_cycle_count_plan(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "stock_cycle_count", "create")?;
 
+    insert_plan(
+        ctx,
+        organization_id,
+        company_id,
+        location_id,
+        params,
+        ctx.sender(),
+    )
+    .map(|_| ())
+}
+
+fn insert_plan(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    location_id: u64,
+    mut params: CreateCycleCountPlanParams,
+    actor: Identity,
+) -> Result<u64, String> {
+    plan::validate(ctx, organization_id, company_id, location_id, &params)?;
+    rotation::prepare(ctx, organization_id, company_id, actor, &mut params)?;
     let plan_name = params
         .name
         .unwrap_or_else(|| format!("Cycle Count @ {}", location_id));
@@ -210,7 +234,7 @@ pub fn create_cycle_count_plan(
         line_ids: vec![],
         reason: params.reason,
         notes: params.notes,
-        created_by: ctx.sender(),
+        created_by: actor,
         created_at: ctx.timestamp,
         updated_at: ctx.timestamp,
         metadata: params.metadata,
@@ -240,7 +264,7 @@ pub fn create_cycle_count_plan(
         },
     )?;
 
-    Ok(())
+    Ok(cycle.id)
 }
 
 /// Phase-3 alias: start cycle count session
@@ -266,6 +290,7 @@ pub fn start_cycle_count_session(
     if cycle.company_id != company_id {
         return Err("Cycle count does not belong to this company".to_string());
     }
+    plan::require_location(ctx, organization_id, company_id, cycle.location_id)?;
     if cycle.state != "draft" && cycle.state != "validated" {
         return Err("Only draft/validated cycle counts can be started".to_string());
     }
@@ -319,6 +344,7 @@ pub fn record_cycle_count_line(
     if cycle.company_id != company_id {
         return Err("Cycle count does not belong to this company".to_string());
     }
+    plan::require_location(ctx, organization_id, company_id, cycle.location_id)?;
     if cycle.state != "in_progress" {
         return Err("Cycle count must be in_progress to record lines".to_string());
     }
@@ -331,6 +357,7 @@ pub fn record_cycle_count_line(
     if params.location_id != cycle.location_id {
         return Err("count location must match the cycle count location".to_string());
     }
+    plan::require_member(ctx, &cycle, params.product_id)?;
     let target = CorrectionIdentity {
         organization_id,
         company_id,
@@ -443,19 +470,13 @@ pub fn validate_cycle_count(
     if cycle.company_id != company_id {
         return Err("Cycle count does not belong to this company".to_string());
     }
+    plan::require_location(ctx, organization_id, company_id, cycle.location_id)?;
     if cycle.state != "in_progress" {
         return Err("Cycle count must be in_progress to validate".to_string());
     }
 
-    let sheets: Vec<_> = cycle
-        .line_ids
-        .iter()
-        .filter_map(|id| ctx.db.stock_count_sheet().id().find(id))
-        .collect();
-
-    if sheets.is_empty() {
-        return Err("Cannot validate cycle count without lines".to_string());
-    }
+    // Require every selected product before closing the session for review.
+    plan::require_complete(ctx, &cycle)?;
 
     ctx.db.stock_cycle_count().id().update(StockCycleCount {
         state: "validated".to_string(),
@@ -509,6 +530,7 @@ pub fn post_cycle_count_adjustments(
     if cycle.company_id != company_id {
         return Err("Cycle count does not belong to this company".to_string());
     }
+    plan::require_location(ctx, organization_id, company_id, cycle.location_id)?;
     if cycle.state != "validated" {
         return Err("Cycle count must be validated before posting adjustments".to_string());
     }
@@ -532,6 +554,7 @@ pub fn post_cycle_count_adjustments(
         {
             return Err("stock count sheet does not belong to this unposted cycle".to_string());
         }
+        plan::require_member(ctx, &cycle, sheet.product_id)?;
         let target = sheet_identity(&sheet, cycle.company_id);
         require_plain_count_target(ctx, target)?;
         if !identities.insert(target) {

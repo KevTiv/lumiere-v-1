@@ -453,12 +453,7 @@ pub(super) async fn update(
     )
     .await?;
     if let Some(recipient) = body.recipient.as_deref() {
-        if recipient == scope.actor
-            || recipient.len() != 64
-            || !recipient
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        {
+        if recipient == scope.actor || !crate::wire_format::lower_hex(recipient, 64) {
             return Err(ApiError::BadRequest("invalid handoff recipient".into()));
         }
         if !recipient_allowed(&context, &state.stdb, scope, recipient).await? {

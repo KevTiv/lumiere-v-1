@@ -24,9 +24,12 @@ import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { Plus, Upload } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { farmPageCursors, farmPageHref } from "./farm-pagination"
+import { farmPageCursors, farmPageHref, farmSnapshotHref } from "./farm-pagination"
 import { FarmNativeLinks } from "./farm-native-links"
 import { FarmMetricsView } from "./farm-metric-view"
+import { FarmAgeComparison } from "./farm-age-comparison-panel"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { ModulePageComposition, usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
 import { FarmEventHistory } from "./farm-event-history"
 import { farmEventPrefill, type FarmPrefill } from "./farm-assistant-prefill"
 import { CreateFarmBatchForm, FarmEventForm, FarmField, fieldValue } from "./farm-forms"
@@ -69,6 +72,7 @@ export function FarmBatchesWorkspace({
 }) {
   const { identity, activeCompanyReady } = useErpSession()
   const company = useOperatingCompanyId(organizationId)
+  const search = useSearchParams()
   const { t, i18n } = useTranslation()
   const locale = formattingLocale(i18n.language)
   if (!activeCompanyReady) return <FarmLoading />
@@ -76,6 +80,8 @@ export function FarmBatchesWorkspace({
     return <FarmNotice message={t("farmBatches.selectAnOperatingCompanyToViewIts")} />
   const companyId = String(company)
   const listScope = JSON.stringify([organizationId, companyId])
+  if (batchId && search.has("processingEvent") && search.get("listScope") !== listScope)
+    return <FarmNotice message={t("farmBatches.farmOperationsIsUnavailableForThisCompany")} />
   const scopeKey = JSON.stringify([identity, organizationId, companyId])
   return batchId ? (
     <FarmDetail
@@ -157,13 +163,28 @@ function FarmList({
   const query = useQuery({
     queryKey: ["farm-batches", scopeKey, beforeId],
     queryFn: ({ signal }) =>
-      farmResponse<{ data: FarmBatch[]; nextBeforeId: string | null }>(
+      farmResponse<{ data: FarmBatch[]; asOf: string; nextBeforeId: string | null }>(
         farmApiPath(companyId, "", beforeId ? { beforeId } : undefined),
         { signal },
       ),
     retry: false,
     enabled: canRead,
   })
+  const { slot, target } = usePageCompositionActionSlot()
+  const [showComparison, setShowComparison] = useState(false)
+  const [pinned, setPinned] = useState<HTMLDivElement | null>(null)
+  const comparisonTitle = t("operationalWorkspaces.p1.compareAge", { defaultValue: "Compare batches by age" })
+  const comparison = canRead && query.isSuccess && farmDate(query.data.asOf) ? (
+    <FarmAgeComparison
+      key={listHref}
+      batches={query.data.data}
+      today={query.data.asOf}
+      scopeKey={scopeKey}
+      companyId={companyId}
+      locale={locale}
+      detailHref={detailHref}
+    />
+  ) : null
   const [manualForm, setManualForm] = useState(false)
   const openFromUrl = searchParams.get("form") === "new-batch"
   const showForm = canCreate && query.isSuccess && (manualForm || openFromUrl)
@@ -195,6 +216,7 @@ function FarmList({
   }
 
   const rows = query.data?.data ?? []
+  const asOf = query.data?.asOf
   const isPaginated = Boolean(beforeId || query.data?.nextBeforeId)
   const listKpis: KpiStripTile[] = [
     {
@@ -240,11 +262,28 @@ function FarmList({
             </>
           ) : undefined
         }
-        onRefresh={canRead ? () => void query.refetch() : undefined}
+        secondaryAction={
+          <>
+            {comparison && !!query.data?.data.length && (
+              <Button
+                type="button"
+                variant="outline"
+                aria-expanded={pinned ? undefined : showComparison}
+                onClick={() => {
+                  if (!pinned) return setShowComparison((current) => !current)
+                  pinned.focus({ preventScroll: true })
+                  pinned.scrollIntoView({ block: "nearest" })
+                }}
+              >
+                {comparisonTitle}
+              </Button>
+            )}
+            {canCreate && query.isSuccess && <ImportLink companyId={companyId} />}
+            {slot}
+          </>
+        }
       />
-      {canRead && !query.isError && (query.isPending || rows.length > 0) && (
-        <KpiStrip tiles={listKpis} loading={query.isPending} />
-      )}
+      {showComparison && !pinned && comparison}
       {permissionsReady === false || (canRead && query.isPending) ? (
         <FarmLoading />
       ) : !canRead ? (
@@ -279,7 +318,17 @@ function FarmList({
                   </TableCell>
                   <TableCell className="tabular-nums">{farmDateLabel(batch.startDate, locale)}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {batch.liveHeadcount.toLocaleString(locale)}
+                    {asOf && farmDate(asOf) && farmRecordId(batch.id) ? (
+                      <Link
+                        className={`${linkClass} inline-flex items-center gap-2 pointer-coarse:min-h-11`}
+                        prefetch={false}
+                        href={farmSnapshotHref(detailHref(batch.id), asOf, "metrics")}
+                      >
+                        {batch.liveHeadcount.toLocaleString(locale)}
+                        <span className="text-xs text-primary">{t("farmBatches.metrics")}</span>
+                        <span className="sr-only">{batch.reference}</span>
+                      </Link>
+                    ) : batch.liveHeadcount.toLocaleString(locale)}
                   </TableCell>
                 </TableRow>
               ))}
@@ -323,6 +372,20 @@ function FarmList({
             </Button>
           )}
         </nav>
+      )}
+      {canRead && query.isSuccess && (
+        <ModulePageComposition
+          moduleId="farm-batches"
+          pageId="batches"
+          title={title}
+          placement="insights"
+          actionTarget={target}
+          sections={[createPageContentSection({
+            id: "farm-age-comparison",
+            title: comparisonTitle,
+            content: <div ref={setPinned} tabIndex={-1}>{comparison ?? t("farmBatches.metricsAreUnavailableForThisBatch")}</div>,
+          })]}
+        />
       )}
       {showForm && (
         <CreateFarmBatchForm
@@ -443,14 +506,14 @@ function FarmDetail({
     return () => reporter.clearSelection()
   }, [batchId, reference, canRead, reporter, view])
 
-  function setParams(update: Record<string, string | undefined>) {
+  function setParams(update: Record<string, string | undefined>, history: "replace" | "push" = "replace") {
     const params = new URLSearchParams(searchParams)
     for (const [key, value] of Object.entries(update)) {
       if (value) params.set(key, value)
       else params.delete(key)
     }
     const query = params.toString()
-    router.replace(`${farmBatchPath}/${batchId}${query ? `?${query}` : ""}`, { scroll: false })
+    router[history](`${farmBatchPath}/${batchId}${query ? `?${query}` : ""}`, { scroll: false })
   }
 
   function closeForm() {
@@ -477,6 +540,8 @@ function FarmDetail({
     ? (existing: FarmEvent) => setManualForm({ initialKind: existing.kind, existing })
     : undefined
   const events = batch.events.filter((event) => !asOf || event.businessDate <= asOf)
+  const eventId = searchParams.get("eventId")
+  const historyEventId = farmRecordId(eventId) ? eventId : null
   const processingEventsCount = events.filter((event) => event.kind === "processing").length
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 })
   const detailKpis: KpiStripTile[] = [
@@ -531,7 +596,7 @@ function FarmDetail({
         subtitle={`${batch.species} · ${batch.location} · ${t("farmBatches.started", { date: farmDateLabel(batch.startDate, locale) })}`}
         testIdPrefix="farm-batch"
         activeTab={view}
-        onTabChange={(target) => setParams({ view: target === "overview" ? undefined : target })}
+        onTabChange={(target) => setParams({ view: target === "overview" ? undefined : target, eventId: undefined })}
         actions={
           canCreate || canWrite ? (
             <>
@@ -717,11 +782,13 @@ function FarmDetail({
               <FarmEventTable events={events} locale={locale} onCorrect={onCorrect} />
             ) : id === "history" ? (
               <FarmEventHistory
+                key={historyEventId}
                 scopeKey={scopeKey}
                 companyId={companyId}
                 batchId={batchId}
                 events={events}
                 locale={locale}
+                initialEventId={historyEventId}
               />
             ) : id === "metrics" ? (
               <FarmMetricsView
@@ -729,9 +796,12 @@ function FarmDetail({
                 companyId={companyId}
                 scopeKey={scopeKey}
                 locale={locale}
+                events={events}
+                onOpenEvent={(eventId) => setParams({ view: "history", eventId }, "push")}
               />
             ) : (
               <FarmNativeLinks
+                listScope={listScope}
                 key={id}
                 view={id}
                 batch={batch}

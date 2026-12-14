@@ -89,3 +89,12 @@ test('linked payments use exact document relations and company scope without inf
   assert.deepEqual(linkedPaymentsForInvoice(payments, { ...invoice, moveType: 'InInvoice' }).map((row) => row.id), [3]);
   assert.deepEqual(linkedPaymentsForInvoice(payments, { ...invoice, companyId: undefined }), []);
 });
+
+test('malformed invoice states never authorize changes or payment', () => {
+  assert.ok(canCancelMove({ state: { draft: [] } }));
+  for (const state of [{ Draft: [1] }, { tag: 'Draft', Posted: [] }, { tag: 'Posted', metadata: 1 }, 'Unknown']) {
+    assert.equal(canCancelMove({ state }), false);
+    assert.equal(canEditMoveLines({ state }), false);
+    assert.equal(canRegisterPayment({ state, amountResidual: 1 }, 'invoice'), false);
+  }
+});

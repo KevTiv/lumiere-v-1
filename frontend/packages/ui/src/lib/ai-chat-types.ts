@@ -2,6 +2,7 @@
 
 import type { AssistantAction } from "@lumiere/query-hooks/assistant-actions"
 import type { GuideReference, OpenGuideRequest } from "./assistant-guide-types"
+import type { ChatOutputRequest } from "./chat-outputs"
 import type { ChatImportTaskStatus } from "./import-task-status"
 import type { AssistantNativeFormPresentationOutcome } from "../components/assistant-native-form-provider"
 
@@ -70,6 +71,8 @@ export interface ChatMessage {
     runId?: number
     turnId?: string
     historyTruncated?: boolean
+    outputRequest?: ChatOutputRequest
+    outputUnavailable?: boolean
     companyId?: number
   }
 }
@@ -87,6 +90,7 @@ export interface ChatActionDraftPayload {
   executionRecordId?: number | string | null
   executionRecordHref?: string
   expiresAt?: string | null
+  proposedBy?: string
   proposedAt?: string | null
   reviewedAt?: string | null
   executedAt?: string | null
@@ -164,6 +168,8 @@ export interface AIChatConfig {
 }
 
 export interface ChatSkill {
+  /** Host-provided reason when this instruction is no longer available. */
+  unavailableReason?: string
   id: string
   label: string
   description?: string
@@ -171,6 +177,15 @@ export interface ChatSkill {
   /** An icon name from the chat icon registry. */
   icon?: string
   keywords?: readonly string[]
+}
+
+/** Structured, versioned invocations are independent of free-form instructions. */
+export type ChatSkillTurn = {
+  skillKey: "low_stock"
+  version: 1
+  inputs: { threshold: number }
+  /** Human-readable history text. It never determines what gets executed. */
+  question: string
 }
 
 export interface ContextProvider {

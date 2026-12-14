@@ -1,5 +1,6 @@
 "use client"
 
+import { rowNumber } from "@/lib/row-number"
 import { useMemo, useState } from "react"
 
 import { useTranslation } from "@lumiere/i18n"
@@ -17,14 +18,6 @@ import {
 
 function rowId(row: Record<string, unknown>): number {
   return Number(row.id ?? row.Id ?? 0)
-}
-
-function rowNum(row: Record<string, unknown>, ...keys: string[]): number {
-  for (const key of keys) {
-    const v = row[key]
-    if (v != null && v !== "") return Number(v)
-  }
-  return 0
 }
 
 interface HrOnboardingPanelProps {
@@ -48,7 +41,7 @@ export function HrOnboardingPanel({ organizationId, companyId, employeeId }: HrO
   const employeeProgress = useMemo(
     () =>
       (progress as QueryRows).filter(
-        (row) => rowNum(row as Record<string, unknown>, "employeeId", "employee_id") === employeeId,
+        (row) => rowNumber(row as Record<string, unknown>, "employeeId", "employee_id") === employeeId,
       ),
     [progress, employeeId],
   )
@@ -56,22 +49,22 @@ export function HrOnboardingPanel({ organizationId, companyId, employeeId }: HrO
   const assignment = useMemo(
     () =>
       employeeProgress.find(
-        (row) => rowNum(row as Record<string, unknown>, "templateItemId", "template_item_id") === 0,
+        (row) => rowNumber(row as Record<string, unknown>, "templateItemId", "template_item_id") === 0,
       ) as Record<string, unknown> | undefined,
     [employeeProgress],
   )
 
-  const templateId = assignment ? rowNum(assignment, "templateId", "template_id") : 0
+  const templateId = assignment ? rowNumber(assignment, "templateId", "template_id") : 0
 
   const itemProgress = useMemo(() => {
     const items = (templateItems as QueryRows).filter(
-      (row) => rowNum(row as Record<string, unknown>, "templateId", "template_id") === templateId,
+      (row) => rowNumber(row as Record<string, unknown>, "templateId", "template_id") === templateId,
     )
     return items.map((item) => {
       const itemRow = item as Record<string, unknown>
       const itemId = rowId(itemRow)
       const prog = employeeProgress.find(
-        (p) => rowNum(p as Record<string, unknown>, "templateItemId", "template_item_id") === itemId,
+        (p) => rowNumber(p as Record<string, unknown>, "templateItemId", "template_item_id") === itemId,
       ) as Record<string, unknown> | undefined
       return { item: itemRow, prog }
     })

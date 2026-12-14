@@ -13,6 +13,8 @@ use super::{
 };
 use crate::helpers::{write_audit_log_v2, AuditLogParams};
 
+pub(crate) mod import_fields;
+
 const ENVELOPE: &str = "__lumiere_create_v1";
 
 #[derive(serde::Deserialize)]
@@ -653,6 +655,25 @@ pub(crate) fn persist_new_record_fields(
     record_id: u64,
     entries: &[RecordCustomFieldEntry],
 ) {
+    insert_new_record_fields(ctx, organization_id, company_id, model, record_id, entries);
+    if !entries.is_empty() {
+        write_audit_log_v2(ctx, organization_id, AuditLogParams {
+            company_id: Some(company_id), table_name: "record_custom_field_value", record_id,
+            action: "CREATE", old_values: None,
+            new_values: Some(serde_json::json!({ "model": model, "record_id": record_id, "values": entries.iter().map(|entry| (&entry.field_key, &entry.value_json)).collect::<std::collections::BTreeMap<_, _>>() }).to_string()),
+            changed_fields: entries.iter().map(|entry| entry.field_key.clone()).collect(), metadata: None,
+        });
+    }
+}
+
+fn insert_new_record_fields(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    model: &str,
+    record_id: u64,
+    entries: &[RecordCustomFieldEntry],
+) {
     for entry in entries {
         ctx.db
             .record_custom_field_value()
@@ -669,14 +690,6 @@ pub(crate) fn persist_new_record_fields(
                 create_date: Some(ctx.timestamp),
                 write_date: Some(ctx.timestamp),
             });
-    }
-    if !entries.is_empty() {
-        write_audit_log_v2(ctx, organization_id, AuditLogParams {
-            company_id: Some(company_id), table_name: "record_custom_field_value", record_id,
-            action: "CREATE", old_values: None,
-            new_values: Some(serde_json::json!({ "model": model, "record_id": record_id, "values": entries.iter().map(|entry| (&entry.field_key, &entry.value_json)).collect::<std::collections::BTreeMap<_, _>>() }).to_string()),
-            changed_fields: entries.iter().map(|entry| entry.field_key.clone()).collect(), metadata: None,
-        });
     }
 }
 

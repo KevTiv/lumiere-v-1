@@ -150,7 +150,7 @@ async fn prepare(
     body.validate()?;
     let context = scope(&state, &session, body.company_id).await?;
     let viewer = storage_scope(&context, body.company_id);
-    let request_hash = hash(&serde_json::to_vec(&body).map_err(ApiError::internal)?);
+    let request_hash = super::model::json_digest(&body)?;
     let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
     let (creator, _) = super::tasks::handoff::read_for(&pool, &context, viewer, &task).await?;
     let scoped = StorageScope {
@@ -547,7 +547,8 @@ async fn resolve_native(
     let outcome = if context.actor_identity() == executor {
         read_workflow_import(context, request, &content).await
     } else {
-        read_workflow_import_for_actor(context, &state.stdb, executor, request, &content).await
+        read_workflow_import_for_actor(context, &state.stdb, executor, request, &content, false)
+            .await
     };
     match outcome {
         Ok(receipt) => Ok(receipt),

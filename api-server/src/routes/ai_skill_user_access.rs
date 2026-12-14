@@ -3,11 +3,8 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use axum::{
-    body::Body,
     extract::{Query, State},
-    http::{header::CACHE_CONTROL, HeaderValue, Request},
-    middleware::{self, Next},
-    response::Response,
+    middleware,
     routing::get,
     Json, Router,
 };
@@ -39,15 +36,7 @@ pub(super) fn router() -> Router<Arc<AppState>> {
             get(list_member_skill_denials).put(set_member_skill_access),
         )
         .route("/ai/skills/access/check", get(check_own_skill_access))
-        .route_layer(middleware::from_fn(no_store))
-}
-
-async fn no_store(request: Request<Body>, next: Next) -> Response {
-    let mut response = next.run(request).await;
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
+        .route_layer(middleware::from_fn(crate::middleware::no_store))
 }
 
 #[derive(Deserialize)]

@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
+use crate::wire_decode::unprefixed_identity;
 use crate::{
     error::{AppError, AppResult},
     harness::{
@@ -114,7 +115,7 @@ impl LowStockEvidence {
             id: Uuid::new_v4(),
             organization_id: scope.actor.organization_id,
             company_id: scope.actor.company_id,
-            identity_hex: canonical_identity(&scope.actor.identity).to_ascii_lowercase(),
+            identity_hex: unprefixed_identity(&scope.actor.identity).to_ascii_lowercase(),
             run_id: scope.run_id,
             attempt_id: scope.attempt_id.to_owned(),
             input,
@@ -154,7 +155,7 @@ impl LowStockEvidence {
             || self.company_id != scope.actor.company_id
             || !self
                 .identity_hex
-                .eq_ignore_ascii_case(canonical_identity(&scope.actor.identity))
+                .eq_ignore_ascii_case(unprefixed_identity(&scope.actor.identity))
             || self.run_id != scope.run_id
             || self.attempt_id != scope.attempt_id
         {
@@ -164,13 +165,6 @@ impl LowStockEvidence {
         }
         Ok(())
     }
-}
-
-fn canonical_identity(identity: &str) -> &str {
-    identity
-        .strip_prefix("0x")
-        .or_else(|| identity.strip_prefix("0X"))
-        .unwrap_or(identity)
 }
 
 fn parse_arguments(arguments: Value) -> AppResult<LowStockInput> {

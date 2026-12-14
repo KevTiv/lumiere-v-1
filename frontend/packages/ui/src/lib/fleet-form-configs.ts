@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next"
+import { inspectionLabels } from "./fleet-state"
 import type { FormConfig } from "./form-types"
 
 export interface FleetFormOption {
@@ -130,11 +131,7 @@ export const recordFleetInspectionForm = (
       { id: "vehicle_id", name: "vehicle_id", type: "select", label: t("fleet.lifecycle.vehicle"), required: true, options: vehicles, width: "1/2" },
       { id: "inspector_id", name: "inspector_id", type: "select", label: t("fleet.lifecycle.inspector"), defaultValue: "none", options: [{ value: "none", label: t("fleet.lifecycle.inspections.noInspector", { defaultValue: "No inspector" }) }, ...employees], description: employees.length ? undefined : t("fleet.workspace.inspectorChoicesUnavailable", { defaultValue: "No employee choices are available. You can record the inspection without an inspector." }), width: "1/2" },
       optionalDate("inspected_at", t("fleet.lifecycle.inspectedAt")),
-      { id: "outcome", name: "outcome", type: "select", label: t("fleet.lifecycle.outcome"), required: true, defaultValue: "passed", options: [
-        { value: "passed", label: t("fleet.lifecycle.outcomes.passed") },
-        { value: "failed", label: t("fleet.lifecycle.outcomes.failed") },
-        { value: "attention_required", label: t("fleet.lifecycle.outcomes.attentionRequired") },
-      ], width: "1/2" },
+      { id: "outcome", name: "outcome", type: "select", label: t("fleet.lifecycle.outcome"), required: true, defaultValue: "passed", options: Object.entries(inspectionLabels(t)).map(([value, label]) => ({ value, label })), width: "1/2" },
       { id: "odometer_km", name: "odometer_km", type: "number", label: t("fleet.table.odometer"), min: 0, width: "1/2" },
       notesField(t),
     ],

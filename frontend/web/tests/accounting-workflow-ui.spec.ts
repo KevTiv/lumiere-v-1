@@ -35,7 +35,16 @@ async function touchTargets(page: Page, width: number, controls: Locator[]) {
   expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true)
   for (const control of controls) expect(await control.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
 }
+async function openToolbarPanel(list: Locator, panel: "filters" | "actions") {
+  await expect(list.getByTestId("accounting-worklist-toolbar")).toBeVisible()
+  const toggle = list.getByTestId(`list-${panel}-toggle`)
+  if (await toggle.isVisible() && await toggle.getAttribute("aria-expanded") !== "true") {
+    await toggle.click()
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  }
+}
 async function openWorklistSettings(list: Locator) {
+  await openToolbarPanel(list, "actions")
   const disclosure = list.getByRole("button", { name: "View settings", exact: true })
   if (await disclosure.getAttribute("aria-expanded") !== "true") await disclosure.click()
 }
@@ -69,6 +78,7 @@ for (const width of [320, 390, 768, 1440]) {
       await row.focus()
       await page.keyboard.press("Enter")
       await expect(page.getByTestId("workflow-fixture-state")).toContainText(`selected ${exactInvoice}`)
+      await openToolbarPanel(list, "filters")
       await touchTargets(page, width, [list.getByLabel("Search", { exact: true }), list.getByRole("combobox", { name: "Currency", exact: true }), row.getByRole("checkbox").locator("..")])
       const table = list.locator('[data-slot="table-container"]')
       if (width < 768) expect(await table.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
@@ -84,6 +94,7 @@ for (const width of [320, 390, 768, 1440]) {
       await list.getByLabel("View name", { exact: true }).fill("Synthetic EUR review")
       await list.getByRole("button", { name: "Save view", exact: true }).click()
       await page.reload()
+      await openToolbarPanel(list, "filters")
       await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toContainText("EUR")
       await expect(list.getByRole("columnheader", { name: /Due Date/ })).toHaveCount(0)
       await openWorklistSettings(list)
@@ -92,17 +103,20 @@ for (const width of [320, 390, 768, 1440]) {
       await page.keyboard.press("Escape")
       await page.getByRole("button", { name: "Switch synthetic company", exact: true }).click()
       await expect(list.getByTestId("entity-row-999")).toBeVisible()
+      await openToolbarPanel(list, "filters")
       await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toContainText("All currencies")
       await openWorklistSettings(list)
       await list.getByRole("combobox", { name: "Saved views", exact: true }).click()
       await expect(page.getByRole("option", { name: "Synthetic EUR review", exact: true })).toHaveCount(0)
       await page.keyboard.press("Escape")
       await page.getByRole("button", { name: "Switch synthetic company", exact: true }).click()
+      await openToolbarPanel(list, "filters")
       await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toContainText("EUR")
       await page.getByRole("tab", { name: "Bill worklist", exact: true }).click()
       const bills = page.getByTestId("accounting-bill-worklist")
       await expect(bills.getByTestId("entity-row-201")).toBeVisible()
       await expect(bills.getByTestId("entity-row-299")).toHaveCount(0)
+      await openToolbarPanel(bills, "filters")
       await expect(bills.getByRole("combobox", { name: "Currency", exact: true })).toContainText("All currencies")
       await openWorklistSettings(bills)
       await bills.getByRole("combobox", { name: "Saved views", exact: true }).click()
@@ -132,6 +146,7 @@ for (const width of [320, 390, 768, 1440]) {
         list.getByRole("combobox", { name: "Saved views", exact: true }),
         "saved:All synthetic documents",
       )
+      await openToolbarPanel(list, "filters")
       await expect(list.getByRole("combobox", { name: "Balance queue", exact: true })).toContainText("Overdue")
       await expect(list.getByRole("combobox", { name: "Balance queue", exact: true })).toBeDisabled()
       await expect(list.getByTestId("entity-row-9007199254740992")).toHaveCount(0)

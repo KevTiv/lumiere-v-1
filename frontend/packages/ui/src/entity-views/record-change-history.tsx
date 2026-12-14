@@ -111,7 +111,7 @@ export function RecordChangeHistory({
 
   return (
     <section
-      className={cn("min-w-0 space-y-4", className)}
+      className={cn("min-w-0 space-y-(--section-gap)", className)}
       aria-label={variant === "accounting" ? t("recordChanges.title") : t("businessHistory.title")}
       aria-busy={readPending}
       data-testid="record-changes"
@@ -123,7 +123,7 @@ export function RecordChangeHistory({
         >
           <p>{variant === "accounting" ? t("recordChanges.coverageLead") : t("businessHistory.partial")}</p>
           <details className="min-w-0">
-            <summary className="w-fit max-w-full cursor-pointer rounded-sm text-xs underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <summary className="w-fit max-w-full cursor-pointer pointer-coarse:min-h-11 rounded-sm text-xs underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               {t("recordChanges.coverageDetails")}
             </summary>
             <p className="mt-2 break-words">{coverage?.message ?? (variant === "accounting" ? t("recordChanges.partialCoverage") : t("businessHistory.coverage"))}</p>
@@ -167,7 +167,7 @@ export function RecordChangeHistory({
                 className="min-w-0"
                 ref={entry.id === selectedEventId ? openSelectedEvent : undefined}
               >
-                <summary className="min-w-0 cursor-pointer space-y-1 rounded-lg p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                <summary className="min-w-0 cursor-pointer space-y-1 rounded-lg p-(--panel-padding) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                   <span
                     className="block break-words font-medium"
                     data-testid="record-change-summary"
@@ -221,7 +221,7 @@ export function RecordChangeHistory({
                   />
                   {renderEventLink?.(entry)}
                   <details className="min-w-0 border-t border-border pt-3 text-xs text-muted-foreground">
-                    <summary className="w-fit max-w-full cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                    <summary className="w-fit max-w-full cursor-pointer pointer-coarse:min-h-11 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                       {t("recordChanges.userIdentity")}
                     </summary>
                     <code className="mt-2 block whitespace-pre-wrap break-all">

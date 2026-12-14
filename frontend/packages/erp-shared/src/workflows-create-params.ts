@@ -3,13 +3,7 @@
  */
 
 import type { CreateWorkflowParams, WorkflowTrigger } from "@lumiere/stdb/types"
-import { formValue as field } from "./form-coercion"
-
-function optionalTrimmedString(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  return s === "" ? undefined : s
-}
+import { formValue as field, optionalTrimmedString } from "./form-coercion"
 
 function parseTrigger(raw: unknown): WorkflowTrigger {
   const s = String(raw ?? "Manual").trim()

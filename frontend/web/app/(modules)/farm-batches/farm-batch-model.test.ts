@@ -3,8 +3,12 @@ import test from "node:test"
 import { pinnedSourceReview } from "@lumiere/query-hooks/hooks/source-review-navigation"
 import { getProductSurfaceForPathname, isFirstOrgRouteAdmitted } from "@lumiere/ui/lib/product-surface-catalog"
 import { i18n, resources } from "../../../../packages/i18n/src/config"
-import { farmPageCursors, farmPageHref } from "./farm-pagination"
+import { processingRunLinks, processingPosition, processingReturnHref } from "./farm-processing-navigation"
+import { farmPageCursors, farmPageHref, farmSnapshotHref } from "./farm-pagination"
 import { farmEventPrefill } from "./farm-assistant-prefill"
+import { farmPerformanceSeries } from "./farm-performance"
+import { farmAgeCutoff, farmAgeObservation, farmMarginEstimate } from "./farm-age-comparison"
+import type { FarmBatchDetail, FarmMetrics } from "./farm-batch-model"
 import {
   FarmApiError,
   eventSummary,
@@ -52,6 +56,24 @@ test("processing summaries preserve zero measured output and omit absent live we
     ),
     "7 animals · 0 kg sellable",
   )
+})
+
+test("performance plots keep exact observations and leave gaps through the selected business date", () => {
+  const date = "2026-11-03"
+  const events: FarmEvent[] = [
+    { id: "1", revision: 1, kind: "weighIn", businessDate: date, sampleCount: 6, totalWeightKg: 7.5 },
+    { id: "2", revision: 1, kind: "feedUsage", businessDate: date, feedProduct: "Starter", quantityKg: 25 },
+    { id: "3", revision: 1, kind: "feedUsage", businessDate: date, feedProduct: "Grower", quantityKg: 12 },
+    { id: "4", revision: 1, kind: "mortality", businessDate: date, count: 0 },
+    { id: "5", revision: 1, kind: "processing", businessDate: "2026-11-05", count: 14 },
+    { id: "6", revision: 1, kind: "mortality", businessDate: "2026-11-32", count: 1 },
+  ]
+  const series = farmPerformanceSeries(events, "2026-11-04")
+  assert.deepEqual(series.weighIn.map(({ value, event }) => [value, event.id]), [[1.25, "1"]])
+  assert.deepEqual(series.feedUsage.map(({ value, event }) => [value, event.id]), [[25, "2"], [12, "3"]])
+  assert.deepEqual(series.mortality.map(({ value, event }) => [value, event.id]), [[0, "4"]])
+  assert.deepEqual(series.processing, [])
+  assert.equal(series.weighIn[0]?.day, series.feedUsage[0]?.day)
 })
 
 test("assistant prefills only unambiguous scoped observations", () => {
@@ -112,9 +134,14 @@ test("farm import and pinned provenance stay inside the admitted Farm Batches pr
 test("list cursors survive a detail round trip and step back to each prior page", () => {
   const scope = JSON.stringify([12, "4097"])
   const cursors = ["63", "43", "23"]
-  const detail = new URL(farmPageHref(scope, cursors, "/farm-batches/21"), "https://example.test")
-  detail.searchParams.set("view", "metrics")
-  detail.searchParams.set("asOf", "2026-11-01")
+  const href = farmPageHref(scope, cursors, "/farm-batches/21")
+  const detail = new URL(farmSnapshotHref(href, "2026-11-01", "metrics"), "https://example.test")
+  assert.equal(detail.searchParams.get("view"), "metrics")
+  assert.equal(detail.searchParams.get("asOf"), "2026-11-01")
+  const datedEvent = new URL(farmSnapshotHref(href, "2026-11-01", "history", "44"), detail)
+  assert.equal(datedEvent.searchParams.get("eventId"), "44")
+  assert.deepEqual(farmPageCursors(datedEvent.searchParams, scope), cursors)
+  assert.equal(farmSnapshotHref("/farm-batches/21", "2026-11-01", "history"), "/farm-batches/21?asOf=2026-11-01&view=history")
   const list = new URL(farmPageHref(scope, farmPageCursors(detail.searchParams, scope)), detail)
   assert.equal(list.pathname, "/farm-batches")
   assert.equal(list.searchParams.has("view"), false)
@@ -168,4 +195,72 @@ test("Farm list, detail, forms, history, metrics, and import copy are translated
   for (const language of ["fr", "rw", "sw", "pt-BR"] as const) {
     assert.deepEqual(Object.keys(resources[language].translation.farmBatches), keys)
   }
+})
+
+test("processing links target the same event, order, scoped run and list position", () => {
+  const scope = JSON.stringify([2, "4097"])
+  const search = new URLSearchParams({
+    listScope: scope, asOf: "2026-11-02", processingBefore: "400", form: "new-event", returnTo: "https://example.com",
+  })
+  search.append("beforeId", "50")
+  search.append("beforeId", "45")
+  const links = processingRunLinks(search, scope, "42", "301", "9007199254740997")
+  assert.ok(links)
+  const event = new URL(links.event, "https://example.test")
+  assert.equal(event.pathname, "/farm-batches/42")
+  assert.equal(event.searchParams.get("view"), "history")
+  assert.equal(event.searchParams.get("eventId"), "301")
+  const order = new URL(links.order, "https://example.test")
+  assert.equal(order.pathname, "/manufacturing/orders/9007199254740997")
+  assert.equal(order.searchParams.get("tab"), "materials")
+  assert.equal(order.searchParams.has("form"), false)
+  assert.equal(order.searchParams.has("returnTo"), false)
+  const back = processingReturnHref(order.searchParams, 2, 4097n)
+  assert.equal(back, links.origin)
+  const params = new URL(links.origin, "https://example.test").searchParams
+  assert.deepEqual(params.getAll("beforeId"), ["50", "45"])
+  assert.equal(params.get("asOf"), "2026-11-02")
+  assert.equal(params.get("view"), "processing")
+  assert.deepEqual(processingPosition(params, scope), { before: "400", eventId: "301" })
+  assert.equal(processingReturnHref(order.searchParams, 2, 4098n), null)
+  assert.equal(processingReturnHref(order.searchParams, 3, 4097n), null)
+  assert.deepEqual(processingPosition(params, "foreign"), { before: null, eventId: null })
+  order.searchParams.set("farmBatch", "../orders")
+  assert.equal(processingReturnHref(order.searchParams, 2, 4097n), null)
+  assert.equal(processingRunLinks(search, scope, "42", "301", "18446744073709551616"), null)
+})
+
+test("age snapshots compare elapsed dates, skip later events and never interpolate missing weigh-ins", () => {
+  const cutoff = "2024-02-29"
+  assert.equal(farmAgeCutoff("2024-02-15", 14, cutoff), cutoff)
+  assert.equal(farmAgeCutoff("2024-02-08", 21, cutoff), cutoff)
+  assert.equal(farmAgeCutoff("2024-02-02", 28, cutoff), null)
+  assert.equal(farmAgeCutoff("2024-02-30", 14, cutoff), null)
+  const sample: FarmEvent = { id: "1", revision: 1, kind: "weighIn", businessDate: cutoff, sampleCount: 2, totalWeightKg: 3 }
+  const batch: FarmBatchDetail = {
+    id: "10", revision: 8, reference: "A", species: "chicken", startDate: "2024-02-15", location: "A",
+    asOf: cutoff, liveHeadcount: 10, metrics: { asOf: cutoff } as FarmMetrics,
+    events: [
+      sample,
+      { id: "2", revision: 1, kind: "feedUsage", businessDate: cutoff, feedProduct: "Starter", quantityKg: 36 },
+      { id: "3", revision: 1, kind: "feedUsage", businessDate: "2024-03-01", feedProduct: "Grower", quantityKg: 8 },
+    ],
+  }
+  const result = farmAgeObservation(batch, batch, cutoff)
+  assert.deepEqual(result?.sample, { id: "1", count: 2, meanKg: 1.5 })
+  assert.equal(result?.recordedFeedKg, 36)
+  const changed = (edits: Partial<FarmBatchDetail>) => farmAgeObservation(batch, { ...batch, ...edits }, cutoff)
+  assert.equal(changed({ events: [sample, { ...sample, id: "7" }] })?.sample, null)
+  assert.equal(changed({ events: [{ ...sample, businessDate: "2024-02-28" }] })?.sample, null)
+  assert.equal(changed({ events: [] })?.recordedFeedKg, null)
+  assert.equal(changed({ id: "11" }), null)
+  assert.equal(changed({ revision: 9 }), null)
+  assert.equal(changed({ asOf: "2024-03-01" }), null)
+})
+
+test("farm scenario requires explicit costs and keeps negative margin visible", () => {
+  assert.deepEqual(farmMarginEstimate("25", "3000", "3100"), { revenue: 75000, margin: -2500 })
+  assert.equal(farmMarginEstimate("25", "3000", ""), null)
+  assert.equal(farmMarginEstimate("0", "3000", "3100"), null)
+  assert.equal(farmMarginEstimate("25", "-3000", "3100"), null)
 })

@@ -2,6 +2,7 @@
 
 mod erp_subscriptions;
 mod field_policy;
+mod harness_privacy;
 mod resource_registry;
 
 pub use lumiere_policy_core::additional_tenant::AdditionalTenantApproval;
@@ -26,7 +27,11 @@ pub use field_policy::{
     select_user_role_assignments_for_identity_sql, session_read_resource,
     sql_column_list_for_generated_type, ActionPermission, FieldAccessContext, FieldPermissionLike,
 };
-pub use resource_registry::{registry_get, registry_json, registry_keys, ResourceEntry};
+pub use harness_privacy::harness_privacy_document;
+pub use resource_registry::{
+    harness_privacy_fields, registry_get, registry_json, registry_keys,
+    validate_harness_privacy_fields, ResourceEntry,
+};
 
 /// Apply the server-owned bootstrap lease to a SpacetimeDB SQL profile row.
 /// The trusted authority query must select metadata, including SATS Option values.

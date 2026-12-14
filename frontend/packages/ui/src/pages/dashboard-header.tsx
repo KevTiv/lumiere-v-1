@@ -98,10 +98,9 @@ export function DashboardHeader({
 }: DashboardHeaderProps) {
   const trailing = useContext(HeaderTrailingContext)
   const hasPrimaryAction = primaryAction != null && primaryAction !== false
-  const firstImplicitAction = hasPrimaryAction ? -1 : actions?.findIndex((action) => action.variant == null) ?? -1
-  const resolvedActions = (actions ?? []).map((action, index) => ({
+  const resolvedActions = (actions ?? []).map((action) => ({
     ...action,
-    resolvedVariant: action.variant ?? (index === firstImplicitAction ? "default" : "outline"),
+    resolvedVariant: action.variant ?? "outline",
   }))
   // Keep secondary/supporting actions before the primary CTA, and overflow (`⋯`) always last.
   const secondaryActionItems = resolvedActions.filter((action) => action.resolvedVariant !== "default")
@@ -132,32 +131,35 @@ export function DashboardHeader({
   const hasExtraOverflow = extraOverflowItems != null && extraOverflowItems !== false
   const hasOverflowMenu = builtOverflow.length > 0 || hasExtraOverflow
 
+  const primaryLayout = primaryAction && !description && !breadcrumbs?.length && !actions?.length &&
+    !onTimeRangeChange && !onRefresh && !onExport && !trailing
+
   return (
-    <header className={workspaceStyles.pageHeader} data-ui="page-header">
-      <div className="min-w-0 flex-1 basis-[200px] space-y-0.5">
-        {breadcrumbs && breadcrumbs.length > 0 ? (
-          <Breadcrumb>
-            <BreadcrumbList>
-              {breadcrumbs.map((crumb, index) => {
-                const isLast = index === breadcrumbs.length - 1
-                return (
-                  <Fragment key={`${crumb.label}-${index}`}>
-                    <BreadcrumbItem>
-                      {isLast || !crumb.href ? (
-                        <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
-                      ) : (
-                        <BreadcrumbLink render={<Link href={crumb.href} />}>
-                          {crumb.label}
-                        </BreadcrumbLink>
-                      )}
-                    </BreadcrumbItem>
-                    {!isLast ? <BreadcrumbSeparator /> : null}
-                  </Fragment>
-                )
-              })}
-            </BreadcrumbList>
-          </Breadcrumb>
-        ) : null}
+    <header className={`${workspaceStyles.pageHeader} @container/page-header`} data-ui="page-header" data-layout={primaryLayout ? "primary" : undefined}>
+      {breadcrumbs && breadcrumbs.length > 0 ? (
+        <Breadcrumb className="col-span-full">
+          <BreadcrumbList>
+            {breadcrumbs.map((crumb, index) => {
+              const isLast = index === breadcrumbs.length - 1
+              return (
+                <Fragment key={`${crumb.label}-${index}`}>
+                  <BreadcrumbItem>
+                    {isLast || !crumb.href ? (
+                      <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+                    ) : (
+                      <BreadcrumbLink render={<Link href={crumb.href} />}>
+                        {crumb.label}
+                      </BreadcrumbLink>
+                    )}
+                  </BreadcrumbItem>
+                  {!isLast ? <BreadcrumbSeparator /> : null}
+                </Fragment>
+              )
+            })}
+          </BreadcrumbList>
+        </Breadcrumb>
+      ) : null}
+      <div className="min-w-0 space-y-1" data-ui="page-header-copy">
         <h1 className={workspaceStyles.pageTitle} data-ui="page-title">{title}</h1>
         {description && (
           <p className={workspaceStyles.pageDescription} title={description}>{description}</p>

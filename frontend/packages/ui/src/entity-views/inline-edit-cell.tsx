@@ -44,7 +44,7 @@ export function InlineEditCell({ edit, row, columnKey, label, value, children }:
         role="button"
         tabIndex={0}
         aria-label={`Edit ${label}`}
-        className="block cursor-text rounded-sm px-0.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        className="block cursor-text rounded-sm px-0.5 pointer-coarse:-my-3 pointer-coarse:min-h-11 pointer-coarse:py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         title="Double-click or press Enter to edit"
         data-testid={`entity-inline-${columnKey}`}
         onDoubleClick={(event) => {

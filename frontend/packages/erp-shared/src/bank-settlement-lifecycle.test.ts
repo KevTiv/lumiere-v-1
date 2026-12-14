@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { bankSettlementAttempt, bankSettlementPendingReversalRequest, bankSettlementRecoveryAllowed, bankSettlementRecoveryCorrelates, bankSettlementRecoveryRequest } from "./bank-settlement-lifecycle"
+import { finiteAmount, bankSettlementAttempt, bankSettlementPendingReversalRequest, bankSettlementRecoveryAllowed, bankSettlementRecoveryCorrelates, bankSettlementRecoveryRequest } from "./bank-settlement-lifecycle"
 
 const facts = { attemptId: "attempt-1", generation: "1", paymentId: "50", selectedMoveLineIds: ["91", "92"], status: "approval_rejected", selectedResiduals: [{ lineId: "91", residual: 60 }, { lineId: "92", residual: 40 }] }
 const context = { organizationId: "7", companyId: "8", statementId: "31", lineId: "41" }
@@ -55,4 +55,12 @@ describe("bank settlement lifecycle review", () => {
     assert.equal(bankSettlementPendingReversalRequest(context, { ...attempt, reversalReason: undefined }), null)
     assert.equal(bankSettlementPendingReversalRequest(context, { ...attempt, reversalDateMicros: "1792281600000001" }), null)
   })
+})
+
+it("settlement metadata and readback only accept finite, nonblank numeric amounts", () => {
+  for (const raw of ["", " ", false, 1n, null, [], Infinity, "no amount"]) {
+    assert.equal(finiteAmount(raw), null)
+  }
+  assert.equal(finiteAmount(0), 0)
+  assert.equal(finiteAmount(" -40.05 "), -40.05)
 })

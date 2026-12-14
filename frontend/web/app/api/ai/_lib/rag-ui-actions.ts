@@ -2,18 +2,34 @@ import {
   ALPHA_ASSISTANT_CAPABILITIES,
   ASSISTANT_PAGE_CAPABILITIES,
   ASSISTANT_PAGE_WIDGET_LIMIT,
-  assistantSurfaceNavigationKey,
-  getAssistantCapability,
+  canPresentAssistantCapability,
+  isAssistantModelActionRelevant,
   isAssistantPageModule,
   parseAssistantWidgetKey,
   type AssistantActionKind,
+  type AssistantCapability,
   type AssistantPageCatalog,
   type AssistantPageWidget,
 } from "@lumiere/query-hooks/assistant-actions"
 import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
-import { sessionAllowsPermission, type SessionPermissionAuthority } from "../../../../lib/session-permissions"
+import {
+  sessionAllowsPermission,
+  type SessionPermissionAuthority,
+} from "../../../../lib/session-permissions"
 
 const MAX_RAG_UI_ACTION_OFFERS = 128
+
+// Keep native actions and the active workspace ahead of redundant generic list
+// and review links when the authorized catalog exceeds the gateway budget.
+function offerPriority(
+  capability: AssistantCapability,
+  page?: AssistantPageCatalog,
+) {
+  if (capability.module === page?.moduleId || capability.queue) return 0
+  if (capability.key.endsWith(".list")) return 2
+  if (capability.key.endsWith(".review")) return 1
+  return 0
+}
 
 export interface RagUiActionOffer {
   capability_key: string
@@ -30,35 +46,42 @@ export function serverRagUiActionOffers(
   authority: SessionPermissionAuthority,
   page?: AssistantPageCatalog,
   farmOperationsEnabled = false,
+  distributorEnabled = false,
 ): RagUiActionOffer[] {
-  const offers: RagUiActionOffer[] = ALPHA_ASSISTANT_CAPABILITIES.filter(
-    (capability) => {
-      if (!isWorkspaceSurfaceVisible("finance-alpha", capability.module))
-        return false
-      // Farm records are read directly from the scoped farm API. The gateway
-      // has no corresponding retrieval snapshot for model-selected identities.
-      if (capability.module === "farm-batches" &&
-          (!farmOperationsEnabled || capability.kind === "open_record" || capability.kind === "prepare_workflow" || capability.key.endsWith(".list")))
-        return false
-      const surface = getAssistantCapability(assistantSurfaceNavigationKey(capability.module))
-      return (
-        surface != null &&
-        sessionAllowsPermission(authority, surface.permission.resource, "read") &&
-        sessionAllowsPermission(
-          authority,
-          capability.permission.resource,
-          capability.permission.action,
-        )
-      )
-    },
-  ).map((capability) => ({
-    capability_key: capability.key,
-    kind: capability.kind,
-    label: capability.label,
-    ...(capability.entityType ? { entity_type: capability.entityType } : {}),
-  }))
-  if (!page || !isAssistantPageModule(page.moduleId))
-    return offers.slice(0, MAX_RAG_UI_ACTION_OFFERS)
+  const eligible = ALPHA_ASSISTANT_CAPABILITIES.filter((capability) => {
+    if (
+      !isAssistantModelActionRelevant(capability, page?.moduleId) ||
+      (capability.module === "farm-batches" && !farmOperationsEnabled) ||
+      !isWorkspaceSurfaceVisible("finance-alpha", capability.module)
+    )
+      return false
+    return canPresentAssistantCapability(
+      capability,
+      (resource, action) =>
+        sessionAllowsPermission(authority, resource, action),
+      distributorEnabled,
+    )
+  })
+  const pageOffers = currentPageOffers(authority, page)
+  const budget = MAX_RAG_UI_ACTION_OFFERS - pageOffers.length
+  if (eligible.length > budget)
+    eligible.sort((a, b) => offerPriority(a, page) - offerPriority(b, page))
+  const offers: RagUiActionOffer[] = eligible
+    .slice(0, budget)
+    .map((capability) => ({
+      capability_key: capability.key,
+      kind: capability.kind,
+      label: capability.label,
+      ...(capability.entityType ? { entity_type: capability.entityType } : {}),
+    }))
+  return [...offers, ...pageOffers]
+}
+
+function currentPageOffers(
+  authority: SessionPermissionAuthority,
+  page?: AssistantPageCatalog,
+): RagUiActionOffer[] {
+  if (!page || !isAssistantPageModule(page.moduleId)) return []
   const seen = new Set<string>()
   const widgets = page.widgets
     .flatMap((widget) => {
@@ -79,7 +102,11 @@ export function serverRagUiActionOffers(
   for (const capability of ASSISTANT_PAGE_CAPABILITIES) {
     if (
       capability.module !== page.moduleId ||
-      !sessionAllowsPermission(authority, capability.permission.resource, "read")
+      !sessionAllowsPermission(
+        authority,
+        capability.permission.resource,
+        "read",
+      )
     )
       continue
     pageOffers.push({
@@ -91,8 +118,5 @@ export function serverRagUiActionOffers(
         : {}),
     })
   }
-  return [
-    ...offers.slice(0, MAX_RAG_UI_ACTION_OFFERS - pageOffers.length),
-    ...pageOffers,
-  ]
+  return pageOffers
 }

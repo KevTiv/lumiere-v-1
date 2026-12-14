@@ -7,6 +7,7 @@ import { recordRef } from "../core/record-ref"
 import { rowId } from "../core/row"
 import type { ObservedTransition } from "../core/transition"
 import { defineWorkflow } from "../core/workflow"
+import { captureSerialSnapshot, serialState, type SerialSnapshot } from "./serial-snapshot"
 
 export const serialBlockWorkflow = defineWorkflow({
   id: "inventory.serial.block",
@@ -21,29 +22,11 @@ export interface BlockSerialInput {
   reason?: string
 }
 
-const serialState = (row: RowValueMap): string =>
-  String(firstNonNullKey(row, "state", "state") ?? "")
-
 const serialIsLocked = (row: RowValueMap): boolean =>
   Boolean(firstNonNullKey(row, "isLocked", "is_locked"))
 
-export interface SerialBlockSnapshot {
-  serialId: string
-}
-
-/**
- * Capture the exact serial by id immediately before dispatching
- * `block_serial`. Unlike reserve/use, block has no required starting state —
- * this only confirms the row exists.
- */
-export function captureSerialBlockSnapshot(
-  input: BlockSerialInput,
-  serialRows: readonly RowValueMap[],
-): SerialBlockSnapshot | undefined {
-  const exists = serialRows.some((row) => rowId(row) === input.serialId)
-  if (!exists) return undefined
-  return { serialId: input.serialId }
-}
+export type SerialBlockSnapshot = SerialSnapshot
+export const captureSerialBlockSnapshot = captureSerialSnapshot<BlockSerialInput>
 
 /** Verify the exact serial converged to "blocked" and `is_locked` after `block_serial`. */
 export function observeSerialBlock(

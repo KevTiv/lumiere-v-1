@@ -14,16 +14,19 @@ export type { LowStockInput, LowStockScanResult }
 
 import { responseErrorMessage as parseAiError } from "@lumiere/api-client/response-error"
 
-export function useAiLowStockScan() {
-  return useMutation({
-    mutationFn: async (input: LowStockInput & { companyId: number }) => {
-      const r = await apiFetch("/api/ai/inventory/low-stock", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      })
-      if (!r.ok) throw new Error(await parseAiError(r))
-      return parseLowStockScanResult(await r.json())
-    },
+type ScanInput = LowStockInput & { companyId: number }
+
+export async function scanLowStock(input: ScanInput, signal?: AbortSignal) {
+  const r = await apiFetch("/api/ai/inventory/low-stock", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
   })
+  if (!r.ok) throw new Error(await parseAiError(r))
+  return parseLowStockScanResult(await r.json())
+}
+
+export function useAiLowStockScan() {
+  return useMutation({ mutationFn: (input: ScanInput) => scanLowStock(input) })
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import { supportsSavedNativeImport } from "@lumiere/query-hooks/hooks/csv-import-request"
 import {
   useEffect,
   useLayoutEffect,
@@ -42,6 +43,7 @@ import {
 import { apiFetch } from "@/lib/api-fetch"
 import {
   reviewedImportSource,
+  unsubmittedReviewRows,
   type ReviewBatch,
   type ReviewDetail,
   type ReviewHistory,
@@ -62,6 +64,7 @@ import {
   verifyReviewReceipt,
   type ReviewDecision,
 } from "./import-review-uncertainty"
+import { ReviewVocabulary } from "./product-vocabulary-panel"
 import { ImportReviewEditor, ReviewRequestError } from "./import-review-editor"
 import { ImportReviewBulk } from "./import-review-bulk"
 import { ModuleBackfillAction } from "./module-backfill-action"
@@ -107,6 +110,7 @@ export function ImportReviewWorkspace({
   onContinue,
   continuationBlock,
   allowImport = true,
+  nativeClaimedItemIds,
   allowedReviewIds,
   allowUpload = true,
   syncUrl = true,
@@ -120,6 +124,7 @@ export function ImportReviewWorkspace({
   onContinue: (source: ReviewedImportSource) => void
   continuationBlock?: "busy" | "unresolved" | null
   allowImport?: boolean
+  nativeClaimedItemIds?: readonly string[]
   allowedReviewIds?: readonly string[]
   allowUpload?: boolean
   syncUrl?: boolean
@@ -139,6 +144,7 @@ export function ImportReviewWorkspace({
       onContinue={onContinue}
       continuationBlock={continuationBlock}
       allowImport={allowImport}
+      nativeClaimedItemIds={nativeClaimedItemIds}
       allowedReviewIds={allowedReviewIds}
       allowUpload={allowUpload}
       syncUrl={syncUrl}
@@ -157,6 +163,7 @@ export function ImportReviewPanel(props: {
   onContinue: (source: ReviewedImportSource) => void
   continuationBlock?: "busy" | "unresolved" | null
   allowImport?: boolean
+  nativeClaimedItemIds?: readonly string[]
   allowedReviewIds?: readonly string[]
   allowUpload?: boolean
   syncUrl?: boolean
@@ -186,6 +193,7 @@ function ReviewWorkspace({
   onContinue,
   continuationBlock,
   allowImport = true,
+  nativeClaimedItemIds,
   allowedReviewIds,
   allowUpload = true,
   syncUrl = true,
@@ -201,6 +209,7 @@ function ReviewWorkspace({
   onContinue: (source: ReviewedImportSource) => void
   continuationBlock?: "busy" | "unresolved" | null
   allowImport?: boolean
+  nativeClaimedItemIds?: readonly string[]
   allowedReviewIds?: readonly string[]
   allowUpload?: boolean
   syncUrl?: boolean
@@ -648,10 +657,9 @@ function ReviewWorkspace({
       if (mounted.current) setBusy(false)
     }
   }
-  const confirmedRows =
-    detail.data?.items.filter((item) => item.state === "confirmed") ?? []
+  const confirmedRows = unsubmittedReviewRows(detail.data?.items ?? [], nativeClaimedItemIds)
   const confirmed = confirmedRows.length
-  const canPrepareImport = ["product", "stock_location", "contact"].includes(
+  const canPrepareImport = supportsSavedNativeImport(
     detail.data?.targetEntity ?? "",
   )
   const continueImport = async () => {
@@ -665,7 +673,7 @@ function ReviewWorkspace({
     try {
       const fresh = (await detail.refetch({ throwOnError: true })).data
       requireCurrentScope()
-      const rows = fresh?.items.filter((item) => item.state === "confirmed")
+      const rows = fresh && unsubmittedReviewRows(fresh.items, nativeClaimedItemIds)
       if (
         !fresh ||
         !rows ||
@@ -684,7 +692,7 @@ function ReviewWorkspace({
           )
       }
       requireCurrentScope()
-      onContinue(reviewedImportSource(fresh))
+      onContinue(reviewedImportSource({ ...fresh, items: rows }))
     } catch (failure) {
       if (mounted.current)
         setError(failure instanceof Error ? failure.message : String(failure))
@@ -1272,12 +1280,20 @@ function ReviewWorkspace({
       <div
         className={
           editing
-            ? "grid items-start gap-4 @5xl/review:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+            ? "grid items-start gap-(--section-gap) @5xl/review:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
             : undefined
         }
       >
         {editing && selected ? (
           <div className="min-w-0 @5xl/review:col-start-2 @5xl/review:row-start-1">
+            {selected.source.proposed.observation_kind === "historical_shop_sale" && (
+              <ReviewVocabulary
+                key={`${selected.id}:${selected.revision}:vocabulary`}
+                source={selected.source}
+                organizationId={organizationId}
+                companyId={companyId}
+              />
+            )}
             <ImportReviewEditor
               key={`${selected.id}:${selected.revision}`}
               item={selected}
@@ -1298,16 +1314,16 @@ function ReviewWorkspace({
         <div
           className={
             editing
-              ? "contents @5xl/review:col-start-1 @5xl/review:row-start-1 @5xl/review:flex @5xl/review:min-w-0 @5xl/review:flex-col @5xl/review:gap-4"
-              : "flex min-w-0 flex-col gap-4"
+              ? "contents @5xl/review:col-start-1 @5xl/review:row-start-1 @5xl/review:flex @5xl/review:min-w-0 @5xl/review:flex-col @5xl/review:gap-(--section-gap)"
+              : "flex min-w-0 flex-col gap-(--section-gap)"
           }
         >
           <div
             ref={queue}
             className={
               editing
-                ? "hidden min-w-0 flex-col gap-4 @5xl/review:flex"
-                : "flex min-w-0 flex-col gap-4"
+                ? "hidden min-w-0 flex-col gap-(--section-gap) @5xl/review:flex"
+                : "flex min-w-0 flex-col gap-(--section-gap)"
             }
           >
             {queueContent}

@@ -197,8 +197,9 @@ it('cancels without mutation and reopens a clean prompt after a rejected move', 
 });
 
 it('preserves missing versus selected company for task and quality operations', async () => {
+  const initialProps: { selectedCompanyId: bigint | undefined } = { selectedCompanyId: undefined };
   const hook = renderHook(
-    ({ selectedCompanyId }: { selectedCompanyId: bigint | undefined }) => {
+    ({ selectedCompanyId }) => {
       const dialog = useFormDialog();
       const tasks = useWarehouseTaskTabActions({
         orgId: 91n,
@@ -229,7 +230,7 @@ it('preserves missing versus selected company for task and quality operations', 
       });
       return { tasks, quality, ...dialog };
     },
-    { initialProps: { selectedCompanyId: undefined } },
+    { initialProps },
   );
   expect(state.useStartTask).toHaveBeenLastCalledWith(91n, undefined);
   expect(state.useStartQuality).toHaveBeenLastCalledWith(91n, undefined);
@@ -258,13 +259,48 @@ it('preserves missing versus selected company for task and quality operations', 
       'add-team-member',
     ).onClick([]);
   });
-  expect(
-    promptProps(hook.result.current.formDialog).config.sections[0].fields[0]
-      .options,
-  ).toEqual([{ value: '9007199254740993', label: 'Operations' }]);
+  const teamField = promptProps(hook.result.current.formDialog).config.sections[0].fields[0];
+  expect(teamField.type === 'select' && teamField.options).toEqual([{ value: '9007199254740993', label: 'Operations' }]);
   await act(async () => {
     hook.result.current.cancelForm();
     await teamPrompt;
   });
   expect(state.other).not.toHaveBeenCalled();
+});
+
+it('passes exact stock-move references through the form and blocks unsafe numeric targets', async () => {
+  const values = {
+    productId: '9007199254740993',
+    productUom: '18446744073709551615',
+    locationId: '7',
+    locationDestId: '8',
+    quantity: 3,
+  };
+  const askForm = vi.fn().mockResolvedValueOnce(values).mockResolvedValueOnce({
+    ...values,
+    productId: Number.MAX_SAFE_INTEGER + 1,
+  });
+  const hook = renderHook(() => useStockMoveTabActions({
+    orgId: 91n,
+    operatingCompanyId: 9007199254740995n,
+    askForm,
+    productSelectOptions: [],
+    uomFieldOptions: [],
+    stockOnHandLocationOptions: [],
+  }));
+  const create = action(
+    hook.result.current.configureTab(tableTab('stock-moves')),
+    'create-stock-move',
+  );
+  await create.onClick([]);
+  expect(state.other).toHaveBeenCalledWith(expect.objectContaining({
+    companyId: 9007199254740995n,
+    productId: 9007199254740993n,
+    productUom: 18446744073709551615n,
+    locationId: 7n,
+    locationDestId: 8n,
+    productUomQty: 3,
+  }));
+  await expect(create.onClick([])).rejects.toThrow('Invalid record ID');
+  expect(state.other).toHaveBeenCalledTimes(1);
 });

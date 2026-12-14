@@ -15,6 +15,7 @@ use stdb_auth::{
     has_resource_field_read_permission, has_resource_read_permission, FieldAccessContext,
 };
 
+use crate::wire_format::{lower_hex, positive_decimal_id, sha256_hex};
 use crate::{
     cold_tier::pg_pool,
     error::ApiError,
@@ -112,25 +113,13 @@ fn valid_session(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
 }
 
-fn hex(value: &str, length: usize) -> bool {
-    value.len() == length
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
-fn decimal_id(value: &str) -> Option<u64> {
-    let parsed = value.parse::<u64>().ok()?;
-    (parsed > 0 && value == parsed.to_string()).then_some(parsed)
-}
-
 impl Reference {
     fn valid(&self) -> bool {
         match self {
             Self::Message {
                 session_key,
                 message_id,
-            } => valid_session(session_key) && decimal_id(message_id).is_some(),
+            } => valid_session(session_key) && positive_decimal_id(message_id).is_some(),
             Self::Decision {
                 session_key,
                 message_id,
@@ -138,8 +127,8 @@ impl Reference {
                 revision,
             } => {
                 valid_session(session_key)
-                    && decimal_id(message_id).is_some()
-                    && hex(decision_id, 32)
+                    && positive_decimal_id(message_id).is_some()
+                    && lower_hex(decision_id, 32)
                     && *revision > 0
             }
             Self::ImportDecision {
@@ -149,8 +138,8 @@ impl Reference {
                 revision,
             } => {
                 valid_session(session_key)
-                    && hex(task_id, 32)
-                    && hex(decision_id, 32)
+                    && lower_hex(task_id, 32)
+                    && lower_hex(decision_id, 32)
                     && *revision > 1
             }
             Self::ImportMapping {
@@ -161,9 +150,9 @@ impl Reference {
                 revision,
             } => {
                 valid_session(session_key)
-                    && hex(task_id, 32)
-                    && decimal_id(batch_id).is_some_and(|id| i64::try_from(id).is_ok())
-                    && decimal_id(item_id).is_some_and(|id| i64::try_from(id).is_ok())
+                    && lower_hex(task_id, 32)
+                    && positive_decimal_id(batch_id).is_some_and(|id| i64::try_from(id).is_ok())
+                    && positive_decimal_id(item_id).is_some_and(|id| i64::try_from(id).is_ok())
                     && *revision > 1
             }
             Self::ApprovalReceipt {
@@ -175,20 +164,18 @@ impl Reference {
                 acting_for,
                 work_scope,
             } => {
-                decimal_id(task_id).is_some()
-                    && decimal_id(event_id).is_some()
-                    && decimal_id(revision).is_some()
+                positive_decimal_id(task_id).is_some()
+                    && positive_decimal_id(event_id).is_some()
+                    && positive_decimal_id(revision).is_some()
                     && !idempotency_key.is_empty()
                     && idempotency_key.len() <= 128
                     && idempotency_key.bytes().all(|byte| {
                         byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_' | b'-')
                     })
-                    && input_hash
-                        .strip_prefix("sha256:")
-                        .is_some_and(|hash| hex(hash, 64))
+                    && input_hash.strip_prefix("sha256:").is_some_and(sha256_hex)
                     && acting_for
                         .as_deref()
-                        .is_none_or(|identity| hex(identity, 64))
+                        .is_none_or(|identity| lower_hex(identity, 64))
                     && matches!(
                         work_scope.as_str(),
                         "purchasing" | "sales" | "accounting" | "expenses" | "finance"
@@ -301,7 +288,7 @@ pub(super) async fn owned_message(
     session: &str,
     message: &str,
 ) -> Result<Value, ApiError> {
-    let id = decimal_id(message).ok_or_else(unavailable)?;
+    let id = positive_decimal_id(message).ok_or_else(unavailable)?;
     let row = state
         .stdb
         .chat_message(
@@ -394,7 +381,9 @@ async fn list_decisions(
     let messages: Vec<&str> = query.message_ids.split(',').collect();
     if !valid_session(&query.session_key)
         || messages.len() > 90
-        || messages.iter().any(|message| decimal_id(message).is_none())
+        || messages
+            .iter()
+            .any(|message| positive_decimal_id(message).is_none())
     {
         return Err(ApiError::BadRequest("Invalid saved decision lookup".into()));
     }
@@ -425,9 +414,9 @@ async fn save_decision(
 ) -> Result<Json<Value>, ApiError> {
     let note = body.note.trim();
     if !valid_session(&body.session_key)
-        || decimal_id(&body.message_id).is_none()
-        || !hex(&body.decision_id, 32)
-        || !hex(&body.request_id, 32)
+        || positive_decimal_id(&body.message_id).is_none()
+        || !lower_hex(&body.decision_id, 32)
+        || !lower_hex(&body.request_id, 32)
         || note.is_empty()
         || note.len() > MAX_NOTE_BYTES
         || note
@@ -721,7 +710,7 @@ async fn read_reference(
             let readback = WorkTaskReadbackRequest::parse(
                 "workflow-human-tasks",
                 Some(work_scope),
-                decimal_id(task_id),
+                positive_decimal_id(task_id),
                 Some("decision"),
                 Some(idempotency_key),
                 Some(input_hash),

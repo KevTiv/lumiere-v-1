@@ -3,6 +3,7 @@
 use axum::{extract::State, Json};
 use serde::Deserialize;
 
+use super::validate_harness_scope;
 use crate::{
     error::{AppError, AppResult},
     harness::{
@@ -50,7 +51,7 @@ pub async fn post_credit_hold_summary(
     State(state): State<AppState>,
     Json(req): Json<GatewayCreditHoldSummaryRequest>,
 ) -> AppResult<Json<CreditHoldSummaryResult>> {
-    validate_context(req.org_id, req.company_id, &req.stdb_token)?;
+    validate_harness_scope(req.org_id, req.company_id, &req.stdb_token)?;
     let minimum_outstanding = req.minimum_outstanding.unwrap_or(0.01);
     if !minimum_outstanding.is_finite() || minimum_outstanding < 0.0 {
         return Err(AppError::BadRequest(
@@ -98,7 +99,7 @@ pub async fn post_delivery_run_summary(
     State(state): State<AppState>,
     Json(req): Json<GatewayDeliveryRunSummaryRequest>,
 ) -> AppResult<Json<DeliveryRunSummaryResult>> {
-    validate_context(req.org_id, req.company_id, &req.stdb_token)?;
+    validate_harness_scope(req.org_id, req.company_id, &req.stdb_token)?;
     let identity_hex = req.identity_hex.unwrap_or_default();
     ActorSkillAccess::new(
         &state,
@@ -134,17 +135,4 @@ pub async fn post_delivery_run_summary(
     .await
     .map_err(AppError::Internal)?;
     Ok(Json(result))
-}
-
-fn validate_context(org_id: u64, company_id: u64, stdb_token: &str) -> AppResult<()> {
-    if org_id == 0 {
-        return Err(AppError::BadRequest("org_id is required".into()));
-    }
-    if company_id == 0 {
-        return Err(AppError::BadRequest("company_id is required".into()));
-    }
-    if stdb_token.trim().is_empty() {
-        return Err(AppError::BadRequest("stdb_token is required".into()));
-    }
-    Ok(())
 }

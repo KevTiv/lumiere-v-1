@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import {
+  assistantSurfaceNavigationKey,
   getAssistantCapability,
   type AssistantAction,
 } from "@lumiere/query-hooks/assistant-actions"
@@ -12,6 +13,7 @@ import { AssistantActionCard } from "./assistant-action-card"
 
 const destinationLabels: Record<string, string> = {
   approvals: "aiChat.native.approvals",
+  "farm-batches": "nav.farmBatches",
   products: "inventory.products.title",
   warehouse: "modules.tabGroups.warehouse",
 }
@@ -47,7 +49,7 @@ export function AiNativeActionCard({
     onChange: (state?: NativeActionPresentation) => void
   }
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const inFlight = useRef(false)
   const [localState, setLocalState] = useState<NativeActionPresentation>()
   const outcome = presentation ? presentation.state : localState
@@ -93,6 +95,14 @@ export function AiNativeActionCard({
       defaultValue:
         capability.module.charAt(0).toUpperCase() + capability.module.slice(1),
     })
+  const buttonKey =
+    capability &&
+    capability.key === assistantSurfaceNavigationKey(capability.module)
+      ? "aiChat.native.openWorkspace"
+      : `aiChat.native.actions.${action.capabilityKey}`
+  const buttonLabel = i18n?.exists(buttonKey)
+    ? t(buttonKey, { id: action.recordId, workspace: destination })
+    : label
   const status = busy
     ? { label: t("aiChat.native.opening"), tone: "working" as const }
     : outcome === "opened" || outcome === "editor_opened"
@@ -139,7 +149,7 @@ export function AiNativeActionCard({
           onClick={() => void open()}
           className="h-auto min-h-9 max-w-full whitespace-normal py-2 text-left"
         >
-          {label}
+          {buttonLabel}
         </Button>
       }
     >

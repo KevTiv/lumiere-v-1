@@ -428,6 +428,41 @@ test("a lost initial-mode submission retains its original intent and verifies th
   assert.equal(saved.values.size, 0)
 })
 
+test("assessment recovery verifies its saved intake mode in addition to the preparation decision", async () => {
+  const saved = storage()
+  const args = { files: [file()], scope, storage: saved, isCurrent: () => true, createRequestId: () => id }
+  const prepared = acknowledged()
+  await assert.rejects(submitChatImportFiles({
+    ...args, initialMode: "assess_import",
+    fetcher: async (_url, init) => {
+      if (init?.method === "POST") return json(prepared)
+      return new Response(null, { status: 404 })
+    },
+  }), /does not match/)
+  assert.equal(readChatImportPointer(saved, scope)?.initialMode, "assess_import")
+  const assessment = { ...prepared, initialMode: "assess_import" as const }
+  const recovered = await recoverChatImportPointer({ ...args, fetcher: async () => json(assessment) })
+  assert.equal(recovered.task?.initialMode, "assess_import")
+  assert.equal(saved.values.size, 0)
+})
+
+test("an explicit inspection of earlier assessment files gets its own request", async () => {
+  const assessment = { ...acknowledged(), initialMode: "assess_import" as const }
+  const inspectionId = "b".repeat(32)
+  const inspected = acknowledged("inspect_only")
+  const result = await submitChatImportFiles({
+    files: [file()], scope, storage: storage(), isCurrent: () => true, createRequestId: () => inspectionId,
+    knownTasks: [assessment], initialMode: "inspect_only",
+    fetcher: async (url, init) => {
+      assert.equal(url, "/api/import-tasks")
+      assert.equal(init?.method, "POST")
+      assert.equal(JSON.parse(String(init?.body)).initialMode, "inspect_only")
+      return json({ ...inspected, requestId: inspectionId, decision: { ...inspected.decision, id: `${inspectionId}:purpose` } })
+    },
+  })
+  assert.equal(result.requestId, inspectionId)
+})
+
 test("preparation can follow a completed inspection at the revision of the same task", async () => {
   const inspected = acknowledged("inspect_only")
   const first = inspected.decisionReceipt!

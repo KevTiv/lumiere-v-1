@@ -7,6 +7,15 @@ Source baseline: `12dac9c4c` on application main. Reconcile the implementation a
 
 Source implementation checkpoint: [Alpha reusable work source foundation](../evidence/alpha-reusable-work-source-foundation-2026-11-01.md), based on refreshed main `0731e6864` and contracts `0.3.164`. AH-01/02/04/06/07/10/11/12 have bounded source foundations; their remaining integration and release gates remain partial. Certification and live activation are deferred by the user. No row below becomes accepted from this checkpoint alone.
 
+The protected-calculation work based on application main `d370db98f` adds
+actor-scoped product comparison and monthly expense posting review. Reports
+can reopen an immutable PDF and rerun its saved period against current source
+data and permissions. The production ERP calculates both operations locally.
+The controller and gateway share pinned JavaScript programs and exercise
+their release boundaries with synthetic data. Gate A still requires a served
+program binding, certified Railway execution, durable reconstruction and
+hosted evidence for each module. [Controller acceptance](../../sandbox-controller/README.md) · [Tenant setup and rollout](../PRODUCTION_DEPLOY.md#tenant-ai-privacy)
+
 Deliver reusable, inspectable agent work for the current Alpha modules: acquire authorized data, execute a bounded program, retain verified outputs, publish a versioned tool into an existing ERP workspace, and rerun it with fresh data. Add scoped correction, replay and reviewed procedural memory around that same execution path.
 
 The first vertical slice is an **Accounting and Expenses review report**, opened from Reports and linked to its authorized source records. The second exercises **Products and Warehouse** stock observations. Manufacturing is outside the current Alpha discovery profile and is not the acceptance example for this release.
@@ -121,6 +130,10 @@ All rows start **PLANNED**. Existing code is retained; acceptance attaches an in
 
 AH-13 starts with the data classification, region, deletion/hold and access rules needed by AH-02/05/07; its final cross-service investigation proof follows those integrations. This phased dependency does not permit storing new customer copies without a lifecycle owner.
 
+The source module includes `evaluate_ai_work_program_recipe` for AH-12. A current draft author supplies the organization, company, saved program version, recipe ID and expected program reference. An eligible match returns the reviewed knowledge version ID. Missing, revoked, superseded, out-of-scope and incompatible records all give an empty result. The procedure reads the saved graph and application contract, verifies cases from distinct completed runs of the draft’s reviewed skill, and rechecks evidence dependencies and the current independent reviews in one transaction. One of those reviewers must have registered the binding. Existing bindings created by other writers are ineligible. Looking up the ID performs zero provider calls or business writes.
+
+The `0.3.188` application contract predates this procedure. The remaining rollout requires a matching immutable contracts release, a user-scoped client binding, a live signed-in check through that client, and the controlled three-way comparison specified in AH-12.
+
 ## 7. Execution sequence and first implementation batch
 
 ```text
@@ -175,6 +188,29 @@ Use existing native, gateway, controller, migration and browser owners; extend t
 Use an isolated Railway lane for destructive, concurrency, network-escape and actor-revocation tests. Production acceptance is a bounded, explicitly admitted owner workflow using preserved farm data; a read-only report may create run/artifact records, which must be recorded separately from business writes. Record private tenant/actor IDs, source facts, screenshots, receipts and any sensitive output outside Git; commit sanitized manifests and reproducible commands/hashes.
 
 The controller baseline checks are `npm test` and `npm run acceptance:synthetic` under `sandbox-controller` with Node 24. They prove local runtime/recovery behavior, not deployed VM isolation. Required changed Rust/native/frontend tests and full matching-pin CI are determined by the packages implemented. A documentation-only planning change does not run or claim those runtime checks.
+
+### Checking the ten module captures
+
+Release QA can check a private evidence bundle offline. Supply the candidate SHA from release control and a separate sanitized capture of the release actually served. The command checks file contents and bindings. The reviewer establishes the capture's origin, inspects the module-specific business results and records the release decision.
+
+```sh
+python3 scripts/verify-release-manifest.py --report-evidence /private/report-proof/index.json \
+  --served-release /private/served-release.json --candidate-sha "$RELEASE_SHA"
+```
+
+In the served-release capture, retain only `evidenceKind` (the value `hosted`), `origin` (the HTTPS origin), and `releaseSha` (the full served commit). In the index, repeat these fields and include `schemaVersion: 1`, a `scope` object with stable, pseudonymous `organizationRef`, `companyRef`, and `actorRef`, and a `modules` array with one row per module in section 2. Use lowercase module names. Every file reference has a path relative to the index and the lowercase SHA-256 of its exact bytes.
+
+Each module row records `module`, `programKey`, `programId`, `versionId`, and numeric `revision`. Its `manifest` file contains the exact immutable saved WorkProgram manifest, including module, program key, version and graph hash. Attach a separate JSON capture under each name below. Every capture repeats the index release fields and scope plus `module`, `programId`, `versionId`, `manifestSha256`, and `observation` (the capture name). Use strings for opaque IDs and source watermarks. The four runtime captures also record the observed integer `businessWrites`.
+
+| Capture | Observations to record |
+| --- | --- |
+| `publication` | `status: "published"`, `readOnly: true`, and the immutable `publicationId`. |
+| `run` | `status: "succeeded"`, `readOnly: true`, `publicationId`, `runId`, `outputId`, `watermark`, the exported `output` file reference, and `sourceRefs`. Each source has `id`, `version`, `organizationRef`, and `companyRef`. Use a null company reference for an organization-shared source. |
+| `reopen` | Capture the same identifiers, sources and output again after the runtime restart. Include the `runtimeRestartRef` and store the second download in its own file. |
+| `rerun` | Capture the same fields as the original run on a fresh watermark with a new run and output. |
+| `boundary` | Record `case`, `httpStatus`, `returnedRows: 0`, and `sourceRefs: []`. For `empty`, record HTTP 200, the empty run ID and its watermark. For `denied` or `revoked`, record HTTP 403 or 404 and the original `attemptedOutputId`. |
+
+The checker reports missing modules, stale revisions, mismatched source or tenant scope, and inconsistent artifact bytes. A synthetic exercise checks the validator itself. Hosted readbacks, independent result review, runtime certification and release authorization still require their respective owners.
 
 ## 10. Ordered release, rollout and rollback
 

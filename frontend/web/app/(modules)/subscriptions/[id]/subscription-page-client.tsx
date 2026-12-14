@@ -36,7 +36,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { useAccountMoves, useAccountPayments } from '@lumiere/query-hooks/hooks/accounting';
 import { subscriptionRecordLinks } from '@lumiere/query-hooks/hooks/cross-record-links';
@@ -159,11 +159,11 @@ function SubscriptionPageLoaded({
   if (!subscription) {
     if (isLoading) {
       return (
-        <div className="space-y-4" data-testid="subscription-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="subscription-page-loading"
+        />
       );
     }
     return (
@@ -414,7 +414,7 @@ function SubscriptionPageLoaded({
           id: 'discussion',
           label: t('subscriptions.page.discussion', { defaultValue: 'Discussion' }),
           content: (
-            <div className="grid gap-6 lg:grid-cols-2" data-testid="subscription-discussion">
+            <div className="grid gap-(--group-gap) lg:grid-cols-2" data-testid="subscription-discussion">
               <RecordChatter
                 organizationId={organizationId}
                 resModel="subscription"

@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { defaultMapLayers } from '@lumiere/ui/lib/map-pin-configs';
 import { useTranslation } from '@lumiere/i18n';
 import { fleetPosition } from '../../fleet-workspace';
-import { fleetEnumTag } from '../../fleet-record';
+import { vehicleStatusValue } from '@lumiere/ui/lib/fleet-state';
 import type { MapPinData } from '@lumiere/ui/lib/map-types';
 
 // SSR-safe: leaflet needs browser APIs (same import as the map module).
@@ -39,7 +39,7 @@ export function VehicleLocationMap({ vehicle }: { vehicle: Record<string, unknow
     data: {
       name: vehicle.name,
       driver: vehicle.driver_name ?? vehicle.driverName,
-      status: fleetEnumTag(vehicle.status).toLowerCase(),
+      status: vehicleStatusValue(vehicle.status),
       speed: speedKmh,
       last_updated: timestamp,
     },

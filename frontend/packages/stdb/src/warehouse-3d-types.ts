@@ -33,10 +33,12 @@ export interface Zone {
 export interface StorageSlot {
   id: string
   zoneId: string
+  name?: string
   row: number
   column: number
   level: number
   position: Position3D
+  positionEstimated?: boolean
   occupied: boolean
   itemId?: string
   locationId?: string

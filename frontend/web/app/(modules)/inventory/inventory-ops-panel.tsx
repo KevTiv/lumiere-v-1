@@ -6,7 +6,8 @@ import {
   useInventoryExceptionsOpenQc,
   useInventoryExceptionsShortAtp,
 } from '@lumiere/query-hooks/hooks/inventory';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { TableSkeleton } from '@lumiere/ui/components/skeleton';
+import { ContextTabsList, ContextTabsTrigger } from '@lumiere/ui/components/context-tabs';
 import {
   Table,
   TableBody,
@@ -15,12 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '@lumiere/ui/components/table';
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '@lumiere/ui/components/tabs';
+import { Tabs, TabsContent } from '@lumiere/ui/components/tabs';
 import {
   canUseModuleData,
   moduleCollection,
@@ -58,7 +54,7 @@ export function InventoryOpsPanel({
   if (companyId === undefined || permissionsReady === false) {
     return (
       <div aria-busy="true">
-        <Skeleton className="h-28 w-full rounded-lg" />
+        <TableSkeleton rows={3} />
       </div>
     );
   }
@@ -102,31 +98,20 @@ export function InventoryOpsPanel({
   return (
     <Tabs
       defaultValue="short_atp"
-      className="min-w-0 space-y-3"
+      className="min-w-0 gap-(--section-gap)"
       data-testid="inventory-ops-panel"
     >
-      <TabsList
-        variant="line"
-        className="h-auto w-full max-w-full flex-wrap justify-start border-b border-divider"
-      >
-        {queues.map(({ id, label, state, rows }) => {
-          const count = rows.filter((row) => String(row.companyId) === companyKey).length;
-          return (
-            <TabsTrigger
-              key={id}
-              value={id}
-              data-testid={`inventory-ops-queue-${id}`}
-            >
-              <span>{label}</span>
-              {canUseModuleData(state) && state.status !== 'loading' ? (
-                <span className="ml-1.5 rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
-                  {count}
-                </span>
-              ) : null}
-            </TabsTrigger>
-          );
-        })}
-      </TabsList>
+      <ContextTabsList>
+        {queues.map(({ id, label }) => (
+          <ContextTabsTrigger
+            key={id}
+            value={id}
+            data-testid={`inventory-ops-queue-${id}`}
+          >
+            {label}
+          </ContextTabsTrigger>
+        ))}
+      </ContextTabsList>
       {queues.map(({ id, label, state, rows }) => {
         const companyRows = rows.filter(
           (row) => String(row.companyId) === companyKey,
@@ -136,23 +121,23 @@ export function InventoryOpsPanel({
           <TabsContent
             key={id}
             value={id}
-            className="min-w-0 space-y-3"
+            className="min-w-0 space-y-(--section-gap)"
             aria-busy={state.status === 'loading'}
           >
             <ModuleDataNotice state={state} />
             {state.status === 'loading' ? (
-              <Skeleton className="h-28 w-full rounded-lg" />
+              <TableSkeleton rows={3} />
             ) : canUseModuleData(state) ? (
               <div className="rounded-lg border border-border bg-card text-card-foreground">
                 <Table bounded viewportLabel={label}>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>{t('inventory.ops.summary')}</TableHead>
-                      <TableHead>
-                        {t('inventory.byRecord.product', {
-                          defaultValue: 'Product',
-                        })}
-                      </TableHead>
+                      <TableCell
+                        colSpan={2}
+                        className="py-(--panel-padding) text-muted-foreground"
+                      >
+                        {t('inventory.ops.empty')}
+                      </TableCell>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

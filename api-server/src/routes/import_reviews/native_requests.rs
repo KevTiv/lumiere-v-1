@@ -1,4 +1,4 @@
-//! Read-only task results for the existing product/contact/location wizards.
+//! Read-only task results for reviewed native imports.
 //! Native receipts are deliberately distinct from verified journal readback.
 use std::collections::BTreeSet;
 
@@ -11,13 +11,16 @@ use crate::{
     cold_tier::pg_pool,
     error::ApiError,
     query_exec::row_u64,
-    routes::import::{read_workflow_import_for_actor, WorkflowImportRequest},
+    routes::import::{
+        read_workflow_import_for_actor, submitted_destination_visible, supports_submitted_rows,
+        WorkflowImportRequest,
+    },
     state::AppState,
     trusted_context::TrustedOperationContext,
 };
 
-fn supported(entity: &str) -> bool {
-    matches!(entity, "product" | "contact" | "stock_location")
+pub(super) fn supported(entity: &str) -> bool {
+    matches!(entity, "product" | "contact" | "stock_location") || supports_submitted_rows(entity)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -87,7 +90,7 @@ fn checked_batches(
     bindings: &[Value],
 ) -> Result<Vec<i64>, ApiError> {
     if !model::sha256(content_hash)
-        || !valid_request(request)
+        || !model::valid_request_id(request)
         || bindings.is_empty()
         || bindings.len() > 1000
     {
@@ -283,13 +286,6 @@ struct Attempt {
 
 const PAGE_SIZE: usize = 20;
 
-fn valid_request(value: &str) -> bool {
-    value.len() == 32
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
 const ATTEMPT_PAGE: &str = "WITH scoped AS NOT MATERIALIZED (
     SELECT native_request_id,entity,content_sha256,file_name,review_rows,created_at,COALESCE(submitted_by,actor_identity) AS submitter
     FROM lumiere_platform.import_task_native_request
@@ -308,7 +304,7 @@ pub(super) async fn list(
     task: &str,
     before: Option<&str>,
 ) -> Result<(Vec<Value>, Option<String>), ApiError> {
-    if before.is_some_and(|value| !valid_request(value)) {
+    if before.is_some_and(|value| !model::valid_request_id(value)) {
         return Err(ApiError::BadRequest("Invalid native receipt cursor".into()));
     }
     let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
@@ -330,7 +326,7 @@ pub(super) async fn list(
     let attempts = rows.iter().take(PAGE_SIZE).map(attempt).collect::<Vec<_>>();
     drop(client);
     let results = stream::iter(attempts).map(|attempt|async move {
-        let receipt=match attempt_receipt(state,context,scoped,&attempt).await {
+        let receipt=match attempt_receipt(state,context,scoped,&attempt,false).await {
             Ok(receipt)=>Some(project_receipt(&receipt,&attempt)?),
             Err(ApiError::NotFound(_))=>None,
             Err(error)=>return Err(error),
@@ -359,6 +355,7 @@ async fn attempt_receipt(
     context: &TrustedOperationContext,
     scoped: StorageScope<'_>,
     attempt: &Attempt,
+    include_submitted_rows: bool,
 ) -> Result<Value, ApiError> {
     let request = WorkflowImportRequest {
         entity: attempt.entity.clone(),
@@ -378,6 +375,7 @@ async fn attempt_receipt(
         &attempt.submitter,
         &request,
         &attempt.content_hash,
+        include_submitted_rows,
     )
     .await
 }
@@ -390,7 +388,7 @@ pub(super) async fn row_results(
     request: &str,
     after: u64,
 ) -> Result<Value, ApiError> {
-    if !valid_request(request) || after > 1001 {
+    if !model::valid_request_id(request) || after > 1001 {
         return Err(ApiError::BadRequest(
             "Invalid native receipt row page".into(),
         ));
@@ -409,7 +407,7 @@ pub(super) async fn row_results(
         .rows
         .as_array()
         .ok_or_else(|| ApiError::Internal("Invalid receipt source rows".into()))?;
-    let receipt = attempt_receipt(state, context, scoped, &attempt).await?;
+    let receipt = attempt_receipt(state, context, scoped, &attempt, true).await?;
     let projected = project_receipt(&receipt, &attempt)?;
     let job = projected["jobId"]
         .as_str()
@@ -420,7 +418,11 @@ pub(super) async fn row_results(
     let first = candidates.first().map(|(row, _)| *row).unwrap_or(0);
     let last = candidates.last().map(|(row, _)| *row).unwrap_or(0);
     let eligible = matches!(status, "success" | "partial") && !candidates.is_empty();
-    let jobs = if eligible {
+    // These domains emit an exact job receipt, not a History business-change
+    // event. The import owner has already checked actor, scope, hash, domain
+    // read permission and completeness of the projected row mapping.
+    let submitted = supports_submitted_rows(&attempt.entity);
+    let jobs = if eligible && !submitted {
         state.stdb.query_sql(&format!("SELECT id, organization_id, table_name, status, metadata, create_uid FROM import_job WHERE organization_id = {org} AND id = {job}"))
             .await.map_err(ApiError::internal)?
     } else {
@@ -461,13 +463,19 @@ pub(super) async fn row_results(
                 .iter()
                 .any(|error| error["rowNumber"].as_u64() == Some(*import_row))
         });
-        let record = if let Some(job_row) = exact_job.filter(|_| {
-            !failed
-                && mappings.len() <= 40
-                && batch.is_some()
-                && item.is_some()
-                && revision.is_some()
-        }) {
+        let bound = batch.is_some() && item.is_some() && revision.is_some();
+        let record = if !eligible || failed || !bound {
+            None
+        } else if submitted {
+            if let Some(record) = submitted_record(&receipt, company, *import_row) {
+                submitted_destination_visible(context, &attempt.entity, company, record)
+                    .await
+                    .unwrap_or(false)
+                    .then(|| record.to_string())
+            } else {
+                None
+            }
+        } else if let Some(job_row) = exact_job.filter(|_| mappings.len() <= 40) {
             if let Some((record, mapping)) =
                 exact_mapping(&mappings, org, job, &attempt.entity, *import_row)
             {
@@ -514,6 +522,24 @@ pub(super) async fn row_results(
     Ok(
         json!({"organizationId":org.to_string(),"companyId":company.to_string(),"taskId":task,"requestId":request,"entity":attempt.entity,"rows":output,"nextRow":next_row}),
     )
+}
+
+fn submitted_record(receipt: &Value, company: u64, row: u64) -> Option<u64> {
+    if receipt["recordsCompanyId"] != company.to_string() {
+        return None;
+    }
+    let records = receipt["records"].as_array()?;
+    // The projected rows are ordered and unique, with failed rows omitted.
+    let index = records
+        .binary_search_by_key(&row, |entry| {
+            entry["rowNumber"].as_u64().unwrap_or_default()
+        })
+        .ok()?;
+    records[index]["recordId"]
+        .as_str()?
+        .parse()
+        .ok()
+        .filter(|id| *id > 0)
 }
 
 fn source_page(rows: &[Value], after: u64) -> Result<Vec<(u64, &Value)>, ApiError> {

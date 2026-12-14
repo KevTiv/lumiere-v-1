@@ -1,5 +1,6 @@
 "use client"
 
+import { accountMoveState, reportState } from "@lumiere/erp-shared/state-registry"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -17,9 +18,8 @@ import {
 } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { accountPeriodStateTag } from "@lumiere/erp-shared/accounting-create-params"
-import { accountMoveHref } from "@lumiere/erp-shared/record-links"
+import { accountMoveHref, expensePostingReviewHref } from "@lumiere/erp-shared/record-links"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
-import { kpiDate } from "@/lib/kpi-tiles"
 import { stbEnumTag } from "../lib/accounting-move-utils"
 import { mergeModuleStates, type ModuleDataState } from "../lib/module-data-state"
 import { ModuleDataNotice } from "../pages/module-data-notice"
@@ -27,12 +27,10 @@ import { periodReportHref } from "../lib/period-report-context"
 import { stbTimestampMicros, stbTimestampToExactIso } from "@lumiere/erp-shared/stb-timestamp"
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
 } from "../components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/select"
 
@@ -91,15 +89,13 @@ function rowId(row: PeriodCloseLookupRow, ...keys: (keyof PeriodCloseLookupRow)[
   return null
 }
 
-function rowDate(row: PeriodCloseLookupRow, ...keys: (keyof PeriodCloseLookupRow)[]): Date | null {
-  for (const key of keys) {
-    const value = row[key]
-    if (value != null) {
-      const date = kpiDate(value)
-      return date && Number.isFinite(date.getTime()) ? date : null
-    }
-  }
-  return null
+function rowDate(value: unknown) {
+  const micros = stbTimestampMicros(value)
+  if (micros == null) return null
+  const date = new Date(Number(micros / 1000n))
+  return Number.isFinite(date.getTime())
+    ? { display: date.toISOString().slice(0, 10), micros }
+    : null
 }
 
 function rowIsReconciled(row: PeriodCloseLookupRow): boolean | null {
@@ -116,9 +112,8 @@ function rowIdentityCounts(rows: readonly PeriodCloseLookupRow[]): Map<string, n
   return counts
 }
 
-function isInPeriod(date: Date, dateFrom: Date, dateTo: Date): boolean {
-  const value = date.getTime()
-  return value >= dateFrom.getTime() && value <= dateTo.getTime()
+function isInPeriod(micros: bigint, range: { fromMicros: bigint; toMicros: bigint }): boolean {
+  return micros >= range.fromMicros && micros <= range.toMicros
 }
 
 function reportCoversPeriod(
@@ -131,20 +126,14 @@ function reportCoversPeriod(
   return reportFrom === dateFrom && reportTo === dateTo
 }
 
-function moveStateIsDraft(state: unknown): boolean | null {
-  const tag = stbEnumTag(state).toLowerCase()
-  if (tag === "draft") return true
-  if (["posted", "cancelled", "cancel"].includes(tag)) return false
-  return null
-}
-
 function reportTypeIsVat(row: Record<string, unknown>): boolean {
   const tag = stbEnumTag(row.reportType ?? row.report_type)
   return tag.toLowerCase().includes("vat")
 }
 
-function reportStateNormalized(row: Record<string, unknown>): string {
-  return stbEnumTag(row.state).toLowerCase()
+function hasReportEvidence(row: Record<string, unknown>): boolean {
+  const state = reportState.id(row.state)
+  return state === "Generated" || state === "Exported" || state === "Archived"
 }
 
 export type PeriodCloseSource = "fiscalYears" | "accountPeriods" | "moves" | "bankStatements" | "bankStatementLines" | "financialReports"
@@ -261,11 +250,15 @@ export function PeriodCloseChecklist({
 
   const targetRange = useMemo(() => {
     if (!targetPeriod) return null
-    const dateFrom = rowDate(targetPeriod, "dateFrom", "date_from")
-    const dateTo = rowDate(targetPeriod, "dateTo", "date_to")
-    const fromMicros = stbTimestampMicros(targetPeriod.dateFrom ?? targetPeriod.date_from)
-    const toMicros = stbTimestampMicros(targetPeriod.dateTo ?? targetPeriod.date_to)
-    return dateFrom && dateTo && fromMicros != null && toMicros != null && fromMicros <= toMicros && Number.isFinite(dateFrom.getTime()) && Number.isFinite(dateTo.getTime()) ? { dateFrom, dateTo, fromMicros, toMicros } : null
+    const from = rowDate(targetPeriod.dateFrom ?? targetPeriod.date_from)
+    const to = rowDate(targetPeriod.dateTo ?? targetPeriod.date_to)
+    if (!from || !to || from.micros > to.micros) return null
+    return {
+      dateFrom: from.display,
+      dateTo: to.display,
+      fromMicros: from.micros,
+      toMicros: to.micros,
+    }
   }, [targetPeriod])
 
   const draftMoves = useMemo<ScopedCount>(() => {
@@ -277,12 +270,12 @@ export function PeriodCloseChecklist({
     const records: CloseReviewRecord[] = []
     const identities = rowIdentityCounts(moves)
     for (const move of moves) {
-      const isDraft = moveStateIsDraft(move.state)
-      if (isDraft === false) continue
+      const state = accountMoveState.id(move.state)
+      if (state === "Posted" || state === "Cancelled") continue
       const moveCompanyId = rowCompanyId(move)
       if (moveCompanyId != null && moveCompanyId !== String(companyId)) continue
-      const date = rowDate(move, "date")
-      if (date && !isInPeriod(date, targetRange.dateFrom, targetRange.dateTo)) continue
+      const date = rowDate(move.date)
+      if (date && !isInPeriod(date.micros, targetRange)) continue
       if (moveCompanyId == null) {
         available = false
         unknownCount += 1
@@ -294,7 +287,7 @@ export function PeriodCloseChecklist({
         continue
       }
       const id = parseStrictU64(move.id)?.toString()
-      if (!id || identities.get(id) !== 1 || isDraft == null) {
+      if (!id || identities.get(id) !== 1 || state !== "Draft") {
         available = false
         unknownCount += 1
         continue
@@ -303,7 +296,7 @@ export function PeriodCloseChecklist({
       records.push({
         id,
         label: String(move.name ?? move.ref ?? id),
-        date: date.toISOString().slice(0, 10),
+        date: date.display,
       })
     }
     return { available, count, unknownCount, records }
@@ -329,8 +322,8 @@ export function PeriodCloseChecklist({
     for (const line of bankStatementLines) {
       const reconciled = rowIsReconciled(line)
       if (reconciled === true) continue
-      const date = rowDate(line, "date")
-      if (date && !isInPeriod(date, targetRange.dateFrom, targetRange.dateTo)) continue
+      const date = rowDate(line.date)
+      if (date && !isInPeriod(date.micros, targetRange)) continue
       const statementId = rowId(line, "statementId", "statement_id")
       const matchingStatements = statementId == null ? [] : (statementsById.get(statementId) ?? [])
       if (matchingStatements.length !== 1) {
@@ -369,7 +362,7 @@ export function PeriodCloseChecklist({
         id,
         statementId: parentId,
         label: String(line.name ?? line.paymentRef ?? line.payment_ref ?? id),
-        date: date.toISOString().slice(0, 10),
+        date: date.display,
         amount: line.amount == null ? "—" : String(line.amount),
       })
     }
@@ -388,8 +381,7 @@ export function PeriodCloseChecklist({
   const vatReady = useMemo(() => {
     return periodReports.some((r) => {
       if (!reportTypeIsVat(r)) return false
-      const st = reportStateNormalized(r)
-      return st === "generated" || st === "exported" || st === "archived"
+      return hasReportEvidence(r)
     })
   }, [periodReports])
 
@@ -397,8 +389,7 @@ export function PeriodCloseChecklist({
     return periodReports.some((r) => {
       const tag = stbEnumTag(r.reportType ?? r.report_type)
       if (!tag.toLowerCase().includes("trial")) return false
-      const st = reportStateNormalized(r)
-      return st === "generated" || st === "exported" || st === "archived"
+      return hasReportEvidence(r)
     })
   }, [periodReports])
 
@@ -536,9 +527,7 @@ export function PeriodCloseChecklist({
 
   const doneCount = steps.filter((s) => s.status === "done").length
   const periodName = String(targetPeriod?.name ?? targetPeriod?.code ?? targetPeriodId)
-  const periodDates = targetRange
-    ? `${targetRange.dateFrom.toISOString().slice(0, 10)} – ${targetRange.dateTo.toISOString().slice(0, 10)} (UTC)`
-    : "—"
+  const periodDates = targetRange ? `${targetRange.dateFrom} – ${targetRange.dateTo} (UTC)` : "—"
   const canClose =
     targetPeriodState === "Open" &&
     steps.find((step) => step.id === "close-period")?.status === "pending" &&
@@ -623,9 +612,19 @@ export function PeriodCloseChecklist({
   )
 
   return (
-    <div className="space-y-6 p-1" data-testid="period-close-checklist">
+    <div className="space-y-(--group-gap) p-1" data-testid="period-close-checklist">
       <div>
-        <h2 className="text-lg font-semibold">{t("accounting.periodClose.title")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">{t("accounting.periodClose.title")}</h2>
+          {companyId > 0n && (
+            <a
+              className="text-sm underline"
+              href={expensePostingReviewHref(companyId, targetRange?.dateFrom.slice(0, 7))}
+            >
+              Monthly expense posting review
+            </a>
+          )}
+        </div>
         <p className="text-sm text-muted-foreground">{t("accounting.periodClose.description")}</p>
         <p className="text-sm text-muted-foreground mt-1">
           {t("accounting.periodClose.progress", {
@@ -666,7 +665,17 @@ export function PeriodCloseChecklist({
             ))}
           </SelectContent>
         </Select>
-        {targetRange ? <p className="mt-2 text-sm text-muted-foreground" data-testid="period-close-range">{t("accounting.periodClose.exactPeriod", { defaultValue: "Reviewing company {{company}} · {{from}} to {{to}}. Report evidence must cover these exact dates.", company: String(companyId), from: targetRange.dateFrom.toISOString().slice(0, 10), to: targetRange.dateTo.toISOString().slice(0, 10) })}</p> : null}
+        {targetRange ? (
+          <p className="mt-2 text-sm text-muted-foreground" data-testid="period-close-range">
+            {t("accounting.periodClose.exactPeriod", {
+              defaultValue:
+                "Reviewing company {{company}} · {{from}} to {{to}}. Report evidence must cover these exact dates.",
+              company: String(companyId),
+              from: targetRange.dateFrom,
+              to: targetRange.dateTo,
+            })}
+          </p>
+        ) : null}
       </div>
 
       {targetPeriod && targetRange ? (
@@ -680,11 +689,11 @@ export function PeriodCloseChecklist({
             <CardDescription>
               {t("accounting.periodClose.review.advisory", {
                 defaultValue:
-                  "This checklist is a review aid. The server validates the close action; it does not post drafts or reconcile bank lines for you.",
+                  "The server blocks closing for draft entries, unreconciled bank lines, and open POS sessions with sales in this period. Review POS settlement, inventory valuation, and payroll separately where applicable.",
               })}
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-(--section-gap)">
             {reviewSummary}
             {dataState.status !== "ready" ? (
               <p role="alert">
@@ -710,7 +719,7 @@ export function PeriodCloseChecklist({
         </Card>
       ) : null}
 
-      <div className="grid gap-4">
+      <div className="grid gap-(--section-gap)">
         {steps.map((step) => (
           <Card
             key={step.id}
@@ -845,11 +854,11 @@ export function PeriodCloseChecklist({
           if (!open && !closing && !closePending) setReviewPeriodId(null)
         }}
       >
-        <DialogContent
+        <ErpModalContent
           size="record"
           showCloseButton={!closing && !closePending}
         >
-          <DialogHeader>
+          <ErpModalHeader>
             <DialogTitle>
               {t("accounting.periodClose.review.title", {
                 defaultValue: "Review this period",
@@ -861,30 +870,32 @@ export function PeriodCloseChecklist({
                   "Closing this period prevents new journal posting for dates in its range. It does not post drafts, reconcile bank lines, or generate reports.",
               })}
             </DialogDescription>
-          </DialogHeader>
-          {reviewSummary}
-          {draftMoves.count > 0 || bankLines.count > 0 ? (
-            <p role="alert">
-              {t("accounting.periodClose.review.outstanding", {
-                defaultValue:
-                  "This period has outstanding records listed in the checklist. Review them before you close.",
-              })}
-            </p>
-          ) : null}
-          {!draftMoves.available || !bankLines.available ? (
-            <p role="alert">
-              {t("accounting.periodClose.review.unknown", {
-                defaultValue:
-                  "Some record scope or source data cannot be verified. The checklist cannot confirm that this period is ready to close.",
-              })}
-            </p>
-          ) : null}
-          {closeError ? (
-            <p role="alert" className="text-destructive">
-              {closeError}
-            </p>
-          ) : null}
-          <DialogFooter>
+          </ErpModalHeader>
+          <ErpModalBody>
+            {reviewSummary}
+            {draftMoves.count > 0 || bankLines.count > 0 ? (
+              <p role="alert">
+                {t("accounting.periodClose.review.outstanding", {
+                  defaultValue:
+                    "Resolve the listed draft entries and unreconciled bank lines before closing this period.",
+                })}
+              </p>
+            ) : null}
+            {!draftMoves.available || !bankLines.available ? (
+              <p role="alert">
+                {t("accounting.periodClose.review.unknown", {
+                  defaultValue:
+                    "Some record scope or source data cannot be verified. The checklist cannot confirm that this period is ready to close.",
+                })}
+              </p>
+            ) : null}
+            {closeError ? (
+              <p role="alert" className="text-destructive">
+                {closeError}
+              </p>
+            ) : null}
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button
               variant="outline"
               disabled={closing || closePending}
@@ -906,8 +917,8 @@ export function PeriodCloseChecklist({
                 })}
               </Button>
             ) : null}
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </div>
   )

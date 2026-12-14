@@ -1,12 +1,10 @@
-import {
-  firstNonNullKey,
-  type RowValueMap,
-} from "@lumiere/erp-shared/row-values"
+import type { RowValueMap } from "@lumiere/erp-shared/row-values"
 
 import { recordRef } from "../core/record-ref"
 import { rowId } from "../core/row"
 import type { ObservedTransition } from "../core/transition"
 import { defineWorkflow } from "../core/workflow"
+import { captureSerialSnapshot, serialState, type SerialSnapshot } from "./serial-snapshot"
 
 export const serialUseWorkflow = defineWorkflow({
   id: "inventory.serial.use",
@@ -20,26 +18,8 @@ export interface UseSerialInput {
   serialId: string
 }
 
-const serialState = (row: RowValueMap): string =>
-  String(firstNonNullKey(row, "state", "state") ?? "")
-
-export interface SerialUseSnapshot {
-  serialId: string
-}
-
-/**
- * Capture the exact serial by id immediately before dispatching `use_serial`.
- * The reducer itself requires `state == "reserved"`; this only confirms the
- * row exists so the readback has something to compare against.
- */
-export function captureSerialUseSnapshot(
-  input: UseSerialInput,
-  serialRows: readonly RowValueMap[],
-): SerialUseSnapshot | undefined {
-  const exists = serialRows.some((row) => rowId(row) === input.serialId)
-  if (!exists) return undefined
-  return { serialId: input.serialId }
-}
+export type SerialUseSnapshot = SerialSnapshot
+export const captureSerialUseSnapshot = captureSerialSnapshot<UseSerialInput>
 
 /** Verify the exact serial converged to "in_use" after `use_serial`. */
 export function observeSerialUse(

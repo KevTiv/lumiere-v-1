@@ -79,6 +79,26 @@ describe("ModuleView history drilldown", () => {
     expect(matches.mock.calls.map(([row]) => row.id)).toEqual(["start", "last"])
   })
 
+  it("restores a controlled list filter and hands clearing back to the route", () => {
+    const onChange = vi.fn()
+    const view = (key: string | null) => (
+      <ModuleView config={config} data={{ orders }} kpiStrips={{ orders: {
+        tiles: [{ key: "open", label: "Open", value: 1, matches: (row) => row.state === "open" }],
+        selection: { key, onChange },
+      } }} />
+    )
+    const { rerender } = render(view("open"))
+    expect(visibleIds()).toEqual(["start"])
+    fireEvent.click(screen.getByTestId("kpi-tile-open"))
+    expect(onChange).toHaveBeenCalledWith(null)
+    rerender(view(null))
+    expect(visibleIds()).toEqual(["start", "last"])
+    fireEvent.click(screen.getByTestId("kpi-tile-open"))
+    expect(onChange).toHaveBeenLastCalledWith("open")
+    rerender(view("lost-access"))
+    expect(visibleIds()).toEqual(["start", "last"])
+  })
+
   it("makes invalid links visible and clears only date controls while retaining other filters", () => {
     route.query = "tab=orders&period=custom:2025-01-01:2024-01-01&periodTimeZone=UTC&filter=currencyId%3A1&filter=companyId%3A7&search=keep"
     render(<ModuleView config={config} data={{ orders }} />)

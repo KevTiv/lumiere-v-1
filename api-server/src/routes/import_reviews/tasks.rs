@@ -1,5 +1,6 @@
 //! Chat uploads prepare durable source review; only the existing import routes
 //! may create business records after the operator reviews the result.
+pub(super) use super::model::valid_request_id;
 use super::{model::Dataset, scope, task_company_scope, StorageScope};
 use axum::{
     extract::{DefaultBodyLimit, Path, Query, State},
@@ -20,14 +21,19 @@ use tokio::{
 };
 use tokio_postgres::Transaction;
 
-use crate::{cold_tier::pg_pool, error::ApiError, state::AppState, web_session::OrgSession};
+use crate::{
+    cold_tier::pg_pool, error::ApiError, organization_placement::PlacementGeneration,
+    state::AppState, web_session::OrgSession,
+};
 
+pub(super) mod assessment;
 mod checkpoint;
 pub(super) mod handoff;
 mod managed_source;
 mod manifest;
 #[cfg(test)]
 mod tests;
+mod transport;
 use manifest::validate_preparation_manifest;
 
 const MAX_FILE_BYTES: usize = 5_000_000;
@@ -50,7 +56,7 @@ struct Submission {
     conversation_key: String,
     files: Vec<SourceFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    initial_mode: Option<ProcessingMode>,
+    initial_mode: Option<InitialMode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     preparation: Option<Value>,
 }
@@ -72,6 +78,23 @@ struct TaskQuery {
     conversation_key: Option<String>,
     decision_id: Option<String>,
     cursor: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum InitialMode {
+    AssessImport,
+    PrepareImport,
+    InspectOnly,
+}
+
+impl InitialMode {
+    fn preparation_mode(self) -> ProcessingMode {
+        match self {
+            Self::AssessImport | Self::PrepareImport => ProcessingMode::PrepareImport,
+            Self::InspectOnly => ProcessingMode::InspectOnly,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -126,14 +149,12 @@ struct Preparation {
     preparation_receipt: Option<Value>,
 }
 
-pub(super) fn valid_request_id(value: &str) -> bool {
-    value.len() == 32
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
 fn decode_submission(body: &Submission) -> Result<(Vec<Original>, String), ApiError> {
+    if body.initial_mode == Some(InitialMode::AssessImport) && body.preparation.is_some() {
+        return Err(ApiError::BadRequest(
+            "automatic assessment starts from uploaded files; use explicit preparation for a selected mapping".into(),
+        ));
+    }
     if body.company_id == 0
         || !valid_request_id(&body.request_id)
         || body.conversation_key.is_empty()
@@ -212,6 +233,8 @@ async fn accept(
     body: &Submission,
     originals: &[Original],
     hash: &str,
+    placement_generation: Option<PlacementGeneration>,
+    allow_product_vocabulary: bool,
 ) -> Result<(), ApiError> {
     let mut client = pool.get().await.map_err(ApiError::internal)?;
     let tx = client.transaction().await.map_err(ApiError::internal)?;
@@ -235,8 +258,44 @@ async fn accept(
             "this identity refers to a task already shared with you".into(),
         ));
     }
+    let assessment = body.initial_mode == Some(InitialMode::AssessImport);
+    let assessment_generation = if assessment {
+        Some(
+            placement_generation
+                .ok_or_else(|| ApiError::Internal("missing import assessment placement".into()))?
+                .get()
+                .to_string(),
+        )
+    } else {
+        None
+    };
     let decision = decision_request(&body.request_id, 1, false, &Value::Null);
-    let inserted = tx.query_opt("INSERT INTO lumiere_platform.import_task (organization_id,company_id,actor_identity,request_id,conversation_key,request_sha256,decision_request,preparation_json) VALUES ($1::text::numeric,$2::text::numeric,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING request_id", &[&org,&company,&scope.actor,&body.request_id,&body.conversation_key,&hash,&decision,&body.preparation]).await.map_err(ApiError::internal)?;
+    let inserted = tx
+        .query_opt(
+            "INSERT INTO lumiere_platform.import_task
+           (organization_id,company_id,actor_identity,request_id,conversation_key,request_sha256,
+            decision_request,preparation_json,assessment_generation,assessment_available_at,
+            product_vocabulary_revision)
+         VALUES ($1::text::numeric,$2::text::numeric,$3,$4,$5,$6,$7,$8,$9::text::numeric,
+                 CASE WHEN $9::text IS NOT NULL THEN now() END,
+                 (SELECT max(revision) FROM lumiere_platform.import_product_vocabulary
+                  WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND $10))
+         ON CONFLICT DO NOTHING RETURNING request_id",
+            &[
+                &org,
+                &company,
+                &scope.actor,
+                &body.request_id,
+                &body.conversation_key,
+                &hash,
+                &decision,
+                &body.preparation,
+                &assessment_generation,
+                &allow_product_vocabulary,
+            ],
+        )
+        .await
+        .map_err(ApiError::internal)?;
     if inserted.is_some() {
         for (ordinal, source) in originals.iter().enumerate() {
             let ordinal = ordinal as i32;
@@ -261,7 +320,7 @@ async fn accept(
                     company_id: scope.company,
                     decision_id,
                     expected_revision: 1,
-                    option_id: mode.as_str().to_owned(),
+                    option_id: mode.preparation_mode().as_str().to_owned(),
                     other_text: None,
                 },
                 false,
@@ -321,7 +380,7 @@ fn decision_receipt(row: &tokio_postgres::Row) -> Value {
 
 fn decision_request(request: &str, revision: i32, approved: bool, latest: &Value) -> Value {
     let question = if approved {
-        "Your chosen action is approved. Custom notes are retained in the decision history and are not executed automatically."
+        "File preparation is authorized. Review the resulting proposals before importing any records."
     } else if latest.is_null() {
         "What would you like Lumière to do with these files? Their originals are saved; file contents have not been analyzed."
     } else {
@@ -475,7 +534,11 @@ async fn read_decision(
     Ok(decision_receipt(&row))
 }
 
-async fn run_preparation(body: &Submission, mode: ProcessingMode) -> Result<Preparation, ApiError> {
+async fn run_preparation(
+    body: &Submission,
+    mode: ProcessingMode,
+    vocabulary: Option<Value>,
+) -> Result<Preparation, ApiError> {
     let script = std::env::var("LUMIERE_IMPORT_PREPARE_SCRIPT").unwrap_or_else(|_| {
         if cfg!(debug_assertions) {
             concat!(
@@ -487,13 +550,14 @@ async fn run_preparation(body: &Submission, mode: ProcessingMode) -> Result<Prep
             "/app/scripts/import-task-prepare.py".into()
         }
     });
-    run_preparation_script(body, &script, mode).await
+    run_preparation_script(body, &script, mode, vocabulary).await
 }
 
 async fn run_preparation_script(
     body: &Submission,
     script: &str,
     mode: ProcessingMode,
+    vocabulary: Option<Value>,
 ) -> Result<Preparation, ApiError> {
     // Backpressure is explicit. Accepted bytes remain saved and a retry resumes
     // the same task if the bounded worker queue is currently occupied.
@@ -503,14 +567,21 @@ async fn run_preparation_script(
         )
     })?;
     let mut input = json!({"files":body.files,"mode":mode});
+    if body.initial_mode == Some(InitialMode::AssessImport) {
+        input["autoSelectWorksheets"] = json!(true);
+    }
     if let Some(options) = &body.preparation {
         input["preparation"] = options.clone();
+    }
+    if let (ProcessingMode::PrepareImport, Some(vocabulary)) = (mode, vocabulary) {
+        input["productVocabulary"] = vocabulary;
     }
     let input = serde_json::to_vec(&input).map_err(ApiError::internal)?;
     let mut child = tokio::process::Command::new("python3")
         .arg("-B")
         .arg("-I")
         .arg(script)
+        .arg("--accept-gzip")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -581,8 +652,12 @@ async fn run_preparation_script(
             ),
         });
     }
-    serde_json::from_slice(&result.1)
-        .map_err(|_| ApiError::Internal("invalid import preparation output".into()))
+    // Keep CPU-bound decoding off the executor. A failed worker always returns
+    // the legacy bounded error object and never reaches the gzip reader.
+    let output = result.1;
+    tokio::task::spawn_blocking(move || transport::decode(&output))
+        .await
+        .map_err(ApiError::internal)?
 }
 
 fn validate_preparation(
@@ -599,6 +674,12 @@ fn validate_preparation(
     });
     if (prepared.datasets.is_empty() && !held_only)
         || prepared.datasets.len() > 100
+        || prepared
+            .datasets
+            .iter()
+            .map(|dataset| dataset.items.len())
+            .sum::<usize>()
+            > 25_000
         || prepared.warnings.len() > 100
         || prepared.warnings.iter().any(|s| s.len() > 1000)
     {
@@ -643,6 +724,18 @@ async fn finish(
 ) -> Result<(), ApiError> {
     let mut client = pool.get().await.map_err(ApiError::internal)?;
     let tx = client.transaction().await.map_err(ApiError::internal)?;
+    write_preparation(&tx, scope, request, prepared, mode, revision).await?;
+    tx.commit().await.map_err(ApiError::internal)
+}
+
+async fn write_preparation(
+    tx: &Transaction<'_>,
+    scope: StorageScope<'_>,
+    request: &str,
+    prepared: &Preparation,
+    mode: ProcessingMode,
+    revision: i32,
+) -> Result<(), ApiError> {
     let org = scope.organization.to_string();
     let company = scope.company.to_string();
     let task = tx.query_one("SELECT state,approved_mode,decision_revision FROM lumiere_platform.import_task WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND actor_identity=$3 AND request_id=$4 FOR UPDATE", &[&org,&company,&scope.actor,&request]).await.map_err(ApiError::internal)?;
@@ -694,9 +787,27 @@ async fn finish(
         } else {
             "needs_review"
         };
-        tx.execute("UPDATE lumiere_platform.import_task SET state=$6,warnings=$5,coverage_json=$7,preparation_receipt_json=$8 WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND actor_identity=$3 AND request_id=$4", &[&org,&company,&scope.actor,&request,&warnings,&ready,&prepared.coverage,&prepared.preparation_receipt]).await.map_err(ApiError::internal)?;
+        tx.execute(
+            "UPDATE lumiere_platform.import_task
+             SET state=$6,warnings=$5,coverage_json=$7,preparation_receipt_json=$8,
+                 error=NULL,assessment_available_at=NULL
+             WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric
+               AND actor_identity=$3 AND request_id=$4",
+            &[
+                &org,
+                &company,
+                &scope.actor,
+                &request,
+                &warnings,
+                &ready,
+                &prepared.coverage,
+                &prepared.preparation_receipt,
+            ],
+        )
+        .await
+        .map_err(ApiError::internal)?;
     }
-    tx.commit().await.map_err(ApiError::internal)
+    Ok(())
 }
 
 pub(super) async fn read_task(
@@ -716,8 +827,16 @@ pub(super) async fn read_task(
         .map_err(ApiError::internal)?;
     let org = scope.organization.to_string();
     let company = scope.company.to_string();
-    let task = tx.query_opt("SELECT request_id,company_id::text,conversation_key,state,warnings,error,created_at::text,decision_request,preparation_json,coverage_json,preparation_receipt_json,inspection_json FROM lumiere_platform.import_task WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND actor_identity=$3 AND request_id=$4", &[&org,&company,&scope.actor,&request]).await.map_err(ApiError::internal)?
-        .ok_or_else(||ApiError::NotFound("import task not found".into()))?;
+    let task = tx.query_opt(
+        "SELECT request_id,company_id::text,conversation_key,state,warnings,error,created_at::text,
+                decision_request,preparation_json,coverage_json,preparation_receipt_json,inspection_json,
+                assessment_generation IS NOT NULL AS is_assessment,
+                assessment_available_at IS NOT NULL AND state='saved' AS background_preparation
+         FROM lumiere_platform.import_task
+         WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric
+           AND actor_identity=$3 AND request_id=$4", &[&org,&company,&scope.actor,&request],
+    ).await.map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::NotFound("import task not found".into()))?;
     let sources = tx
         .query(
             "SELECT source.ordinal,source.file_name,source.source_sha256,
@@ -802,6 +921,10 @@ pub(super) async fn read_task(
         }
     }
     let mut view = json!({"organizationId":scope.organization.to_string(),"requestId":task.get::<_,String>("request_id"),"companyId":task.get::<_,String>("company_id"),"conversationKey":task.get::<_,String>("conversation_key"),"status":task.get::<_,String>("state"),"warnings":task.get::<_,Value>("warnings"),"error":task.get::<_,Option<String>>("error"),"createdAt":task.get::<_,String>("created_at"),"preparation":task.get::<_,Option<Value>>("preparation_json"),"coverage":task.get::<_,Option<Value>>("coverage_json"),"preparationReceipt":task.get::<_,Option<Value>>("preparation_receipt_json"),"decision":decision,"decisionReceipt":latest,"decisionHistory":history,"files":files,"reviews":active});
+    if task.get::<_, bool>("is_assessment") {
+        view["initialMode"] = json!(InitialMode::AssessImport);
+        view["backgroundPreparation"] = json!(task.get::<_, bool>("background_preparation"));
+    }
     if let Some(reference) =
         managed_source::document_reference(&task.get::<_, String>("conversation_key"))
     {
@@ -845,7 +968,17 @@ async fn create(
         .await?;
     }
     let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
-    accept(&pool, scoped, &body, &originals, &hash).await?;
+    context.require_current_placement(&state.organization_placements)?;
+    accept(
+        &pool,
+        scoped,
+        &body,
+        &originals,
+        &hash,
+        Some(context.placement_generation()?),
+        true,
+    )
+    .await?;
     Ok(Json(read_task(&pool, scoped, &body.request_id).await?))
 }
 
@@ -927,7 +1060,16 @@ async fn create_from_document(
         preparation: None,
     };
     let (originals, hash) = decode_submission(&body)?;
-    accept(&pool, scoped, &body, &originals, &hash).await?;
+    accept(
+        &pool,
+        scoped,
+        &body,
+        &originals,
+        &hash,
+        None,
+        super::full_administrator(context.field_access()),
+    )
+    .await?;
     Ok(Json(read_task(&pool, scoped, &body.request_id).await?))
 }
 
@@ -949,7 +1091,13 @@ async fn prepare_saved(
             .as_i64()
             .and_then(|value| i32::try_from(value).ok())
             .ok_or_else(|| ApiError::Internal("missing saved file decision revision".into()))?;
-        let preparation = run_preparation(&body, mode).await.and_then(|p| {
+        let vocabulary = if mode == ProcessingMode::PrepareImport {
+            let client = pool.get().await.map_err(ApiError::internal)?;
+            super::product_vocabulary::for_task(&**client, scoped, &body.request_id).await?
+        } else {
+            None
+        };
+        let preparation = run_preparation(body, mode, vocabulary).await.and_then(|p| {
             validate_preparation(&p, &originals, mode)?;
             Ok(p)
         });
@@ -985,16 +1133,23 @@ async fn resume(
         company: query.company_id,
         actor: context.actor_identity(),
     };
-    let (creator, _) = handoff::read_for(&pool, &context, scoped, &request).await?;
-    resume_task(
-        &pool,
-        StorageScope {
-            actor: &creator,
-            ..scoped
-        },
-        &request,
-    )
-    .await?;
+    let (creator, task) = handoff::read_for(&pool, &context, scoped, &request).await?;
+    let storage = StorageScope {
+        actor: &creator,
+        ..scoped
+    };
+    if task["initialMode"] == "assess_import" {
+        assessment::resume(
+            &pool,
+            &state.organization_placements,
+            storage,
+            &request,
+            context.placement_generation()?,
+        )
+        .await?;
+    } else {
+        resume_task(&pool, storage, &request).await?;
+    }
     let (_, task) = handoff::read_for(&pool, &context, scoped, &request).await?;
     Ok(Json(task))
 }
@@ -1005,28 +1160,56 @@ async fn resume_task(
     request: &str,
 ) -> Result<Json<Value>, ApiError> {
     let task = read_task(&pool, scoped, request).await?;
-    if task["status"] != "saved" {
+    if task["status"] != "saved" || task["initialMode"] == "assess_import" {
         return Ok(Json(task));
     }
-    let sources = {
+    let originals = {
         let client = pool.get().await.map_err(ApiError::internal)?;
-        client.query("SELECT file_name,source_sha256,original_bytes FROM lumiere_platform.import_task_source WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND actor_identity=$3 AND request_id=$4 ORDER BY ordinal", &[&scoped.organization.to_string(),&scoped.company.to_string(),&scoped.actor,&request]).await.map_err(ApiError::internal)?
+        load_originals(&**client, scoped, request).await?
     };
-    let originals = sources
-        .iter()
-        .map(|s| Original {
-            file_name: s.get("file_name"),
-            sha256: s.get("source_sha256"),
-            bytes: s.get("original_bytes"),
-        })
-        .collect::<Vec<_>>();
-    let body = Submission {
-        company_id: scoped.company,
-        request_id: request.to_owned(),
-        conversation_key: task["conversationKey"]
+    let body = saved_submission(
+        scoped.company,
+        request,
+        task["conversationKey"]
             .as_str()
-            .ok_or_else(|| ApiError::Internal("missing saved conversation".into()))?
-            .to_owned(),
+            .ok_or_else(|| ApiError::Internal("missing saved conversation".into()))?,
+        &originals,
+        None,
+        task.get("preparation")
+            .filter(|value| !value.is_null())
+            .cloned(),
+    );
+    prepare_saved(pool, scoped, &body, &originals).await
+}
+
+async fn load_originals(
+    client: &impl tokio_postgres::GenericClient,
+    scoped: StorageScope<'_>,
+    request: &str,
+) -> Result<Vec<Original>, ApiError> {
+    let sources = client.query("SELECT file_name,source_sha256,original_bytes FROM lumiere_platform.import_task_source WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND actor_identity=$3 AND request_id=$4 ORDER BY ordinal", &[&scoped.organization.to_string(),&scoped.company.to_string(),&scoped.actor,&request]).await.map_err(ApiError::internal)?;
+    Ok(sources
+        .into_iter()
+        .map(|row| Original {
+            file_name: row.get("file_name"),
+            sha256: row.get("source_sha256"),
+            bytes: row.get("original_bytes"),
+        })
+        .collect())
+}
+
+fn saved_submission(
+    company_id: u64,
+    request: &str,
+    conversation_key: &str,
+    originals: &[Original],
+    initial_mode: Option<InitialMode>,
+    preparation: Option<Value>,
+) -> Submission {
+    Submission {
+        company_id,
+        request_id: request.to_owned(),
+        conversation_key: conversation_key.to_owned(),
         files: originals
             .iter()
             .map(|s| SourceFile {
@@ -1034,13 +1217,9 @@ async fn resume_task(
                 content_base64: STANDARD.encode(&s.bytes),
             })
             .collect(),
-        initial_mode: None,
-        preparation: task
-            .get("preparation")
-            .filter(|value| !value.is_null())
-            .cloned(),
-    };
-    prepare_saved(&pool, scoped, &body, &originals).await
+        initial_mode,
+        preparation,
+    }
 }
 
 /// Apply explicitly selected saved preparation rules to immutable task files.
@@ -1114,7 +1293,7 @@ pub(super) async fn create_prepared_task_from_saved_sources(
         preparation: Some(preparation),
     };
     let (originals, hash) = decode_submission(&body)?;
-    accept(pool, scoped, &body, &originals, &hash).await?;
+    accept(pool, scoped, &body, &originals, &hash, None, true).await?;
     let decision_id = hex::encode(Sha256::digest(format!(
         "import-recipe-prepare/v1\0{request}"
     )))[..32]

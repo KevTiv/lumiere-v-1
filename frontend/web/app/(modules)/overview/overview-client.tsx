@@ -127,7 +127,7 @@ function OverviewClientLoaded({
   const { target: compositionTarget, slot: compositionSlot } = usePageCompositionActionSlot()
   const historyBounds = useMemo(() => invalidPeriod ? null : resolveHistoryPeriod(timeRange, { timeZone: "UTC" }), [invalidPeriod, timeRange])
   const { orgId } = orgBigInts(organizationId)
-  const { activeCompanyReady } = useErpSession()
+  const { activeCompanyReady, identity } = useErpSession()
   const operatingCompanyId = useOperatingCompanyId(organizationId)
   const companies = useCompanies(organizationId, true)
   const companyName = companies.data?.find((company) => String(company.id) === String(operatingCompanyId))?.name
@@ -149,7 +149,9 @@ function OverviewClientLoaded({
   const expenseApprovalsQuery = useExpenseSheetsToApprove(orgId)
   const aiDraftsQuery = useAiActionDraftInboxCount(
     organizationId,
-    operatingCompanyId != null && operatingCompanyId > 0,
+    activeCompanyReady && Boolean(identity) && operatingCompanyId != null && operatingCompanyId > 0,
+    identity ?? undefined,
+    operatingCompanyId ?? undefined,
   )
   // Arrays are calculation inputs only; canonical statuses gate every displayed value.
   const orders = ordersQuery.data ?? []
@@ -413,7 +415,7 @@ function OverviewClientLoaded({
   ) : undefined
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <DashboardHeader
         title={t(overviewDashboardDefinition.titleKey)}
         description={companyName ? t("overview.financial.companyContext", { defaultValue: "Overview for {{company}}", company: companyName }) : t(overviewDashboardDefinition.descriptionKey)}
@@ -426,7 +428,7 @@ function OverviewClientLoaded({
       />
       {invalidPeriod && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive"><p>{salesState}</p><Button type="button" variant="outline" onClick={() => setTimeRange("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
       {isHydrated ? (
-        <div ref={dashboardGridRef} data-testid="overview-dashboard" className="flex flex-col gap-6">
+        <div ref={dashboardGridRef} data-testid="overview-dashboard" className="flex flex-col gap-(--group-gap)">
           <section aria-label="Dashboard resource status" data-testid="overview-resource-status" className="space-y-1 text-sm">
             {Object.entries(resourceStates).flatMap(([resource, state]) => {
               const label = resourceStatusLabel(state)
@@ -443,7 +445,7 @@ function OverviewClientLoaded({
             historyBounds={historyBounds}
             savedWidgetScopeNote={t("pageComposition.overviewScope", { defaultValue: "Saved widgets follow the operating company and selected date range. Open work and other current-state totals use the period stated on each built-in section." })}
           >
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-(--group-gap)">
               <div className="grid items-start gap-4 lg:grid-cols-3">
                 <div className="min-w-0 lg:col-span-2">{ownerContent}</div>
                 <div className="min-w-0">{activationContent}</div>

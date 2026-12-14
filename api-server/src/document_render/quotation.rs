@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::invoice::{escape, row_u64};
+use super::{escape, invoice::row_u64};
 use crate::error::ApiError;
 
 const MAX_PROJECT_BYTES: usize = 1_000_000;

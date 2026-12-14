@@ -21,7 +21,8 @@ import type { AbandonedAccountingImportCleanupProps } from "../import-assistant/
 import type { ModuleDataState } from "../lib/module-data-state"
 import { ModuleDataNotice } from "../pages/module-data-notice"
 import { Button } from "./button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSkeleton, DialogTitle } from "./dialog"
+import { Dialog, DialogDescription, DialogSkeleton, DialogTitle } from "./dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "./erp-modal"
 import { FileUploadField } from "./file-upload-field"
 import { Label } from "./label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table"
@@ -180,13 +181,13 @@ export function CsvImportModal({
 
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
-      <DialogContent size="review" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="review">
+        <ErpModalHeader>
           <DialogTitle>{config.title}</DialogTitle>
           {config.description ? <DialogDescription>{config.description}</DialogDescription> : null}
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <DialogBody className="space-y-4">
+        <ErpModalBody>
           <ModuleDataNotice state={sourceState} />
           {initialLoading ? <DialogSkeleton /> : sourceState?.status === "loading" ? (
             <p role="status" className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
@@ -293,17 +294,17 @@ export function CsvImportModal({
               {error}
             </p>
           ) : null}
-        </DialogBody>
+        </ErpModalBody>
 
-        {!initialLoading ? <DialogFooter>
+        {!initialLoading ? <ErpModalFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
             {submitted ? t("common.close", { defaultValue: "Close" }) : config.cancelLabel ?? t("common.cancel")}
           </Button>
           {!submitted ? <Button type="button" disabled={busy || !canSubmit} onClick={() => void handleSubmit()}>
             {config.submitLabel ?? t("common.csvImportDialog.submit", { defaultValue: "Import" })}
           </Button> : null}
-        </DialogFooter> : null}
-      </DialogContent>
+        </ErpModalFooter> : null}
+      </ErpModalContent>
     </Dialog>
   )
 }

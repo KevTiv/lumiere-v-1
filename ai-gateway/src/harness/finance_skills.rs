@@ -112,6 +112,8 @@ pub fn bundle_hash(key: &str) -> String {
         include_bytes!("../../../api-server/src/routes/finance_reviews.rs").as_slice(),
         include_bytes!("../../../api-server/src/document_blobs.rs").as_slice(),
         include_bytes!("../../../api-server/src/evidence_ingestion.rs").as_slice(),
+        include_bytes!("../../../api-server/src/web_session.rs").as_slice(),
+        include_bytes!("../../../api-server/src/sats.rs").as_slice(),
         include_bytes!("../../../api-server/src/reports/common.rs").as_slice(),
         include_bytes!("../../../api-server/src/reports/service/financial.rs").as_slice(),
         include_bytes!("../../../api-server/src/reports/open_balances.rs").as_slice(),

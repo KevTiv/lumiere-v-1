@@ -1,4 +1,6 @@
 import { moduleTabHref } from "@lumiere/erp-shared/record-links"
+import { purchaseOrderState } from "@lumiere/erp-shared/state-registry"
+import { isOpenPurchaseLineState } from "@lumiere/erp-workflows"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { purchaseOrderBillLinks, purchaseOrderReceiptLinks, type CrossRecordLinks } from "@lumiere/query-hooks/hooks/cross-record-links"
 import type { OrderToCashScope } from "@lumiere/query-hooks/hooks/order-to-cash"
@@ -83,7 +85,7 @@ export function purchaseDiscrepancies(
     const id = parseStrictU64(candidate.id)
     const parent = id ? parentFor(id, orders, scope) : undefined
     if (!id || !parent || seenOrders.has(String(id)) || tag(parent.receiptStatus ?? parent.receipt_status) !== "partial"
-      || tag(parent.state) !== "purchase") { unresolved++; continue }
+      || purchaseOrderState.id(parent.state) !== "Purchase") { unresolved++; continue }
     seenOrders.add(String(id))
     partial.push({ ...base(parent, id), id: String(id), label: String(parent.name ?? id) })
   }
@@ -94,8 +96,8 @@ export function purchaseDiscrepancies(
     const line = matches.length === 1 ? matches[0] : undefined
     const orderId = line && parseStrictU64(line.orderId ?? line.order_id)
     const parent = orderId ? parentFor(orderId, orders, scope) : undefined
-    if (!id || !line || !orderId || !parent || seenLines.has(String(id)) || tag(parent.state) !== "purchase"
-      || !["draft", "confirmed"].includes(tag(line.state))) { unresolved++; continue }
+    if (!id || !line || !orderId || !parent || seenLines.has(String(id)) || purchaseOrderState.id(parent.state) !== "Purchase"
+      || !isOpenPurchaseLineState(line.state)) { unresolved++; continue }
     const quantities = { productQty: line.productQty ?? line.product_qty, qtyReceived: line.qtyReceived ?? line.qty_received,
       qtyInvoiced: line.qtyInvoiced ?? line.qty_invoiced, orderId: String(orderId), state: line.state }
     const match = purchaseMatchRecovery(quantities, { id: String(orderId), state: parent.state,

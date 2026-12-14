@@ -27,6 +27,43 @@ alter table c4_next_release_probe rename column marker to next_marker;
 "#;
 
 #[tokio::test]
+async fn chat_activity_upgrade_scopes_messages_and_preserves_new_writes() -> Result<()> {
+    if std::env::var("C4_TEST_PG").as_deref() != Ok("1") {
+        return Ok(());
+    }
+    let pool = admin_pool(&pg_pool::PgConfig::from_env()?)?;
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    let migration = MIGRATIONS
+        .iter()
+        .find(|migration| migration.name == "chat_session_activity")
+        .context("missing chat activity upgrade")?;
+    tx.batch_execute(
+        "CREATE TEMP TABLE ai_chat_session (
+            organization_id bigint, company_id bigint, create_uid bytea, session_key text
+         );
+         CREATE TEMP TABLE ai_chat_message (
+            organization_id bigint, company_id bigint, created_by bytea, session_key text,
+            create_date bigint
+         );
+         INSERT INTO ai_chat_session VALUES (1,1,'a','k'),(1,1,'a','empty');
+         INSERT INTO ai_chat_message VALUES
+            (1,1,'a','k',7),(1,1,'a','k',5),(1,1,'b','k',8),
+            (1,2,'a','k',9),(2,1,'a','k',10);",
+    )
+    .await?;
+    let query = "SELECT array_agg(last_message_micros ORDER BY session_key) FROM ai_chat_session";
+    tx.batch_execute(migration.sql).await?;
+    ensure!(tx.query_one(query, &[]).await?.get::<_, Vec<i64>>(0) == [0, 7]);
+    tx.batch_execute("UPDATE ai_chat_session SET last_message_micros=11 WHERE session_key='k'")
+        .await?;
+    tx.batch_execute(migration.sql).await?;
+    ensure!(tx.query_one(query, &[]).await?.get::<_, Vec<i64>>(0) == [0, 11]);
+    tx.rollback().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn postgres_current_next_application_rollback() -> Result<()> {
     if std::env::var("C4_TEST_PG").as_deref() != Ok("1") {
         eprintln!("skipping postgres_current_next_application_rollback (set C4_TEST_PG=1 to run)");
@@ -573,6 +610,12 @@ async fn exercise_release_compatibility(pool: &Pool) -> Result<()> {
     ensure!(migration_count(pool).await? == MIGRATIONS.len() as i64);
 
     assert_codec_round_trip(pool).await?;
+    pool.get()
+        .await?
+        .batch_execute(include_str!(
+            "../../../tests/fixtures/sales_workbook_activity.sql"
+        ))
+        .await?;
 
     // Model the next application's additive expand migration and its history
     // record. The current application must accept that future additive prefix

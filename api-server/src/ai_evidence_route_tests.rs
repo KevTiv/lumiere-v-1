@@ -139,7 +139,16 @@ fn decision_capture_rejects_authority_fields_and_invalid_claim_sets() {
 
 #[test]
 fn component_confirmation_names_the_exact_content_reviewed() {
-    assert!(is_content_hash(&"ab12".repeat(16)));
+    let request = json!({
+        "companyId": 9, "kind": "component", "id": 11, "outcome": "confirmed",
+        "note": "reviewed the edit", "expectedContentHash": "ab12".repeat(16),
+    });
+    let mut body: ReviewEvidenceBody = serde_json::from_value(request).expect("valid");
+    let (_, params) = review_evidence_payload(&body).unwrap();
+    assert_eq!(
+        params["expected_content_hash"],
+        json!({"some":"ab12".repeat(16)})
+    );
     for invalid in [
         "",
         "abc",
@@ -147,17 +156,12 @@ fn component_confirmation_names_the_exact_content_reviewed() {
         &"zz12".repeat(16),
         &"a".repeat(65),
     ] {
-        assert!(!is_content_hash(invalid), "{invalid}");
+        body.expected_content_hash = Some(invalid.into());
+        assert!(
+            matches!(review_evidence_payload(&body), Err(ApiError::BadRequest(_))),
+            "{invalid}"
+        );
     }
-    let request = json!({
-        "companyId": 9, "kind": "component", "id": 11, "outcome": "confirmed",
-        "note": "reviewed the edit", "expectedContentHash": "ab12".repeat(16),
-    });
-    let body: ReviewEvidenceBody = serde_json::from_value(request).expect("valid");
-    assert_eq!(
-        body.expected_content_hash.as_deref(),
-        Some("ab12".repeat(16).as_str())
-    );
 }
 
 #[test]

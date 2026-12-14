@@ -5,6 +5,8 @@ import { useSearchParams } from "next/navigation"
 import type { SettingsExtraSection } from "@lumiere/ui"
 import { CompanyAvailableHistory } from "../../../components/available-history"
 import { DataImportWorkspace } from "../../../lib/data-import-workspace"
+import { useCompanyHandoff } from "../../../lib/use-company-handoff"
+import { useTranslation } from "@lumiere/i18n"
 
 export function dataImportSection(
   organizationId: number,
@@ -22,6 +24,9 @@ export function dataImportSection(
 
 function SettingsDataImport({ organizationId }: { organizationId: number }) {
   const search = useSearchParams()?.toString()
+  const switchingCompany = useCompanyHandoff()
+  const { t } = useTranslation()
+  if (switchingCompany) return <p role="status">{t("common.loading")}</p>
   return (
     <DataImportWorkspace
       organizationId={organizationId}

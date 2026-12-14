@@ -10,6 +10,7 @@ for (const width of [320, 390, 768, 1440]) {
     page.on("request", (request) => {
       if (new URL(request.url()).pathname.startsWith("/api/")) apiRequests.push(request.url())
     })
+    await page.addInitScript(() => localStorage.setItem("lumiere-density", "comfortable"))
     await page.goto("/list-toolbar", { waitUntil: "domcontentloaded" })
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true)
     // SSR is visible before cold client chunks finish loading. Give hydration its
@@ -87,8 +88,7 @@ for (const width of [320, 390, 768, 1440]) {
         expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
       }
       await section.getByRole("textbox", { name: "Search", exact: true }).fill("no synthetic match")
-      await section.getByRole("button", { name: "View settings", exact: true }).click()
-      await section.getByRole("button", { name: "Compact", exact: true }).click()
+      await selectCompactRows(section.getByTestId("finance-money-list"))
       await expect(section.getByRole("textbox", { name: "Search", exact: true })).toHaveValue("no synthetic match")
       await section.getByRole("button", { name: "Clear filters", exact: true }).first().click()
       await expect(section.getByRole("textbox", { name: "Search", exact: true })).toHaveValue("")
@@ -105,12 +105,25 @@ async function geometry(controls: Locator[]) {
   }))
 }
 
+async function selectCompactRows(list: Locator) {
+  await list.getByRole("button", { name: "View settings", exact: true }).click()
+  const panel = list.getByRole("region", { name: "View settings", exact: true })
+  // The density control can be clipped while the settings panel expands.
+  await expect(panel).toBeVisible()
+  await panel.evaluate(async (element) => {
+    await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
+  })
+  await panel.getByRole("button", { name: "Compact", exact: true }).click()
+  await expect(list).toHaveAttribute("data-density", "compact")
+}
+
 for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
   test.describe(`List geometry at ${width}px`, () => {
     test.use({ hasTouch, viewport: { width, height: 1000 } })
 
     test("toolbar peers, sort targets, row menus and finance rows keep their geometry", async ({ page }) => {
       test.setTimeout(90_000)
+      await page.addInitScript(() => localStorage.setItem("lumiere-density", "comfortable"))
       await page.goto("/list-toolbar", { waitUntil: "domcontentloaded" })
       await expect(page.getByTestId("toolbar-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
       expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(hasTouch)
@@ -180,7 +193,7 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
           finance.getByRole("button", { name: createLabel, exact: true }),
         ])
         expect([search, currency, settingsBox, clear, exportBox].map(({ height }) => height)).toEqual(Array(5).fill(toolbarTarget))
-        expect(create.height).toBe(hasTouch ? 44 : 36)
+        expect(create.height).toBe(hasTouch ? 44 : 32)
         expect(search.width).toBeGreaterThan(settingsBox.width)
         if (!hasTouch) {
           expect(new Set([search.y, currency.y, settingsBox.y]).size).toBe(1)
@@ -193,10 +206,11 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
         }
         expect(clear.y).toBe(exportBox.y)
 
-        const shortRow = finance.getByTestId("entity-row-7001")
+        const list = finance.getByTestId("finance-money-list")
+        const shortRow = list.getByTestId("entity-row-7001")
+        await expect(list).toHaveAttribute("data-density", "comfortable")
         const comfortable = (await shortRow.boundingBox())!.height
-        await settings.click()
-        await finance.getByRole("button", { name: "Compact", exact: true }).click()
+        await selectCompactRows(list)
         const compact = (await shortRow.boundingBox())!.height
         expect(compact).toBeLessThan(comfortable)
         expect((await finance.getByTestId("entity-row-7000").boundingBox())!.height).toBeGreaterThan(compact)
@@ -232,6 +246,18 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
         expect(scroll.top).toBeGreaterThan(0)
         expect(scroll.left > 0).toBe(hasTouch)
         expect(await heading.evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(before, 0)
+
+        if (hasTouch) {
+          const table = viewport.getByRole("table")
+          const fullWidth = (await table.boundingBox())!.width
+          await toolbar.getByRole("button", { name: "Columns", exact: true }).click()
+          await page.getByRole("menuitemcheckbox", { name: "Due Date", exact: true }).click()
+          await page.getByRole("menuitemcheckbox", { name: "Currency", exact: true }).click()
+          await page.keyboard.press("Escape")
+          await expect(finance.getByRole("columnheader", { name: "Due Date", exact: true })).toHaveCount(0)
+          expect((await table.boundingBox())!.width).toBeLessThan(fullWidth - 120)
+          await expect(shortRow.getByRole("cell", { name: /EUR|USD/ }).first()).toBeVisible()
+        }
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
     })

@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { reviewedComputationIds, isReviewedSchema, getReviewedComputation } from './reviewed-computations.mjs';
 
 /** A broker refusal never includes source rows or program output. */
 export class BrokerError extends Error {
@@ -170,8 +172,10 @@ export class DatasetBroker {
   #clock;
   #limits;
   #policies;
+  #reviewed;
 
-  constructor({ store, authorize, clock = Date.now, limits, policies = DEFAULT_DISCLOSURE_POLICIES }) {
+  constructor({ store, authorize, clock = Date.now, limits, policies = DEFAULT_DISCLOSURE_POLICIES,
+    reviewedComputations = [] }) {
     if (!store || !['putDataset', 'getDataset', 'revokeDataset'].every((key) => typeof store[key] === 'function')
       || typeof authorize !== 'function' || typeof clock !== 'function') refuse('missing_trusted_dependency');
     this.#store = store;
@@ -179,10 +183,24 @@ export class DatasetBroker {
     this.#clock = clock;
     this.#limits = limitsValue(limits, DEFAULT_LIMITS);
     this.#policies = normalizePolicies(policies);
+    this.#reviewed = new Set(reviewedComputations.map(id => getReviewedComputation(id).id));
   }
 
-  async #admit(scope, operation, handleIds) {
-    if (await this.#authorize({ scope: { ...scope }, operation, handleIds: [...handleIds] }) !== true) {
+  reviewedComputation(id) {
+    if (!this.#reviewed.has(id)) refuse('reviewed_computation_unavailable');
+    return getReviewedComputation(id);
+  }
+
+  #policy(id) {
+    if (!reviewedComputationIds.includes(id)) return this.#policies.get(id);
+    const { programHash, schema, sourceCapabilities } = this.reviewedComputation(id);
+    return { computationId: id, programHash, schema, sourceCapabilities };
+  }
+
+  async #admit(scope, operation, handleIds, policy) {
+    const grants = policy?.computationId ? { computationId: policy.computationId,
+      sourceCapabilities: [...policy.sourceCapabilities] } : {};
+    if (await this.#authorize({ scope: { ...scope }, operation, handleIds: [...handleIds], ...grants }) !== true) {
       refuse('authorization_denied');
     }
   }
@@ -193,7 +211,7 @@ export class DatasetBroker {
     const schema = schemaValue(request.schema);
     const limits = limitsValue(request.limits, this.#limits);
     const disclosurePolicy = request.disclosurePolicy ?? 'finance-aggregate-v1';
-    const policy = this.#policies.get(disclosurePolicy);
+    const policy = this.#policy(disclosurePolicy);
     if (!policy) refuse('unknown_disclosure_policy');
     const expiresAtMs = Date.parse(request.expiresAt);
     if (typeof request.expiresAt !== 'string' || !Number.isFinite(expiresAtMs)
@@ -206,7 +224,14 @@ export class DatasetBroker {
     if (request.watermark !== undefined) reference(request.watermark);
     if (request.provenanceRef !== undefined) reference(request.provenanceRef);
     const rows = validateRows(request.rows, schema, limits);
-    await this.#admit(scope, 'issue', []);
+    if (isReviewedSchema(schema.ref) || policy.computationId) {
+      if (!isDeepStrictEqual(schema, policy.schema) || !isDeepStrictEqual(
+        [...sourceCapabilities].sort(), [...(policy.sourceCapabilities ?? [])].sort(),
+      )) refuse('reviewed_dataset_mismatch');
+      try { this.reviewedComputation(policy.computationId).validateRows(rows.value); }
+      catch { refuse('reviewed_dataset_mismatch'); }
+    }
+    await this.#admit(scope, 'issue', [], policy);
     if (expiresAtMs <= this.#clock()) refuse('expired_handle');
     const id = `ds_${randomBytes(16).toString('hex')}`;
     const record = {
@@ -237,13 +262,17 @@ export class DatasetBroker {
     if (typeof record.expiresAt !== 'string' || !Number.isFinite(expiresAtMs)
       || new Date(expiresAtMs).toISOString() !== record.expiresAt) refuse('dataset_integrity');
     if (!allowExpired && expiresAtMs <= this.#clock()) refuse('expired_handle');
-    const policy = this.#policies.get(record.disclosurePolicy);
+    const policy = this.#policy(record.disclosurePolicy);
     if (!policy || sha256(JSON.stringify(policy)) !== record.policyHash) refuse('disclosure_policy_changed');
     const schema = schemaValue(record.schema);
     exactKeys(record.limits, Object.keys(DEFAULT_LIMITS));
     const limits = limitsValue(record.limits, this.#limits);
     const bounded = validateRows(record.rows, schema, limits);
     if (sha256(bounded.json) !== record.contentHash) refuse('dataset_integrity');
+    if ((isReviewedSchema(schema.ref) || policy.computationId) && (!isDeepStrictEqual(schema, policy.schema)
+      || !Array.isArray(record.sourceCapabilities) || !isDeepStrictEqual(
+        [...record.sourceCapabilities].sort(), [...policy.sourceCapabilities].sort(),
+      ))) refuse('reviewed_dataset_mismatch');
     return { ...record, rows: bounded.value, limits, policy };
   }
 
@@ -252,35 +281,62 @@ export class DatasetBroker {
     return [...ids];
   }
 
-  async #records(scope, ids, operation) {
-    for (const id of ids) await this.#record(scope, id);
-    await this.#admit(scope, operation, ids);
-    // Read again after the authority check: revocation/expiry during it must take effect.
-    return Promise.all(ids.map((id) => this.#record(scope, id)));
+  async #inputRecord(scope, id, computationId) {
+    const record = await this.#record(scope, id);
+    if (record.policy.computationId !== computationId) refuse('reviewed_dataset_mismatch');
+    return record;
   }
 
-  async materialize({ scope: rawScope, handleIds }) {
+  async #records(scope, ids, operation, computationId) {
+    await this.checkExecutionInputs({ scope, handleIds: ids, computationId });
+    const policy = computationId === undefined ? undefined : this.#policy(computationId);
+    await this.#admit(scope, operation, ids, policy);
+    // Read again after the authority check: revocation/expiry during it must take effect.
+    return Promise.all(ids.map(id => this.#inputRecord(scope, id, computationId)));
+  }
+
+  /** Claim only datasets whose scope and disclosure contract belong to this
+   * operation. A rejected request must never acquire cleanup ownership. */
+  async checkExecutionInputs({ scope, handleIds, computationId }) {
+    if (computationId !== undefined && handleIds.length !== 1) refuse('reviewed_dataset_mismatch');
+    for (const id of handleIds) await this.#inputRecord(scope, id, computationId);
+  }
+
+  async materialize({ scope: rawScope, handleIds, computationId }) {
     const scope = scopeValue(rawScope);
     const ids = this.#handles(handleIds);
-    const records = await this.#records(scope, ids, 'materialize');
+    const records = await this.#records(scope, ids, 'materialize', computationId);
     return records.map((record) => ({ id: record.id, rows: record.rows }));
   }
 
   async revoke({ scope: rawScope, handleId }) {
     const scope = scopeValue(rawScope);
-    await this.#record(scope, handleId, true);
-    await this.#admit(scope, 'revoke', [handleId]);
-    await this.#store.revokeDataset(handleId);
+    const record = await this.#record(scope, handleId, true);
+    await this.#admit(scope, 'revoke', [handleId], record.policy);
+    await this.#store.revokeDataset(handleId, scope);
   }
 
-  async validateOutput({ scope: rawScope, handleIds, output }) {
+  async validateOutput({ scope: rawScope, handleIds, output, computationId }) {
     const scope = scopeValue(rawScope);
     const ids = this.#handles(handleIds);
-    const records = await this.#records(scope, ids, 'export');
+    const records = await this.#records(scope, ids, 'export', computationId);
     const limits = Object.fromEntries(Object.keys(this.#limits).map((key) => [key,
       Math.min(this.#limits[key], ...records.map((record) => record.limits[key])),
     ]));
     const bounded = boundedJson(output, limits.maxOutputBytes, limits.maxDepth).value;
+    if (computationId !== undefined) {
+      // Reconstruct the one authorized release from the current input. This
+      // validates every count, amount, name and lineage, even on VM recovery.
+      const computation = this.reviewedComputation(computationId);
+      const expected = computation.output(records[0]);
+      if (!isDeepStrictEqual(bounded, expected)) refuse('reviewed_output_mismatch');
+      const [artifact] = expected.artifacts;
+      if (artifact.name !== computation.artifactName) refuse('reviewed_output_mismatch');
+      const bytes = Buffer.byteLength(artifact.content);
+      if (bytes > limits.maxArtifactBytes || computation.outputRows > limits.maxOutputRows
+        || computation.outputCells > limits.maxCells) refuse('output_limit');
+      return { evidence: [], artifacts: [{ ...artifact, bytes, sha256: sha256(artifact.content) }] };
+    }
     exactKeys(bounded, ['evidence', 'artifacts']);
     if (!Array.isArray(bounded.evidence) || bounded.evidence.length > limits.maxEvidence
       || !Array.isArray(bounded.artifacts) || bounded.artifacts.length > limits.maxArtifacts) refuse('output_limit');

@@ -1,9 +1,16 @@
 'use client';
 
+import { createPageContentSection } from '@lumiere/ui/lib/page-composition';
+import type { SaleOrderStateId } from '@lumiere/erp-shared/state-registry';
+import { legacyOrderFilterHref } from './sale-order-navigation';
+import { saleOrderStateChart } from './sale-order-state-chart';
+import { CustomerActivityPanel } from './customer-activity-panel';
+import { customerActivity } from './customer-activity';
+import { useOperationalDay } from '../../../components/operational-followups';
 import { OrderSummaryNotices } from './order-summary-notices';
 import { saleOrderListFieldAliases } from '@lumiere/ui/lib/sales-entity-configs';
 import { ModuleBackfillRecords, useCanReadModuleBackfill } from "../../../components/module-backfill-records"
-import { resolveModuleHistoryFilter } from "@lumiere/ui/lib/module-history-filter"
+import { filterModuleHistoryRows, resolveModuleHistoryFilter } from "@lumiere/ui/lib/module-history-filter"
 import { moduleBackfillEmptyHref, moduleBackfillTabs } from "@/lib/module-backfill-navigation"
 import { ModuleWorkView } from "../../../components/work-board/module-work-view"
 import { moduleWorkBoardTabId } from "@lumiere/ui/lib/module-types"
@@ -16,6 +23,15 @@ import { useCompanyHandoff } from "@/lib/use-company-handoff"
 import { useWarehouseChoice } from "@/lib/use-warehouse-choice"
 import { withFormChoiceSetup } from "@lumiere/ui/lib/form-choice-setup"
 import { CompanyModuleInsights } from "../../../components/module-insights"
+import { useQuery } from '@tanstack/react-query';
+import { fetchSaleOrderCustomFields } from '@/lib/sale-order-custom-fields';
+import {
+  companySaleOrderIds,
+  orderCustomColumns,
+  orderCustomPivotGroups,
+  rowsWithOrderCustomFields,
+  salesProjectedCustomFieldTypes,
+} from './sale-order-custom-columns';
 
 import { phCapture } from '@/lib/posthog-browser';
 import { Plus } from 'lucide-react';
@@ -73,10 +89,8 @@ import {
   RecordChatterDialog,
   buildModuleTabHref,
   type TimeRangeValue,
-  isTimestampInRange,
+  dashboardActivityRanges,
   percentChange,
-  previousPeriodMs,
-  timeRangeToMs,
   formNumber,
   formText,
   recordOptions,
@@ -120,6 +134,12 @@ import {
   type SaleOrderLinkRow,
 } from '@lumiere/erp-shared/csv-import-bundles';
 import {
+  isSaleOrderSent,
+  isSaleOrderConfirmed,
+  isSaleOrderEditable,
+  isSaleOrderQuotation,
+  isSaleOrderSendable,
+  saleOrderState,
   planPartialDelivery,
   withAvailableOrderCashSummary,
   type TransitionNotice,
@@ -211,8 +231,8 @@ import { useRuntimeListConfig } from '@lumiere/ui/forms';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
 import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
-import { currencyCodeMap, type KpiTileDef } from '@lumiere/ui/lib/kpi-tiles';
-import { saleOrderKpis } from './sale-order-kpis';
+import { currencyCodeMap } from '@lumiere/ui/lib/kpi-tiles';
+import { saleOrderKpiHref, saleOrderKpiSelection, saleOrderKpis } from './sale-order-kpis';
 import { useModuleTab } from '@/hooks/use-module-tab';
 import { recordOptions as linkedRecordOptions, withLinkedPickers } from '@/lib/linked-options';
 import { CommissionPlansTab } from './commission-plans-tab';
@@ -249,21 +269,6 @@ import {
 } from '@/lib/form-lookup';
 import { enumTag } from '@/lib/accounting-post-draft';
 import { saleOrderLineCanBeDeleted } from './sale-order-line-gates';
-
-function saleOrderState(row: Record<string, unknown>): string {
-  const v = row.state;
-  if (v != null && typeof v === 'object' && 'tag' in v)
-    return String((v as { tag: string }).tag);
-  return String(v ?? '');
-}
-
-function recordTimestampMs(row: Record<string, unknown>): number {
-  const raw = row.writeDate ?? row.write_date ?? row.createDate ?? row.create_date;
-  if (raw == null) return 0;
-  const n = Number(raw);
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  return n > 1e15 ? n / 1000 : n;
-}
 
 function deliveryBatchState(row: Record<string, unknown>): string {
   const v = row.state;
@@ -354,15 +359,6 @@ function returnOrderRowId(row: Record<string, unknown>): string | null {
   return id == null ? null : String(id);
 }
 
-const SALE_ORDER_STATE_COLORS: Record<string, string> = {
-  Draft: '#94a3b8',
-  Sent: '#6366f1',
-  ToApprove: '#f59e0b',
-  Sale: '#22c55e',
-  Done: '#8b5cf6',
-  Cancel: '#ef4444',
-};
-
 function SalesClientLoaded({
   initialOrders,
   initialOrderLines,
@@ -386,7 +382,12 @@ function SalesClientLoaded({
   const router = useRouter();
   const searchParams = useSearchParams();
   const ordersHref = buildModuleTabHref('sales', 'orders');
-  const ordersReturnHref = listRouteFromQuery(ordersHref, searchParams.toString());
+  const orderQuery = searchParams.toString();
+  useEffect(() => {
+    const destination = legacyOrderFilterHref(orderQuery);
+    if (destination) router.replace(destination, { scroll: false });
+  }, [orderQuery, router]);
+  const ordersReturnHref = listRouteFromQuery(ordersHref, orderQuery);
   const orderHref = useCallback((order: Parameters<typeof saleOrderRecordHref>[0]) => {
     const href = saleOrderRecordHref(order);
     return href && recordHrefWithListRoute(href, ordersReturnHref === ordersHref ? undefined : ordersReturnHref);
@@ -419,6 +420,7 @@ function SalesClientLoaded({
     roleId: runtimeRoleId,
     listViewKey: `list-filters:sales:orders:${organizationId}`,
     fieldAliases: saleOrderListFieldAliases,
+    projectedCustomFieldTypes: salesProjectedCustomFieldTypes,
   });
   const [quickActionForm, setQuickActionForm] = useState<{
     form: FormConfig;
@@ -878,8 +880,39 @@ function SalesClientLoaded({
   );
   const urlFilters = useModuleFilters();
 
+  const orderFieldCompany = permissionsReady === true &&
+    documentSession.identity && currentUser?.id === documentSession.identity &&
+    documentSession.organizationId === organizationId && documentSession.activeCompanyReady &&
+    typeof documentSession.activeCompanyId === 'number' &&
+    documentSession.companyIds?.includes(documentSession.activeCompanyId) &&
+    checkPermission('sale_order', 'read').allowed
+    ? String(documentSession.activeCompanyId)
+    : undefined;
+  const orderFieldIds = useMemo(() =>
+    orderFieldCompany ? companySaleOrderIds(orders as EntityRow[], orderFieldCompany) : [],
+  [orderFieldCompany, orders]);
+  const orderFieldsEnabled = activeTab === 'orders' && orderFieldCompany !== undefined && ordersRead.state.status === 'ready';
+  const orderFieldsQuery = useQuery({
+    queryKey: ['sale-order-custom-fields', organizationId, orderFieldCompany, documentSession.identity, currentUser?.roles, orderFieldIds],
+    queryFn: ({ signal }) => {
+      if (!orderFieldCompany) throw new Error('An active company is required to read order fields');
+      return fetchSaleOrderCustomFields(orderFieldCompany, orderFieldIds, signal);
+    },
+    enabled: orderFieldsEnabled,
+    gcTime: 0,
+    staleTime: 30_000,
+    refetchOnWindowFocus: 'always',
+    retry: false,
+  });
+  const orderFields = orderFieldsEnabled && orderFieldsQuery.isSuccess
+    ? orderFieldsQuery.data
+    : undefined;
+  const orderFieldsState = orderFieldsEnabled
+    ? moduleQueryState({ ...orderFieldsQuery, data: orderFields?.values })
+    : undefined;
+
   const navigateToOrdersByState = useCallback(
-    (state: string) => {
+    (state: SaleOrderStateId) => {
       router.push(buildModuleTabHref('sales', 'orders', { state }));
     },
     [router],
@@ -1049,9 +1082,7 @@ function SalesClientLoaded({
   );
 
   const draftSaleOrderOptions = useMemo(() => {
-    const draft = (orders as Record<string, unknown>[]).filter(
-      (o) => saleOrderState(o) === 'Draft',
-    );
+    const draft = orders.filter(isSaleOrderSendable);
     const fromApi = saleOrderRowsToSelectOptions(draft);
     if (fromApi.length > 0) return fromApi;
     return [
@@ -1064,10 +1095,7 @@ function SalesClientLoaded({
   }, [orders, t]);
 
   const returnSourceSaleOrderOptions = useMemo(() => {
-    const eligible = (orders as Record<string, unknown>[]).filter((o) => {
-      const st = saleOrderState(o);
-      return st === 'Sale' || st === 'Done';
-    });
+    const eligible = orders.filter(isSaleOrderConfirmed);
     const fromApi = saleOrderRowsToSelectOptions(eligible);
     if (fromApi.length > 0) return fromApi;
     return [
@@ -1106,7 +1134,7 @@ function SalesClientLoaded({
   const editSaleOrderLineOptions = useMemo(() => {
     const draftOrderIds = new Set(
       (orders as Record<string, unknown>[])
-        .filter((o) => saleOrderState(o) === 'Draft' || saleOrderState(o) === 'Sent')
+        .filter(isSaleOrderEditable)
         .map((o) => String(o.id)),
     );
     return (orderLines as Record<string, unknown>[])
@@ -1502,9 +1530,26 @@ function SalesClientLoaded({
     };
   }, [t, returnOrderWorkflow.actions, returnOrderWorkflow.createCreditNote]);
 
-  const orderHistory = resolveModuleHistoryFilter('sales', 'orders', searchParams.get('period'), {
-    timeZone: searchParams.get('periodTimeZone') ?? 'UTC',
-  });
+  const orderPeriod = searchParams.get('period');
+  const orderTimeZone = searchParams.get('periodTimeZone') ?? 'UTC';
+  const orderHistory = useMemo(
+    () => resolveModuleHistoryFilter('sales', 'orders', orderPeriod, { timeZone: orderTimeZone }),
+    [orderPeriod, orderTimeZone],
+  );
+  const activityAllowed = orderFieldsEnabled && operatingCompanyId > 0n && orderFieldCompany === String(operatingCompanyId);
+  const canReadLines = activityAllowed && orderLinesRead.state.status === 'ready' && checkPermission('sale_order_line', 'read').allowed;
+  const canReadContacts = activityAllowed && contactsRead.state.status === 'ready' && checkPermission('contact', 'read').allowed;
+  const operationalDay = useOperationalDay();
+  const activity = useMemo(() => activityAllowed ? customerActivity({
+    orgId,
+    companyId: operatingCompanyId,
+    history: orderHistory,
+    orders,
+    lines: canReadLines ? orderLines : null,
+    contacts: canReadContacts ? contacts : [],
+  }, Date.now()) : null, [
+    activityAllowed, orgId, operatingCompanyId, orderHistory, orders, canReadLines, orderLines, canReadContacts, contacts, operationalDay,
+  ]);
   const orderSummaryHref = moduleBackfillEmptyHref('sales', {
     canRead: canReadBackfill,
     status: ordersRead.state.status,
@@ -1516,7 +1561,13 @@ function SalesClientLoaded({
       formatSaleOrderDisplayName: saleOrderPrimaryLabel,
       onEmptyAction: openCreateSaleOrder,
     });
-    const runtimeView = saleOrdersTableRuntime;
+    const runtimeView = orderFields
+      ? orderCustomColumns(saleOrdersTableRuntime, orderFields.fields)
+      : {
+          ...saleOrdersTableRuntime,
+          // Wait for dynamic columns before applying and saving the stored view.
+          listViewKey: orderFieldsEnabled ? undefined : saleOrdersTableRuntime.listViewKey,
+        };
     return {
       ...base,
       view: {
@@ -1542,13 +1593,13 @@ function SalesClientLoaded({
             requiresSelection: true,
             selection: 'single' as const,
             isApplicable: (rows: EntityRow[]) => rows.length === 1 &&
-              ['Draft', 'Sent', 'ToApprove'].includes(saleOrderState(rows[0]!)) &&
+              isSaleOrderQuotation(rows[0]!) &&
               String(getRowField(rows[0]!, 'companyId')) === String(documentSession.activeCompanyId),
             onClick: (rows: EntityRow[]) => {
               const row = rows[0];
               const companyId = documentSession.activeCompanyId;
               const identity = documentSession.identity;
-              if (rows.length !== 1 || !row || !identity || typeof companyId !== 'number' ||
+              if (rows.length !== 1 || !row || !isSaleOrderQuotation(row) || !identity || typeof companyId !== 'number' ||
                 String(getRowField(row, 'companyId')) !== String(companyId) ||
                 !/^[1-9]\d*$/.test(String(row.id))) return;
               setQuotationDocument({ orderId: String(row.id), companyId, identity });
@@ -1566,15 +1617,10 @@ function SalesClientLoaded({
             label: t('sales.actions.applyOptions', { defaultValue: 'Apply CPQ options' }),
             requiresSelection: true,
             selection: 'multiple',
-            isApplicable: (rows) =>
-              rows.some((r) => {
-                const st = saleOrderState(r);
-                return st === 'Draft' || st === 'Sent';
-              }),
+            isApplicable: (rows) => rows.some(isSaleOrderEditable),
             onClick: (rows) => {
               for (const r of rows) {
-                const st = saleOrderState(r);
-                if (st !== 'Draft' && st !== 'Sent') continue;
+                if (!isSaleOrderEditable(r)) continue;
                 void applySaleOrderOptions
                   .mutateAsync(r.id as string | number | bigint)
                   .catch((e: unknown) => {
@@ -1596,19 +1642,13 @@ function SalesClientLoaded({
             }),
             requiresSelection: true,
             selection: 'multiple',
-            isApplicable: (rows) =>
-              rows.some((r) => {
-                const st = saleOrderState(r);
-                return st === 'Sale' || st === 'Done';
-              }),
+            isApplicable: (rows) => rows.some(isSaleOrderConfirmed),
             successMessage: t('common.actionCompleted', {
               action: t('sales.actions.accrueCommission', { defaultValue: 'Accrue commission' }),
             }),
             onClick: async (rows) => {
-              for (const r of rows) {
-                const row = r as Record<string, unknown>;
-                const st = saleOrderState(row);
-                if (st !== 'Sale' && st !== 'Done') continue;
+              for (const row of rows) {
+                if (!isSaleOrderConfirmed(row)) continue;
                 const rate = parseCommissionRatePercent(row);
                 if (rate <= 0) continue;
                 await accrueSaleCommission.mutateAsync({
@@ -1627,6 +1667,8 @@ function SalesClientLoaded({
   }, [
     t,
     saleOrdersTableRuntime,
+    orderFields,
+    orderFieldsEnabled,
     openCreateSaleOrder,
     saleOrderWorkflow.actions,
     saleOrderWorkflow.cancel,
@@ -1785,23 +1827,11 @@ function SalesClientLoaded({
     };
   }, [t, startPickingBatch, completePickingBatch, cancelPickingBatch]);
 
-  // Confirmed orders (state = "Sale" or "Done")
-  const confirmedOrders = useMemo(
-    () =>
-      orders.filter(
-        (o) => String(o.state) === 'Sale' || String(o.state) === 'Done',
-      ),
-    [orders],
-  );
+  const confirmedOrders = useMemo(() => orders.filter(isSaleOrderConfirmed), [orders]);
 
   // Live KPI dashboard sections override
   const liveSections = useMemo(() => {
-    const { startMs, endMs } = timeRangeToMs(dashboardTimeRange);
-    const previousRange = previousPeriodMs(dashboardTimeRange);
-    const inCurrentRange = (row: Record<string, unknown>) =>
-      isTimestampInRange(recordTimestampMs(row), startMs, endMs);
-    const inPreviousRange = (row: Record<string, unknown>) =>
-      previousRange != null && isTimestampInRange(recordTimestampMs(row), previousRange.startMs, previousRange.endMs);
+    const { previousRange, inCurrentRange, inPreviousRange } = dashboardActivityRanges(dashboardTimeRange);
 
     const currentConfirmed = confirmedOrders.filter((o) =>
       inCurrentRange(o as Record<string, unknown>),
@@ -1832,9 +1862,7 @@ function SalesClientLoaded({
         if (w.type === 'stat-cards') {
           if (w.id === 'sales-exception-queue-cards') {
             const awaitingApproval = saleOrdersToApprove.length;
-            const sentQuotes = orders.filter(
-              (o) => saleOrderState(o as Record<string, unknown>) === 'Sent',
-            ).length;
+            const sentQuotes = orders.filter(isSaleOrderSent).length;
             const creditHolds = partnerCreditHolds.length;
             const returnsToReceive = returnOrders.filter((r) => {
               const st = String(
@@ -1910,9 +1938,7 @@ function SalesClientLoaded({
                       defaultValue: 'To accrue',
                     }),
                     value: String(
-                      orders.filter((o) => {
-                        const st = saleOrderState(o as Record<string, unknown>);
-                        if (st !== 'Sale' && st !== 'Done') return false;
+                      confirmedOrders.filter((o) => {
                         const rate = parseCommissionRatePercent(
                           o as Record<string, unknown>,
                         );
@@ -2106,33 +2132,11 @@ function SalesClientLoaded({
             },
           };
         }
-        if (w.id === 'sales-orders-by-state') {
-          const byState = groupBy(orders, (o) => saleOrderState(o as Record<string, unknown>));
-          const segments = Object.entries(byState)
-            .filter(([state]) => state !== '')
-            .map(([state, stateOrders]) => ({
-              name:
-                t(`sales.salesOrders.states.${state}`, {
-                  defaultValue: state,
-                }) ?? state,
-              value: stateOrders.length,
-              color: SALE_ORDER_STATE_COLORS[state] ?? '#6366f1',
-            }))
-            .sort((a, b) => b.value - a.value);
+        if (w.type === 'donut-chart' && w.id === 'sales-orders-by-state') {
           return {
             ...w,
             title: t('sales.dashboard.ordersByState'),
-            data: {
-              segments,
-              onSegmentClick: (name: string) => {
-                const match = Object.keys(byState).find(
-                  (state) =>
-                    t(`sales.salesOrders.states.${state}`, { defaultValue: state }) === name ||
-                    state === name,
-                );
-                if (match) navigateToOrdersByState(match);
-              },
-            },
+            data: saleOrderStateChart(orders, t, navigateToOrdersByState),
           };
         }
         return w;
@@ -2168,7 +2172,23 @@ function SalesClientLoaded({
           if (tab.id === 'orders' && tab.type === 'entity') {
             return {
               ...tab,
-              entityConfig: saleOrdersWithBoard(t, ordersEntityConfig, saleOrderPrimaryLabel),
+              insightSections: [
+                ...(tab.insightSections ?? []),
+                ...(activityAllowed ? [createPageContentSection({
+                  id: 'sales-customer-activity',
+                  title: t('operationalWorkspaces.p1.salesActivity', { defaultValue: 'Customer orders and delivery risks' }),
+                  shortcut: t('operationalWorkspaces.p1.customerActivity', { defaultValue: 'Customer activity' }),
+                  content: <CustomerActivityPanel
+                    model={activity}
+                    companyId={operatingCompanyId}
+                    orderHref={orderHref}
+                    canReadLines={canReadLines}
+                  />,
+                })] : []),
+              ],
+              entityConfig: saleOrdersWithBoard(
+                t, ordersEntityConfig, saleOrderPrimaryLabel, orderCustomPivotGroups(orderFields?.fields ?? []),
+              ),
               createForm: saleOrderFormConfig,
               recordSheet: saleOrderRecordSheet,
             };
@@ -2268,7 +2288,16 @@ function SalesClientLoaded({
                 </Button>
               ),
               customContent: (
-                <div className="space-y-6">
+                <div className="space-y-(--group-gap)">
+                  <div className="flex justify-end">
+                    <Button
+                      size="lg"
+                      onClick={() => setOpenReturnForm(true)}
+                      data-testid="module-create-sales-returns"
+                    >
+                      {t('sales.actions.newReturnOrder')}
+                    </Button>
+                  </div>
                   <EntityView
                     config={returnsEntityConfig}
                     data={returnOrders as unknown as Record<string, unknown>[]}
@@ -2446,10 +2475,12 @@ function SalesClientLoaded({
     [
       moduleConfig,
       liveSections,
+      orderHref, activityAllowed, activity, canReadLines, permissionsReady, checkPermission,
       saleOrderFormConfig,
       addSaleOrderLineFormConfig,
       editSaleOrderLineFormConfig,
       ordersEntityConfig,
+      orderFields,
       saleOrderRecordSheet,
       pricelistsEntityConfig,
       pricelistItemsEntityConfig,
@@ -2512,15 +2543,19 @@ function SalesClientLoaded({
   );
 
   // Data keyed by tab id
+  const ordersForTable = useMemo(() => orderFieldCompany && orderFields
+    ? rowsWithOrderCustomFields(orders as EntityRow[], orderFieldCompany, orderFields)
+    : orders as EntityRow[], [orderFieldCompany, orderFields, orders]);
   const data = useMemo(
     () => ({
       // Delivery / invoice / payment / balance are derived from canonical lines and invoices.
-      orders: withAvailableOrderCashSummary(orders as EntityRow[], {
+      orders: withAvailableOrderCashSummary(ordersForTable, {
         lines: orderLinesRead.state.status === 'ready' ? orderLines as unknown as EntityRow[] : undefined,
         moves: accountMovesRead.state.status === 'ready' ? accountMoves as unknown as EntityRow[] : undefined,
         pickings: stockPickingsRead.state.status === 'ready' ? stockPickings as unknown as EntityRow[] : undefined,
       }).map((row) => ({
         ...row,
+        state: saleOrderState(row),
         partnerName: partnerNameById.get(String(getRowField(row, 'partnerId'))) ?? '',
         sheetTitle: saleOrderPrimaryLabel(row) || String(row.reference ?? row.id ?? ''),
       })) as unknown as Record<string, unknown>[],
@@ -2544,7 +2579,7 @@ function SalesClientLoaded({
       'loyalty-cards': loyaltyCards as unknown as Record<string, unknown>[],
     }),
     [
-      orders,
+      ordersForTable,
       orderLines,
       accountMoves,
       stockPickings,
@@ -2567,20 +2602,24 @@ function SalesClientLoaded({
   );
 
   const { locale } = useCurrencyFormat()
-  const kpiStrips = useMemo<Record<string, { tiles: KpiTileDef[]; loading?: boolean }>>(
-    () => ({
-      orders: {
-        tiles: saleOrderKpis(data.orders, {
-          t,
-          now: new Date(),
-          locale,
-          currencyCodeById: currencyCodeMap(currencies as Record<string, unknown>[]),
-        }),
-        loading: ordersLoading,
+  const selectedOrderKpi = saleOrderKpiSelection(orderQuery, orgId, operatingCompanyId);
+  const kpiStrips = useMemo(() => ({
+    orders: {
+      tiles: saleOrderKpis(filterModuleHistoryRows(data.orders, orderHistory), {
+        t,
+        now: new Date(),
+        locale,
+        currencyCodeById: currencyCodeMap(currencies as Record<string, unknown>[]),
+      }, activity && canReadLines ? { orgId, companyId: operatingCompanyId, overdue: activity.overdue } : undefined),
+      loading: ordersLoading || (selectedOrderKpi === 'deliveryRisk' && orderLinesRead.state.status === 'loading'),
+      selection: {
+        key: selectedOrderKpi,
+        onChange: (key: string | null) => router.replace(
+          saleOrderKpiHref(orderQuery, orgId, operatingCompanyId, key), { scroll: false },
+        ),
       },
-    }),
-    [data.orders, currencies, ordersLoading, t, locale],
-  );
+    },
+  }), [data.orders, orderHistory, currencies, ordersLoading, selectedOrderKpi, orderLinesRead.state.status, t, locale, activity, canReadLines, orgId, operatingCompanyId, orderQuery, router]);
 
   const dataState = {
     dashboard: mergeModuleStates([
@@ -2772,7 +2811,12 @@ function SalesClientLoaded({
       )}
       {activeTab === 'orders' && ordersRead.state.status === 'ready' ? (
         <div className="mx-4 empty:hidden [&:not(:empty)]:mb-3">
-          <OrderSummaryNotices lines={orderLinesRead.state} transfers={stockPickingsRead.state} invoices={accountMovesRead.state} />
+          <OrderSummaryNotices
+            lines={orderLinesRead.state}
+            transfers={stockPickingsRead.state}
+            invoices={accountMovesRead.state}
+            customFields={orderFieldsState}
+          />
         </div>
       ) : null}
       <ModuleWorkView

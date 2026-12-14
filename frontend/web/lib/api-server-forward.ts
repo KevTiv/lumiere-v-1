@@ -5,7 +5,7 @@
  * - In development, defaults to `http://127.0.0.1:8082` when unset so local Axum + Next work together.
  * - Production (`NODE_ENV=production`): unset does **not** fall back to localhost — return null so callers must set
  *   `LUMIERE_API_SERVER_URL` to your internal api-server base URL (no trailing slash).
- * - Debug: `LUMIERE_DEBUG_API_FORWARD=1` logs each proxied method + upstream URL on the Next.js server.
+ * - Debug: `LUMIERE_DEBUG_API_FORWARD=1` logs each proxied request method on the Next.js server.
  *
  * Path map: same-origin `/api/...` → `{base}/v1/...` (e.g. `/api/auth/signin`, `/api/query/foo`, `/api/operations/erp.create_contact`).
  *
@@ -49,7 +49,7 @@ export async function forwardToApiServerIfEnabled(request: NextRequest): Promise
   const target = `${base}${path}${src.search}`
 
   if (process.env.LUMIERE_DEBUG_API_FORWARD === "1") {
-    console.info("[lumiere:api-forward]", request.method, target)
+    console.info("[lumiere:api-forward]", request.method)
   }
 
   const headers = new Headers()
@@ -94,10 +94,9 @@ export async function forwardToApiServerIfEnabled(request: NextRequest): Promise
   let res: Response
   try {
     res = await fetch(target, init)
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e)
+  } catch {
     return NextResponse.json(
-      { error: "API server unreachable", detail: message },
+      { error: "API server unreachable" },
       { status: 502 },
     )
   }

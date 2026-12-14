@@ -54,6 +54,17 @@ MODULES = {
         "workflow/approvals.rs", "workflow/approval_gate.rs", "workflow/cancellation_repair.rs",
         "workflow/recovery.rs", "workflow/runtime.rs", "workflow/receipts.rs",
     ]},
+    "workflows": {"owner": "COV-21", "domains": ["workflow"]},
+    "manufacturing": {"owner": "COV-07", "domains": ["manufacturing"]},
+    "distributor": {"owner": "COV-24", "files": ["sales/delivery_shipping.rs"]},
+    "pos": {"owner": "COV-13", "files": ["sales/pos_config.rs", "sales/pos_transactions.rs"]},
+    "proposals": {"owner": "COV-17", "domains": ["proposals"]},
+    "projects": {"owner": "COV-10", "domains": ["projects"]},
+    "hr": {"owner": "COV-09", "domains": ["hr"]},
+    "ai-harness": {"owner": "GOV/CAP", "files": [
+        "ai/run_lifecycle.rs", "ai/run_followup_queue.rs", "ai/run_review.rs",
+    ]},
+    "ai-skills": {"owner": "GOV/CAP", "files": ["ai/skill_registry.rs", "ai/skills.rs"]},
     "settings": {"owner": "COV-23/COV-22", "domains": ["forms"], "files": [
         "core/access_lifecycle.rs", "core/auth.rs", "core/organization.rs",
         "core/permissions.rs", "core/users.rs", "core/reference.rs",
@@ -73,10 +84,13 @@ IMPORT_FILES = {
     "expenses_imports.rs": ["expenses"], "document_imports.rs": ["documents"],
     "core_imports.rs": ["settings", "products"],
     "inventory_imports.rs": ["inventory", "products", "warehouse"],
+    "manufacturing_imports.rs": ["manufacturing"],
+    "project_imports.rs": ["projects"], "hr_imports.rs": ["hr"],
+    "workflow_imports.rs": ["workflows"],
     "import_tracker.rs": ["settings"], "import_mapping_templates.rs": ["settings"],
 }
 LINKED_COMMUNICATIONS = {"core/messaging.rs", "core/operational_messaging.rs"}
-HIDDEN_SALES_FILES = {"sales/pos_config.rs", "sales/pos_transactions.rs"}
+POS_FILES = {"sales/pos_config.rs", "sales/pos_transactions.rs"}
 PRIVATE_PROVIDERS = ["business_change", "organization_business_change"]
 DOMAIN_EVIDENCE = ["subscription_amendment", "workflow_human_task_event", "workflow_decision_event",
                    "workflow_command_receipt", "scheduled_report_run", "document_version"]
@@ -114,14 +128,17 @@ def load_finance(root: Path) -> Any:
     return module
 
 
-def profile_surfaces(source: str) -> list[str]:
+def profile_surfaces(source: str, catalog_source: str) -> list[str]:
     """Fail closed if the alpha profile shape changes instead of guessing scope."""
     surfaces: set[str] = set()
-    for constant in ("FINANCE_MODULES", "ALPHA_MODULES", "FINANCE_SUPPORT"):
-        matches = re.findall(rf"\bconst\s+{constant}\s*=\s*new Set\(\[([^]]*)\]\)", source, re.S)
-        if len(matches) != 1:
-            raise ValueError(f"cannot resolve alpha profile set: {constant}")
-        surfaces.update(re.findall(r'"([^"\n]+)"', matches[0]))
+    profile_sets = ("FINANCE_MODULES", "ALPHA_MODULES", "FINANCE_SUPPORT")
+    catalog_sets = ("ALPHA_EXPANDED_WORKSPACES", "ALPHA_AI_WORKSPACES")
+    for content, constants in [(source, profile_sets), (catalog_source, catalog_sets)]:
+        for constant in constants:
+            matches = re.findall(rf"\bconst\s+{constant}\s*=\s*new Set\(\[([^]]*)\]\)", content, re.S)
+            if len(matches) != 1:
+                raise ValueError(f"cannot resolve alpha profile set: {constant}")
+            surfaces.update(re.findall(r'"([^"\n]+)"', matches[0]))
     unknown = surfaces - MODULES.keys()
     if unknown:
         raise ValueError(f"unclassified alpha surfaces: {', '.join(sorted(unknown))}")
@@ -132,8 +149,8 @@ def modules_for(name: str, source: str | None, visible: list[str]) -> tuple[list
     if not source:
         return [], "source-unresolved"
     path = source.removeprefix("spacetimedb/src/")
-    if path in HIDDEN_SALES_FILES:
-        return [], "hidden-pos-source"
+    if path in POS_FILES:
+        return (["pos"] if "pos" in visible else []), "module-source-candidate"
     domain = path.split("/", 1)[0]
     modules = {module for module, config in MODULES.items()
                if domain in config.get("domains", []) or path in config.get("files", [])}
@@ -161,11 +178,14 @@ def modules_for(name: str, source: str | None, visible: list[str]) -> tuple[list
         else:
             modules.update(["documents", "accounting", "sales", "purchasing"])
         relationship = "linked-workflow-only"
-    if domain in {"workflow", "ai"}:
+    if path == "workflow/calendar.rs":
+        modules.discard("workflows")
+    if domain in {"workflow", "ai"} and not modules.intersection({"workflows", "ai-harness", "ai-skills"}):
         relationship = "linked-workflow-only"
     if domain == "projects" and "task" in name:
         modules.add("tasks")
-        relationship = "linked-project-task-only"
+        if "projects" not in visible:
+            relationship = "linked-project-task-only"
     return sorted(modules.intersection(visible)), relationship
 
 
@@ -212,7 +232,8 @@ def capture_observation(definition: dict[str, Any] | None, functions: dict[str, 
                         complete_owners: set[tuple[str, str]] | None = None,
                         dynamic_producers: dict[tuple[str, str], list[str]] | None = None,
                         conditional_owners: dict[tuple[str, str], Any] | None = None,
-                        import_scopes: dict[str, list[str]] | None = None) -> dict[str, Any]:
+                        import_scopes: dict[str, list[str]] | None = None,
+                        order_recorders: dict[tuple[str, str], dict[str, Any]] | None = None) -> dict[str, Any]:
     """Follow bounded, unambiguous source calls, never certify their execution."""
     if definition is None:
         return {"private_providers": [], "import_receipt_signal": False, "legacy_audit_signal": False,
@@ -242,6 +263,13 @@ def capture_observation(definition: dict[str, Any] | None, functions: dict[str, 
         visited.add(identity)
         path = [*previous, f"{row['source']}:{row['line']}"]
         calls = call_names(row["body"])
+        # A registered snapshot recorder is a method, so the ordinary free
+        # function walk cannot see it. Only explicit order-audit callers feed
+        # this optional capture. Work-order and scrap callers share the recorder.
+        recorder = (order_recorders or {}).get((row["source"], row.get("function")))
+        if recorder and re.search(r"\beffects\s*\.\s*with_order_audit\s*\(", row["body"]) and re.search(
+                r"\beffects\s*\.\s*record\s*\(", row["body"]):
+            queue.append((recorder, path))
         signal = finance.source_signals(row, {}, blocked_operations, complete_owners)
         allowed_dynamic = (dynamic_producers or {}).get((row["source"], row.get("function", "")))
         dynamic_safe = allowed_dynamic and not set(allowed_dynamic).intersection(blocked_operations)
@@ -281,6 +309,12 @@ def capture_observation(definition: dict[str, Any] | None, functions: dict[str, 
             # Capturing functions are the boundary: traversing their audit and
             # persistence internals could misattribute unrelated provider calls.
             if captured or imported or signal["guarded_legacy_operations"] or signal["unmerged_capture_only_call"] or signal["standalone_policy_unresolved"] or conditional_merged:
+                # The tracked import staging boundary delegates its receipt to
+                # a separate helper. Follow only the same-file receipt writer.
+                if "record_import_receipt_row" in calls and not imported:
+                    writers = [fn for fn in functions.get("record_import_receipt_row", []) if fn["source"] == row["source"]]
+                    if len(writers) == 1:
+                        queue.append((writers[0], path))
                 continue
         if len(path) >= MAX_CALL_DEPTH or len(visited) >= MAX_CALL_NODES:
             limited = True
@@ -406,7 +440,10 @@ def build_inventory(root: Path) -> dict[str, Any]:
     dynamic_producers = {}
     for row in typed_imports:
         dynamic_producers.setdefault((row["source"], row["helper"]), []).append(row["operation"])
-    visible = profile_surfaces((root / PROFILE).read_text(encoding="utf-8"))
+    visible = profile_surfaces(
+        (root / PROFILE).read_text(encoding="utf-8"),
+        (root / SURFACE_CATALOG).read_text(encoding="utf-8"),
+    )
     identities = finance.read_json(root, "lumiere-codegen/contract-operation-ids.json")["operations"]
     exposure = {row["name"]: row["exposure"] for row in
                 finance.read_json(root, "lumiere-codegen/reducer-exposure.json")["reducers"]}
@@ -415,6 +452,16 @@ def build_inventory(root: Path) -> dict[str, Any]:
     blocked = finance.validate_history_policy(owner_policy, identities, commits)
     c2 = finance.read_json(root, "lumiere-codegen/c2-commit-coverage.json")
     complete_owners = {(row["source"], row["function"]) for row in c2.get("reducers", [])}
+    order_recorders = {}
+    for helper in c2.get("dynamic_commit_helpers", []):
+        if helper["snapshot_type"] != "ManufacturingEffectSnapshot":
+            continue
+        recorders = [fn for fn in functions.get(helper["function"], []) if fn["source"] == helper["source"]]
+        if len(recorders) != 1:
+            raise ValueError("unresolved manufacturing snapshot recorder")
+        complete_owners.add((helper["source"], helper["function"]))
+        for caller in helper["callers"]:
+            order_recorders[(caller["source"], caller["function"])] = recorders[0]
     conditional_owners = {(row["source"], row["function"]): row for row in c2.get("conditional_outcomes", [])}
     import_scopes = {row["source_table"]: row["private_provider_candidates"] for row in typed_imports}
     finance.validate_direct_owner_boundaries(functions, complete_owners, blocked)
@@ -430,11 +477,14 @@ def build_inventory(root: Path) -> dict[str, Any]:
         if (contract and contract["semantic_kind"] == "test") or name.startswith(("test_", "run_all_", "run_test_")):
             continue
         definitions = native.get(name, [])
+        evidence = (contract or {}).get("evidence", "")
+        if not definitions and evidence.startswith("spacetimedb/tests/") and "test-only reducer" in evidence:
+            continue
         if len(definitions) > 1:
             raise ValueError(f"ambiguous native source: {name}")
         definition = definitions[0] if definitions else None
         # Native location takes precedence over historical contract evidence.
-        path = definition["source"] if definition else census.source_path((contract or {}).get("evidence", ""))
+        path = definition["source"] if definition else census.source_path(evidence)
         modules, relationship = modules_for(name, path, visible)
         if not modules:
             continue
@@ -442,10 +492,10 @@ def build_inventory(root: Path) -> dict[str, Any]:
             raise ValueError(f"missing canonical operation identity: {name}")
         signals = source_signals(finance, definition, structs, blocked, complete_owners)
         observation = capture_observation(definition, functions, finance, blocked, complete_owners, dynamic_producers,
-                                          conditional_owners, import_scopes)
+                                          conditional_owners, import_scopes, order_recorders)
         if name in {row["operation"] for row in conditional_owners.values()} and observation["conditional_provider_targets"]:
             # A tracked command has other admitted entity branches. Its exact
-            # five-target history contract is never a universal producer grant.
+            # target-specific history contract is never a universal producer grant.
             observation["private_providers"] = []
         typed_import = typed_imports_by_operation.get(name)
         if typed_import and observation["import_receipt_signal"] and observation["private_providers"]:
@@ -516,8 +566,8 @@ def build_inventory(root: Path) -> dict[str, Any]:
         "status": "source-coverage-register-not-runtime-acceptance",
         "scope": {
             "profile": "finance-alpha", "surfaces": visible,
-            "standalone_hidden": ["messages", "journal", "notebook", "pos", "manufacturing",
-                                  "helpdesk", "hr", "projects", "proposals", "distributor", "iot"],
+            "standalone_hidden": ["messages", "journal", "notebook", "helpdesk", "iot",
+                                  "map", "trackers", "forensics", "presentation-preview", "ai-action-drafts"],
             "linked_hidden_records_retain_existing_authority": True,
             "bounded_inventory_tabs_source": BOUNDED_TABS,
         },
@@ -527,7 +577,7 @@ def build_inventory(root: Path) -> dict[str, Any]:
             "Direct helper calls do not prove all branches, fields, delegated helpers or persisted runtime effects.",
             "Guarded standalone writers retain legacy audit until their exact complete owner merges evidence; they are not private capture.",
             "Capture-only vectors and direct CSV staging are not durable history until an exact source outcome includes them.",
-            "Conditional tracked import evidence covers only its five declared targets, never every import_csv_tracked branch or universal C2 admission.",
+            "Conditional tracked import evidence covers its declared targets. Sales orders require the custom import marker or a workbook receipt.",
             "Table references include validation reads and do not establish the actual write set.",
             "capture_start stays null and runtime_evidence empty until deployed proof is recorded by the owner.",
             "Standalone hidden modules are not admitted by linked reference or workflow evidence.",

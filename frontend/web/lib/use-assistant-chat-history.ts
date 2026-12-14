@@ -9,13 +9,25 @@ import {
   useAiChatSession,
   useAiChatSessions,
   type AiChatReadScope,
+  type AiChatSessionOrder,
 } from "@lumiere/query-hooks/hooks/ai-memory"
-import { assistantHistoryScope, reclassifyWithheldHistoryRow, rememberAssistantSession, scopedAssistantSession } from "./assistant-history"
+import { readPreference, writePreference } from "@lumiere/ui/lib/theme-storage"
+import {
+  MAX_ASSISTANT_PINS, assistantHistoryScope, assistantPinKey, readAssistantPins,
+  reclassifyWithheldHistoryRow, rememberAssistantSession, scopedAssistantSession,
+} from "./assistant-history"
 
 const THREAD_PARAM = "assistantThread"
 const MESSAGE_PARAM = "assistantMessage"
 const COMPANY_PARAM = "assistantCompany"
 const MAX_DRAFTS = 10
+
+function defaultFilters(scope: string | null) {
+  return {
+    scope, open: false, archived: false, search: "", module: "",
+    sort: "recent" as AiChatSessionOrder, pinned: false, pins: [] as string[],
+  }
+}
 
 function accessLost(error: unknown) {
   return error instanceof HttpResponseError && (error.status === 401 || error.status === 403 || error.status === 404)
@@ -54,17 +66,17 @@ export function useAssistantChatHistory(
   const deepLinkKey = linkedThread && /^[a-zA-Z0-9_-]{1,150}$/.test(linkedThread) ? linkedThread : null
   const anchorMessageId = deepLinkKey && linkedMessage && /^[1-9][0-9]{0,19}$/.test(linkedMessage) ? linkedMessage : undefined
   const [selected, setSelected] = useState<{ scope: string; key: string; saved: boolean } | null>(null)
-  const [filters, setFilters] = useState<{ scope: string | null; open: boolean; archived: boolean; search: string; module: string }>({
-    scope, open: false, archived: false, search: "", module: "",
-  })
+  const [filters, setFilters] = useState(() => defaultFilters(scope))
   const [debouncedSearch, setDebouncedSearch] = useState<{ scope: string | null; text: string }>({ scope, text: "" })
   const [drafts, setDrafts] = useState<{ scope: string | null; values: Record<string, string> }>({ scope, values: {} })
-  const current = filters.scope === scope ? filters : { scope, open: false, archived: false, search: "", module: "" }
+  const current = filters.scope === scope ? filters : defaultFilters(scope)
   const sessionKey = deepLinkKey ?? (selected?.scope === scope ? selected.key : null)
   const savedThread = selected?.scope === scope && selected.key === sessionKey ? selected.saved : Boolean(deepLinkKey)
 
   useEffect(() => {
     if (!scope) return
+    const pins = readAssistantPins(readPreference(assistantPinKey(scope)))
+    setFilters({ ...defaultFilters(scope), pins })
     let key: string
     try { key = scopedAssistantSession(window.localStorage, scope, newThreadKey) }
     catch { key = newThreadKey() }
@@ -83,10 +95,20 @@ export function useAssistantChatHistory(
 
   const updateFilters = useCallback((change: Partial<Omit<typeof filters, "scope">>) => {
     setFilters(previous => ({
-      ...(previous.scope === scope ? previous : { scope, open: false, archived: false, search: "", module: "" }),
+      ...(previous.scope === scope ? previous : defaultFilters(scope)),
       ...change,
     }))
   }, [scope])
+
+  const togglePin = useCallback((key: string) => {
+    if (!scope || currentScope.current !== scopeEpoch) return
+    const pins = current.pins.includes(key)
+      ? current.pins.filter(pin => pin !== key)
+      : [key, ...current.pins]
+    if (pins.length > MAX_ASSISTANT_PINS) return
+    writePreference(assistantPinKey(scope), pins.join(","))
+    updateFilters({ pins, pinned: current.pinned && pins.length > 0 })
+  }, [scope, scopeEpoch, current.pins, current.pinned, updateFilters])
 
   const selectThread = useCallback((key: string, messageId?: string, saved = true) => {
     if (!scope || currentScope.current !== scopeEpoch || readScope.companyId == null) return
@@ -123,10 +145,14 @@ export function useAssistantChatHistory(
   const messages = useAiChatMessages(readScope, sessionKey, enabled && Boolean(session.data) && !sessionUnavailable)
   const unavailable = sessionUnavailable || accessLost(messages.error)
   const anchor = useAiChatMessage(readScope, sessionKey, enabled && session.data && !unavailable ? anchorMessageId : undefined)
+  const search = current.search.trim() && debouncedSearch.scope === scope ? debouncedSearch.text || undefined : undefined
   const list = useAiChatSessions(readScope, {
     archived: current.archived,
     module: current.module || undefined,
-    search: current.search && debouncedSearch.scope === scope ? debouncedSearch.text : undefined,
+    search,
+    // Search has its own continuation inside a matching transcript.
+    chatSort: search ? undefined : current.sort,
+    pinnedKeys: current.pinned && !search ? current.pins.join(",") : undefined,
   }, enabled && current.open)
 
   const draftValue = drafts.scope === scope && sessionKey ? drafts.values[sessionKey] ?? "" : ""
@@ -155,7 +181,7 @@ export function useAssistantChatHistory(
     scope, sessionKey, session, messages, messageRows, list, archived, unavailable, anchorMessageId,
     listUnavailable: accessLost(list.error),
     anchorMissing: Boolean(anchorMessageId && (anchor.isError || (anchor.isSuccess && !anchor.data))),
-    filters: current, updateFilters, selectThread, newChat, openMessage,
+    filters: current, updateFilters, selectThread, newChat, openMessage, togglePin,
     draft: { value: draftValue, onChange: setDraft },
   }
 }

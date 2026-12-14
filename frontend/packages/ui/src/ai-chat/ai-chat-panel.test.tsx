@@ -11,7 +11,7 @@ vi.mock("@lumiere/i18n", () => ({
 vi.mock("@/components/ui/scroll-area", () => ({
   ScrollArea: forwardRef<HTMLDivElement, { children: ReactNode; className?: string }>(
     function MockScrollArea({ children, className }, ref) {
-      return <div ref={ref} className={className}>{children}</div>
+      return <div ref={ref} className={className}><div data-slot="scroll-area-viewport">{children}</div></div>
     },
   ),
 }))
@@ -29,6 +29,24 @@ type StreamHandler = NonNullable<ComponentProps<typeof AIChatPanel>["onStreamMes
 afterEach(cleanup)
 
 describe("AI chat workspace", () => {
+  it("keeps a linked message in view when the rest of the transcript arrives later", () => {
+    const original = { id: "12", role: "user", content: "Original question", timestamp: new Date() } as const
+    const latest = { ...original, id: "34", content: "Newer question" }
+    const props = { open: true, onClose: vi.fn(), initialMessages: [original] }
+    const history = { open: false, content: null, onToggle: vi.fn(), anchorMessageId: original.id }
+    const { rerender } = render(<AIChatPanel {...props} />)
+    const target = screen.getByTestId("erp-ai-chat-message-user")
+    const viewport = target.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')!
+    target.scrollIntoView = vi.fn(() => { viewport.scrollTop = 20 })
+    rerender(<AIChatPanel {...props} history={{ ...history, loading: true }} />)
+    expect(target.scrollIntoView).not.toHaveBeenCalled()
+    Object.defineProperty(viewport, "scrollHeight", { value: 3000 })
+    rerender(<AIChatPanel {...props} history={history} initialMessages={[original, latest]} />)
+    expect(document.activeElement).toBe(target)
+    expect(viewport.scrollTop).toBe(20)
+    expect(target.scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
   it("stages text separately from imports, sends it with a question, and shows filenames in history", async () => {
     const onSendMessage = vi.fn(async () => ({ content: "According to counts.txt, there are 42 eggs." }))
     const onImportFiles = vi.fn()
@@ -240,7 +258,7 @@ describe("AI chat workspace", () => {
     expect(screen.getByTestId("erp-ai-chat-message-assistant").textContent).toContain("Review this invoice.")
   })
 
-  it("finds configured skills with slash, selects several without sending, and sends their prompts together", async () => {
+  it("finds configured skills with slash, selects several without sending, and sends their prompts in selection order", async () => {
     const onSendMessage = vi.fn(async () => ({ content: "Prepared for review." }))
     render(<AIChatPanel open onClose={vi.fn()} onSendMessage={onSendMessage} config={{ skills: [
       { id: "bank", label: "Reconcile accounts", prompt: "Review reconciliation differences.", keywords: ["bank"] },
@@ -256,7 +274,7 @@ describe("AI chat workspace", () => {
     expect(within(screen.getByRole("group", { name: "aiChat.quickActions.label" })).getByRole("button", { name: "aiChat.quickActions.generateReport" }).getAttribute("aria-pressed")).toBe("true")
     expect(screen.getAllByRole("button", { name: "aiChat.deck.remove" })).toHaveLength(2)
     fireEvent.click(screen.getByTestId("erp-ai-chat-send"))
-    await waitFor(() => expect(onSendMessage).toHaveBeenCalledExactlyOnceWith("Keep this question\n\naiChat.quickActions.reportPrompt\n\nReview reconciliation differences."))
+    await waitFor(() => expect(onSendMessage).toHaveBeenCalledExactlyOnceWith("Keep this question\n\nReview reconciliation differences.\n\naiChat.quickActions.reportPrompt"))
   })
 
   it("cycles slash matches without sending and keeps an unmatched query available to edit", () => {

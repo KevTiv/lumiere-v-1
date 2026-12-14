@@ -58,12 +58,39 @@ describe("bank matching desk", () => {
   it("searches readable document, partner, account and item labels without losing selections", () => {
     render(<ReconciliationWorkbench actorKey="synthetic-accountant" source={fixture()} canReconcile onConfirm={vi.fn()} />)
     fireEvent.click(screen.getByRole("checkbox", { name: "Select INV/001, Consulting" }))
+    const preview = screen.getByRole("region", { name: "Allocation preview" })
+    expect(preview.textContent).toContain("INV/001 · Item #40")
+    expect(within(preview).getByText("Bank amount remaining").nextElementSibling?.textContent).toMatch(/EUR\s+400\.00/)
+    expect(screen.queryByRole("region", { name: "Booked allocation" })).toBeNull()
     fireEvent.change(screen.getByRole("textbox", { name: "Search matching records" }), { target: { value: "Beta customer" } })
     expect(screen.queryByTestId("reconciliation-candidate-40")).toBeNull()
     expect(screen.getByTestId("reconciliation-candidate-41")).toBeTruthy()
     expect(screen.getByText("1 selected journal item")).toBeTruthy()
     fireEvent.change(screen.getByRole("textbox", { name: "Search matching records" }), { target: { value: "" } })
     expect((screen.getByRole("checkbox", { name: "Select INV/001, Consulting" }) as HTMLInputElement).checked).toBe(true)
+  })
+  it("shows booked amounts only after exact readback and hides them when the active line no longer matches", async () => {
+    const saved = { ...attempt("settled"), allocationApplied: true, paymentMoveId: "60" }
+    const source = lifecycleSource(saved)
+    const line = { ...source.line!, isReconciled: true, amountResidual: 0, moveIds: [40n, 41n] }
+    source.line = line
+    source.bankLines = [line]
+    source.moveLines = source.moveLines.map((item) => ({ ...item, amountResidual: 0 }))
+    const onConfirm = vi.fn()
+    const onCheckStatus = vi.fn().mockResolvedValue({ status: "lifecycle", attempt: saved })
+    const props = { actorKey: "accountant", canReconcile: true, onConfirm, onCheckStatus }
+    const { rerender } = render(<ReconciliationWorkbench {...props} source={source} />)
+
+    expect(screen.queryByRole("region", { name: "Booked allocation" })).toBeNull()
+    fireEvent.click(await screen.findByText("Check settlement status"))
+    const booked = await screen.findByRole("region", { name: "Booked allocation" })
+    expect(booked.textContent).toContain("INV/001 · Item #40")
+    expect(booked.textContent).toMatch(/EUR\s+600\.00/)
+    expect(within(booked).getByText("Bank amount remaining").nextElementSibling?.textContent).toMatch(/EUR\s+0\.00/)
+
+    rerender(<ReconciliationWorkbench {...props} source={{ ...source, bankLines: [{ ...line, amountResidual: 1000, isReconciled: false }] }} />)
+    expect(screen.queryByRole("region", { name: "Booked allocation" })).toBeNull()
+    expect(onConfirm).not.toHaveBeenCalled()
   })
   it("hands off a short payment to the exact document without dispatching a bank settlement", async () => {
     const source = fixture()

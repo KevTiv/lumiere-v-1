@@ -18,6 +18,7 @@ use super::intelligence::{
     decision_request_hash, DecisionKind, DecisionRequest, DecisionResponse, DecisionTypeRef,
 };
 use super::probabilistic::{CalibrationProfile, Confidence, GateDecision, ThresholdGatePolicy};
+use crate::wire_decode::{row_string, row_u64_by_key as row_u64, row_value};
 
 const MAX_ANALYSIS_ROWS: u32 = 5_000;
 
@@ -1278,7 +1279,7 @@ impl ModelShadowRecorder for StdbModelShadowRecorder<'_> {
                 "decision_type_version": request.decision_type.version,
                 "request_hash": request_hash,
                 "request_json": request_json,
-                "outcome_kind": decision_kind_label(request.kind),
+                "outcome_kind": request.kind.wire_label(),
                 "output_json": serde_json::to_string(response)?,
                 "confidence": response.confidence,
                 "provider": response.provider,
@@ -1739,14 +1740,6 @@ fn deterministic_to_decision_response(
         provider: "deterministic".to_string(),
         input_tokens: 0,
         output_tokens: 0,
-    }
-}
-
-fn decision_kind_label(kind: DecisionKind) -> &'static str {
-    match kind {
-        DecisionKind::Choice => "choice",
-        DecisionKind::Score => "score",
-        DecisionKind::Probability => "probability",
     }
 }
 
@@ -2376,21 +2369,6 @@ impl GraduationPolicyStore for StdbGraduationPolicyStore<'_> {
     }
 }
 
-fn row_value<'a>(row: &'a Value, key: &str) -> Option<&'a Value> {
-    let snake = camel_to_snake(key);
-    row.get(key).or_else(|| row.get(&snake))
-}
-
-fn row_u64(row: &Value, key: &str) -> Option<u64> {
-    row_value(row, key).and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
-}
-
-fn row_string(row: &Value, key: &str) -> Option<String> {
-    row_value(row, key)
-        .and_then(Value::as_str)
-        .map(str::to_string)
-}
-
 fn timestamp_micros(value: Option<&Value>) -> Option<i64> {
     let value = value?;
     value
@@ -2398,19 +2376,6 @@ fn timestamp_micros(value: Option<&Value>) -> Option<i64> {
         .and_then(|object| object.get("__timestamp_micros_since_unix_epoch__"))
         .and_then(Value::as_i64)
         .or_else(|| value.as_i64())
-}
-
-fn camel_to_snake(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 4);
-    for ch in value.chars() {
-        if ch.is_ascii_uppercase() {
-            out.push('_');
-            out.push(ch.to_ascii_lowercase());
-        } else {
-            out.push(ch);
-        }
-    }
-    out
 }
 
 fn sql_escape(value: &str) -> String {

@@ -15,23 +15,13 @@ import type {
 } from "@lumiere/stdb/types"
 import type { Timestamp } from "spacetimedb"
 
-import { nullableBigIntU64, optionalBigIntU64, optionalTrimmedString } from "@lumiere/erp-shared/form-coercion"
-
-import { stbTimestampFromDate } from "@/lib/stb-timestamp"
-
-function requiredTimestampFromForm(v: unknown): Timestamp | null {
-  if (v == null || String(v).trim() === "") return null
-  const d = new Date(String(v))
-  if (Number.isNaN(d.getTime())) return null
-  return stbTimestampFromDate(d)
-}
-
-function optionalTimestampFromForm(v: unknown): Timestamp | undefined {
-  if (v == null || String(v).trim() === "") return undefined
-  const d = new Date(String(v))
-  if (Number.isNaN(d.getTime())) return undefined
-  return stbTimestampFromDate(d)
-}
+import {
+  nullableBigIntU64,
+  optionalBigIntU64,
+  optionalTimestampFromForm,
+  optionalTrimmedString,
+  requiredTimestampFromForm,
+} from "@lumiere/erp-shared/form-coercion"
 
 function checkboxFromForm(raw: unknown, fallback: boolean): boolean {
   if (raw === true || raw === 1 || raw === "1" || raw === "true") return true
