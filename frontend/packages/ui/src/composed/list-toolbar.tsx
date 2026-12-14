@@ -16,7 +16,7 @@ export function ListToolbar({
   return (
     <Collapsible
       className={cn(
-        "ui-list-toolbar flex min-w-0 flex-col gap-2 rounded-(--panel-radius) border border-border/60 p-2.5 [overflow-wrap:anywhere]",
+        "@container/list-toolbar ui-list-toolbar flex min-w-0 flex-col gap-2 rounded-(--panel-radius) border border-border/60 p-2.5 [overflow-wrap:anywhere]",
         className,
       )}
       {...props}
@@ -128,7 +128,7 @@ export function ListToolbarFields({
   const more = useListDisclosure()
   const actionsId = useId()
   const filterCount = Children.count(children)
-  if (!leading && !filterCount && !settings) return actions ?? null
+  if (!leading && !search && !filterCount && !settings) return actions ?? null
 
   const inlineTracks = [
     search && "minmax(0,2fr)",
@@ -147,53 +147,55 @@ export function ListToolbarFields({
   return (
     <div className="@container/list-fields min-w-0">
       <div className="ui-list-strip flex min-w-0 flex-col gap-2">
-        {leading ? <ListToolbarScrollStrip>{leading}</ListToolbarScrollStrip> : null}
-        <div
-          data-slot="list-toolbar-fields"
-          className={cn("grid min-w-0 grid-cols-2 items-end gap-2 [&>:only-child]:col-span-full", layout)}
-          style={filterCount <= 4 ? ({ "--list-field-tracks": inlineTracks } as CSSProperties) : undefined}
-        >
-          {search && (
-            <div data-slot="list-toolbar-search" className="col-span-2 min-w-0">
-              {search}
-            </div>
-          )}
-          {filterCount > 0 && !pinFilters && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="ui-list-toggle"
-              data-testid="list-filters-toggle"
-              {...filters.trigger}
-            >
-              {t("common.listToolbar.filters", { defaultValue: "Filters" })}
-              {activeFilterCount > 0 && <span className="font-semibold tabular-nums">{activeFilterCount}</span>}
-            </Button>
-          )}
-          {(settings || actions) && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="ui-list-toggle"
-              data-testid="list-actions-toggle"
-              {...more.trigger}
-              aria-controls={[settings && more.panel.id, actions && actionsId].filter(Boolean).join(" ")}
-            >
-              {t("common.listToolbar.more", { defaultValue: "More" })}
-            </Button>
-          )}
-          {filterCount > 0 && (
-            <div className="ui-list-filters contents" {...(pinFilters ? {} : filters.panel)}>
-              {children}
-            </div>
-          )}
-          {settings && (
-            <div className="ui-list-settings min-w-0 max-w-full justify-self-end" {...more.panel}>
-              {settings}
-            </div>
-          )}
+        <div className="contents @min-[40rem]/list-fields:flex @min-[40rem]/list-fields:min-w-0 @min-[40rem]/list-fields:flex-1 @min-[40rem]/list-fields:items-end @min-[40rem]/list-fields:gap-2">
+          {leading ? <ListToolbarScrollStrip>{leading}</ListToolbarScrollStrip> : null}
+          <div
+            data-slot="list-toolbar-fields"
+            className={cn("grid min-w-0 flex-1 grid-cols-2 items-end gap-2 [&>:only-child]:col-span-full", layout)}
+            style={filterCount <= 4 ? ({ "--list-field-tracks": inlineTracks } as CSSProperties) : undefined}
+          >
+            {search && (
+              <div data-slot="list-toolbar-search" className="col-span-2 min-w-0">
+                {search}
+              </div>
+            )}
+            {filterCount > 0 && !pinFilters && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="ui-list-toggle"
+                data-testid="list-filters-toggle"
+                {...filters.trigger}
+              >
+                {t("common.listToolbar.filters", { defaultValue: "Filters" })}
+                {activeFilterCount > 0 && <span className="font-semibold tabular-nums">{activeFilterCount}</span>}
+              </Button>
+            )}
+            {(settings || actions) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="ui-list-toggle"
+                data-testid="list-actions-toggle"
+                {...more.trigger}
+                aria-controls={[settings && more.panel.id, actions && actionsId].filter(Boolean).join(" ")}
+              >
+                {t("common.listToolbar.more", { defaultValue: "More" })}
+              </Button>
+            )}
+            {filterCount > 0 && (
+              <div className="ui-list-filters contents" {...(pinFilters ? {} : filters.panel)}>
+                {children}
+              </div>
+            )}
+            {settings && (
+              <div className="ui-list-settings min-w-0 max-w-full justify-self-end" {...more.panel}>
+                {settings}
+              </div>
+            )}
+          </div>
         </div>
         {actions && (
           <div className="ui-list-actions contents" {...more.panel} id={actionsId}>
