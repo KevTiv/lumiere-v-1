@@ -34,6 +34,14 @@ async function replay(page: Page, request: Request, data: string | Row = request
   })
 }
 
+async function openDocumentsTable(page: Page) {
+  await gotoModule(page, "/documents", "documents")
+  await selectModuleTab(page, "documents", "documents")
+  const table = page.getByTestId("module-view-table-documents")
+  await table.click()
+  await expect(table).toHaveAttribute("aria-pressed", "true")
+}
+
 async function documentRows(page: Page, resource = "documents"): Promise<Row[]> {
   const response = await page.request.get(`/api/query/${resource}`)
   if (!response.ok()) throw new Error(`${resource} query failed: ${response.status()}`)
@@ -116,9 +124,7 @@ test.describe("COV-18 document lifecycle", { tag: ["@p0", "@cov18"] }, () => {
     const open = { id: documentId, organizationId, isLocked: false, hasHolder: false, lockedAt: "null" }
     expect(await documentSnapshot(page, documentId)).toEqual(open)
 
-    await gotoModule(page, "/documents", "documents")
-    await selectModuleTab(page, "documents", "documents")
-    await page.getByTestId("module-view-table-documents").click()
+    await openDocumentsTable(page)
     await selectEntityRowById(page, documentId)
     const lock = page.getByTestId("entity-action-lock-document")
     await expect(lock).toBeEnabled()
@@ -200,9 +206,7 @@ test.describe("COV-18 document lifecycle", { tag: ["@p0", "@cov18"] }, () => {
       },
     ])
 
-    await gotoModule(page, "/documents", "documents")
-    await selectModuleTab(page, "documents", "documents")
-    await page.getByTestId("module-view-table-documents").click()
+    await openDocumentsTable(page)
     await selectEntityRowById(page, documentId)
     await page.getByTestId("entity-action-upload-document-version").click()
     const bytes = Buffer.from(`COV-18 version 2 ${name}`)
@@ -290,8 +294,7 @@ test.describe("COV-18 document lifecycle", { tag: ["@p0", "@cov18"] }, () => {
     const bytes = Buffer.from(`Attachment for order ${orderId}: ${name}`)
     const checksum = createHash("sha256").update(bytes).digest("hex")
 
-    await gotoModule(page, "/documents", "documents")
-    await selectModuleTab(page, "documents", "documents")
+    await openDocumentsTable(page)
     await page.getByTestId("module-create-documents-documents").click()
     const upload = page.getByTestId("form-modal-new-document")
     await fillField(upload, "name", name)
