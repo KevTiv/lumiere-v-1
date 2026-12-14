@@ -89,3 +89,14 @@ test('only live documents on tasks count as attachments', () => {
   ]);
   assert.deepEqual([...counts], [['3', 2]]);
 });
+
+test('only registered states count as known, including HTTP wire variants', () => {
+  const task = { id: 8, name: 'Testing', priority: '1', isClosed: false };
+  const wire = toTaskBoardItem({ ...task, state: { changesRequested: [] } }, lookups);
+  assert.equal(wire.columnId, 'ChangesRequested');
+  assert.equal(wire.summaryCompleteness.state, true);
+  for (const state of ['In progress', { Done: [1] }, { tag: 'Done', other: [] }, undefined]) {
+    const item = toTaskBoardItem({ ...task, state }, lookups);
+    assert.equal(item.summaryCompleteness.state, false);
+  }
+});

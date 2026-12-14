@@ -1,3 +1,4 @@
+import { ThemeProvider } from "../components/theme-provider"
 import { chooseSelectValue } from "../components/select-test-utils"
 import {
   cleanup,
@@ -88,7 +89,7 @@ describe("scoped accounting worklists", () => {
     await screen.findByTestId("entity-row-60")
     fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "Return" } })
     fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "accounting.invoices.title" }))
-    fireEvent.click(screen.getByRole("button", { name: "Next", exact: true }))
+    fireEvent.click(screen.getByRole("button", { name: "Next" }))
     const link = within(screen.getByTestId("entity-row-26")).getByRole("link")
     link.addEventListener("click", (event) => event.preventDefault())
     screen.getByTestId("return-scroll").scrollTop = 240
@@ -156,6 +157,47 @@ describe("scoped accounting worklists", () => {
       table.compareDocumentPosition(totals) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
   })
+
+  it.each(["invoices", "bills"] as const)(
+    "restores inherited density without changing %s filters or export selection",
+    async (kind) => {
+      const storageKey = `accounting-${kind}-list:density`
+      window.localStorage.setItem("lumiere-density", "compact")
+      window.localStorage.setItem(storageKey, "comfortable")
+      const props = { worklistScope: scope, currencyOptions: currencies }
+      render(
+        <ThemeProvider defaultTheme="light">
+          {kind === "invoices" ? (
+            <InvoiceListView invoices={rows} {...props} />
+          ) : (
+            <BillsListView bills={rows} {...props} />
+          )}
+        </ThemeProvider>
+      )
+      const list = screen.getByTestId("finance-money-list")
+      await screen.findByTestId("entity-row-9007199254740992")
+      expect(list.dataset.density).toBe("comfortable")
+      const search = screen.getByRole("textbox", { name: "Search" })
+      fireEvent.change(search, { target: { value: "Acme" } })
+      const checkbox = screen.getByRole<HTMLInputElement>("checkbox", { name: "Select INV-old" })
+      fireEvent.click(checkbox)
+      fireEvent.click(screen.getByRole("button", { name: "View settings" }))
+      fireEvent.click(screen.getByRole("button", { name: "Use workspace" }))
+      expect(list.dataset.density).toBe("compact")
+      expect(window.localStorage.getItem(storageKey)).toBeNull()
+      expect(window.localStorage.getItem("lumiere-density")).toBe("compact")
+      expect(search.getAttribute("value")).toBe("Acme")
+      expect(checkbox.checked).toBe(true)
+      expect(screen.getByRole("button", { name: "Export selected" })).toBeTruthy()
+      fireEvent.click(screen.getByRole("button", { name: "Clear selection (1)" }))
+      expect(checkbox.checked).toBe(false)
+      expect(screen.queryByRole("button", { name: "Export selected" })).toBeNull()
+      expect(screen.getByRole("button", { name: "Export CSV" })).toBeTruthy()
+      fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
+      expect(search.getAttribute("value")).toBe("")
+      expect(screen.getAllByTestId(/^entity-row-/)).toHaveLength(2)
+    }
+  )
 
   it("filters through shared status and currency options and clears them without changing scope", async () => {
     render(

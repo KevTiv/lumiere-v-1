@@ -3041,6 +3041,16 @@
       },
       "evidence": "spacetimedb/src/ai/knowledge_promotion.rs: idempotency key is bound to the exact promotion payload and conflicting replay is rejected"
     },
+    "publish_dashboard": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "non_idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "analytics/dashboards.rs: versioned publication checks expected revision and current audience before appending a revision"
+    },
     "publish_form_configuration": {
       "semantic_kind": "command",
       "client_facing": true,
@@ -5051,6 +5061,16 @@
       },
       "evidence": "spacetimedb/tests/workflow/mod.rs: test reducer executes assertions; retry classification is not applicable"
     },
+    "save_workflow_builder_draft": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "workflow/definitions/builder.rs: company, draft revision and last request fingerprint protect atomic graph saves"
+    },
     "save_import_mapping_template": {
       "semantic_kind": "command",
       "client_facing": true,
@@ -6151,6 +6171,16 @@
       "idempotency": "state_guarded",
       "semantic_kind": "command"
     },
+    "evaluate_ai_work_program_recipe": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/work_program_learning.rs: read-only eligibility check for the current draft author, returning the reviewed knowledge version ID within the requested tenant and company scope."
+    },
     "ai_metered_price_read": {
       "semantic_kind": "internal",
       "client_facing": false,
@@ -6300,6 +6330,16 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/core/platform_operator.rs: deployment-compiled caller/scope policy, exact existing bootstrap binding, atomic audited enrollment and no regrant after revocation"
+    },
+    "cancel_approved_leave": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/hr/leaves.rs: cancellation requires an approved leave in an open payroll period and preserves the original decision."
     }
   }
 }

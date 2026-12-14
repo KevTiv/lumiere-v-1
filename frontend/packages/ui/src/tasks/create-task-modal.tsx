@@ -2,14 +2,8 @@
 
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog"
+import { Dialog, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -140,12 +134,12 @@ export function CreateTaskModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="form" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="form">
+        <ErpModalHeader>
           <DialogTitle>{t("tasks.create.title")}</DialogTitle>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <DialogBody className="@container space-y-4 py-4">
+        <ErpModalBody className="@container">
           {/* Title */}
           <div className="space-y-2">
             <Label htmlFor="title">{t("tasks.fields.requiredTitle")}</Label>
@@ -297,17 +291,17 @@ export function CreateTaskModal({
               onChange={(e) => setLabels(e.target.value)}
             />
           </div>
-        </DialogBody>
+        </ErpModalBody>
 
-        <DialogFooter>
+        <ErpModalFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
           <Button onClick={handleSubmit} disabled={!title.trim()}>
             {t("tasks.actions.create")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

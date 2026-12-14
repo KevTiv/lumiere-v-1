@@ -1,3 +1,4 @@
+import { crmConversationChannel, operationalMessageChannel } from "@lumiere/erp-shared/state-registry"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { messageFailureReason, messageProviderEvidence, type BatchEvidenceRow, type ProviderEvidenceRow } from "../messages/message-batch-review"
 
@@ -27,12 +28,8 @@ export function crmInboxRowInScope(row: Row, { organizationId, companyId }: Scop
     && parseStrictU64(row.companyId ?? row.company_id) === companyId
 }
 
-function isWhatsApp(value: unknown) {
-  return value === "WhatsApp" || (value != null && typeof value === "object" && "tag" in value && value.tag === "WhatsApp")
-}
-
 export function crmWhatsAppConversation(row: Row, scope: Scope) {
-  return scope.contactId > 0n && crmInboxRowInScope(row, scope) && isWhatsApp(row.channel)
+  return scope.contactId > 0n && crmInboxRowInScope(row, scope) && crmConversationChannel.id(row.channel) === "WhatsApp"
     && parseStrictU64(row.contactId ?? row.contact_id) === scope.contactId
 }
 
@@ -75,7 +72,7 @@ export function crmInboxDelivery(
   const saved = operational[0]!
   if (parseStrictU64(saved.contactId ?? saved.contact_id) !== scope.contactId
     || parseStrictU64(saved.phoneIdentityId ?? saved.phone_identity_id) !== phoneId
-    || !isWhatsApp(saved.channel)) return inconclusive
+    || operationalMessageChannel.id(saved.channel) !== "WhatsApp") return inconclusive
 
   const matching = providerRows.filter((row) => crmInboxRowInScope(row, scope) && row.direction === "outbound"
     && parseStrictU64(row.operationalMessageId ?? row.operational_message_id) === operationalId,

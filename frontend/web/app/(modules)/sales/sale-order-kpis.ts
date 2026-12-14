@@ -1,5 +1,6 @@
 import { firstNonNullKey, type RowValueMap } from '@lumiere/erp-shared/row-values';
-import { isSaleOrderConfirmed, isSaleOrderInvoiceable, normalizedTag } from '@lumiere/erp-workflows';
+import { parseStrictU64 } from '@lumiere/erp-shared/u64';
+import { isSaleOrderConfirmed, isSaleOrderInvoiceable, isSaleOrderConfirmable } from '@lumiere/erp-workflows';
 import {
   currencyCodeOfRow,
   formatKpiMoney,
@@ -13,11 +14,48 @@ import {
 
 type Row = Record<string, unknown>;
 
-/** Quotations still being drawn up or waiting on the customer. */
-export function isQuotation(row: Row): boolean {
-  const state = normalizedTag(row.state);
-  return state === 'draft' || state === 'sent';
+interface DeliveryRisk {
+  orgId: bigint;
+  companyId: bigint;
+  overdue: readonly { id: string }[];
 }
+
+export function saleOrderKpiSelection(query: string, orgId: bigint, companyId: bigint): string | null {
+  const values = new URLSearchParams(query).getAll('kpi');
+  const prefix = `${orgId}.${companyId}.`;
+  if (orgId <= 0n || companyId <= 0n || values.length !== 1 || !values[0]?.startsWith(prefix)) return null;
+  return values[0].slice(prefix.length) || null;
+}
+
+export function saleOrderKpiHref(query: string, orgId: bigint, companyId: bigint, key: string | null): string {
+  const params = new URLSearchParams(query);
+  params.set('tab', 'orders');
+  if (key && orgId > 0n && companyId > 0n) params.set('kpi', `${orgId}.${companyId}.${key}`);
+  else params.delete('kpi');
+  return `/sales?${params}`;
+}
+
+function deliveryRiskKpi(rows: readonly Row[], ctx: KpiContext, risk?: DeliveryRisk): KpiTileDef[] {
+  if (!risk?.overdue.length) return [];
+  const ids = new Set(risk.overdue.map((order) => order.id));
+  const matches = (row: Row) =>
+    parseStrictU64(row.organizationId) === risk.orgId &&
+    parseStrictU64(row.companyId) === risk.companyId &&
+    ids.has(String(row.id));
+  const count = rows.filter(matches).length;
+  if (!count) return [];
+  return [{
+    key: 'deliveryRisk',
+    label: ctx.t('sales.kpi.deliveryRisk', { defaultValue: 'Delivery at risk' }),
+    value: count,
+    hint: ctx.t('sales.kpi.deliveryRiskHint', { defaultValue: 'Loaded orders past their delivery deadline with goods outstanding' }),
+    tone: 'destructive',
+    matches,
+  }];
+}
+
+/** Quotations still being drawn up or waiting on the customer. */
+export const isQuotation = isSaleOrderConfirmable;
 
 /** A confirmed order placed in the month of `now`. */
 export function isConfirmedOrderThisMonth(row: Row, now: Date): boolean {
@@ -28,7 +66,7 @@ export function isConfirmedOrderThisMonth(row: Row, now: Date): boolean {
  * KPI tiles for the sales order list, counted from the rows it already shows: quotations, orders
  * waiting to be invoiced, and confirmed order value this month (per currency, never summed across them).
  */
-export function saleOrderKpis(rows: readonly Row[], ctx: KpiContext): KpiTileDef[] {
+export function saleOrderKpis(rows: readonly Row[], ctx: KpiContext, risk?: DeliveryRisk): KpiTileDef[] {
   const { t, now } = ctx;
   const confirmedRows = rows.filter((row) => isConfirmedOrderThisMonth(row, now));
   const amountOf = (row: Row): number => {
@@ -61,6 +99,7 @@ export function saleOrderKpis(rows: readonly Row[], ctx: KpiContext): KpiTileDef
       tone: 'warning',
       matches: (row) => isSaleOrderInvoiceable(row as RowValueMap),
     },
+    ...deliveryRiskKpi(rows, ctx, risk),
     {
       // Retain the existing selection key for saved list state.
       key: 'revenue',

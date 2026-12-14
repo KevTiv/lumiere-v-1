@@ -13,6 +13,7 @@ use anyhow::{bail, Result};
 use serde_json::{json, Value};
 
 use super::agent_loop::{LoopEvent, LoopRecorder};
+use super::answer_gate::{answer_reason_is_repairable, answer_reason_needs_retrieval};
 use super::governed_services::{
     qualified_content, AnswerAdmissionOutcome, CapabilityStepOutcome, FinalAnswerAdmission,
     GovernedCapabilityService,
@@ -405,7 +406,7 @@ pub(super) async fn run_proposal_loop(
                         ))
                     }
                     AnswerAdmissionOutcome::RequiresReview { reason } => {
-                        if reason_needs_retrieval(&reason)
+                        if answer_reason_needs_retrieval(&reason)
                             && consume_recovery_attempt(
                                 &mut state,
                                 "retrieval_attempts",
@@ -429,7 +430,7 @@ pub(super) async fn run_proposal_loop(
                         ProposalLoopStop::CandidateRequiresReview { reason }
                     }
                     AnswerAdmissionOutcome::Blocked { reason } => {
-                        if reason_is_repairable(&reason)
+                        if answer_reason_is_repairable(&reason)
                             && consume_recovery_attempt(
                                 &mut state,
                                 "repair_attempts",
@@ -584,27 +585,6 @@ fn consume_recovery_attempt(
         }
     }
     true
-}
-
-fn reason_needs_retrieval(reason: &str) -> bool {
-    let reason = reason.to_ascii_lowercase();
-    ["evidence", "citation", "source", "support", "ground"]
-        .iter()
-        .any(|needle| reason.contains(needle))
-}
-
-fn reason_is_repairable(reason: &str) -> bool {
-    let reason = reason.to_ascii_lowercase();
-    ![
-        "forbidden",
-        "denied",
-        "revoked",
-        "withdrawn",
-        "out of scope",
-        "unauthorized",
-    ]
-    .iter()
-    .any(|needle| reason.contains(needle))
 }
 
 fn reserve_poll_attempt(

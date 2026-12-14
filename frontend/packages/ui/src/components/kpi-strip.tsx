@@ -98,7 +98,7 @@ export function KpiStrip({ tiles, loading = false, className }: KpiStripProps) {
         ref={scrollerRef}
         onScroll={syncFades}
         tabIndex={0}
-        className="ui-surface ui-no-scrollbar flex overflow-x-auto snap-x snap-proximity scroll-smooth rounded-lg border border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="ui-surface ui-no-scrollbar flex overflow-x-auto snap-x snap-proximity scroll-smooth rounded-(--panel-radius) border border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         data-testid="kpi-strip"
         data-loading={loading ? "true" : undefined}
       >
@@ -140,7 +140,7 @@ export function KpiStrip({ tiles, loading = false, className }: KpiStripProps) {
             </>
           )
           const base =
-            "group/kpi flex min-w-[180px] flex-1 shrink-0 snap-start flex-col items-start border-l border-divider px-4 py-2.5 text-left first:border-l-0"
+            "group/kpi flex min-w-[180px] flex-1 shrink-0 snap-start flex-col items-start border-s border-divider px-(--panel-padding) py-2.5 text-left pointer-coarse:min-h-11 first:border-s-0"
           if (!tile.onSelect) {
             return (
               <div key={tile.key} className={base} data-testid={`kpi-tile-${tile.key}`}>

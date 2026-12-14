@@ -4,9 +4,10 @@
 use chrono::{DateTime, Datelike, Utc};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::core::business_changes::write_business_audit;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::hr::employees::hr_employee;
-use crate::projects::capacity::on_leave_approved;
+use crate::projects::capacity::refresh_employee_schedule;
 use crate::types::HrLeaveState;
 use crate::workflow::action_registry::{
     GuardedActionInput, GuardedActionKey, GUARDED_ACTION_SCHEMA_VERSION,
@@ -14,6 +15,8 @@ use crate::workflow::action_registry::{
 use crate::workflow::approval_gate::{
     request_guarded_action, GuardedActionGateOutcome, RequestGuardedActionParams,
 };
+
+mod cancellation;
 
 // ── Tables ────────────────────────────────────────────────────────────────────
 
@@ -266,6 +269,9 @@ fn requires_dual_approval(leave: &HrLeave) -> bool {
 }
 
 fn guard_leave_company(leave: &HrLeave, company_id: u64) -> Result<(), String> {
+    if leave.deleted_at.is_some() {
+        return Err("Leave request not found".to_string());
+    }
     if leave.company_id != company_id {
         return Err("Record does not belong to this company".to_string());
     }
@@ -370,8 +376,11 @@ pub fn create_leave_request(
     params: CreateLeaveRequestParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_leave", "create")?;
-    if params.number_of_days <= 0.0 {
+    if !params.number_of_days.is_finite() || params.number_of_days <= 0.0 {
         return Err("Number of days must be positive".to_string());
+    }
+    if params.date_to < params.date_from {
+        return Err("Leave end must be on or after the start".into());
     }
 
     let employee = ctx
@@ -418,9 +427,10 @@ pub fn create_leave_request(
         created_at: ctx.timestamp,
         deleted_at: None,
     });
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_leave_request",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_leave",
@@ -437,7 +447,7 @@ pub fn create_leave_request(
             changed_fields: vec!["state".to_string(), "number_of_days".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -481,9 +491,10 @@ pub fn submit_leave(
         ..leave
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "submit_leave",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_leave",
@@ -494,7 +505,7 @@ pub fn submit_leave(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -528,6 +539,7 @@ pub fn approve_leave_impl(
     guard_leave_company(&leave, company_id)?;
 
     match leave.state {
+        HrLeaveState::Cancelled => return Err("Cancelled leave cannot be changed".to_string()),
         HrLeaveState::Confirm | HrLeaveState::ValidatedOne => {}
         HrLeaveState::Validated => return Err("Leave is already approved".to_string()),
         HrLeaveState::Refused => return Err("Refused leave cannot be approved".to_string()),
@@ -604,12 +616,13 @@ pub fn approve_leave_impl(
     ctx.db.hr_leave().id().update(updated);
 
     if new_state == HrLeaveState::Validated {
-        on_leave_approved(ctx, organization_id, company_id, employee_id);
+        refresh_employee_schedule(ctx, organization_id, company_id, employee_id);
     }
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "approve_leave",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_leave",
@@ -634,8 +647,35 @@ pub fn approve_leave_impl(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
     Ok(())
+}
+
+/// Cancel an approved, single-manager request. The original approvals are retained.
+#[reducer]
+pub fn cancel_approved_leave(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    leave_id: u64,
+    reason: String,
+) -> Result<(), String> {
+    check_permission(ctx, organization_id, "hr_leave", "approve")?;
+    crate::workflow::authorization::require_workflow_company_access(
+        ctx,
+        organization_id,
+        company_id,
+        ctx.sender(),
+    )?;
+    let leave = ctx
+        .db
+        .hr_leave()
+        .id()
+        .find(&leave_id)
+        .filter(|leave| leave.organization_id == organization_id)
+        .ok_or("Leave request not found")?;
+    guard_leave_company(&leave, company_id)?;
+    cancellation::cancel(ctx, leave, &reason)
 }
 
 #[reducer]
@@ -658,9 +698,10 @@ pub fn refuse_leave(
     guard_leave_company(&leave, company_id)?;
 
     match leave.state {
+        HrLeaveState::Cancelled => return Err("Cancelled leave cannot be changed".to_string()),
         HrLeaveState::Confirm | HrLeaveState::ValidatedOne => {}
         HrLeaveState::Validated => {
-            return Err("Validated leave cannot be refused; use a reverse workflow".to_string());
+            return Err("Approved leave cannot be refused. Use Cancel approved leave.".to_string());
         }
         HrLeaveState::Refused => return Err("Leave is already refused".to_string()),
         HrLeaveState::Draft => {
@@ -681,9 +722,11 @@ pub fn refuse_leave(
         state: HrLeaveState::Refused,
         ..leave
     });
-    write_audit_log_v2(
+    refresh_employee_schedule(ctx, organization_id, company_id, leave.employee_id);
+    write_business_audit(
         ctx,
         organization_id,
+        "refuse_leave",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_leave",
@@ -694,7 +737,7 @@ pub fn refuse_leave(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -718,6 +761,7 @@ pub fn reset_leave_to_draft(
     guard_leave_company(&leave, company_id)?;
 
     match leave.state {
+        HrLeaveState::Cancelled => return Err("Cancelled leave cannot be changed".to_string()),
         HrLeaveState::Refused | HrLeaveState::Confirm | HrLeaveState::ValidatedOne => {}
         HrLeaveState::Validated => {
             return Err("Validated leave cannot be reset to draft".to_string());
@@ -746,9 +790,11 @@ pub fn reset_leave_to_draft(
         second_approver_id: None,
         ..leave
     });
-    write_audit_log_v2(
+    refresh_employee_schedule(ctx, organization_id, company_id, leave.employee_id);
+    write_business_audit(
         ctx,
         organization_id,
+        "reset_leave_to_draft",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_leave",
@@ -763,6 +809,6 @@ pub fn reset_leave_to_draft(
             ],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }

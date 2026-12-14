@@ -35,6 +35,7 @@ pub mod realtime;
 pub mod reports;
 pub mod routes;
 mod rwanda_vsdc;
+mod sats;
 pub mod service_identity;
 pub mod session;
 mod spreadsheet;
@@ -42,6 +43,7 @@ pub mod state;
 mod tenant_services;
 pub(crate) mod trusted_context;
 pub mod web_session;
+mod wire_format;
 pub mod workflow_reads;
 pub mod workflow_worker;
 

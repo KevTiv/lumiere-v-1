@@ -18,6 +18,7 @@ export const REPORTS_UI_REDUCERS = [
   "import_analytics_metric_csv",
   "import_report_template_csv",
   "record_report_run",
+  "publish_dashboard",
   "share_dashboard",
   "update_financial_report",
   "update_metric_values",

@@ -15,6 +15,8 @@ test('unreadable lines never masquerade as an empty quotation', () => {
 });
 
 test('approval, cancellation and lock take precedence over editing', () => {
+  assert.equal(saleOrderNextStep({ state: { cancel: [] } }, [], false), 'cancelled');
+  assert.equal(saleOrderNextStep({ state: 'Future', isLocked: true }, [], true), 'unavailable');
   assert.equal(saleOrderNextStep({ state: 'ToApprove' }, [], false), 'approval');
   assert.equal(saleOrderNextStep({ state: 'Cancelled', isLocked: true }, [], true), 'cancelled');
   assert.equal(saleOrderNextStep({ state: 'Draft', isLocked: true }, [], true), 'locked');

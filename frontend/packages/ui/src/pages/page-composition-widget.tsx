@@ -46,7 +46,7 @@ export function PageCompositionWidgetBody({
   const { t } = useTranslation()
   if (preview && item?.widget?.type === "custom") {
     return (
-      <div className="flex min-h-36 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
+      <div className="flex min-h-36 flex-col items-center justify-center gap-3 rounded-(--panel-radius) border border-dashed p-(--panel-padding) text-center text-sm text-muted-foreground">
         <LayoutDashboard aria-hidden="true" className="size-8" />
         <p>
           {t("pageComposition.gallery.pageBlock", {
@@ -59,7 +59,7 @@ export function PageCompositionWidgetBody({
   if (!item?.widget || item.unavailableReason) {
     return (
       <div
-        className="flex h-full min-h-28 flex-col justify-center gap-2 rounded-xl border border-dashed p-4"
+        className="flex h-full min-h-28 flex-col justify-center gap-2 rounded-(--panel-radius) border border-dashed p-(--panel-padding)"
         data-testid={testId}
       >
         <h3 className="text-sm font-medium">
@@ -195,7 +195,7 @@ export function PageCompositionSortableWidget({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "relative flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-primary/40 bg-muted/20 p-2",
+        "relative flex min-w-0 flex-col gap-2 rounded-(--panel-radius) border border-dashed border-primary/40 bg-muted/20 p-2",
         pageWidgetWidthClasses[placement.width],
         isDragging && "z-20 border-primary bg-background shadow-xl",
       )}
@@ -237,7 +237,7 @@ export function PageCompositionSortableWidget({
           label={label("resize", "Width of {{title}}")}
           disabled={disabled}
         />
-        <div className="ml-auto flex items-center gap-0.5">
+        <div className="ml-auto flex max-w-full flex-wrap items-center gap-0.5">
           <Button
             type="button"
             variant="ghost"

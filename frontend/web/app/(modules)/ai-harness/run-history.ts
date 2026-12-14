@@ -1,4 +1,4 @@
-import type { JsonObject } from '@lumiere/api-client/json-object'
+import { record } from "./harness-values"
 
 import { mapRunEconomics, type RunEconomicsView } from './run-observation'
 
@@ -15,12 +15,6 @@ export interface RunHistoryView {
     economics: RunEconomicsView | null
   }>
   nextCursor: string | null
-}
-
-function record(value: unknown): JsonObject | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as JsonObject
-    : null
 }
 
 function positiveInteger(value: unknown): number | null {

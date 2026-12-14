@@ -1,3 +1,4 @@
+import { SAVED_NATIVE_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { z } from "zod"
 
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/)
@@ -72,9 +73,7 @@ export const importPreparationSectionSchema = z
     firstRecord: recordNumber,
     lastRecord: recordNumber,
     targetEntity: z.enum([
-      "product",
-      "contact",
-      "stock_location",
+      ...SAVED_NATIVE_ENTITIES,
       "source_observation",
       "farm_event",
     ]),
@@ -303,6 +302,18 @@ const coverageSource = z.object({
   itemKey: z.string(),
   worksheet: text(255).optional(),
 })
+const productLabels = z.array(bytes(300).refine(label => label.length > 0)).min(1).max(10)
+const productEvidence = z.object({
+  kind: z.enum(["source_sku", "source_barcode", "reviewed_alias"]),
+  value: text(2000),
+  labels: productLabels,
+}).refine(({ kind, value }) =>
+  kind === "reviewed_alias" || new TextEncoder().encode(value).length <= 160)
+
+const productConflict = z.object({
+  kind: z.enum(["unconfirmed_label", "conflicting_identifiers", "conflicting_variant"]),
+  labels: productLabels,
+})
 const sourceRow = z.number().int().min(1).max(5_000_000)
 const controlDecimal = z.string().regex(/^-?\d{1,32}(?:\.\d{1,18})?$/)
 const reportControl = z.object({
@@ -322,6 +333,11 @@ const reportControl = z.object({
 export const importCoverageSchema = z.object({
   version: z.literal(1),
   complete: z.boolean(),
+  shopSalesTotals: z.array(z.object({
+    currency: z.string().regex(/^[A-Z]{3}$/),
+    rows: z.number().int().positive().max(25_000),
+    amount: controlDecimal,
+  })).max(25_000).optional(),
   files: z
     .array(
       z.object({
@@ -380,7 +396,14 @@ export const importCoverageSchema = z.object({
         ]),
         identitySha256: sha256.nullable(),
         sources: z.array(coverageSource).min(1).max(25_000),
-      }),
+        retainedSource: coverageSource.optional(),
+        productEvidence: productEvidence.optional(),
+        productConflict: productConflict.optional(),
+      }).refine(({ status, sources, retainedSource }) => !retainedSource ||
+        (status === "same_record" && sources.length > 1 &&
+          sources.some(source => JSON.stringify(source) === JSON.stringify(retainedSource))))
+        .refine(group => !group.productEvidence || group.retainedSource !== undefined)
+        .refine(group => !group.productConflict || group.status === "conflicting_version"),
     )
     .max(25_000),
 })

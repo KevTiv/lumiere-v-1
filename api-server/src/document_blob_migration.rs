@@ -13,6 +13,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::document_blob_store::{self as storage, DocumentBlobStoreConfig};
+use crate::wire_format::sha256_hex;
 
 const MAX_OBJECT_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_METADATA_BYTES: u64 = 4 * 1024 * 1024;
@@ -66,13 +67,6 @@ pub struct MigrationVerification {
 
 fn checksum(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
-}
-
-fn valid_checksum(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn limit(key: &str) -> u64 {
@@ -155,7 +149,7 @@ fn validate_manifest(manifest: &MigrationManifest) -> Result<()> {
     let mut objects = BTreeMap::new();
     for object in &manifest.objects {
         storage::validate_key(&object.key).map_err(anyhow::Error::new)?;
-        if !valid_checksum(&object.sha256) || object.bytes > limit(&object.key) {
+        if !sha256_hex(&object.sha256) || object.bytes > limit(&object.key) {
             bail!("invalid object identity for {}", object.key);
         }
         if objects.insert(&object.key, object).is_some() {
@@ -173,7 +167,7 @@ fn validate_manifest(manifest: &MigrationManifest) -> Result<()> {
                 | "import_review_binding"
         ) || reference.record_id.trim().is_empty()
             || !references.insert((&reference.kind, &reference.record_id))
-            || !valid_checksum(&reference.sha256)
+            || !sha256_hex(&reference.sha256)
         {
             bail!("invalid or duplicate source reference");
         }

@@ -3,6 +3,7 @@ export const IMPORT_TASK_VIEWS = [
   "decisions",
   "preview",
   "results",
+  "trace",
 ] as const
 export type ImportTaskView = (typeof IMPORT_TASK_VIEWS)[number]
 

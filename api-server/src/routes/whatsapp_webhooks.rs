@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use crate::sats::sats_option;
 use crate::{
     commands::{dispatch_internal_reducer, InternalRouteAuthority},
     error::ApiError,
@@ -93,13 +94,6 @@ struct RecordCrmProviderDeliveryReducerArg {
     operational_message_id: u64,
     status: String,
     failure_reason: Value,
-}
-
-fn stdb_option<T: Serialize>(value: Option<&T>) -> Value {
-    match value {
-        Some(value) => json!({ "some": value }),
-        None => json!({ "none": [] }),
-    }
 }
 
 impl WhatsAppWebhookEvent {
@@ -255,7 +249,7 @@ async fn receive_whatsapp_webhook(
                 provider_message_id,
                 operational_message_id,
                 status,
-                failure_reason: stdb_option(failure_reason.as_ref()),
+                failure_reason: sats_option(failure_reason.as_ref()),
             };
             (
                 "record_crm_provider_delivery",
@@ -365,7 +359,7 @@ mod tests {
             provider_message_id: "message-2".into(),
             operational_message_id: 17,
             status: "failed".into(),
-            failure_reason: stdb_option(Some(&failure_reason)),
+            failure_reason: sats_option(Some(&failure_reason)),
         })
         .expect("serialize delivery reducer wire");
         assert_eq!(

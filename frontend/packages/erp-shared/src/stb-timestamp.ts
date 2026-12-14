@@ -18,6 +18,9 @@ export function stbTimestampMicros(value: unknown): bigint | null {
   if (typeof value !== "string") return null
   const match = /^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}:\d{2}(?:\.(\d{1,6}))?(?:Z|[+-]\d{2}:\d{2}))?$/.exec(value)
   if (!match) return null
+  // Date silently rolls invalid calendar dates such as February 30 into March.
+  const day = new Date(match[1])
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== match[1] || value.startsWith(match[1] + "T24:")) return null
   const date = new Date(value)
   if (!Number.isFinite(date.getTime())) return null
   const fraction = (match[2] ?? "").padEnd(6, "0")

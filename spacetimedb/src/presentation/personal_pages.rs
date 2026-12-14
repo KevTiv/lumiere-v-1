@@ -10,7 +10,7 @@ use super::{append_snapshot, SnapshotDefinition, WrittenSnapshot};
 use crate::{
     analytics::dashboards::dashboard_widget,
     core::{
-        organization::{organization, require_company_in_organization},
+        organization::{organization, require_company_in_organization, require_farm_pack},
         permissions::effective_roles,
         persistence::{record_organization_commit, OrganizationCommitInput, RowChange},
         reconstruction::require_writes_unfenced,
@@ -75,6 +75,9 @@ pub fn save_personal_page_layout(
     let module = module_id.parse::<PersonalPageModule>()?;
     check_permission(ctx, organization_id, module.permission_resource(), "read")?;
     require_page_company(ctx, organization_id, company_id)?;
+    if module == PersonalPageModule::FarmBatches {
+        require_farm_pack(ctx, organization_id, company_id)?;
+    }
     require_writes_unfenced(ctx, organization_id)?;
     if layout_json.len() > MAX_PERSONAL_PAGE_BYTES || expected_revision == Some(0) {
         return Err("invalid personal page layout bounds or revision".into());

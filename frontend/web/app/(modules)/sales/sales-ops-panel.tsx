@@ -6,6 +6,8 @@ import { toast } from 'sonner'
 import type { ModuleDataState } from '@lumiere/ui/lib/module-data-state'
 import { useErpSession } from '@lumiere/erp-session'
 import { useTranslation } from '@lumiere/i18n'
+import { saleOrderLabels } from '@lumiere/i18n/state-labels'
+import { isSaleOrderSent, isSaleOrderConfirmed, saleOrderState } from '@lumiere/erp-workflows'
 import {
   useApprovalInbox,
   useApproveApprovalRequest,
@@ -48,14 +50,6 @@ const COMMISSION_ROW_QUEUES: SalesOpsQueueId[] = [
 
 function rowId(row: { id?: unknown }): string {
   return String(row.id ?? '')
-}
-
-function saleOrderState(row: Record<string, unknown>): string {
-  const raw = row.state
-  if (raw && typeof raw === 'object' && 'tag' in (raw as object)) {
-    return String((raw as { tag: string }).tag)
-  }
-  return String(raw ?? '')
 }
 
 /** Normalize identity hex for SoD requester vs current user comparison. */
@@ -204,6 +198,10 @@ export function SalesOpsPanel({
   onOpenReturns,
 }: SalesOpsPanelProps) {
   const { t } = useTranslation()
+  const orderStateLabel = (order: Record<string, unknown>) => {
+    const id = saleOrderState(order)
+    return id ? saleOrderLabels.label(id, t) : t('sales.workspace.amountUnavailable')
+  }
   const router = useRouter()
   const { organizationId, identity } = useErpSession()
   const orgId =
@@ -261,7 +259,7 @@ export function SalesOpsPanel({
           orders.filter((o) => saleOrderState(o) === 'ToApprove')
         )
       case 'sent_quotes':
-        return orders.filter((o) => saleOrderState(o) === 'Sent')
+        return orders.filter(isSaleOrderSent)
       case 'credit_holds':
         return (
           creditHolds ??
@@ -282,8 +280,7 @@ export function SalesOpsPanel({
         })
       case 'commissions_to_accrue':
         return orders.filter((o) => {
-          const st = saleOrderState(o)
-          if (st !== 'Sale' && st !== 'Done') return false
+          if (!isSaleOrderConfirmed(o)) return false
           const rate = parseCommissionRatePercent(o)
           if (rate <= 0) return false
           return !orderIdsWithActiveCommission.has(rowId(o))
@@ -456,7 +453,7 @@ export function SalesOpsPanel({
   }, [queueReady, activeQueue])
 
   return (
-    <div className="flex flex-col gap-4 p-4" data-testid="sales-ops-panel">
+    <div className="flex flex-col gap-(--section-gap) p-(--panel-padding)" data-testid="sales-ops-panel">
       {formDialog}
       <div><h2 className="text-lg font-semibold">{t('sales.workspace.needsAttention', { defaultValue: 'Needs attention' })}</h2><p className="mt-1 text-sm text-muted-foreground">{t('sales.workspace.attentionHelp', { defaultValue: 'Choose a queue, select a record, then review the available actions.' })}</p></div>
       <div className="flex flex-wrap gap-2" role="group" aria-label={t('sales.workspace.attentionQueues', { defaultValue: 'Sales attention queues' })}>
@@ -486,13 +483,13 @@ export function SalesOpsPanel({
         </p>
       )}
 
-      {!queueReady && <div role="status" className="space-y-3 rounded-lg border p-4 text-sm text-muted-foreground" data-testid="sales-ops-source-notice">
+      {!queueReady && <div role="status" className="space-y-3 rounded-lg border p-(--panel-padding) text-sm text-muted-foreground" data-testid="sales-ops-source-notice">
         <p>{queueState?.status === 'denied'
           ? t('sales.workspace.queueDenied', { defaultValue: 'Your role does not have access to this queue. Choose another queue.' })
           : t('sales.workspace.queueUnavailable', { defaultValue: 'This queue is unavailable. Wait for loading to finish or try again.' })}</p>
         {queueState && 'onRetry' in queueState && queueState.onRetry && <Button variant="outline" onClick={queueState.onRetry}>{t('common.retry')}</Button>}
       </div>}
-      {queueReady && <div className="grid gap-4 lg:grid-cols-2">
+      {queueReady && <div className="grid gap-(--section-gap) lg:grid-cols-2">
         <div className="min-h-[240px] space-y-2">
           <h3 className="text-sm font-medium">
             {queueLabel(activeQueue)} ({queueRows.length})
@@ -574,7 +571,9 @@ export function SalesOpsPanel({
                             )}
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {String(row.state ?? '')}
+                      {activeQueue === 'to_approve' || activeQueue === 'sent_quotes' || isAccrueQueue
+                        ? orderStateLabel(row)
+                        : String(row.state ?? '')}
                     </span>
                   </button>
                 </li>
@@ -886,7 +885,7 @@ export function SalesOpsPanel({
                       selectedOrderId,
                   )}
                 </span>{' '}
-                · {saleOrderState(selectedOrder)} · total{' '}
+                · {orderStateLabel(selectedOrder)} · total{' '}
                 {String(
                   selectedOrder.amountTotal ?? selectedOrder.amount_total ?? '',
                 )}
@@ -936,7 +935,7 @@ export function SalesOpsPanel({
       </div>
 
       }
-      <details className="rounded-lg border p-4" data-testid="sales-ops-tools"><summary className="cursor-pointer text-sm font-medium">{t('sales.workspace.specialistTools', { defaultValue: 'Specialist sales tools' })}</summary><div className="mt-4 space-y-4">
+      <details className="rounded-lg border p-(--panel-padding)" data-testid="sales-ops-tools"><summary className="cursor-pointer text-sm font-medium">{t('sales.workspace.specialistTools', { defaultValue: 'Specialist sales tools' })}</summary><div className="mt-4 space-y-(--section-gap)">
       <div
         className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"
         data-testid="sales-ops-promise-atp"

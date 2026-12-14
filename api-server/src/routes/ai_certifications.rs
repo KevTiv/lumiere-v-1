@@ -25,7 +25,7 @@ use tower_cookies::Cookies;
 use crate::{
     commands::{dispatch_ai_skill_certification_request, dispatch_session_reducer},
     error::ApiError,
-    query_exec::authorize_membership_company_ids,
+    query_exec::{authorize_membership_company_ids, plain_row_u64 as value_u64, row_id_u64},
     session::parse_stdb_identity_hex,
     state::AppState,
     trusted_context::TrustedOperationContext,
@@ -267,7 +267,7 @@ async fn load_certification_status(
     } else {
         add_current_passing_evidence(client, organization_id, &mut rows).await?;
     }
-    rows.sort_by_key(|row| std::cmp::Reverse(row_id(row)));
+    rows.sort_by_key(|row| std::cmp::Reverse(row_id_u64(row)));
     Ok(rows)
 }
 
@@ -560,12 +560,6 @@ fn fixture_fingerprint(fixture: &Value) -> Option<String> {
     Some(format!("sha256:{:x}", hasher.finalize()))
 }
 
-fn value_u64(row: &Value, camel: &str, snake: &str) -> Option<u64> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
-}
-
 fn value_string(row: &Value, camel: &str, snake: &str) -> Option<String> {
     row.get(camel)
         .or_else(|| row.get(snake))
@@ -578,12 +572,9 @@ fn sha256(bytes: &[u8]) -> String {
 }
 
 fn valid_sha256(value: &str) -> bool {
-    value.strip_prefix("sha256:").is_some_and(|digest| {
-        digest.len() == 64
-            && digest
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    })
+    value
+        .strip_prefix("sha256:")
+        .is_some_and(crate::wire_format::sha256_hex)
 }
 
 fn value_u64_list(row: &Value, camel: &str, snake: &str) -> Option<Vec<u64>> {
@@ -591,7 +582,7 @@ fn value_u64_list(row: &Value, camel: &str, snake: &str) -> Option<Vec<u64>> {
         .or_else(|| row.get(snake))?
         .as_array()?
         .iter()
-        .map(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
+        .map(crate::query_exec::plain_u64)
         .collect()
 }
 
@@ -656,12 +647,6 @@ async fn bind_manifest_to_knowledge_lineage(
     );
     serde_json::to_string(&manifest)
         .map_err(|error| ApiError::Internal(format!("serialize promotion manifest: {error}")))
-}
-
-fn row_id(row: &Value) -> u64 {
-    row.get("id")
-        .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
-        .unwrap_or_default()
 }
 
 #[derive(Deserialize)]
@@ -765,7 +750,7 @@ async fn list_knowledge_promotions(
         ))
         .await
         .map_err(|error| ApiError::Internal(format!("load knowledge promotions: {error}")))?;
-    rows.sort_by_key(|row| std::cmp::Reverse(row_id(row)));
+    rows.sort_by_key(|row| std::cmp::Reverse(row_id_u64(row)));
     Ok(Json(json!({ "data": rows })))
 }
 

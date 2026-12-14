@@ -1,3 +1,4 @@
+import { accountAssetState } from '@lumiere/erp-shared/state-registry';
 import { stbTimestampFromDate } from '@lumiere/erp-shared/stb-timestamp';
 import { variantTag } from '@lumiere/erp-workflows';
 import type { CreateAccountAssetParams, UpdateAccountAssetParams } from '@lumiere/stdb/types';
@@ -68,7 +69,7 @@ export type AssetUpdateResult =
 
 /** Only a Draft asset can be edited (`update_account_asset`). */
 export function canEditAsset(asset: Row): boolean {
-  return variantTag(asset.state) === 'Draft';
+  return accountAssetState.id(asset.state) === 'Draft';
 }
 
 function ownCompany(row: Row): bigint | null {

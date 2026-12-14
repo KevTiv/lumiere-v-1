@@ -43,6 +43,7 @@ export type OpenErpAiChatOptions = {
 }
 
 type HistoryReferenceRequest = { scope: string; id: string; reference: AiChatHistoryReference }
+type DiscountComparisonRequest = { scope: string; id: string; productIds: readonly string[] }
 
 type ErpAiChatController = {
   open: () => void
@@ -50,6 +51,9 @@ type ErpAiChatController = {
   errorQuestion: { id: string; text: string } | null
   requestHistoryReference: (reference: AiChatHistoryReference, companyId: number) => void
   historyReferenceRequest: HistoryReferenceRequest | null
+  requestDiscountComparison: (productIds: readonly string[], companyId: string) => void
+  discountComparison: DiscountComparisonRequest | null
+  clearDiscountComparison: (id: string) => void
 }
 
 const ErpAiChatControllerContext = createContext<ErpAiChatController | null>(null)
@@ -117,9 +121,22 @@ export function ErpAiChatControllerProvider({
     open()
   }, [companyId, open, scope])
   const historyReferenceRequest = historyRequest?.scope === scope ? historyRequest : null
+  const [comparison, setComparison] = useState<DiscountComparisonRequest | null>(null)
+  useEffect(() => setComparison(current => current?.scope === scope ? current : null), [scope])
+  const requestDiscountComparison = useCallback((productIds: readonly string[], requestedCompany: string) => {
+    if (!scope || currentScope.current !== scope || requestedCompany !== String(companyId)) return
+    setComparison({ scope, id: crypto.randomUUID(), productIds: [...productIds] })
+    open()
+  }, [companyId, open, scope])
+  const clearDiscountComparison = useCallback((id: string) => {
+    setComparison(current => current?.id === id ? null : current)
+  }, [])
+  const discountComparison = comparison?.scope === scope ? comparison : null
   const value = useMemo(
-    () => ({ open, explainError, errorQuestion, requestHistoryReference, historyReferenceRequest }),
-    [open, explainError, errorQuestion, requestHistoryReference, historyReferenceRequest],
+    () => ({ open, explainError, errorQuestion, requestHistoryReference, historyReferenceRequest,
+      requestDiscountComparison, discountComparison, clearDiscountComparison }),
+    [open, explainError, errorQuestion, requestHistoryReference, historyReferenceRequest,
+      requestDiscountComparison, discountComparison, clearDiscountComparison],
   )
   return (
     <ErpAiChatControllerContext.Provider value={value}>
@@ -145,6 +162,15 @@ export function useErpAiHistoryReferenceRequest() {
 export function useReferenceInNewErpAiChat() {
   const controller = useContext(ErpAiChatControllerContext)
   return controller?.requestHistoryReference
+}
+
+export function useRequestAssistantDiscountComparison() {
+  return useContext(ErpAiChatControllerContext)?.requestDiscountComparison
+}
+
+export function useAssistantDiscountComparison() {
+  const controller = useContext(ErpAiChatControllerContext)
+  return { request: controller?.discountComparison, clear: controller?.clearDiscountComparison }
 }
 
 export function useErpAiRouteContext(): ErpAiRouteContext {

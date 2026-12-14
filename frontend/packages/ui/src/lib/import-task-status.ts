@@ -1,7 +1,9 @@
+import type { SavedNativeEntity } from "@lumiere/query-hooks/hooks/csv-import-request"
+
 /** Native job counts are evidence of a saved request, not domain-record readback. */
 export interface ChatImportNativeResult {
   requestId: string
-  entity: "product" | "contact" | "stock_location"
+  entity: SavedNativeEntity
   state: "awaiting_receipt" | "receipt_available"
   verification: "native_receipt_only"
   receipt: {

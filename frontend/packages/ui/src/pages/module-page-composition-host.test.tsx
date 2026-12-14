@@ -28,12 +28,13 @@ import type {
 
 const fixture = vi.hoisted(() => ({
   company: 1,
+  push: vi.fn(),
   denied: new Set<string>(),
   rows: [] as Record<string, unknown>[],
   apiFetch: vi.fn(),
   fetchQueryList: vi.fn(),
   sources: {
-    dataSources: { sale_order: [{ amount_total: 120, state: "sale" }] },
+    dataSources: { sale_order: [{ id: "25", companyId: "1", amount_total: 120, state: "sale" }] },
     sourceStates: { sale_order: { status: "ready", rowCount: 1 } },
   },
   requestResult: "",
@@ -68,6 +69,7 @@ vi.mock("@lumiere/ui/lib/rbac-context", () => ({
 }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: fixture.push }),
 }));
 vi.mock("@lumiere/i18n", () => ({
   useTranslation: () => ({
@@ -87,7 +89,9 @@ vi.mock("./dashboard-widget-renderer", () => ({
     widget.type === "custom" ? (
       <widget.component data={widget.data} />
     ) : (
-      <h3 data-testid="fixture-rendered-widget">{widget.title}</h3>
+      widget.type === "bar-chart" && widget.data.onCategoryClick ? (
+        <button onClick={() => widget.data.onCategoryClick?.("sale")}>{widget.title}</button>
+      ) : <h3 data-testid="fixture-rendered-widget">{widget.title}</h3>
     ),
 }));
 vi.mock("@/app/(modules)/reports/query-builder", () => ({
@@ -339,6 +343,23 @@ afterEach(() => {
 });
 
 describe("module page production host", () => {
+  it("uses the Reports drill link from a saved page and withdraws it when access is revoked", async () => {
+    fixture.rows[0] = {
+      ...fixture.rows[0], widgetType: "Chart", groupBy: "state", chartType: "bar", name: "Orders by status",
+    };
+    pages.set("1", {
+      companyId: "1", moduleId: "sales", pageId: "dashboard", revision: "2",
+      layout: { schemaVersion: 1, moduleId: "sales", pageId: "dashboard",
+        widgets: [{ id: "existing", source: "saved", widgetId: "42", width: 6 }] },
+    });
+    const view = mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Orders by status" }));
+    expect(fixture.push).toHaveBeenCalledWith("/sales?tab=orders&filter=state%3Asale&companyId=1");
+    fixture.denied.add("module:sales");
+    view.rerender(<App client={view.client} />);
+    expect(screen.queryByRole("button", { name: "Orders by status" })).toBeNull();
+  });
+
   it("moves native collections alongside widgets and saves insertion below the table at the existing revision", async () => {
     pages.set("1", {
       companyId: "1",

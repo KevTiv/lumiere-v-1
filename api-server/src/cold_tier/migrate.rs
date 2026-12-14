@@ -516,6 +516,48 @@ pub const MIGRATIONS: &[Migration] = &[
         phase: MigrationPhase::Expand,
         sql: include_str!("record_source_links_expand.sql"),
     },
+    Migration {
+        version: 58,
+        name: "import_assessment",
+        change_set: 47,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_assessment_expand.sql"),
+    },
+    Migration {
+        version: 59,
+        name: "sales_workbooks",
+        change_set: 48,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("sales_workbooks_expand.sql"),
+    },
+    Migration {
+        version: 60,
+        name: "sales_workbook_automation",
+        change_set: 49,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("sales_workbook_automation_expand.sql"),
+    },
+    Migration {
+        version: 61,
+        name: "import_native_destinations",
+        change_set: 50,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_native_destinations_expand.sql"),
+    },
+    Migration {
+        version: 62,
+        name: "import_product_vocabulary",
+        change_set: 51,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_product_vocabulary_expand.sql"),
+    },
+    Migration {
+        version: 63,
+        name: "chat_session_activity",
+        change_set: 52,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("chat_session_activity_expand.sql"),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.

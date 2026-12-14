@@ -1,5 +1,6 @@
 'use client';
 
+import { accountMoveState } from '@lumiere/erp-shared/state-registry';
 import { useState } from 'react';
 import type { AccountMove } from '../lib/accounting-types';
 import { stbEnumTag } from '../lib/accounting-move-utils';
@@ -20,7 +21,7 @@ export function collectionInvoices(invoices: readonly AccountMove[], scope: Coll
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   return invoices.flatMap((invoice): CollectionInvoice[] => {
     if (String(invoice.organizationId ?? '') !== String(scope.organizationId) || String(invoice.companyId ?? '') !== String(scope.companyId)
-      || stbEnumTag(invoice.state) !== 'Posted' || stbEnumTag(invoice.moveType) !== 'OutInvoice'
+      || accountMoveState.id(invoice.state) !== 'Posted' || stbEnumTag(invoice.moveType) !== 'OutInvoice'
       || typeof invoice.amountResidual !== 'number' || !Number.isFinite(invoice.amountResidual) || invoice.amountResidual <= 0) return [];
     const raw = invoice.invoiceDateDue?.microsSinceUnixEpoch;
     if (raw === undefined || raw === null) return [];

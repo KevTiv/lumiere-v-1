@@ -7,11 +7,17 @@
  */
 
 import { firstNonNullKey, type RowValueMap } from "@lumiere/erp-shared/row-values"
+import {
+  purchaseInvoiceStatus,
+  purchaseOrderLineState,
+  purchaseOrderState,
+  purchaseRequisitionState,
+} from "@lumiere/erp-shared/state-registry"
 import { recordAction, type ExecuteAction, type WorkflowAction } from "../core/action"
 import { singleAddedId } from "../core/effect-delta"
 import { WorkflowError } from "../core/errors"
 import { recordRef } from "../core/record-ref"
-import { rowId, variantTag } from "../core/row"
+import { rowId } from "../core/row"
 import type { ObservedTransition } from "../core/transition"
 import { defineWorkflow } from "../core/workflow"
 import { invoiceWorkflow } from "../accounting/invoice-to-payment"
@@ -71,27 +77,33 @@ export const CREATE_BILL_FROM_PURCHASE_ORDER_AFFECTS = [
   "account-move-lines",
 ] as const
 
-/** Presentation state: enum tags (`Draft`, `{tag}`) compare by variant name. */
-function stateOf(row: RowValueMap): string {
-  return variantTag(firstNonNullKey(row, "state"))
-}
-
-const isOneOf = (row: RowValueMap, ...states: string[]) => states.includes(stateOf(row))
-
 // ── Requisition: Draft → InProgress → Approved → (PO), Closed/Cancelled terminal ──
 
-export const isRequisitionSubmittable = (row: RowValueMap) => isOneOf(row, "Draft")
-export const isRequisitionApprovable = (row: RowValueMap) => isOneOf(row, "InProgress")
-export const isRequisitionConvertible = (row: RowValueMap) => isOneOf(row, "Approved")
-export const isRequisitionClosable = (row: RowValueMap) => !isOneOf(row, "Closed", "Cancelled")
+export const isRequisitionSubmittable = (row: RowValueMap) => purchaseRequisitionState.id(row.state) === "Draft"
+export const isRequisitionApprovable = (row: RowValueMap) => purchaseRequisitionState.id(row.state) === "InProgress"
+export const isRequisitionConvertible = (row: RowValueMap) => purchaseRequisitionState.id(row.state) === "Approved"
+export function isRequisitionClosable(row: RowValueMap): boolean {
+  const state = purchaseRequisitionState.id(row.state)
+  return state === "Draft" || state === "Sent" || state === "InProgress" || state === "Approved"
+}
 export const isRequisitionCancellable = isRequisitionClosable
 
 // ── Purchase order: Draft → Sent → Purchase (confirmed) → Done, Cancelled terminal ──
 
-export const isPurchaseOrderSendable = (row: RowValueMap) => isOneOf(row, "Draft")
-export const isPurchaseOrderConfirmable = (row: RowValueMap) => isOneOf(row, "Draft", "Sent", "ToApprove")
-export const isPurchaseOrderCancellable = (row: RowValueMap) => !isOneOf(row, "Done", "Cancelled")
-export const isPurchaseOrderConfirmed = (row: RowValueMap) => isOneOf(row, "Purchase", "Done")
+export const isPurchaseOrderSendable = (row: RowValueMap) => purchaseOrderState.id(row.state) === "Draft"
+export function isPurchaseOrderConfirmable(row: RowValueMap): boolean {
+  const state = purchaseOrderState.id(row.state)
+  return state === "Draft" || state === "Sent" || state === "ToApprove"
+}
+export function isPurchaseOrderOpen(row: RowValueMap): boolean {
+  const state = purchaseOrderState.id(row.state)
+  return state === "Draft" || state === "Sent" || state === "ToApprove" || state === "Purchase"
+}
+export const isPurchaseOrderCancellable = isPurchaseOrderOpen
+export function isPurchaseOrderConfirmed(row: RowValueMap): boolean {
+  const state = purchaseOrderState.id(row.state)
+  return state === "Purchase" || state === "Done"
+}
 
 /**
  * A confirmed order that is not fully billed. Whether anything received is still unbilled is
@@ -99,7 +111,8 @@ export const isPurchaseOrderConfirmed = (row: RowValueMap) => isOneOf(row, "Purc
  */
 export function isPurchaseOrderBillable(row: RowValueMap): boolean {
   if (!isPurchaseOrderConfirmed(row)) return false
-  return variantTag(firstNonNullKey(row, "invoiceStatus", "invoice_status")) !== "Invoiced"
+  const status = purchaseInvoiceStatus.id(firstNonNullKey(row, "invoiceStatus", "invoice_status"))
+  return status === "No" || status === "Partial"
 }
 
 /** Quantity still open to receive on a purchase order line. */
@@ -109,7 +122,16 @@ export function purchaseLineOpenQty(row: RowValueMap): number {
   return Math.max(0, ordered - received)
 }
 
-export const isPurchaseLineReceivable = (row: RowValueMap) => purchaseLineOpenQty(row) > 0
+/** Confirming a PO can leave existing lines in Draft. Legacy lines can be Confirmed. */
+export function isOpenPurchaseLineState(value: unknown): boolean {
+  const state = purchaseOrderLineState.id(value)
+  return state === "Draft" || state === "Confirmed"
+}
+
+export function isPurchaseLineReceivable(row: RowValueMap): boolean {
+  // Older quantity projections omit state. Reject any invalid or terminal projected state.
+  return (!("state" in row) || isOpenPurchaseLineState(row.state)) && purchaseLineOpenQty(row) > 0
+}
 
 /** RFQ bids are awarded only while `submitted`; the RFQ itself must not be awarded/cancelled. */
 export const isRfqBidAwardable = (row: RowValueMap) => String(firstNonNullKey(row, "state") ?? "") === "submitted"
@@ -130,9 +152,9 @@ const orderRef = (id: string | number | bigint, context?: string) =>
 export function observeSentPurchaseOrder(orderId: string, orders: readonly RowValueMap[]): ObservedTransition {
   const order = findRow(orders, orderId)
   if (!order) return {}
-  return isPurchaseOrderSendable(order)
-    ? { outcome: "approval_pending", next: orderRef(orderId) }
-    : { outcome: "applied" }
+  const state = purchaseOrderState.id(order.state)
+  if (state === "Draft") return { outcome: "approval_pending", next: orderRef(orderId) }
+  return state === "Sent" ? { outcome: "applied" } : {}
 }
 
 /**
@@ -143,7 +165,8 @@ export function observeSentPurchaseOrder(orderId: string, orders: readonly RowVa
 export function observeConfirmedPurchaseOrder(orderId: string, orders: readonly RowValueMap[]): ObservedTransition {
   const order = findRow(orders, orderId)
   if (!order) return {}
-  if (!isPurchaseOrderConfirmed(order)) return { outcome: "approval_pending", next: orderRef(orderId) }
+  if (isPurchaseOrderConfirmable(order)) return { outcome: "approval_pending", next: orderRef(orderId) }
+  if (!isPurchaseOrderConfirmed(order)) return {}
   const receipts = idList(order, "pickingIds", "picking_ids").map((id) =>
     recordRef(pickingWorkflow.resource, id, pickingWorkflow.module, purchaseOrderWorkflow.module),
   )

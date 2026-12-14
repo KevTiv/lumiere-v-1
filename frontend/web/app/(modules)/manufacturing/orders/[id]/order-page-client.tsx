@@ -6,6 +6,7 @@ import { RecordHeaderActions } from '../../../../../components/record-header-act
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ClipboardList } from 'lucide-react';
 import { useTranslation } from '@lumiere/i18n';
+import { useErpSession } from '@lumiere/erp-session';
 import {
   Button,
   EntityDetail,
@@ -23,6 +24,7 @@ import {
   StatusBar,
   buildModuleTabHref,
   useFormDialog,
+  usePermission,
   manufacturingOrdersTableConfig,
   workordersTableConfig,
 } from '@lumiere/ui';
@@ -30,7 +32,10 @@ import type { EntityAction, EntityTableConfig } from '@lumiere/ui';
 import { Badge } from '@lumiere/ui/components/badge';
 import { useConfirmDialog } from '@lumiere/ui/hooks/use-confirm-dialog';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
+import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
+import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
+import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import {
   useCancelManufacturingOrder,
   useConfirmManufacturingOrder,
@@ -56,9 +61,11 @@ import { productRowsToSelectOptions } from '@/lib/form-lookup';
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
 import { useManufacturingModuleSubscription } from '@/lib/module-subscription-hooks';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
+import { processingReturnHref } from '../../../farm-batches/farm-processing-navigation';
 import { ManufacturingRowDialog } from '../../manufacturing-row-dialog';
 import { ManufacturingActionResult } from '../../manufacturing-action-result';
 import { ManufacturingCostReadback } from '../../manufacturing-cost-readback';
+import { ManufacturingStockMoveReadback } from '../../manufacturing-stock-move-readback';
 import { ManufacturingTrackingPanel } from '../../manufacturing-tracking-panel';
 import { resolvedManufacturingResultLinks, type ManufacturingResultLink } from '@/lib/manufacturing-result-links';
 import {
@@ -86,7 +93,7 @@ interface ManufacturingOrderPageClientProps {
 
 type Row = Record<string, unknown>;
 
-const TAB_IDS = ['overview', 'workorders', 'discussion', 'audit'] as const;
+const TAB_IDS = ['overview', 'materials', 'workorders', 'discussion', 'audit'] as const;
 type TabId = (typeof TAB_IDS)[number];
 
 export function ManufacturingOrderPageClient(props: ManufacturingOrderPageClientProps) {
@@ -110,14 +117,27 @@ function ManufacturingOrderPageLoaded({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { orgId } = orgBigInts(organizationId);
+  const { activeCompanyReady } = useErpSession();
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n;
 
-  const { data: productions = [], isLoading } = useMrpProductions(orgId, initialProductions);
+  const productionsRead = moduleCollection(useMrpProductions(orgId, initialProductions));
+  const farmOrigin = processingReturnHref(searchParams, organizationId, operatingCompanyId);
+  const canReadFarm = usePermission('farm_batch', 'read').allowed;
+  const canWriteOrder = usePermission('mrp_production', 'write').allowed;
+  const canWriteWorkorders = usePermission('mrp_workorder', 'write').allowed;
+  const companyProductions = useMemo(() =>
+    productionsRead.rows.filter((row) =>
+      parseStrictU64(row.companyId) === operatingCompanyId &&
+      parseStrictU64(row.organizationId) === orgId,
+    ),
+    [productionsRead.rows, operatingCompanyId, orgId],
+  );
+  const production = companyProductions.find((row) => String(row.id) === orderId);
   const { data: workorders = [] } = useMrpWorkorders(orgId, initialWorkorders);
   const { data: workcenters = [] } = useMrpWorkcenters(orgId, initialWorkcenters);
   const iotDevicesQuery = useIotDevices(orgId);
   const { data: qualityChecks = [] } = useQualityChecks(orgId);
-  const { data: products = [] } = useProducts(orgId, initialProducts);
+  const { rows: products } = moduleCollection(useProducts(orgId, initialProducts));
   const mutations = useManufacturingMutations(orgId, operatingCompanyId);
   const confirmMo = useConfirmManufacturingOrder(orgId, operatingCompanyId);
   const startMo = useStartManufacturingOrder(orgId, operatingCompanyId);
@@ -132,19 +152,25 @@ function ManufacturingOrderPageLoaded({
 
   const [actionsOpen, setActionsOpen] = useState(false);
   const [resultLinks, setResultLinks] = useState<ManufacturingResultLink[]>([]);
-  useEffect(() => setResultLinks([]), [orgId, operatingCompanyId, orderId]);
+  useEffect(() => {
+    setResultLinks([]);
+    setActionsOpen(false);
+  }, [orgId, operatingCompanyId, orderId]);
 
   const order = useMemo((): Row | undefined => {
-    const row = (productions as unknown as Row[]).find((candidate) => String(candidate.id) === orderId);
-    if (!row) return undefined;
-    const product = (products as unknown as Row[]).find((candidate) => String(candidate.id) === String(row.productId));
-    return { ...row, productName: String(product?.name ?? row.productId ?? '—') };
-  }, [productions, products, orderId]);
+    if (!production) return undefined;
+    const product = (products as unknown as Row[]).find((candidate) => String(candidate.id) === String(production.productId));
+    return {
+      ...production,
+      name: String((production as unknown as Row).name ?? `MO-${orderId.slice(-6)}`),
+      productName: String(product?.name ?? production.productId ?? '—'),
+    };
+  }, [production, products, orderId]);
   const ownWorkorders = useMemo(() => workordersOfOrder(workorders as unknown as Row[], orderId), [workorders, orderId]);
   const productOptions = useMemo(() => productRowsToSelectOptions(products as unknown as Row[]), [products]);
 
   const navigation = useRecordNavigation<Row>({
-    rows: productions as unknown as Row[],
+    rows: companyProductions as unknown as Row[],
     currentId: orderId,
     basePath: '/manufacturing/orders',
     labelOf: (row) => String(row.name || row.id),
@@ -165,14 +191,17 @@ function ManufacturingOrderPageLoaded({
     [pathname, router, searchParams],
   );
 
-  if (!order) {
-    if (isLoading) {
+  if (!order || !production || (searchParams.has('farmBatch') && !farmOrigin)) {
+    if (productionsRead.state.status === 'denied' || productionsRead.state.status === 'error') {
+      return <ModuleDataNotice state={productionsRead.state} />;
+    }
+    if (productionsRead.state.status === 'loading' || activeCompanyReady === false) {
       return (
-        <div className="space-y-4" data-testid="manufacturing-order-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="manufacturing-order-page-loading"
+        />
       );
     }
     return (
@@ -180,7 +209,7 @@ function ManufacturingOrderPageLoaded({
         <EmptyHeader>
           <EmptyTitle>{t('manufacturing.page.notFound', { defaultValue: 'Manufacturing order not found' })}</EmptyTitle>
           <EmptyDescription>
-            {t('manufacturing.page.notFoundHint', { defaultValue: 'It may have been deleted, or belong to another organization.' })}
+            {t('manufacturing.page.notFoundHint', { defaultValue: 'It may have been deleted, or belong to another company.' })}
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
@@ -274,7 +303,7 @@ function ManufacturingOrderPageLoaded({
     await runAction(produceLabel, () => produceMo.mutateAsync({ moId: id, qty }));
   };
 
-  const workorderActions: EntityAction[] = [
+  const workorderActions: EntityAction[] = canWriteWorkorders ? [
     {
       id: 'workorder-start',
       label: t('manufacturing.page.workorderActions.start', { defaultValue: 'Start work order' }),
@@ -301,7 +330,7 @@ function ManufacturingOrderPageLoaded({
         );
       },
     },
-  ];
+  ] : [];
   const workordersBase = workordersTableConfig(t);
   const workordersView = workordersBase.view as EntityTableConfig;
   const workordersConfig = {
@@ -313,9 +342,21 @@ function ManufacturingOrderPageLoaded({
 
   return (
     <>
+      <ModuleDataNotice state={productionsRead.state} />
+      {canReadFarm && farmOrigin && (
+        <Link className="text-sm font-medium text-primary hover:underline" href={farmOrigin} data-testid="manufacturing-back-to-processing">
+          {t('farmBatches.backToProcessing', { id: searchParams.get('processingEvent') })}
+        </Link>
+      )}
       <ManufacturingActionResult links={resultLinks} onDismiss={() => setResultLinks([])} />
-      <ManufacturingTrackingPanel key={`${orgId}-${operatingCompanyId}-${orderId}`}
-        order={order} organizationId={orgId} companyId={operatingCompanyId} />
+      {canWriteOrder && (
+        <ManufacturingTrackingPanel
+          key={`${orgId}-${operatingCompanyId}-${orderId}`}
+          order={order}
+          organizationId={orgId}
+          companyId={operatingCompanyId}
+        />
+      )}
       <RecordPage
         testIdPrefix="manufacturing-order"
         breadcrumbs={[
@@ -350,27 +391,27 @@ function ManufacturingOrderPageLoaded({
         }
         actions={
           <>
-          {canConfirmOrder(order) ? (
+          {canWriteOrder && canConfirmOrder(order) ? (
             <Button size="sm" disabled={busy} data-testid="manufacturing-order-confirm" onClick={() => void runAction(confirmLabel, () => confirmMo.mutateAsync(id))}>
               {confirmLabel}
             </Button>
           ) : null}
-          {canStartOrder(order) ? (
+          {canWriteOrder && canStartOrder(order) ? (
             <Button size="sm" disabled={busy} data-testid="manufacturing-order-start" onClick={() => void runAction(startLabel, () => startMo.mutateAsync(id))}>
               {startLabel}
             </Button>
           ) : null}
-          {canProduceOrder(order) ? (
+          {canWriteOrder && canProduceOrder(order) ? (
             <Button size="sm" disabled={busy} data-testid="manufacturing-order-produce" onClick={() => void produce()}>
               {produceLabel}
             </Button>
           ) : null}
-          {canFinishOrder(order) ? (
+          {canWriteOrder && canFinishOrder(order) ? (
             <Button size="sm" disabled={busy} data-testid="manufacturing-order-finish" onClick={() => void runAction(finishLabel, () => finishMo.mutateAsync(id))}>
               {finishLabel}
             </Button>
           ) : null}
-          {canConsumeMaterials(order) ? (
+          {canWriteOrder && canConsumeMaterials(order) ? (
             <Button
               variant="outline"
               size="sm"
@@ -387,7 +428,7 @@ function ManufacturingOrderPageLoaded({
               {consumeLabel}
             </Button>
           ) : null}
-          {canCancelOrder(order) ? (
+          {canWriteOrder && canCancelOrder(order) ? (
             <Button
               variant="outline"
               size="sm"
@@ -405,9 +446,9 @@ function ManufacturingOrderPageLoaded({
             </Button>
           ) : null}
           <RecordHeaderActions model="manufacturing" record={order} organizationId={orgId} companyId={operatingCompanyId ?? undefined} />
-          <Button size="sm" data-testid="manufacturing-order-actions" onClick={() => { setResultLinks([]); setActionsOpen(true); }}>
+          {canWriteOrder && <Button size="sm" data-testid="manufacturing-order-actions" onClick={() => { setResultLinks([]); setActionsOpen(true); }}>
             {t('manufacturing.rowActions.titleOrder')}
-          </Button>
+          </Button>}
           </>
         }
         activeTab={activeTab}
@@ -416,7 +457,19 @@ function ManufacturingOrderPageLoaded({
           {
             id: 'overview',
             label: t('common.overview', { defaultValue: 'Overview' }),
-            content: <div className="space-y-6"><EntityDetail config={detailConfig} data={order} /><ManufacturingCostReadback organizationId={orgId} companyId={operatingCompanyId} productionId={id} /></div>,
+            content: <div className="space-y-(--group-gap)"><EntityDetail config={detailConfig} data={order} /><ManufacturingCostReadback organizationId={orgId} companyId={operatingCompanyId} productionId={id} /></div>,
+          },
+          {
+            id: 'materials',
+            label: t('manufacturing.page.materials', { defaultValue: 'Materials and output' }),
+            content: (
+              <ManufacturingStockMoveReadback
+                order={production}
+                organizationId={orgId}
+                companyId={operatingCompanyId}
+                products={products}
+              />
+            ),
           },
           {
             id: 'workorders',
@@ -446,7 +499,7 @@ function ManufacturingOrderPageLoaded({
       {formDialog}
       <ManufacturingRowDialog
         onActionResult={(outcome) => setResultLinks(resolvedManufacturingResultLinks(outcome))}
-        open={actionsOpen}
+        open={actionsOpen && canWriteOrder}
         onOpenChange={setActionsOpen}
         tabId="orders"
         row={order}

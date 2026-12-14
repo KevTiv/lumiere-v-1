@@ -8,6 +8,7 @@ pub mod handoff;
 pub mod instance;
 pub mod llm;
 pub mod parser;
+pub(crate) mod privacy;
 pub mod vision;
 pub mod web_search;
 
@@ -213,7 +214,7 @@ pub(super) mod readiness_tests {
         check_readiness(&config, &http)
             .await
             .expect("chat-only readiness");
-        let providers = factory::build(&config, http).expect("disabled provider instances");
+        let providers = factory::build(&config).expect("disabled provider instances");
         assert!(!config.embedding_enabled());
         assert_eq!(config.embedding_model_name(), "disabled");
         assert_eq!(providers.embedder.name(), "disabled");

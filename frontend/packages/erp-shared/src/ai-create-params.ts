@@ -16,31 +16,15 @@ import type {
   InsightSeverity,
 } from "@lumiere/stdb/types"
 
-import { formValue as field, optionalBigIntU64 } from "./form-coercion"
+import {
+  finiteNumberFromForm as num,
+  formValue as field,
+  optionalBigIntU64,
+  optionalTrimmedString,
+  requiredTrimmedString,
+  stringArrayFromForm,
+} from "./form-coercion"
 import { stbTimestampFromDate } from "./stb-timestamp"
-
-function optionalTrimmedString(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  return s === "" ? undefined : s
-}
-
-function requiredTrimmedString(v: unknown): string | null {
-  const s = optionalTrimmedString(v)
-  return s ?? null
-}
-
-function num(v: unknown, fallback = 0): number {
-  const n = Number(v)
-  return Number.isFinite(n) ? n : fallback
-}
-
-function stringArrayFromForm(raw: unknown): string[] {
-  if (Array.isArray(raw)) return raw.map((s) => String(s).trim()).filter(Boolean)
-  const s = String(raw ?? "").trim()
-  if (!s) return []
-  return s.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean)
-}
 
 function unitVariant<T extends string>(tag: T): { tag: T } {
   return { tag }

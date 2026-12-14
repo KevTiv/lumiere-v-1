@@ -1,13 +1,15 @@
 "use client"
 
-import { Suspense, useRef, useCallback } from 'react'
+import { Suspense, useRef, useCallback, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { Loader } from '@react-three/drei'
 import type { OrbitControls as OrbitControlsType } from 'three-stdlib'
 import { useTranslation } from '@lumiere/i18n'
 import { CanvasWorkspace } from '../composed/canvas-workspace'
+import { Button } from '../components/button'
 import { Warehouse3DProvider } from './warehouse-3d-context'
 import { WarehouseScene } from './warehouse-scene'
+import { WarehouseFloorPlan } from './warehouse-floor-plan'
 import { StockSidebar } from './stock-sidebar'
 import { StockSearchBar } from './stock-search-bar'
 import { ItemDetailsPanel } from './item-details-panel'
@@ -19,7 +21,11 @@ interface WarehouseViewerProps {
   slots: StorageSlot[]
   items: StockItem[]
   warehouseName?: string
+  /** Start on the plan when navigating from a known stock location. */
+  initialFloorLocationId?: string
   warehouseDimensions?: { width: number; height: number; depth: number }
+  lowStockLocationIds?: ReadonlySet<string>
+  getLotAction?: (itemId: string) => (() => void) | undefined
   onMoveItem?: (itemId: string) => void
   onUpdateQuantity?: (itemId: string, quantity: number) => void
   onRemoveItem?: (itemId: string) => void
@@ -31,12 +37,16 @@ export function WarehouseViewer({
   slots,
   items,
   warehouseName,
+  initialFloorLocationId,
   warehouseDimensions,
+  lowStockLocationIds,
+  getLotAction,
   onMoveItem,
   onUpdateQuantity,
   onRemoveItem,
 }: WarehouseViewerProps) {
   const { t } = useTranslation()
+  const [view, setView] = useState<'3d' | 'floor'>(initialFloorLocationId ? 'floor' : '3d')
   const controlsRef = useRef<OrbitControlsType | null>(null)
 
   const flyToItem = useCallback(
@@ -95,6 +105,7 @@ export function WarehouseViewer({
       zones={zones}
       slots={slots}
       items={items}
+      initialSlotId={initialFloorLocationId ? slots.find(slot => slot.locationId === initialFloorLocationId)?.id : undefined}
       onMoveItem={onMoveItem}
       onUpdateQuantity={onUpdateQuantity}
       onRemoveItem={onRemoveItem}
@@ -106,27 +117,58 @@ export function WarehouseViewer({
         controlsTitle={t('ui.stock3d.sidebar.title')}
         controlsDescription={t('ui.stock3d.sidebar.subtitle')}
         controls={<StockSidebar />}
-        toolbar={<StockSearchBar className="max-w-md" onNavigateToItem={flyToItem} />}
+        toolbar={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex gap-1" role="group" aria-label={t('ui.stock3d.floorPlan.view')}>
+              <Button
+                type="button"
+                variant={view === '3d' ? 'secondary' : 'ghost'}
+                size="sm"
+                aria-pressed={view === '3d'}
+                onClick={() => setView('3d')}
+              >
+                {t('ui.stock3d.floorPlan.threeDimensional')}
+              </Button>
+              <Button
+                type="button"
+                variant={view === 'floor' ? 'secondary' : 'ghost'}
+                size="sm"
+                aria-pressed={view === 'floor'}
+                onClick={() => setView('floor')}
+              >
+                {t('ui.stock3d.floorPlan.title')}
+              </Button>
+            </div>
+            <StockSearchBar className="min-w-40 max-w-md flex-1" onNavigateToItem={flyToItem} />
+          </div>
+        }
       >
-        <div className="relative min-h-0 flex-1" data-testid="warehouse-3d-canvas">
-          <Canvas
-            shadows
-            gl={{ antialias: true, alpha: false }}
-            dpr={[1, 2]}
-            style={{ background: '#0f172a' }}
-          >
-            <Suspense fallback={null}>
-              <WarehouseScene
-                onCameraRef={handleCameraRef}
-                warehouseName={warehouseName}
-                warehouseDimensions={warehouseDimensions}
-              />
-            </Suspense>
-          </Canvas>
-          <Loader />
-        </div>
+        {view === 'floor' ? (
+          <WarehouseFloorPlan lowStockLocationIds={lowStockLocationIds} />
+        ) : (
+          <div className="relative min-h-0 flex-1" data-testid="warehouse-3d-canvas">
+            <Canvas
+              shadows
+              gl={{ antialias: true, alpha: false }}
+              dpr={[1, 2]}
+              style={{ background: '#0f172a' }}
+            >
+              <Suspense fallback={null}>
+                <WarehouseScene
+                  onCameraRef={handleCameraRef}
+                  warehouseName={warehouseName}
+                  warehouseDimensions={warehouseDimensions}
+                />
+              </Suspense>
+            </Canvas>
+            <Loader />
+          </div>
+        )}
 
-        <ItemDetailsPanel className="max-h-[45%] min-w-0 shrink-0 overflow-y-auto overscroll-contain" />
+        <ItemDetailsPanel
+          className="max-h-[45%] min-w-0 shrink-0 overflow-y-auto overscroll-contain"
+          getLotAction={getLotAction}
+        />
       </CanvasWorkspace>
     </Warehouse3DProvider>
   )

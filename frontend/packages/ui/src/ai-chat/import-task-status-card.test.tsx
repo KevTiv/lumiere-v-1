@@ -275,7 +275,7 @@ it("shows native receipts when no Accounting proposal exists and labels job coun
   expect(screen.getByText("Job #22 · Failed")).toBeTruthy()
   expect(
     screen.getByText(
-      "These counts come from native import jobs. They do not verify the current product, contact or location records.",
+      "These counts come from the import job. Open the saved task to check individual records.",
     ),
   ).toBeTruthy()
   expect(screen.queryByText(/verified draft journal entries/)).toBeNull()

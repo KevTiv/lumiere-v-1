@@ -53,7 +53,7 @@ function Table({ className, children, pagination = true, bounded, viewportLabel,
         tabIndex={viewportLabel ? 0 : undefined}
         className={cn(
           "relative min-w-0 w-full max-w-full overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          bounded && "max-h-[min(36rem,60dvh)] overflow-auto [scroll-padding-top:var(--table-head-height,2.5rem)] pointer-coarse:[scroll-padding-top:max(var(--table-head-height,2.5rem),2.75rem)]",
+          bounded && "max-h-[min(36rem,60dvh)] pointer-coarse:max-h-[min(40rem,60dvh)] overflow-auto [scroll-padding-top:var(--table-head-height,2.5rem)]",
         )}
       >
         <table

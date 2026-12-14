@@ -6,6 +6,7 @@ import {
   canRollbackImportJob,
   fetchExactImportJob,
   fetchExactImportJobErrorPage,
+  importJobCounts,
   importJobReadPath,
 } from "./import-jobs"
 
@@ -186,5 +187,14 @@ describe("exact import job reads", () => {
         new Response(null, { status: 403 })),
       { status: 403 },
     )
+  })
+})
+
+it("displays either job count envelope and keeps explicit zero over stale aliases", () => {
+  const expected = { totalRows: 10, importedRows: 9, errorRows: 1 }
+  assert.deepEqual(importJobCounts(expected), expected)
+  assert.deepEqual(importJobCounts({ total_rows: 10, imported_rows: 9, error_rows: 1 }), expected)
+  assert.deepEqual(importJobCounts({ importedRows: 0, imported_rows: 9 }), {
+    totalRows: 0, importedRows: 0, errorRows: 0,
   })
 })

@@ -7,7 +7,8 @@ import { toCreateManualAccountInvoiceParams } from "@lumiere/erp-shared/accounti
 import { useTranslation } from "@lumiere/i18n"
 import { ChevronDown, Eye, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -375,10 +376,10 @@ function ReleasedCreateInvoiceModal({
   }
 
   return <Dialog open={open} onOpenChange={(next) => !next && close()}>
-    <DialogContent size="document" layout="bounded" data-testid="create-invoice-modal" className="h-[min(94dvh,60rem)] gap-0 p-0 sm:w-[min(92.5rem,calc(100%-3rem))]">
-      <DialogHeader className="border-b px-5 py-5 sm:px-6"><DialogTitle className="text-xl font-semibold tracking-tight">{t(`accounting.forms.${copyKey}.createTitle`)}</DialogTitle><DialogDescription>Prepare the details and review the document before saving a draft.</DialogDescription></DialogHeader>
-      <DialogBody ref={scrollBodyRef} data-testid="create-invoice-scroll-body" className="p-4 sm:p-6">
-      {error ? <div className="mb-4 space-y-2 rounded-md border bg-destructive/5 p-3 text-sm [overflow-wrap:anywhere]"><p role="alert" className="text-destructive">{error}</p>{onExplainError ? <Button type="button" variant="outline" size="sm" onClick={() => onExplainError(error)}>{t("common.explainError", { defaultValue: "Explain this error" })}</Button> : null}</div> : null}
+    <ErpModalContent size="document" data-testid="create-invoice-modal" className="h-[min(94dvh,60rem)] sm:w-[min(92.5rem,calc(100%-3rem))]">
+      <ErpModalHeader><DialogTitle className="text-xl font-semibold tracking-tight">{t(`accounting.forms.${copyKey}.createTitle`)}</DialogTitle><DialogDescription>Prepare the details and review the document before saving a draft.</DialogDescription></ErpModalHeader>
+      <ErpModalBody ref={scrollBodyRef} data-testid="create-invoice-scroll-body">
+      {error ? <div className="space-y-2 rounded-md border bg-destructive/5 p-3 text-sm [overflow-wrap:anywhere]"><p role="alert" className="text-destructive">{error}</p>{onExplainError ? <Button type="button" variant="outline" size="sm" onClick={() => onExplainError(error)}>{t("common.explainError", { defaultValue: "Explain this error" })}</Button> : null}</div> : null}
       {assistantRequest ? <AssistantFormProposals key={`${assistantRequest.scopeKey}:${formId}`} scopeKey={assistantRequest.scopeKey} prompt={assistantRequest.prompt} companyId={Number(companyId)} entityType="account_move" formId={formId} blocked={locked || saving || companyMismatch || !personalizationReady} fields={[
         { name: "partnerId", label: kind === "bill" ? t("accounting.workflowGuide.vendor", { defaultValue: "Vendor" }) : t("accounting.workflowGuide.customer", { defaultValue: "Customer" }), type: "select", required: true, options: partnerOptions },
         { name: "invoiceDate", label: t("accounting.authoring.invoiceDate", { defaultValue: "Invoice date" }), type: "date", required: true },
@@ -407,9 +408,9 @@ function ReleasedCreateInvoiceModal({
         setLineItems((previous) => previous.map((line) => ({ ...line, accountSource: "selected" })))
       }}>{t("accounting.authoring.keepChoices", { defaultValue: "Keep current accounting choices" })}</Button></div> : null}
       {customCreationBlocked ? <ReadinessMessage>{t("accounting.authoring.unsupportedCustomFields", { defaultValue: "This form contains a custom field that invoice entry cannot save yet. Ask your administrator to review its type, choices, validation and visibility. No document has been created." })}</ReadinessMessage> : null}
-      <fieldset disabled={locked || saving || companyMismatch || !personalizationReady} className="min-w-0 space-y-6" onChangeCapture={() => setFormEdited(true)}>
-        <section className="space-y-4" aria-label={t("accounting.authoring.documentDetails", { defaultValue: "Document details" })}><div><h3 className="font-semibold">{t("accounting.authoring.documentDetails", { defaultValue: "Document details" })}</h3><p className="mt-1 text-xs text-muted-foreground">{t("accounting.authoring.documentDetailsHint", { defaultValue: "Start with the customer or vendor, dates and reference." })}</p></div>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <fieldset disabled={locked || saving || companyMismatch || !personalizationReady} className="min-w-0 space-y-(--group-gap)" onChangeCapture={() => setFormEdited(true)}>
+        <section className="space-y-(--section-gap)" aria-label={t("accounting.authoring.documentDetails", { defaultValue: "Document details" })}><div><h3 className="font-semibold">{t("accounting.authoring.documentDetails", { defaultValue: "Document details" })}</h3><p className="mt-1 text-xs text-muted-foreground">{t("accounting.authoring.documentDetailsHint", { defaultValue: "Start with the customer or vendor, dates and reference." })}</p></div>
+        <div className="grid gap-(--section-gap) sm:grid-cols-2">
           <FieldSelect label={kind === "bill" ? t("accounting.workflowGuide.vendor", { defaultValue: "Vendor" }) : t("accounting.workflowGuide.customer", { defaultValue: "Customer" })} testId="create-invoice-partner" value={partnerId} onChange={setPartnerId} options={partnerOptions} />
           <div className="space-y-2"><Label htmlFor="create-invoice-date">{kind === "bill" ? "Bill date" : "Invoice Date"}</Label><DatePicker id="create-invoice-date" value={invoiceDate} onChange={(value) => setInvoiceDate(value)} /></div>
           <div className="space-y-2"><Label htmlFor="create-invoice-due-date">{t(`accounting.forms.${copyKey}.fields.dueDate`)}</Label><DatePicker id="create-invoice-due-date" min={invoiceDate} value={dueDate} onChange={(value) => setDueDate(value)} /></div>
@@ -421,7 +422,7 @@ function ReleasedCreateInvoiceModal({
         {partnerOptions.length === 0 ? <ReadinessMessage>{kind === "bill" ? "Add an active vendor before recording a bill." : "Add an active customer before creating an invoice."}</ReadinessMessage> : null}
         {counterpartOptions.length === 0 ? <ReadinessMessage>{kind === "bill" ? "Configure an active payable account before recording a bill." : "Configure an active receivable account before creating an invoice."}</ReadinessMessage> : null}
         {commercialOptions.length === 0 ? <ReadinessMessage>{kind === "bill" ? "Configure an active expense account before recording a bill." : "Configure an active income account before creating an invoice."}</ReadinessMessage> : null}
-        {customFields.length ? <div className="grid gap-4 md:grid-cols-2">{customFields.map((field) => {
+        {customFields.length ? <div className="grid gap-(--section-gap) md:grid-cols-2">{customFields.map((field) => {
           const value = customValues[field.fieldId]
           const change = (next: InvoiceCustomValue) => { setFormEdited(true); setCustomValues((previous) => ({ ...previous, [field.fieldId]: next })) }
           const fieldError = Object.hasOwn(customValues, field.fieldId) ? invoiceCustomFieldError(field, customFieldValue(field)) : undefined
@@ -431,8 +432,8 @@ function ReleasedCreateInvoiceModal({
           </div>
         })}</div> : null}
         <div className="space-y-3">
-          <div className="flex items-center justify-between gap-3 border-t pt-5"><h3 className="font-semibold">{t("accounting.forms.newInvoice.lineItems")}</h3><Button type="button" variant="outline" size="sm" onClick={() => setLineItems((previous) => [...previous, newLine(crypto.randomUUID())])}><Plus className="mr-2 h-4 w-4" />{t("accounting.forms.newInvoice.addItem")}</Button></div>
-          {lineItems.map((line, index) => <div key={line.id} className="rounded-lg border bg-muted/15 p-4">
+          <div className="flex items-center justify-between gap-3 border-t pt-(--section-gap)"><h3 className="font-semibold">{t("accounting.forms.newInvoice.lineItems")}</h3><Button type="button" variant="outline" size="sm" onClick={() => setLineItems((previous) => [...previous, newLine(crypto.randomUUID())])}><Plus className="mr-2 h-4 w-4" />{t("accounting.forms.newInvoice.addItem")}</Button></div>
+          {lineItems.map((line, index) => <div key={line.id} className="rounded-lg border bg-muted/15 p-(--panel-padding)">
             <div className="mb-4 flex items-center justify-between"><span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Item {index + 1}</span><Button type="button" aria-label={`Remove item ${index + 1}`} variant="ghost" size="icon" disabled={lineItems.length === 1} onClick={() => setLineItems((previous) => previous.filter((item) => item.id !== line.id))}><Trash2 className="h-4 w-4" /></Button></div>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <FieldSelect label="Product" value={line.productId || NONE} onChange={(value) => chooseProduct(line, value)} options={[{ value: NONE, label: "No product" }, ...productOptions]} />
@@ -447,16 +448,16 @@ function ReleasedCreateInvoiceModal({
             </div>
           </div><div className="mt-4 flex justify-between border-t pt-3 text-sm"><span className="text-muted-foreground">Line amount</span><span className="font-medium tabular-nums">{money(line.quantity * line.unitPrice * (1 - line.discount / 100))}</span></div></div>)}
         </div>
-        <section className="space-y-4 border-t pt-5" aria-label={t("accounting.authoring.paymentDetails", { defaultValue: "Payment details" })}>
+        <section className="space-y-(--section-gap) border-t pt-(--section-gap)" aria-label={t("accounting.authoring.paymentDetails", { defaultValue: "Payment details" })}>
           <h3 className="font-semibold">{t("accounting.authoring.paymentDetails", { defaultValue: "Payment details" })}</h3>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-(--section-gap) sm:grid-cols-2">
           <FieldSelect label="Payment term (optional)" value={paymentTermId || NONE} onChange={(value) => setPaymentTermId(value === NONE ? "" : value)} options={[{ value: NONE, label: "None" }, ...paymentTermOptions]} />
           <div className="space-y-2"><Label>Payment reference</Label><Input aria-label="Payment reference" value={paymentReference} onChange={(event) => setPaymentReference(event.target.value)} /></div>
           </div>
         </section>
-        <section className="space-y-4 border-t pt-5" aria-label={t("accounting.authoring.accountingDetails", { defaultValue: "Accounting details" })}>
+        <section className="space-y-(--section-gap) border-t pt-(--section-gap)" aria-label={t("accounting.authoring.accountingDetails", { defaultValue: "Accounting details" })}>
           <div><h3 className="font-semibold">{t("accounting.authoring.accountingDetails", { defaultValue: "Accounting details" })}</h3><p className="mt-1 text-xs text-muted-foreground">{t("accounting.authoring.accountingSelectionHint", { defaultValue: "Review the journal and accounts before saving. The journal sets the currency." })}</p></div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-(--section-gap) sm:grid-cols-2">
           <div className="space-y-2"><FieldSelect label={t(`accounting.forms.${copyKey}.fields.journal`)} testId="create-invoice-journal" value={journalId} onChange={(value) => { setFormEdited(true); setJournalSuggested(false); setJournalId(value) }} options={journalOptions} />
             {journalSuggested ? <p className="text-xs text-muted-foreground">{t("accounting.authoring.singleJournalSuggestion", { defaultValue: "Selected because it was the only eligible journal. This is a suggestion, not a configured business default." })}</p> : !journalId && journalOptions.length > 1 ? <p className="text-xs text-muted-foreground">{t("accounting.authoring.chooseJournal", { defaultValue: "Several journals are available. Choose the journal for this document." })}</p> : null}
             {journalId && !journal ? <ReadinessMessage>{t("accounting.authoring.unavailableJournal", { defaultValue: "The selected journal is no longer available. Choose an active journal; your entries are retained." })}</ReadinessMessage> : null}
@@ -467,7 +468,7 @@ function ReleasedCreateInvoiceModal({
           </div>
           </div>
         </section>
-        {kind === "invoice" ? <Collapsible className="flex min-w-0 flex-col gap-3 border-t pt-5">
+        {kind === "invoice" ? <Collapsible className="flex min-w-0 flex-col gap-3 border-t pt-(--section-gap)">
           <CollapsibleTrigger render={<Button variant="ghost" className="h-auto pointer-coarse:min-h-11 justify-between whitespace-normal px-0 text-left" />} data-testid="create-invoice-content-toggle">
             {t("accounting.authoring.documentContent", { defaultValue: "Document content" })}<ChevronDown data-icon="inline-end" />
           </CollapsibleTrigger>
@@ -479,26 +480,34 @@ function ReleasedCreateInvoiceModal({
               <dd className="line-clamp-2 whitespace-pre-wrap break-words text-muted-foreground">{effectiveProfile[key] || t("accounting.authoring.contentEmpty", { defaultValue: "No text" })}</dd>
             </div>)}
           </dl>
-          <CollapsibleContent className="flex min-w-0 flex-col gap-4">
+          <CollapsibleContent className="flex min-w-0 flex-col gap-(--section-gap)">
             <p className="text-xs text-muted-foreground">{t("accounting.authoring.documentContentHint", { defaultValue: "Company defaults prefill this document. Edit a section to override it, or clear it explicitly. Use company default to restore inherited text." })}</p>
             {contentFields.map(({ key, label, limit }) => <div key={key} className="min-w-0 space-y-2"><div className="flex flex-wrap items-center justify-between gap-2"><Label htmlFor={`invoice-content-${key}`}>{label}</Label>{Object.hasOwn(contentOverrides, key) ? <Button variant="ghost" size="sm" onClick={() => setContentOverrides((previous) => { const next = { ...previous }; delete next[key]; return next })}>Use company default</Button> : null}</div><Textarea variant="plain" id={`invoice-content-${key}`} aria-label={label} value={effectiveProfile[key]} maxLength={limit} onChange={(event) => setContentOverrides((previous) => ({ ...previous, [key]: event.target.value }))} rows={key === "terms" ? 4 : 3} /></div>)}
           </CollapsibleContent>
         </Collapsible> : null}
-        <section className="space-y-2 border-t pt-5">
+        <section className="space-y-2 border-t pt-(--section-gap)">
           <Label>{t("accounting.forms.newInvoice.notesOptional")}</Label><Textarea variant="plain" aria-label={t("accounting.forms.newInvoice.notesOptional")} value={notes} maxLength={8000} onChange={(event) => setNotes(event.target.value)} rows={3} />
         </section>
       </fieldset>
       </div>
       } preview={
-      <div className="min-w-0 rounded-xl bg-muted/40 p-4 sm:p-6"><div className="mb-4 flex items-center gap-2 text-sm font-medium"><Eye className="size-4 text-muted-foreground" />Live preview</div><InvoiceDocument title={kind === "bill" ? "Vendor bill" : "Invoice"} reference={reference} partnerLabel={kind === "bill" ? "Vendor" : "Bill to"} partner={partnerOptions.find((option) => option.value === partnerId)?.label} date={invoiceDate} dueDate={dueDate} currency={currency} lines={lineItems} subtotal={subtotal} tax={totalTax} total={subtotal + totalTax} personalization={kind === "invoice" ? previewPersonalization : undefined} notes={notes} draft /></div>
+      <div className="min-w-0 rounded-(--panel-radius) bg-muted/40 p-(--panel-padding)"><div className="mb-4 flex items-center gap-2 text-sm font-medium"><Eye className="size-4 text-muted-foreground" />Live preview</div><InvoiceDocument title={kind === "bill" ? "Vendor bill" : "Invoice"} reference={reference} partnerLabel={kind === "bill" ? "Vendor" : "Bill to"} partner={partnerOptions.find((option) => option.value === partnerId)?.label} date={invoiceDate} dueDate={dueDate} currency={currency} lines={lineItems} subtotal={subtotal} tax={totalTax} total={subtotal + totalTax} personalization={kind === "invoice" ? previewPersonalization : undefined} notes={notes} draft /></div>
       } />
-      </DialogBody>
-      <DialogFooter className="m-0 shrink-0 flex-row flex-wrap items-center justify-between gap-3 rounded-none bg-background px-5 sm:justify-between sm:px-6"><div className="mr-auto min-w-0 text-sm"><span className="text-muted-foreground">Total</span><p className="font-semibold tabular-nums [overflow-wrap:anywhere]">{money(subtotal + totalTax)}</p></div>{dirty && !locked ? <Button variant="ghost" onClick={() => void discard()} disabled={saving}>Discard draft</Button> : null}<Button variant="outline" onClick={close} disabled={saving}>{locked ? "Close and keep draft" : t("common.cancel")}</Button>{locked
-        ? <Button onClick={() => void checkStatus()} disabled={saving}>Check previous action</Button>
-        : <Button data-testid="create-invoice-save-draft" onClick={() => void save()} disabled={!canSave}>Save as Draft</Button>}</DialogFooter>
+      </ErpModalBody>
+      <ErpModalFooter>
+        <div className="min-w-0 text-sm sm:me-auto">
+          <span className="text-muted-foreground">Total</span>
+          <p className="font-semibold tabular-nums [overflow-wrap:anywhere]">{money(subtotal + totalTax)}</p>
+        </div>
+        {dirty && !locked ? <Button variant="ghost" onClick={() => void discard()} disabled={saving}>Discard draft</Button> : null}
+        <Button variant="outline" onClick={close} disabled={saving}>{locked ? "Close and keep draft" : t("common.cancel")}</Button>
+        {locked
+          ? <Button onClick={() => void checkStatus()} disabled={saving}>Check previous action</Button>
+          : <Button data-testid="create-invoice-save-draft" onClick={() => void save()} disabled={!canSave}>Save as Draft</Button>}
+      </ErpModalFooter>
       {navigationDialog}
       {discardDialog}
-    </DialogContent>
+    </ErpModalContent>
   </Dialog>
 }
 
@@ -634,10 +643,10 @@ function LegacyCreateInvoiceModal({
   }
 
   return <Dialog open={open} onOpenChange={(next) => { if (!next && !saving) onClose() }}>
-    <DialogContent size="record" layout="bounded" data-testid="create-invoice-modal">
-      <DialogHeader><DialogTitle>{documentKind === "bill" ? "New bill" : "New invoice"}</DialogTitle></DialogHeader>
-      <DialogBody className="@container space-y-4">
-        <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
+    <ErpModalContent size="record" data-testid="create-invoice-modal">
+      <ErpModalHeader><DialogTitle>{documentKind === "bill" ? "New bill" : "New invoice"}</DialogTitle></ErpModalHeader>
+      <ErpModalBody className="@container">
+        <div className="grid grid-cols-1 gap-(--section-gap) @md:grid-cols-2">
           <FieldSelect label={documentKind === "bill" ? "Vendor" : "Customer"} testId="create-invoice-partner" value={partnerId} onChange={setPartnerId} options={partnerOptions} />
           <FieldSelect label="Journal" value={journalId} onChange={setJournalId} options={journalOptions} />
           <FieldSelect label={documentKind === "bill" ? "Payable account" : "Receivable account"} value={counterpartAccountId} onChange={setCounterpartAccountId} options={counterpartAccountOptions} />
@@ -651,9 +660,9 @@ function LegacyCreateInvoiceModal({
           <FieldSelect label="Tax" testId="create-invoice-line-tax" value={line.taxId || NONE} onChange={(value) => setLine((current) => ({ ...current, taxId: value === NONE ? "" : value }))} options={[{ value: NONE, label: "No tax" }, ...taxOptions]} />
         </div>
         <div className="text-right text-sm">Subtotal: {formatLegacyAmount(amountUntaxed, currencyCode)} · Tax: {formatLegacyAmount(amountTax, currencyCode)} · <strong>Total: {formatLegacyAmount(amountTotal, currencyCode)}</strong></div>
-      </DialogBody>
-      <DialogFooter><Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button><Button data-testid="create-invoice-save-draft" onClick={() => void save()} disabled={!canSave}>{documentKind === "bill" ? "Save bill draft" : t("accounting.forms.newInvoice.saveDraft")}</Button></DialogFooter>
-    </DialogContent>
+      </ErpModalBody>
+      <ErpModalFooter><Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button><Button data-testid="create-invoice-save-draft" onClick={() => void save()} disabled={!canSave}>{documentKind === "bill" ? "Save bill draft" : t("accounting.forms.newInvoice.saveDraft")}</Button></ErpModalFooter>
+    </ErpModalContent>
   </Dialog>
 }
 

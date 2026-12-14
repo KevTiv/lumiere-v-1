@@ -7,11 +7,15 @@ import { useTranslation } from "@lumiere/i18n";
 import { buildEntitySelection } from "@lumiere/query-hooks/ai-ui-context";
 import {
   ModuleView,
+  useRBAC,
   fleetVehiclesTableConfig,
   MissingOrganization,
   type EntityRow,
   type ModuleConfig,
 } from "@lumiere/ui";
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition";
+import { vehicleStatusLabels } from "@lumiere/ui/lib/fleet-state";
+import { FleetReadinessPanel } from "./fleet-readiness-panel";
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice";
 import { mergeModuleStates } from "@lumiere/ui/lib/module-data-state";
 import { fleetModuleConfig } from "@/lib/module-dashboard-configs";
@@ -44,6 +48,9 @@ function FleetClientLoaded({
   const openErpAiChat = useOpenErpAiChat();
   useFleetModuleSubscription();
   const workspace = useFleetWorkspace(organizationId, initialVehicles);
+  const { permissionsReady, checkPermission } = useRBAC();
+  const canReadHistory = permissionsReady === true && ["fleet_vehicle", "fleet_service_record", "fleet_inspection"]
+    .every((resource) => checkPermission(resource, "read").allowed);
   const fleetActions = useFleetActions(
     workspace.orgId,
     workspace.company,
@@ -110,6 +117,15 @@ function FleetClientLoaded({
                 : workspace.inspectionReady;
         return {
           ...tab,
+          insightSections: canReadHistory && tab.id === "fleet-vehicles" ? [
+            ...(tab.insightSections ?? []),
+            createPageContentSection({
+              id: "fleet-readiness",
+              shortcut: t("operationalWorkspaces.p2.fleet.review", { defaultValue: "Review inspections" }),
+              title: t("operationalWorkspaces.p2.fleet.title", { defaultValue: "Inspections and service costs" }),
+              content: <FleetReadinessPanel workspace={workspace} />,
+            }),
+          ] : tab.insightSections,
           createPermission: {
             resource: "fleet_vehicle",
             action:
@@ -150,7 +166,7 @@ function FleetClientLoaded({
                             key: "driver_name",
                             label: t("fleet.table.driverName"),
                           },
-                          { key: "status", label: t("fleet.table.status"), type: "badge" as const },
+                          { key: "status", label: t("fleet.table.status"), type: "badge" as const, badgeLabels: vehicleStatusLabels(t) },
                           {
                             key: "odometer_km",
                             label: t("fleet.table.odometer"),
@@ -171,11 +187,8 @@ function FleetClientLoaded({
     vehicles,
     employees,
     serviceChoices,
-    workspace.states.vehicles.status,
-    workspace.assignmentReady,
-    workspace.serviceFormReady,
-    workspace.inspectionReady,
-    workspace.scopeState.status,
+    workspace,
+    canReadHistory,
     openErpAiChat,
   ]);
 

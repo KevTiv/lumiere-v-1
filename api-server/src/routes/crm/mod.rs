@@ -6,8 +6,9 @@ use axum::{
     routing::{get, post, put},
     Router,
 };
-use serde_json::{json, Value};
+use serde_json::Value;
 
+use crate::routes::pagination::{list_meta, paginate_limit_offset};
 use crate::state::AppState;
 
 mod contact_identities;
@@ -22,20 +23,6 @@ use self::contact_identities::{
 use self::contact_roles::{contact_role_end, contact_roles_get, contact_roles_post};
 use self::contacts::{contacts_get, contacts_post};
 use self::leads::{lead_delete, lead_get, lead_put, leads_get, leads_post};
-
-fn paginate_limit_offset(limit: Option<u64>, offset: Option<u64>) -> (usize, usize) {
-    let limit = limit.unwrap_or(50).min(100).max(1) as usize;
-    let offset = offset.unwrap_or(0) as usize;
-    (limit, offset)
-}
-
-fn list_meta(total: usize, offset: usize, limit: usize) -> Value {
-    json!({
-        "total": total,
-        "page": (offset / limit).saturating_add(1),
-        "limit": limit,
-    })
-}
 
 fn value_as_u64(v: &Value) -> Option<u64> {
     v.as_u64()

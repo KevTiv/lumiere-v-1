@@ -10,6 +10,9 @@ test('each report state offers only its accounting steps', () => {
   assert.deepEqual(financeKindsFor('Posted'), ['reimburseReport', 'projectRebill']);
   assert.deepEqual(financeKindsFor('Done'), ['projectRebill']);
   assert.deepEqual(financeKindsFor('Refused'), []);
+  assert.deepEqual(financeKindsFor({ approved: {} }), ['postReport']);
+  assert.deepEqual(financeKindsFor({ tag: 'Approved', value: 'Draft' }), []);
+  assert.deepEqual(financeKindsFor('Approuvé'), []);
 });
 
 test('post needs date, journal, payable and expense accounts and is idempotent per report', () => {

@@ -2,7 +2,8 @@ export const CHAT_IMPORT_MAX_FILES = 20
 export const CHAT_IMPORT_MAX_FILE_BYTES = 5_000_000
 export const CHAT_IMPORT_MAX_TOTAL_BYTES = 20_000_000
 
-export const CHAT_IMPORT_INITIAL_MODES = ["prepare_import", "inspect_only"] as const
+export const CHAT_IMPORT_DECISION_MODES = ["prepare_import", "inspect_only"] as const
+export const CHAT_IMPORT_INITIAL_MODES = [...CHAT_IMPORT_DECISION_MODES, "assess_import"] as const
 export type ChatImportInitialMode = (typeof CHAT_IMPORT_INITIAL_MODES)[number]
 
 /** Choose intake mode only for a direct instruction, leaving ordinary drafts alone. */

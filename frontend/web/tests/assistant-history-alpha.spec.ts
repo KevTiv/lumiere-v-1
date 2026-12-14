@@ -4,7 +4,9 @@ import type { BusinessHistoryActivityPage } from "@lumiere/query-hooks/hooks/bus
 import { devices, expect, test, type Page, type Request } from "@playwright/test"
 import { buildNavGroups } from "@lumiere/ui/lib/navigation-catalog"
 import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
+import { ALPHA_EXPANDED_WORKSPACES } from "@lumiere/ui/lib/product-surface-catalog"
 
+import { historyActivityModule } from "../lib/history-activity-navigation"
 import { expectNoAppError, openErpAiChat, scalarQueryId, signIn } from "./e2e/helpers"
 import { expectCanonicalPickingFocus } from "./e2e/inventory-picking-fixtures"
 
@@ -101,6 +103,10 @@ test("opens company Activity and personal Assistant history across Finance Alpha
   const companyId = process.env.ASSISTANT_HISTORY_COMPANY
   if (!companyId) throw new Error("Run with the seeded assistant-history CI fixture")
   expect(alphaRoutes).toContainEqual({ surfaceId: "inventory", href: "/inventory" })
+  for (const module of ALPHA_EXPANDED_WORKSPACES) {
+    expect(alphaRoutes).toContainEqual({ surfaceId: module, href: `/${module}` })
+    expect(historyActivityModule(`/${module}`)).toBe(module)
+  }
   expect(new Set(alphaRoutes.map(({ surfaceId }) => surfaceId)).size).toBe(alphaRoutes.length)
   expect(isWorkspaceSurfaceVisible(profile, "ai-assistant")).toBe(true)
   const anonymousActivity = await page.request.get(`/api/history/activity/overview?companyId=${companyId}`)
@@ -114,8 +120,13 @@ test("opens company Activity and personal Assistant history across Finance Alpha
       const response = await page.goto(href, { waitUntil: "domcontentloaded" })
       expect(response?.ok(), `Alpha route ${href} must load`).toBe(true)
       await expect(page).toHaveURL((url) => url.pathname === href)
-      const hasEvent = await openActivity(page, surfaceId, companyId, !checkedEventLink)
-      if (hasEvent) checkedEventLink = true
+      const activityModule = historyActivityModule(href)
+      if (activityModule) {
+        const hasEvent = await openActivity(page, activityModule, companyId, !checkedEventLink)
+        if (hasEvent) checkedEventLink = true
+      } else {
+        await expect(page.getByTestId("module-history-open")).toHaveCount(0)
+      }
       await openErpAiChat(page)
       await page.getByTestId("erp-ai-chat-panel").getByRole("button", { name: "History", exact: true }).click()
       await expectAssistantHistory(page, "side")

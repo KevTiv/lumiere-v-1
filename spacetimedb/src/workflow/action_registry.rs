@@ -6,6 +6,7 @@
 //! The receipt is inserted in the same reducer transaction as the domain write,
 //! so a failed adapter cannot consume an idempotency key.
 
+use super::encoding::exact_scaled_integer;
 use sha2::{Digest, Sha256};
 use spacetimedb::{ReducerContext, SpacetimeType, Table, Timestamp};
 
@@ -1481,25 +1482,6 @@ fn fixed_decimal(value: f64, scale: u32) -> Result<FixedPointDecimal, String> {
         coefficient: exact_scaled_integer(value, scale, "guarded action percentage")?,
         scale,
     })
-}
-
-fn exact_scaled_integer(value: f64, scale: u32, label: &str) -> Result<i64, String> {
-    if !value.is_finite() {
-        return Err(format!("{label} must be finite"));
-    }
-    let multiplier = 10_u64
-        .checked_pow(scale)
-        .ok_or_else(|| format!("{label} scale is outside fixed-point range"))?;
-    let scaled = value * multiplier as f64;
-    if scaled < i64::MIN as f64 || scaled > i64::MAX as f64 {
-        return Err(format!("{label} is outside fixed-point range"));
-    }
-    let rounded = scaled.round();
-    let tolerance = f64::EPSILON * scaled.abs().max(1.0) * 4.0;
-    if (scaled - rounded).abs() > tolerance {
-        return Err(format!("{label} is not exact at scale {scale}"));
-    }
-    Ok(rounded as i64)
 }
 
 #[cfg(test)]

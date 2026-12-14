@@ -10,7 +10,17 @@ vi.mock("next/link", () => ({
 afterEach(cleanup)
 
 describe("DashboardHeader action hierarchy", () => {
-  it("gives the first unspecified action prominence without consuming it for explicit variants", () => {
+  it("allows an inline primary action and keeps descriptive headers in the full grid", () => {
+    const action = <Button>New Product</Button>
+    const view = render(<DashboardHeader title="Products" primaryAction={action} />)
+    expect(screen.getByRole("banner").dataset.layout).toBe("primary")
+    view.rerender(<DashboardHeader title="Products" description="Review pending changes" primaryAction={action} />)
+    expect(screen.getByRole("banner").dataset.layout).toBeUndefined()
+    expect(screen.getByText("Review pending changes")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "New Product" })).toBeTruthy()
+  })
+
+  it("keeps routine actions neutral while honoring explicit variants", () => {
     const create = vi.fn()
     render(<DashboardHeader title="Accounting" actions={[
       { label: "Delete", variant: "destructive", onClick: vi.fn() },
@@ -19,7 +29,7 @@ describe("DashboardHeader action hierarchy", () => {
       { label: "Import", onClick: vi.fn() },
     ]} />)
 
-    expect(screen.getByRole("button", { name: "New invoice" }).classList.contains("bg-primary")).toBe(true)
+    expect(screen.getByRole("button", { name: "New invoice" }).classList.contains("bg-primary")).toBe(false)
     expect(screen.getByRole("button", { name: "Import" }).classList.contains("bg-primary")).toBe(false)
     expect(screen.getByRole("button", { name: "Delete" }).classList.contains("text-destructive")).toBe(true)
     fireEvent.click(screen.getByRole("button", { name: "New invoice" }))
@@ -39,12 +49,12 @@ describe("DashboardHeader action hierarchy", () => {
     expect(screen.getByRole("button", { name: "Explicit primary" }).classList.contains("bg-primary")).toBe(true)
   })
 
-  it("does not reserve an action for a conditional null primary slot", () => {
+  it("keeps actions neutral when the primary slot is empty", () => {
     render(<DashboardHeader title="Accounting" primaryAction={null} actions={[
       { label: "New invoice", onClick: vi.fn() },
       { label: "Import", onClick: vi.fn() },
     ]} />)
-    expect(screen.getByRole("button", { name: "New invoice" }).classList.contains("bg-primary")).toBe(true)
+    expect(screen.getByRole("button", { name: "New invoice" }).classList.contains("bg-primary")).toBe(false)
     expect(screen.getByRole("button", { name: "Import" }).classList.contains("bg-primary")).toBe(false)
   })
 })

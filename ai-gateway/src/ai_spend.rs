@@ -16,7 +16,7 @@ use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use stdb_client::StdbClient;
 
-use crate::wire_decode::row_u64;
+use crate::wire_decode::{row_string_with_alias as optional_row_string, row_u64, sats_option};
 
 /// `ai_action_draft_request.request_key` limit; spend keys share it so one key
 /// shape is valid for both reducers.
@@ -573,13 +573,6 @@ pub async fn record_provider_attempt_result(
     .context("record_ai_provider_attempt_result reducer failed")
 }
 
-fn sats_option(value: Option<Value>) -> Value {
-    match value {
-        Some(value) => json!({ "some": value }),
-        None => json!({ "none": [] }),
-    }
-}
-
 /// Recover a stranded provider attempt without authorizing provider I/O.
 /// `MarkOutcomeUnknown` is only valid after dispatch; `AbandonAccepted` is
 /// only valid before dispatch and atomically releases its reservation.
@@ -917,13 +910,6 @@ fn find_attempt(
         });
     }
     Ok(found)
-}
-
-fn optional_row_string(row: &Value, camel: &str, snake: &str) -> Option<String> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(Value::as_str)
-        .map(str::to_string)
 }
 
 /// Keep a failure reason inside the module's note limit. Truncation is marked
