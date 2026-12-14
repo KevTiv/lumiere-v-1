@@ -36,7 +36,7 @@ function FarmImportContent({ organizationId, companyId }: { organizationId: numb
     return <p>{t("farmBatches.farmBatchCreationAccessIsRequiredTo")}</p>
 
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 space-y-(--group-gap)">
       <Link className="text-sm text-primary underline underline-offset-4" href={farmBatchPath}>
         {t("farmBatches.farmBatches")}
       </Link>

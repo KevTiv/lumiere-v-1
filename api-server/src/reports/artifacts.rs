@@ -9,13 +9,17 @@ use tokio::io::AsyncWriteExt;
 use crate::{
     config::{ReportArtifactS3Config, ReportArtifactStoreConfig},
     error::ApiError,
-    reports::service::ReportPreview,
+    reports::{
+        common::{GeneratedOwnerReportArtifactRow, ReportKey},
+        service::ReportPreview,
+    },
     state::AppState,
 };
 
 #[derive(Debug, serde::Deserialize)]
 pub(crate) struct RecordedOwnerReport {
     pub id: u64,
+    #[serde(alias = "documentId")]
     pub document_id: u64,
     #[serde(alias = "outputHash")]
     pub output_hash: String,
@@ -38,21 +42,39 @@ pub(crate) async fn record_generated_report(
         .as_u64()
         .ok_or_else(|| ApiError::Internal("typed report did not include scope.companyId".into()))?;
     let output_hash = hex::encode(Sha256::digest(pdf));
-    let artifact_key = format!("{output_hash}.pdf");
+    let protected = report_key == ReportKey::ExpensePostingReviewV1.as_str();
+    let protected_scope = if protected {
+        let actor = value["generatedBy"].as_str().ok_or_else(|| {
+            ApiError::Internal("Protected report did not include its initiating actor".into())
+        })?;
+        Some(protected_artifact_scope(
+            organization_id,
+            company_id,
+            actor,
+        )?)
+    } else {
+        None
+    };
+    let artifact_key = artifact_object_key(protected_scope.as_deref(), &output_hash);
     put_artifact(&state.config.report_artifact_store, &artifact_key, pdf).await?;
-    let correlation_id = match correlation_suffix {
-        Some(suffix) => format!("owner-report:{report_key}:{suffix}"),
-        None => format!("owner-report:{report_key}:{}", &output_hash[..16]),
+    let suffix = correlation_suffix.unwrap_or(&output_hash[..16]);
+    let correlation_id = match &protected_scope {
+        Some(scope) => format!("owner-report:{report_key}:{scope}:{suffix}"),
+        None => format!("owner-report:{report_key}:{suffix}"),
     };
     let mut report_parameters = json!({ "scope": value["scope"] });
     if let Some(scenario) = value["report"].get("scenario") {
         report_parameters["scenario"] = scenario.clone();
     }
+    let mut watermark = value["sourceWatermark"].clone();
+    if protected {
+        watermark["sourceRows"] = json!([]);
+    }
     let params = json!({
         "report_key": report_key,
         "schema_version": value["schemaVersion"].as_u64().unwrap_or(1),
         "parameters_json": report_parameters.to_string(),
-        "source_watermark_json": value["sourceWatermark"].to_string(),
+        "source_watermark_json": watermark.to_string(),
         "output_hash": format!("sha256:{output_hash}"),
         "renderer_version": "chromium-worker-v1",
         "artifact_key": artifact_key,
@@ -90,6 +112,92 @@ pub(crate) async fn record_generated_report(
         ));
     }
     Ok(recorded)
+}
+
+fn protected_artifact_scope(
+    organization: u64,
+    company: u64,
+    actor: &str,
+) -> Result<String, ApiError> {
+    let actor = stdb_auth::identity_sql_literal(actor).map_err(ApiError::Internal)?;
+    Ok(hex::encode(Sha256::digest(format!(
+        "expense_posting_review_v1:{organization}:{company}:{actor}"
+    ))))
+}
+
+fn artifact_object_key(scope: Option<&str>, output_hash: &str) -> String {
+    match scope {
+        Some(scope) => format!("expense-review-{scope}-{output_hash}.pdf"),
+        None => format!("{output_hash}.pdf"),
+    }
+}
+
+pub(crate) fn verify_artifact_key(
+    artifact: &GeneratedOwnerReportArtifactRow,
+    organization: u64,
+    actor: &str,
+) -> Result<(), ApiError> {
+    let hash = artifact
+        .output_hash
+        .strip_prefix("sha256:")
+        .filter(|hash| {
+            hash.len() == 64
+                && hash
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        })
+        .ok_or_else(artifact_integrity_error)?;
+    let scope = (artifact.report_key == ReportKey::ExpensePostingReviewV1.as_str())
+        .then(|| protected_artifact_scope(organization, artifact.company_id, actor))
+        .transpose()?;
+    if artifact.artifact_key != artifact_object_key(scope.as_deref(), hash) {
+        return Err(artifact_integrity_error());
+    }
+    Ok(())
+}
+
+pub(crate) fn verify_artifact_bytes(
+    artifact: &GeneratedOwnerReportArtifactRow,
+    bytes: &[u8],
+) -> Result<(), ApiError> {
+    let actual = format!("sha256:{}", hex::encode(Sha256::digest(bytes)));
+    if actual != artifact.output_hash {
+        return Err(artifact_integrity_error());
+    }
+    Ok(())
+}
+
+fn artifact_integrity_error() -> ApiError {
+    ApiError::Unavailable("The integrity of this report artifact could not be verified".into())
+}
+
+#[cfg(test)]
+#[test]
+fn protected_expense_artifact_binds_bytes_company_tenant_and_initiating_actor() {
+    let owner = "ab".repeat(32);
+    let bytes = b"%PDF-1.7 reviewed fixture";
+    let output_hash = hex::encode(Sha256::digest(bytes));
+    let mut artifact = GeneratedOwnerReportArtifactRow {
+        company_id: 2,
+        report_key: ReportKey::ExpensePostingReviewV1.to_string(),
+        schema_version: 1,
+        artifact_key: artifact_object_key(
+            Some(&protected_artifact_scope(1, 2, &owner).unwrap()),
+            &output_hash,
+        ),
+        output_hash: format!("sha256:{output_hash}"),
+        parameters_json: "{}".into(),
+    };
+    assert!(verify_artifact_key(&artifact, 1, &owner).is_ok());
+    assert!(verify_artifact_bytes(&artifact, bytes).is_ok());
+    assert!(verify_artifact_bytes(&artifact, b"tampered").is_err());
+    assert!(verify_artifact_key(&artifact, 3, &owner).is_err());
+    assert!(verify_artifact_key(&artifact, 1, &"cd".repeat(32)).is_err());
+    artifact.company_id = 3;
+    assert!(verify_artifact_key(&artifact, 1, &owner).is_err());
+    artifact.company_id = 2;
+    artifact.report_key = ReportKey::DailyBusinessSummaryV1.to_string();
+    assert!(verify_artifact_key(&artifact, 1, &owner).is_err());
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

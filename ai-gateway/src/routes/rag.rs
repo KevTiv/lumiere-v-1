@@ -20,7 +20,7 @@ use crate::{
     error::{AppError, AppResult},
     harness::{
         fetch_authorized_live_snapshots, filter_entity_refs_by_allowed_types,
-        follow_up_reference::{anchors_apply, NamedRecord},
+        follow_up_reference::{anchors_apply, asks_to_open_anchor, NamedRecord},
         format_live_context_block,
         record_lookup::{lookup_record_candidates, recovery_record_kind, RecordKind, RecordLookup},
         resolve_snapshot_candidates, resolve_snapshot_candidates_with_anchors,
@@ -76,8 +76,8 @@ use spreadsheet::{AuthorizedSelection, SpreadsheetAccess, SpreadsheetSelection};
 #[path = "rag_import_tasks.rs"]
 mod import_tasks;
 use super::rag_ui_actions::{
-    offer_prompt, release_proposals, split_candidate, validate_offers, UiActionKind, UiActionOffer,
-    UiActionProposal,
+    exact_record_actions, offer_prompt, release_proposals, split_candidate,
+    supports_workspace_detail, validate_offers, UiActionKind, UiActionOffer, UiActionProposal,
 };
 pub use context::RagSource;
 use context::{build_user_prompt_value, format_retrieved_context, passage_to_ranked, RankedSource};
@@ -317,6 +317,16 @@ fn record_collection_action(
         Some("invoice") => Some("accounting.invoice.list"),
         Some("vendor_bill") => Some("accounting.bill.list"),
         Some("journal_entry") => Some("accounting.entry.list"),
+        _ if target.entity_type == "sale_order" => {
+            if offers
+                .iter()
+                .any(|offer| offer.capability_key == "distributor.exception.open")
+            {
+                Some("distributor.exception.list")
+            } else {
+                Some("sales.order.list")
+            }
+        }
         _ => None,
     };
     let mut matching = offers.iter().filter(|offer| {
@@ -696,10 +706,8 @@ pub(crate) async fn release_rag_answer(
                     run_failure = Some(notice::PROVENANCE_EMPTY);
                     withhold_reason = Some(WithholdReason::ProvenanceNotRecorded);
                 }
-                Err(error) => {
-                    // The error names reducers and ids, never passage text;
-                    // the user-facing reason stays generic regardless.
-                    tracing::warn!(error = %format!("{error:#}"), "RAG answer provenance was not recorded");
+                Err(_) => {
+                    tracing::warn!("RAG answer provenance was not recorded");
                     gated.withhold(
                         WithholdReason::ProvenanceNotRecorded,
                         notice::PROVENANCE_FAILED,
@@ -987,6 +995,7 @@ async fn release_with_one_repair(
 /// evidence and spend admission as the first generation.
 struct ShapeRepair<'a> {
     state: &'a AppState,
+    transport: &'a dyn crate::providers::llm::LlmCompletion,
     store: &'a StdbModelConfigurationStore<'a>,
     ledger: &'a StdbSpendLedger<'a>,
     org_id: u64,
@@ -1027,7 +1036,7 @@ impl ShapeRepairer for ShapeRepair<'_> {
             self.company_id,
             self.run,
             self.agent,
-            self.state.providers.llm.as_ref(),
+            self.transport,
             self.objective.clone(),
             &self.instructions,
             self.agent.max_tokens,
@@ -1163,38 +1172,11 @@ pub async fn post_rag(
         .ui_context
         .as_ref()
         .and_then(|ctx| format_ui_context_block(ctx));
-    let route_label = req
-        .ui_context
-        .as_ref()
-        .and_then(|c| c.route.as_deref())
-        .unwrap_or("-");
     let module_label = req
         .ui_context
         .as_ref()
         .and_then(|c| c.module.as_deref())
         .unwrap_or("-");
-
-    // The saved-guide API, not a vector payload or browser-provided body,
-    // decides visibility. These references are kept outside model context:
-    // a saved generated draft is not independent corroboration of its claims.
-    let (mut related_guides, mut guide_retrieval_degraded) = if req.spreadsheet_selection.is_some()
-    {
-        (Vec::new(), false)
-    } else {
-        let related = retrieve_related_guides(
-            &state,
-            &actor,
-            org_id,
-            req.company_id,
-            &req.query,
-            req.ui_context
-                .as_ref()
-                .and_then(|context| context.module.as_deref()),
-            &req.guide_refs,
-        )
-        .await;
-        (related.references, related.degraded)
-    };
 
     // Retrieve relevant company-scoped chunks (optionally filtered by content type)
     let include_types = normalized_include_types(req.include_types.as_deref());
@@ -1290,7 +1272,20 @@ pub async fn post_rag(
                     .pop()
                     .filter(|candidate| use_explicit || candidate.entity_type == "contact");
                 }
-                None
+                if !ui_record && !explicit_record && asks_to_open_anchor(&req.query) {
+                    match anchor_pool.as_slice() {
+                        [anchor] => {
+                            if supports_workspace_detail(&anchor.entity_type) {
+                                exact_candidate = Some(anchor.clone());
+                            }
+                            None
+                        }
+                        [] => Some((ContextRecovery::RecordUnavailable, None)),
+                        _ => Some((ContextRecovery::AmbiguousRecord, None)),
+                    }
+                } else {
+                    None
+                }
             }
             RecordLookup::Match(candidate) => {
                 named_record = NamedRecord::Resolved;
@@ -1303,13 +1298,15 @@ pub async fn post_rag(
             RecordLookup::NotFound(target) => {
                 // Preserve follow-up resolution only when the question refers
                 // back to the previous answer's freshly authorized records.
-                if anchors_apply(
-                    req.clear_anchors,
-                    &anchor_pool,
-                    ui_record,
-                    NamedRecord::NotFound,
-                    &req.query,
-                ) {
+                if !supports_workspace_detail(target.entity_type)
+                    && anchors_apply(
+                        req.clear_anchors,
+                        &anchor_pool,
+                        ui_record,
+                        NamedRecord::NotFound,
+                        &req.query,
+                    )
+                {
                     named_record = NamedRecord::NotFound;
                     None
                 } else {
@@ -1362,9 +1359,42 @@ pub async fn post_rag(
                 &req.ui_action_offers,
             ),
         };
+        if response.context_recovery.is_none() {
+            response.ui_actions =
+                exact_record_actions(&snapshots, &req.ui_action_offers, module_label);
+        }
         response.earlier_context_unavailable = earlier_context_unavailable;
         return Ok(Json(response));
     }
+
+    let transport =
+        crate::providers::privacy::PrivacyCheckedLlm::new(&state, org_id, req.company_id, &actor);
+    transport
+        .require_generation()
+        .await
+        .map_err(AppError::from_generation)?;
+
+    // The saved-guide API, not a vector payload or browser-provided body,
+    // decides visibility. These references are kept outside model context:
+    // a saved generated draft is not independent corroboration of its claims.
+    let (mut related_guides, mut guide_retrieval_degraded) = if req.spreadsheet_selection.is_some()
+    {
+        (Vec::new(), false)
+    } else {
+        let related = retrieve_related_guides(
+            &state,
+            &actor,
+            org_id,
+            req.company_id,
+            &req.query,
+            req.ui_context
+                .as_ref()
+                .and_then(|context| context.module.as_deref()),
+            &req.guide_refs,
+        )
+        .await;
+        (related.references, related.degraded)
+    };
 
     let query_vector = if selected_spreadsheet.is_some() {
         None
@@ -1424,11 +1454,10 @@ pub async fn post_rag(
         Some(_) => Err(anyhow::anyhow!("admitted evidence query unavailable")),
         None => Ok(Vec::new()),
     };
-    if let Err(error) = &company_result {
+    if company_result.is_err() {
         tracing::warn!(
             org_id,
             company_id = req.company_id,
-            error = %error,
             "Primary semantic retrieval unavailable; continuing without vector candidates"
         );
     }
@@ -1452,11 +1481,10 @@ pub async fn post_rag(
         Some(_) => Err(anyhow::anyhow!("admitted activity query unavailable")),
         None => Ok(RetrievalOutcome::default()),
     };
-    let org_outcome = org_result.unwrap_or_else(|error| {
+    let org_outcome = org_result.unwrap_or_else(|_| {
         tracing::warn!(
             org_id,
             company_id = req.company_id,
-            error = %error,
             "Org activity retrieval unavailable; continuing with company hits only"
         );
         RetrievalOutcome {
@@ -1503,11 +1531,10 @@ pub async fn post_rag(
             &snapshot_candidates,
         )
         .await;
-        if let Err(error) = &snapshot_result {
+        if snapshot_result.is_err() {
             tracing::warn!(
                 org_id,
                 company_id = req.company_id,
-                error = %error,
                 "Authoritative semantic candidates unavailable; continuing without them"
             );
         }
@@ -1582,12 +1609,11 @@ pub async fn post_rag(
                 retrieval_degraded |= evidence.truncated;
                 evidence
             }
-            Err(error) => {
+            Err(_) => {
                 retrieval_degraded = true;
                 tracing::warn!(
                     org_id,
                     company_id = req.company_id,
-                    error = %error,
                     "Evidence retrieval unavailable; withholding vector candidates"
                 );
                 AuthorizedEvidence::none()
@@ -1609,8 +1635,6 @@ pub async fn post_rag(
         tracing::info!(
             company_id = req.company_id,
             org_id,
-            route = route_label,
-            module = module_label,
             company_hit_count,
             org_hit_count,
             live_snapshot_count = 0,
@@ -1860,6 +1884,7 @@ pub async fn post_rag(
     let language = rag_outcome::normalize_language(req.locale.as_deref());
     let repair = ShapeRepair {
         state: &state,
+        transport: &transport,
         store: &model_store,
         ledger: &ledger,
         org_id,
@@ -1879,7 +1904,7 @@ pub async fn post_rag(
         req.company_id,
         &run,
         &agent,
-        state.providers.llm.as_ref(),
+        &transport,
         "rag_generation",
         user_prompt,
         json!({"surface":"rag_generation"}),
@@ -1970,7 +1995,7 @@ pub async fn post_rag(
         scope,
         run: &run,
         agent: &agent,
-        transport: state.providers.llm.as_ref(),
+        transport: &transport,
         reader: spend_reader,
         skill_access: &skill_access,
     };
@@ -2176,8 +2201,6 @@ pub async fn post_rag(
     tracing::info!(
         company_id = req.company_id,
         org_id,
-        route = route_label,
-        module = module_label,
         company_hit_count,
         org_hit_count,
         live_snapshot_count,
@@ -2288,6 +2311,39 @@ mod tests {
         assert!(!response.retrieval_degraded);
         assert!(response.sources.is_empty());
         assert!(response.verification.is_none());
+    }
+
+    #[test]
+    fn exact_workspace_reply_has_the_same_proof_and_action_in_both_transports() {
+        let snapshot = LiveSnapshot {
+            entity_type: "project_project".into(),
+            entity_id: 9007199254740993,
+            label: "Project #9007199254740993".into(),
+            snapshot_at: "2026-12-12T10:00:00Z".into(),
+            row: json!({"name":"Kigali","active":true}),
+            relations: Vec::new(),
+        };
+        let offers = [UiActionOffer {
+            capability_key: "projects.project.open".into(),
+            kind: UiActionKind::OpenRecord,
+            label: "Open project".into(),
+            entity_type: Some(snapshot.entity_type.clone()),
+            widgets: Vec::new(),
+        }];
+        let mut reply = exact_record_reply(&snapshot);
+        reply.ui_actions = exact_record_actions(&[snapshot], &offers, "projects");
+        let payload = serde_json::to_value(&reply).unwrap();
+        let stream = rag_stream_metadata(&reply);
+        assert_eq!(payload["sources"], stream["sources"]);
+        assert_eq!(payload["ui_actions"], stream["ui_actions"]);
+        assert_eq!(payload["sources"][0]["entity_type"], "project_project");
+        assert_eq!(payload["sources"][0]["entity_id"], "9007199254740993");
+        assert_eq!(
+            payload["ui_actions"],
+            json!([{
+                "capability_key":"projects.project.open", "record_id":"9007199254740993"
+            }])
+        );
     }
 
     #[test]

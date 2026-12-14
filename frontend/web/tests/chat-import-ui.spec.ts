@@ -16,6 +16,7 @@ async function mockTasks(page: Page, options: {
   seedPendingTask?: boolean
   waitForScan?: Promise<void>
   reviewedRecords?: () => ChatImportReviewedRecords | undefined
+  coverage?: (task: Task) => Task["coverage"]
 } = {}) {
   const tasks = new Map<string, Task>()
   const pending = ({
@@ -54,7 +55,19 @@ async function mockTasks(page: Page, options: {
   }
   const requests = {
     posts: 0, exactReads: 0, decisionReads: 0, preparations: 0, inspections: 0, businessWrites: 0,
-    decisionPosts: [] as DecisionBody[], hideStoredTasks: false, savedReads: 0, body: null as Record<string, unknown> | null,
+    decisionPosts: [] as DecisionBody[], hideStoredTasks: false, savedReads: 0, resumePosts: 0,
+    body: null as Record<string, unknown> | null,
+  }
+  const finishPreparation = (task: Task, preparing: boolean) => {
+    if (preparing) requests.preparations += 1
+    else requests.inspections += 1
+    task.status = preparing ? "needs_review" : "inspection_ready"
+    delete task.backgroundPreparation
+    task.reviews = [{
+      id: "71", title: preparing ? "Synthetic farm history" : "Synthetic file inspection",
+      targetEntity: "source_observation", total: 15, pending: 15, confirmed: 0, excluded: 0,
+    }]
+    if (preparing && options.coverage) task.coverage = options.coverage(task)
   }
   await page.route("**/api/import-tasks**", async route => {
     const url = new URL(route.request().url())
@@ -77,10 +90,7 @@ async function mockTasks(page: Page, options: {
       task.decisionReceipt = receipt
       task.decisionHistory.push(receipt)
       if (body.optionId !== "other") {
-        if (body.optionId === "prepare_import") requests.preparations += 1
-        else requests.inspections += 1
-        task.status = body.optionId === "prepare_import" ? "needs_review" : "inspection_ready"
-        task.reviews = [{ id: "71", title: body.optionId === "prepare_import" ? "Synthetic farm history" : "Synthetic file inspection", targetEntity: "source_observation", total: 15, pending: 15, confirmed: 0, excluded: 0 }]
+        finishPreparation(task, body.optionId === "prepare_import")
         task.warnings = ["Synthetic historical quantities require review; no current stock was created."]
       }
       if (options.loseDecisionReply) return route.abort("failed")
@@ -91,21 +101,31 @@ async function mockTasks(page: Page, options: {
       const body = route.request().postDataJSON() as {
         requestId: string; companyId: number; conversationKey: string;
         files: { fileName: string; contentBase64: string }[];
-        initialMode?: "inspect_only" | "prepare_import"
+        initialMode?: "assess_import" | "inspect_only" | "prepare_import"
       }
       requests.body = body
       const task = pending(body)
       if (body.initialMode) {
+        const optionId = body.initialMode === "assess_import" ? "prepare_import" : body.initialMode
         const receipt = {
-          decisionId: "d".repeat(32), optionId: body.initialMode, otherText: null,
+          decisionId: "d".repeat(32), optionId, otherText: null,
           revision: 2, createdAt: "2026-11-01T10:00:00Z",
         }
         task.status = "saved"
-        task.decision = { ...task.decision, revision: 2, status: "approved", selectedOptionId: body.initialMode, decisionId: receipt.decisionId }
+        task.decision = { ...task.decision, revision: 2, status: "approved", selectedOptionId: optionId, decisionId: receipt.decisionId }
         task.decisionReceipt = receipt
         task.decisionHistory.push(receipt)
       }
       tasks.set(task.requestId, task)
+      if (body.initialMode === "assess_import") {
+        task.initialMode = body.initialMode
+        if (options.waitForScan) {
+          task.backgroundPreparation = true
+          void options.waitForScan.then(() => finishPreparation(task, true))
+        } else {
+          finishPreparation(task, true)
+        }
+      }
       if (options.losePostReply) return route.abort("failed")
       return route.fulfill({ json: task })
     }
@@ -131,16 +151,9 @@ async function mockTasks(page: Page, options: {
       } })
     }
     if (path.endsWith("/resume") && route.request().method() === "POST") {
-      await options.waitForScan
-      if (task.status === "saved") {
-        const preparing = task.decision.selectedOptionId === "prepare_import"
-        if (preparing) requests.preparations += 1
-        else requests.inspections += 1
-        task.status = preparing ? "needs_review" : "inspection_ready"
-        task.reviews = [{
-          id: "71", title: preparing ? "Synthetic farm history" : "Synthetic file inspection",
-          targetEntity: "source_observation", total: 15, pending: 15, confirmed: 0, excluded: 0,
-        }]
+      requests.resumePosts += 1
+      if (task.status === "saved" && !task.backgroundPreparation) {
+        finishPreparation(task, task.decision.selectedOptionId === "prepare_import")
       }
       return route.fulfill({ json: task })
     }
@@ -331,7 +344,6 @@ test("a prepared task opens its exact source in the existing review workspace", 
   await mockSourceReview(page)
   await openChat(page)
   await dropCsvFiles(page)
-  await approvePreparation(page)
   await page.getByRole("button", { name: "Review Synthetic farm history", exact: true }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("heading", { name: "Review source and prepare import", exact: true })).toBeVisible()
@@ -341,13 +353,125 @@ test("a prepared task opens its exact source in the existing review workspace", 
   await row.getByRole("button", { name: "Review and correct", exact: true }).click()
   await expect(dialog.getByRole("region", { name: "Review Synthetic historical sausage", exact: true })).toContainText("8")
   expect(requests.posts).toBe(1)
-  expect(requests.decisionPosts).toHaveLength(1)
+  expect(requests.decisionPosts).toHaveLength(0)
   expect(requests.preparations).toBe(1)
   expect(requests.businessWrites).toBe(0)
 })
 
+test("Trace held rows opens only the held source revisions from the Shop Sales receipt", async ({ page }) => {
+  const requests = await mockTasks(page)
+  await mockSourceReview(page)
+  const runId = "e".repeat(64)
+  await page.route(/\/api\/import-tasks\/[a-f0-9]{32}\/runs(?:\/([a-f0-9]{64}))?\?/, (route) => {
+    const url = new URL(route.request().url())
+    const [, , , taskId, , requestedRun] = url.pathname.split("/")
+    expect(route.request().method()).toBe("GET")
+    expect(url.searchParams.get("companyId")).toBe("9001")
+    const run = {
+      id: runId, taskId, adapter: "shop_sales", status: "partial",
+      rowCount: 3, verifiedRowCount: 1, heldRows: 1, failedRows: 1,
+    }
+    if (!requestedRun) {
+      return route.fulfill({ json: {
+        runs: [run], coverage: { reviewRowCount: 15, verifiedRowCount: 1, complete: false },
+      } })
+    }
+    expect(requestedRun).toBe(runId)
+    return route.fulfill({ json: {
+      ...run,
+      chunks: [{
+        sourceRows: ["711", "712", "713"].map((itemId) => ({ batchId: "71", itemId, revision: 3 })),
+        receipt: {
+          module: "shop_sales", verifiedItemIds: ["711"],
+          results: [
+            { itemId: "711", status: "saved", recordId: "65" },
+            { itemId: "712", status: "held", reason: "Confirm the product." },
+            { itemId: "713", status: "conflict" },
+          ],
+        },
+      }],
+    } })
+  })
+
+  await openChat(page)
+  await dropCsvFiles(page)
+  await page.getByRole("button", { name: "Review Synthetic farm history", exact: true }).click()
+  const workspace = page.getByTestId("saved-import-workspace")
+  await workspace.getByRole("button", { name: "Trace held rows", exact: true }).click()
+  const trace = workspace.getByTestId("saved-import-trace")
+  await expect(trace.getByRole("link", { name: "Open source review" })).toHaveAttribute(
+    "href", "/settings?section=imports&sourceReview=71&sourceReviewCompany=9001&sourceReviewItem=712&sourceReviewRevision=3#source-review-history",
+  )
+  await expect(trace).toContainText("Confirm the product.")
+  await expect(trace).not.toContainText("Source row #711")
+  await expect(trace).not.toContainText("Source row #713")
+  await expect(trace.getByRole("link", { name: /Open saved record/ })).toHaveCount(0)
+  expect(requests.businessWrites).toBe(0)
+})
+
+test("assessment explains source product matches and held variants", async ({ page }) => {
+  const requests = await mockTasks(page, { coverage: task => {
+    const sources = task.files.map((file, index) => ({
+      fileName: file.fileName, sourceSha256: file.sha256, record: 2,
+      rowStart: 2, rowEnd: 2, sectionKey: "sales", itemKey: `sales-${index}`,
+    }))
+    const variants = sources.map(source => ({
+      ...source, record: 3, rowStart: 3, rowEnd: 3, itemKey: `${source.itemKey}-variant`,
+    }))
+    const files = task.files.map((file, index) => ({
+      fileName: file.fileName, sourceSha256: file.sha256, byteCount: file.size, worksheet: null,
+      status: "prepared" as const, recordCount: 3, reviewRecords: 2, blankRecords: 0, headerRecords: 1,
+      records: [
+        { record: 1, rowStart: 1, rowEnd: 1, columns: 2, sectionKeys: ["sales"], disposition: "header" as const, itemKeys: [] },
+        ...[sources[index], variants[index]].map(({ record, rowStart, rowEnd, itemKey }) => ({
+          record, rowStart, rowEnd, columns: 2, sectionKeys: ["sales"], disposition: "review" as const, itemKeys: [itemKey],
+        })),
+      ],
+      sections: [{
+        key: "sales", targetEntity: "source_observation", headerRecord: 1, firstRecord: 2, lastRecord: 3,
+        firstColumn: 1, lastColumn: 2, headerSha256: null,
+      }],
+      layoutSha256: null, error: null,
+    }))
+    return {
+      version: 1, complete: true, files, reconciliation: [
+        {
+          status: "same_record", identitySha256: "1".repeat(64), sources, retainedSource: sources[0],
+          productEvidence: { kind: "source_sku", value: "000042", labels: ["Whole chicken", "Poulet entier"] },
+        },
+        {
+          status: "conflicting_version", identitySha256: "2".repeat(64), sources: variants,
+          productConflict: { kind: "conflicting_variant", labels: ["Whole chicken 1 kg", "Poulet entier 2 kg"] },
+        },
+      ],
+    }
+  } })
+  await mockSourceReview(page)
+  await openChat(page)
+  await page.getByTestId("erp-ai-chat-file-input").setInputFiles([
+    { name: "register.csv", mimeType: "text/csv", buffer: Buffer.from("product,sku\nWhole chicken,000042\nWhole chicken 1 kg,000099\n") },
+    { name: "ventes.csv", mimeType: "text/csv", buffer: Buffer.from("produit,code\nPoulet entier,000042\nPoulet entier 2 kg,000099\n") },
+  ])
+  await page.getByRole("button", { name: "Review Synthetic farm history", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("tab", { name: "Sources", exact: true }).click()
+  await dialog.getByText("2 source overlap or identity groups", { exact: true }).click()
+  const matched = dialog.getByRole("listitem").filter({ has: page.getByText("Matching source SKU 000042", { exact: true }) })
+  await expect(matched).toContainText("Whole chicken")
+  await expect(matched).toContainText("Poulet entier")
+  await expect(matched).toContainText("Kept as duplicate evidence")
+  const held = dialog.getByRole("listitem").filter({
+    has: page.getByText("Check which product variant was sold. The source rows describe different variants.", { exact: true }),
+  })
+  await expect(held).toContainText("Whole chicken 1 kg")
+  await expect(held).toContainText("Poulet entier 2 kg")
+  expect(requests.businessWrites).toBe(0)
+})
+
 test("Shop Sales queues only ready rows and resumes the same run after reload", async ({ page }) => {
-  let reviewedRecords: ChatImportReviewedRecords | undefined
+  test.slow()
+  await page.clock.install()
+  let reviewedRecords: ChatImportReviewedRecords | undefined = undefined
   const requests = await mockTasks(page, { reviewedRecords: () => reviewedRecords })
   await mockSourceReview(page)
 
@@ -408,6 +532,9 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
     chunks: [{
       id: "e".repeat(32), ordinal: 0, status: finished ? "verified" : "running",
       attempts: 1, rowCount: 2, error: null,
+      ...(finished && {
+        sourceRows: sales.slice(0, 2).map((row) => ({ batchId: review.id, itemId: row.id, revision: row.revision })),
+      }),
       receipt: finished ? {
         module: "shop_sales", verifiedItemIds: ["711", "712"], failedRows: 0, heldRows: 0,
         results: sales.slice(0, 2).map((row, index) => ({
@@ -431,6 +558,14 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
       json: { runs, coverage: { reviewRowCount: 4, verifiedRowCount: finished ? 2 : 0, complete: false } },
     })
   })
+  await page.route(/\/api\/import-tasks\/([a-f0-9]{32})\/runs\/([a-f0-9]{64})\?/, (route) => {
+    const url = new URL(route.request().url())
+    const [, , , taskId, , requestedRunId] = url.pathname.split("/")
+    expect(taskId).toBe(savedTaskId)
+    expect(requestedRunId).toBe(runId)
+    expect(url.searchParams.get("companyId")).toBe("9001")
+    return route.fulfill({ json: runReceipt(taskId!) })
+  })
   await page.route("**/api/import-reviews/71/module-backfill", route => {
     const request = route.request().postDataJSON()
     previews.push(request)
@@ -442,6 +577,10 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
         itemId: row.id, status: "held", recordId: recordIds[index],
         reason: "These sales may be duplicates.",
         duplicateReview: { recordIds: duplicateApproval.recordIds },
+      } : index === 0 && !hasProductChoice ? {
+        itemId: row.id, status: "held",
+        reason: "Confirm the catalog product for the source wording.",
+        productCandidates: [{ ...productChoice, name: "Whole chicken", sku: "0004", reason: "similar_wording" }],
       } : {
         itemId: row.id, status: "ready", digest: previewDigests[index],
         periodStart: row.values.sale_date, periodEnd: row.values.sale_date,
@@ -451,9 +590,6 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
             ? { ...productChoice, canonicalProductName: "Whole chicken", sku: "0004" }
             : {}),
         },
-        productCandidates: index === 0 && !hasProductChoice
-          ? [{ ...productChoice, name: "Whole chicken", sku: "0004" }]
-          : undefined,
         recordId: index ? recordIds[index] : undefined,
         duplicateReview: index === 1 ? { recordIds: duplicateApproval.recordIds, approvalNote } : undefined,
       }),
@@ -470,14 +606,24 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
   })
 
   await openChat(page)
-  await page.getByTestId("erp-ai-chat-file-input").setInputFiles({
-    name: review.sourceFile,
-    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    buffer: Buffer.from("Simulated workbook bytes. Real workbook parsing is verified separately."),
-  })
-  await approvePreparation(page)
+  await page.getByTestId("erp-ai-chat-file-input").setInputFiles([
+    {
+      name: review.sourceFile,
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: Buffer.from("Simulated workbook bytes. Real workbook parsing is verified separately."),
+    },
+    {
+      name: "synthetic-farm-revised.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("sale_line_reference,sale_amount\n0001,32500\n"),
+    },
+  ])
+  expect(requests.businessWrites).toBe(0)
+  const receipt = page.getByRole("region", { name: "Saved import status" })
+  await expect(receipt.getByRole("button", { name: "Check outcome", exact: true })).toBeEnabled()
   await page.getByRole("button", { name: "Review Synthetic farm history", exact: true }).click()
   const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("heading", { name: "Review source and prepare import", exact: true })).toBeVisible()
   await dialog.getByRole("button", { name: "Preview shop sales" }).click()
   await expect(dialog.getByText("Quantity times price differs from the source amount.", { exact: false })).toBeVisible()
   const duplicate = dialog.getByRole("group", { name: "Possible duplicate for Brochette", exact: true })
@@ -493,8 +639,14 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
   await expect(dialog.getByRole("link", { name: "View history", exact: true })).toHaveAttribute(
     "href", "/sales?tab=shop-sales&backfillCompany=9001&backfillRecord=51",
   )
+  const productMatch = dialog.getByLabel("Choose a catalog product for Inkoko")
+  await expect(productMatch).toHaveValue("")
+  await expect(productMatch).toHaveAccessibleDescription("Source product · Inkoko")
+  const wordingSuggestion = productMatch.getByRole("option", { name: "Similar wording · Whole chicken · 0004" })
+  await expect(wordingSuggestion).toHaveCount(1)
+  expect(enqueues).toHaveLength(0)
   await duplicate.getByLabel("Administrator’s reason for keeping these sales separate").fill(duplicateApproval.note)
-  await dialog.getByLabel("Choose a catalog product for Inkoko").selectOption({ label: "Whole chicken · 0004" })
+  await productMatch.selectOption({ label: "Similar wording · Whole chicken · 0004" })
   await expect(dialog.getByRole("button", { name: /Save and verify/ })).toHaveCount(0)
   await dialog.getByRole("button", { name: "Preview shop sales" }).click()
   await expect(dialog.getByText("SKU 0004", { exact: false }).first()).toBeVisible()
@@ -541,6 +693,8 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
     more: false,
   }
   finished = true
+  // Advance the browser through the saved run polling interval.
+  await page.clock.fastForward(8_000)
   await expect.poll(() => runReads.length, { timeout: 15_000 }).toBeGreaterThan(readsWhileRunning)
   await expect(dialog.getByText("2 source rows verified", { exact: true })).toBeVisible()
   expect(runReads.every(({ taskId, runId: observed }) => taskId === savedTaskId && observed === runId)).toBe(true)
@@ -550,9 +704,23 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
   await expect(dialog.getByRole("link", { name: /Inkoko/ })).toHaveAttribute(
     "href", `/sales?tab=shop-sales&backfillCompany=9001&backfillRecord=${recordIds[0]}`,
   )
+  await dialog.getByRole("tab", { name: "Trace", exact: true }).click()
+  await expect(dialog.getByRole("link", { name: "Open this task in Data import", exact: true })).toHaveAttribute(
+    "href", /[?&]importView=trace(?:&|#)/,
+  )
+  const trace = dialog.getByTestId("saved-import-trace")
+  const receiptRow = trace.getByRole("listitem").filter({ hasText: "Source row #711 · revision 3" })
+  await expect(receiptRow.getByRole("link", { name: "Open source review" })).toHaveAttribute(
+    "href", "/settings?section=imports&sourceReview=71&sourceReviewCompany=9001&sourceReviewItem=711&sourceReviewRevision=3#source-review-history",
+  )
+  await expect(receiptRow.getByRole("link", { name: `Open saved record #${recordIds[0]}` })).toHaveAttribute(
+    "href", `/sales?tab=shop-sales&backfillCompany=9001&backfillRecord=${recordIds[0]}`,
+  )
   expect(previews).toHaveLength(2)
   expect(enqueues).toHaveLength(1)
   expect(requests.posts).toBe(1)
+  expect(requests.body?.initialMode).toBe("assess_import")
+  expect(requests.decisionPosts).toHaveLength(0)
   expect(requests.businessWrites).toBe(0)
   await expect(page.getByTestId("chat-text-requests")).toHaveText("0")
 })
@@ -594,7 +762,7 @@ test("saved import stages sit above their panels in the narrow Settings workspac
   await mockSourceReview(page)
   await openChat(page)
   await dropCsvFiles(page)
-  await approvePreparation(page)
+  await expect(page.getByRole("button", { name: "Review Synthetic farm history", exact: true })).toBeVisible()
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/chat-import?surface=settings")
@@ -790,71 +958,93 @@ test("Other requires instructions and preserves the paused question after receip
 })
 
 test("explicit preparation approval recovers a lost reply using one decision identity", async ({ page }) => {
-  const requests = await mockTasks(page, { loseDecisionReply: true })
+  const requests = await mockTasks(page, { loseDecisionReply: true, seedPendingTask: true })
   await openChat(page)
-  await dropCsvFiles(page)
+  await page.getByRole("radio", { name: "Prepare an import for review", exact: true }).check()
   await approvePreparation(page)
   expect(requests.decisionPosts).toHaveLength(1)
   expect(requests.decisionPosts[0].optionId).toBe("prepare_import")
-  expect(requests.decisionPosts[0].expectedRevision).toBe(2)
+  expect(requests.decisionPosts[0].expectedRevision).toBe(1)
   expect(requests.decisionPosts[0].decisionId).toMatch(/^[0-9a-f]{32}$/)
   expect(requests.decisionReads).toBeGreaterThanOrEqual(1)
   expect(requests.preparations).toBe(1)
   await page.reload()
   await expect(page.getByRole("button", { name: "Review Synthetic farm history", exact: true })).toBeVisible()
   await expect(page.getByTestId("chat-decision-card")).toHaveCount(0)
-  expect(requests.posts).toBe(1)
+  expect(requests.posts).toBe(0)
   expect(requests.decisionPosts).toHaveLength(1)
   expect(requests.preparations).toBe(1)
   expect(requests.businessWrites).toBe(0)
 })
 
-test("automatic inspection keeps even confirmed observations out of the import continuation", async ({ page }) => {
+test("explicit inspection keeps even confirmed observations out of the import continuation", async ({ page }) => {
   const requests = await mockTasks(page)
   await mockSourceReview(page, true)
   await openChat(page)
+  await page.getByTestId("erp-ai-chat-input").fill("Inspect these files")
   await dropCsvFiles(page)
   await page.getByRole("button", { name: "View inspection Synthetic file inspection", exact: true }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("heading", { name: "Inspect saved source files", exact: true })).toBeVisible()
   await expect(dialog.getByRole("button", { name: /Continue import/ })).toHaveCount(0)
   expect(requests.decisionPosts).toHaveLength(0)
+  expect(requests.body?.initialMode).toBe("inspect_only")
   expect(requests.inspections).toBe(1)
   expect(requests.preparations).toBe(0)
   expect(requests.businessWrites).toBe(0)
 })
 
 
-test("plain drop saves an exact task link, inspects, and reopens in a new chat", async ({ page }) => {
+test("open chat shows a finished assessment without a reply or manual refresh", async ({ page }) => {
   let finishScan!: () => void
   const waitForScan = new Promise<void>(resolve => { finishScan = resolve })
   const requests = await mockTasks(page, { waitForScan })
-  await mockSourceReview(page, true)
+  await openChat(page)
+  await dropCsvFiles(page)
+  try {
+    await expect(page.getByText("Files saved · preparing assessment", { exact: true })).toBeVisible()
+  } finally {
+    finishScan()
+  }
+  await expect(page.getByRole("button", { name: "Review Synthetic farm history", exact: true })).toBeVisible()
+  expect(requests.posts).toBe(1)
+  expect(requests.preparations).toBe(1)
+  expect(requests.resumePosts).toBe(0)
+  expect(requests.decisionPosts).toHaveLength(0)
+  expect(requests.businessWrites).toBe(0)
+})
+
+test("plain drop finishes assessment after leaving and reopens the same task in a new chat", async ({ page }) => {
+  let finishScan!: () => void
+  const waitForScan = new Promise<void>(resolve => { finishScan = resolve })
+  const requests = await mockTasks(page, { waitForScan })
+  await mockSourceReview(page)
   await openChat(page)
   await page.getByTestId("erp-ai-chat-input").fill("Keep this unsent note")
   await dropCsvFiles(page, 15)
   const link = page.getByRole("link", { name: "Open this task in Data import", exact: true })
   try {
     await expect(link).toHaveAttribute("href", /importTask=[0-9a-f]{32}&importCompany=9001&importView=sources/)
-    expect(requests.inspections).toBe(0)
+    expect(requests.preparations).toBe(0)
+    expect(requests.resumePosts).toBe(0)
+    await expect(page.getByTestId("erp-ai-chat-input")).toHaveValue("Keep this unsent note")
+    await expect(page.getByTestId("chat-text-requests")).toHaveText("0")
+    await page.goto("/chat-import?thread=another-conversation")
   } finally {
     finishScan()
   }
-  await expect(page.getByRole("button", { name: "View inspection Synthetic file inspection" })).toBeVisible()
-  await expect(page.getByTestId("erp-ai-chat-input")).toHaveValue("Keep this unsent note")
-  await expect(page.getByTestId("chat-text-requests")).toHaveText("0")
-
-  await page.goto("/chat-import?thread=another-conversation")
   await page.getByRole("button", { name: "Continue saved import", exact: true }).click()
   const dialog = page.getByRole("dialog")
   await dialog.getByRole("button", { name: "Open saved task", exact: true }).click()
   await expect(dialog.getByTestId("saved-import-workspace")).toBeVisible()
-  await expect(dialog.getByRole("tab", { name: "ERP preview" })).toBeDisabled()
+  await expect(dialog.getByRole("tab", { name: "ERP preview" })).toBeEnabled()
 
   expect(requests.posts).toBe(1)
   expect(requests.savedReads).toBe(1)
-  expect(requests.inspections).toBe(1)
-  expect(requests.preparations).toBe(0)
+  expect(requests.resumePosts).toBe(0)
+  expect(requests.decisionPosts).toHaveLength(0)
+  expect(requests.inspections).toBe(0)
+  expect(requests.preparations).toBe(1)
   expect(requests.businessWrites).toBe(0)
 })
 

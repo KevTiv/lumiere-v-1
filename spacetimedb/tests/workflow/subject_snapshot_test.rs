@@ -3,10 +3,11 @@
 use spacetimedb::{ReducerContext, Table};
 
 use crate::crm::contacts::{contact, create_contact, CreateContactParams};
+use crate::inventory::stock::{stock_picking, StockPicking};
 use crate::purchasing::purchase_orders::{
     create_purchase_order, purchase_order, CreatePurchaseOrderParams,
 };
-use crate::test_harness::{ensure_test_superuser, OrgFixture};
+use crate::test_harness::{ensure_test_superuser, OrgFixture, PurchasingIntegrityFixture};
 use crate::workflow::definitions::{
     create_workflow, publish_workflow_version, upsert_workflow_edge, upsert_workflow_node,
     workflow, workflow_version, ConditionFieldDefinition, ConditionValue, ConditionValueType,
@@ -33,7 +34,8 @@ const GOLDEN_SALE_ORDER_HASH: &str =
 pub fn test_workflow_subject_snapshots(ctx: &ReducerContext) -> Result<(), String> {
     ensure_test_superuser(ctx)?;
     test_closed_adapter_registry()?;
-    test_request_scope_and_runtime_hash_checks(ctx)
+    test_request_scope_and_runtime_hash_checks(ctx)?;
+    test_picking_rechecks_scope_and_revision(ctx)
 }
 
 fn test_closed_adapter_registry() -> Result<(), String> {
@@ -509,18 +511,36 @@ fn seed_snapshot_workflow(
     fixture: &OrgFixture,
     workflow_key: &str,
 ) -> Result<(u64, u64), String> {
-    create_workflow(
+    seed_subject_workflow(
         ctx,
         fixture.organization_id,
-        Some(fixture.company_id),
+        fixture.company_id,
+        workflow_key,
+        "purchase_order",
+        field("amount_total", ConditionValueType::Money, false),
+    )
+}
+
+fn seed_subject_workflow(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    workflow_key: &str,
+    model: &str,
+    subject_field: ConditionFieldDefinition,
+) -> Result<(u64, u64), String> {
+    create_workflow(
+        ctx,
+        organization_id,
+        Some(company_id),
         CreateWorkflowParams {
             workflow_key: workflow_key.to_string(),
-            model: "purchase_order".to_string(),
+            model: model.to_string(),
             name: "Workflow subject snapshot test".to_string(),
             description: None,
             trigger: WorkflowTrigger::Signal,
             schema_version: 1,
-            snapshot_fields: vec![field("amount_total", ConditionValueType::Money, false)],
+            snapshot_fields: vec![subject_field],
             metadata: None,
         },
     )?;
@@ -528,9 +548,7 @@ fn seed_snapshot_workflow(
         .db
         .workflow()
         .iter()
-        .find(|row| {
-            row.organization_id == fixture.organization_id && row.workflow_key == workflow_key
-        })
+        .find(|row| row.organization_id == organization_id && row.workflow_key == workflow_key)
         .ok_or("snapshot test workflow missing")?;
     let version = ctx
         .db
@@ -545,7 +563,7 @@ fn seed_snapshot_workflow(
     ] {
         upsert_workflow_node(
             ctx,
-            fixture.organization_id,
+            organization_id,
             version.id,
             revision,
             UpsertWorkflowNodeParams {
@@ -566,7 +584,7 @@ fn seed_snapshot_workflow(
     }
     upsert_workflow_edge(
         ctx,
-        fixture.organization_id,
+        organization_id,
         version.id,
         3,
         UpsertWorkflowEdgeParams {
@@ -579,7 +597,7 @@ fn seed_snapshot_workflow(
             metadata: None,
         },
     )?;
-    publish_workflow_version(ctx, fixture.organization_id, version.id, 4)?;
+    publish_workflow_version(ctx, organization_id, version.id, 4)?;
     Ok((workflow.id, version.id))
 }
 
@@ -595,4 +613,102 @@ fn requested_snapshot(
         .filter(&organization_id)
         .find(|row| row.subject_id == subject_id && row.workflow_version_id == workflow_version_id)
         .ok_or("requested workflow subject snapshot missing".to_string())
+}
+
+fn test_picking_rechecks_scope_and_revision(ctx: &ReducerContext) -> Result<(), String> {
+    let fixture = PurchasingIntegrityFixture::seed(ctx)?;
+    let scope = fixture.primary;
+    let org = scope.organization_id;
+    let company_id = scope.company_id;
+    let (workflow_id, workflow_version_id) = seed_subject_workflow(
+        ctx,
+        org,
+        company_id,
+        "workflow.snapshot.picking",
+        "stock_picking",
+        field("state", ConditionValueType::Code, false),
+    )?;
+    let request = RequestWorkflowSubjectSnapshotParams {
+        subject_model: "stock_picking".into(),
+        subject_id: scope.picking_id,
+        workflow_version_id,
+    };
+    request_workflow_subject_snapshot(ctx, org, company_id, request)?;
+    let snapshot = requested_snapshot(ctx, org, scope.picking_id, workflow_version_id)?;
+    let start = StartWorkflowParams {
+        company_id,
+        workflow_id,
+        workflow_version_id,
+        subject_model: snapshot.subject_model.clone(),
+        subject_id: snapshot.subject_id,
+        subject_revision_hash: snapshot.subject_revision_hash.clone(),
+        singleton_trigger_key: None,
+        idempotency_key: "picking-start".into(),
+        correlation_id: "picking".into(),
+        causation_id: None,
+    };
+    let original = ctx
+        .db
+        .stock_picking()
+        .id()
+        .find(&scope.picking_id)
+        .ok_or("missing picking")?;
+    for changed in [
+        StockPicking {
+            company_id: fixture.cross_company_id,
+            ..original.clone()
+        },
+        StockPicking {
+            state: "assigned".into(),
+            ..original.clone()
+        },
+    ] {
+        ctx.db.stock_picking().id().update(changed);
+        if start_workflow(ctx, org, start.clone()).is_ok() {
+            return Err("accepted out-of-scope or stale picking at start".into());
+        }
+    }
+    ctx.db.stock_picking().id().update(original.clone());
+    start_workflow(ctx, org, start)?;
+    let instance = ctx
+        .db
+        .workflow_instance()
+        .instance_by_workflow()
+        .filter(&workflow_id)
+        .next()
+        .ok_or("picking workflow missing")?;
+    let signal = SignalWorkflowParams {
+        company_id,
+        instance_id: instance.id,
+        expected_revision: 1,
+        signal_key: "finish".into(),
+        snapshot: ConditionSnapshot {
+            subject_model: snapshot.subject_model,
+            subject_id: snapshot.subject_id,
+            subject_revision_hash: snapshot.subject_revision_hash,
+            fields: snapshot.fields,
+        },
+        idempotency_key: "picking-finish".into(),
+        correlation_id: "picking".into(),
+        causation_id: None,
+    };
+    ctx.db.stock_picking().id().update(StockPicking {
+        state: "done".into(),
+        ..original.clone()
+    });
+    if signal_workflow(ctx, org, signal.clone()).is_ok() {
+        return Err("accepted stale picking revision at signal".into());
+    }
+    ctx.db.stock_picking().id().update(original);
+    signal_workflow(ctx, org, signal)?;
+    let completed = ctx
+        .db
+        .workflow_instance()
+        .id()
+        .find(&instance.id)
+        .ok_or("picking workflow disappeared")?;
+    if completed.state != WorkflowInstanceState::Completed {
+        return Err("expected picking workflow to complete".into());
+    }
+    Ok(())
 }

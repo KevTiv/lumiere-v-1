@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { History } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
@@ -14,7 +14,7 @@ import { historyActivityHref, historyActivityModule, historyActivitySelection } 
 import { historyRecordHref } from "../lib/history-record-href"
 
 /** A URL-backed activity drawer uses the existing route's admission and history's own read authority. */
-export function ModuleActivity() {
+export function ModuleActivity({ auditAction }: { auditAction?: ReactNode }) {
   const pathname = usePathname()
   const search = useSearchParams()
   const router = useRouter()
@@ -35,6 +35,18 @@ export function ModuleActivity() {
     else router.replace(href, { scroll: false })
   }
   const title = t("businessHistory.activity", { defaultValue: "Activity" })
+  const description = () => {
+    switch (moduleId) {
+      case "distributor": return t("businessHistory.coverageDistributor")
+      case "hr": return t("businessHistory.coverageHr")
+      case "manufacturing": return t("businessHistory.coverageManufacturing")
+      case "pos": return t("businessHistory.coveragePos")
+      case "projects": return t("businessHistory.coverageProjects")
+      case "proposals": return t("businessHistory.coverageProposals")
+      case "workflows": return t("businessHistory.coverageWorkflows")
+      default: return t("businessHistory.activityDescription")
+    }
+  }
   return <>
     <Button variant="ghost" size="icon" onClick={() => navigate(true)} aria-label={title} title={title} data-testid="module-history-open">
       <History aria-hidden="true" className="size-4" />
@@ -43,9 +55,10 @@ export function ModuleActivity() {
       <SheetContent size="record" layout="bounded">
         <SheetHeader>
           <SheetTitle>{t("businessHistory.activity", { defaultValue: "Activity" })}</SheetTitle>
-          <SheetDescription>{t("businessHistory.activityDescription", { defaultValue: "Inspect recorded changes and follow their business records." })}</SheetDescription>
+          <SheetDescription>{description()}</SheetDescription>
         </SheetHeader>
         {open ? <SheetBody className="space-y-4 pb-6">
+          {auditAction}
           {selection ? <Link className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4" href={historyActivityHref(pathname, search.toString(), true)} scroll={false}>
             {t("businessHistory.allActivity")}
           </Link> : null}

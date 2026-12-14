@@ -28,7 +28,7 @@ vi.mock("@lumiere/ui", async () => {
   const { mergeSelectOptionsForFields } = await import("../lib/form-config-merge")
   return {
     ...configs, mergeSelectOptionsForFields, FormModal, ImportJobStatusPanel,
-    RuntimeFormModal: ({ staticConfig, ...props }: { staticConfig: Parameters<typeof FormModal>[0]["config"] }) => <FormModal config={staticConfig} {...props as Parameters<typeof FormModal>[0]} />,
+    RuntimeFormModal: ({ staticConfig, ...props }: { staticConfig: Parameters<typeof FormModal>[0]["config"] }) => <FormModal {...props as Parameters<typeof FormModal>[0]} config={staticConfig} />,
     MissingOrganization: () => <p>Choose organization</p>,
   }
 })
@@ -105,6 +105,30 @@ describe("Supporting workspace source and recovery states", () => {
     await waitFor(() => expect(hooks.inboxFetch.mock.calls.filter(([url]) => url === conversations)).toHaveLength(2))
     expect(hooks.open.mutateAsync).not.toHaveBeenCalled()
   })
+  it.each([
+    [{ verified: [] }, true],
+    [{ tag: "Verified", OptedOut: [] }, false],
+    [{ OptedOut: [] }, false],
+    [undefined, false],
+  ] as const)("checks phone identity before enabling a thread for %j", async (verificationState, eligible) => {
+    hooks.inboxFetch.mockImplementation(async (url: string) => Response.json({
+      data: url.includes("contact-phone-identities")
+        ? [{ id: "4", organizationId: "1", companyId: "2", contactId: "7", kind: { whats_app: [] }, verificationState }]
+        : [],
+    }))
+    renderInbox()
+    await screen.findByText("No open conversation")
+    expect(screen.getByRole("button", { name: "Open thread" }).hasAttribute("disabled")).toBe(!eligible)
+  })
+
+  it("never presents a malformed batch as draft or actionable", () => {
+    savedBatch()
+    hooks.batches.data = [{ ...hooks.batches.data[0], status: { tag: "PendingApproval", Approved: [] } }]
+    render(batches())
+    expect(screen.queryByText("Draft")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Review & approve" })).toBeNull()
+  })
+
   it("keeps an outbound CRM draft after rejection and describes queueing rather than delivery", async () => {
     hooks.inboxFetch.mockImplementation(async (url: string) => Response.json({ data:
       url === "/api/query/crm-conversations?companyId=2"

@@ -11,6 +11,13 @@ use crate::{
 const DEFAULT_MAX_RESULTS: u32 = 8;
 
 pub async fn execute_search(ctx: &ToolContext, input: &Value) -> ToolResult {
+    crate::providers::privacy::require_web(
+        &ctx.state,
+        ctx.org_id,
+        ctx.company_id,
+        ctx.actor.as_ref(),
+    )
+    .await?;
     let query = input
         .get("query")
         .and_then(|v| v.as_str())
@@ -72,6 +79,13 @@ pub async fn execute_search(ctx: &ToolContext, input: &Value) -> ToolResult {
 }
 
 pub async fn execute_fetch(ctx: &ToolContext, input: &Value) -> ToolResult {
+    crate::providers::privacy::require_web(
+        &ctx.state,
+        ctx.org_id,
+        ctx.company_id,
+        ctx.actor.as_ref(),
+    )
+    .await?;
     let url = input
         .get("url")
         .and_then(|v| v.as_str())
@@ -96,14 +110,23 @@ pub async fn execute_fetch(ctx: &ToolContext, input: &Value) -> ToolResult {
         .map(|n| n as usize)
         .unwrap_or(ctx.state.config.web_fetch_max_bytes);
 
-    let response = ctx
-        .state
-        .http
+    let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= 10
+                || !domain_allowed(attempt.url().as_str(), &preferred, &blocked)
+            {
+                return attempt.stop();
+            }
+            attempt.follow()
+        }))
+        .build()
+        .map_err(|_| anyhow::anyhow!("web fetch client unavailable"))?;
+    let response = http
         .get(&url)
         .header("User-Agent", "Lumiere-AI-Gateway/1.0")
         .send()
         .await
-        .map_err(|e| anyhow::anyhow!("fetch url failed: {e}"))?;
+        .map_err(|_| anyhow::anyhow!("web fetch request failed"))?;
 
     if !response.status().is_success() {
         anyhow::bail!("fetch url returned HTTP {}", response.status());
@@ -119,7 +142,7 @@ pub async fn execute_fetch(ctx: &ToolContext, input: &Value) -> ToolResult {
     let bytes = response
         .bytes()
         .await
-        .map_err(|e| anyhow::anyhow!("read url body failed: {e}"))?;
+        .map_err(|_| anyhow::anyhow!("web fetch response could not be read"))?;
     if bytes.len() > max_bytes {
         anyhow::bail!("response exceeds max size ({max_bytes} bytes)");
     }

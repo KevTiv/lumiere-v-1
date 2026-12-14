@@ -31,6 +31,61 @@ def prepare(files, options=None, *, mode="prepare_import"):
 
 
 class PreparationRecipeTests(unittest.TestCase):
+    def test_submitted_destinations_require_explicit_recipes_and_retain_row_evidence(self):
+        for target, keys in module.rules.SUBMITTED_REQUIRED.items():
+            with self.subTest(target=target):
+                values = ["04/07/2026" if key.startswith("date") else "true" if key == "active" else "2" for key in keys]
+                file = csv_source("register.csv", [keys, values])
+                mapped = config(file, dateOrder="dmy", sections=[section("register", keys, target=target)])
+                batch = prepare([file], [mapped])["datasets"][0]
+                self.assertEqual(batch["targetEntity"], target)
+                item = batch["items"][0]
+                self.assertEqual(item["source"]["sha256"], mapped["sourceSha256"])
+                self.assertEqual(item["source"]["row"], 2)
+                for field in item["fields"]:
+                    self.assertTrue(field["required"])
+                    self.assertTrue(field["export"])
+                    self.assertEqual(field["sourceValue"], values[keys.index(field["key"])])
+                    if field["key"].startswith("date"):
+                        self.assertEqual(item["proposed"][field["key"]], "1783123200000000")
+                inspected = prepare([file], [mapped], mode="inspect_only")
+                self.assertTrue(all(b["targetEntity"] == "source_observation" for b in inspected["datasets"]))
+                self.assertFalse(any(b["targetEntity"] == target for b in prepare([file])["datasets"]))
+
+    def test_same_name_cannot_rebind_an_approved_work_center_source(self):
+        headers = ["name", "capacity", "active"]
+        original = csv_source("atelier.csv", [headers, ["Nord", "4", "true"]])
+        changed = csv_source("atelier.csv", [headers, ["Nord", "6", "true"]])
+        sections = [section("atelier", headers, target="mrp_workcenter")]
+        original_options = config(original, sections=sections)
+        with self.assertRaisesRegex(module.PreparationError, "distinct plain filenames"):
+            prepare([original, changed])
+        with self.assertRaisesRegex(module.PreparationError, "different source bytes"):
+            prepare([changed], [original_options])
+        first = prepare([original], [original_options])
+        second = prepare([changed], [config(changed, sections=sections)])
+        self.assertNotEqual(first["preparationReceipt"]["sourceFingerprint"],
+                            second["preparationReceipt"]["sourceFingerprint"])
+
+    def test_manufacturing_uses_mapped_headers_and_requires_missing_fields(self):
+        headers = ["Produit", "Quantité", "Notes", "Type"]
+        file = csv_source("nomenclature.csv", [headers, ["missing", "1,5", "échantillon", "kit"]])
+        options = config(file, decimalSeparator=",", sections=[
+            section("bom", headers, target="mrp_bom",
+                    headerMap={"Produit": "product_id", "Quantité": "product_qty", "Type": "type_"}),
+        ])
+        result = prepare([file], [options])
+        self.assertEqual(result, prepare([file], [options]))
+        row = result["datasets"][0]["items"][0]
+        self.assertEqual(row["proposed"]["product_qty"], "1.5")
+        self.assertEqual(row["proposed"]["type_"], "kit")
+        fields = {v["key"]: v for v in row["fields"]}
+        self.assertEqual(fields["product_id"]["sourceValue"], "missing")
+        self.assertFalse(fields["source_column_3"]["export"])
+        for key in ["product_id", "product_uom_id"]:
+            self.assertTrue(fields[key]["required"])
+            self.assertIsNone(row["proposed"][key])
+
     def test_saved_workbook_lists_then_prepares_selected_worksheets(self):
         second = f'<worksheet xmlns="{NS}"><sheetData><row r="3"><c r="A3" t="inlineStr"><is><t>Name</t></is></c></row><row r="4"/><row r="9"><c r="A9" t="inlineStr"><is><t>Bird batch</t></is></c></row></sheetData></worksheet>'
         file = source("records.xlsx", two_sheets(second=second))
@@ -122,22 +177,24 @@ class PreparationRecipeTests(unittest.TestCase):
         self.assertEqual(file_coverage["sections"][0]["firstColumn"], 2)
 
     def test_managed_workbook_uses_exact_sheet_and_leaves_formulas_outside_selection(self):
-        contents = workbook('<row r="2"><c r="A2"><f>NOW()</f></c>'
-                            '<c r="B2" t="inlineStr"><is><t>chosen</t></is></c></row>'
-                            '<row r="9"><c r="A9" t="inlineStr"><is><t>outside</t></is></c></row>',
+        contents = workbook('<row r="30002"><c r="A30002"><f>NOW()</f></c>'
+                            '<c r="B30002" t="inlineStr"><is><t>chosen</t></is></c></row>'
+                            '<row r="30009"><c r="A30009" t="inlineStr"><is><t>outside</t></is></c></row>',
                             sheet_count=2)
         file = source("two-sheets.xlsx", contents)
         selection = {"documentId": "81", "versionId": "93", "current": True,
-                     "sheetName": "Sheet 1", "firstRow": 2, "lastRow": 2,
+                     "sheetName": "Sheet 1", "firstRow": 30002, "lastRow": 30002,
                      "firstColumn": 2, "lastColumn": 2}
         result = prepare([file], [config(file, managedSelection=selection)])
         batch, = result["datasets"]
         self.assertEqual(batch["targetEntity"], "source_observation")
-        self.assertEqual(batch["items"][0]["source"]["row"], 2)
+        self.assertEqual(batch["items"][0]["source"]["row"], 30002)
         self.assertEqual(batch["items"][0]["proposed"]["source_cells"], '["chosen"]')
         self.assertEqual(result["coverage"]["files"][0]["worksheet"], "Sheet 1")
         with self.assertRaisesRegex(module.PreparationError, "missing or ambiguous"):
             prepare([file], [config(file, managedSelection={**selection, "sheetName": "Missing"})])
+        with self.assertRaisesRegex(module.PreparationError, "values-only"):
+            prepare([file], [config(file, managedSelection={**selection, "firstColumn": 1})])
 
     def test_held_file_has_exact_original_identity_and_never_claims_record_coverage(self):
         broken = source("broken.csv", 'name,email\n"unfinished')

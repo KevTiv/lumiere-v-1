@@ -358,6 +358,9 @@ jobs:
       - name: Fingerprint E2E API inputs
         if: steps.e2e-build-cache.outputs.cache-hit != 'true'
         id: e2e-api-inputs
+        env:
+          # Browser tests use the dev profile but do not use native debug symbols.
+          CARGO_PROFILE_DEV_DEBUG: '0'
         run: |
           set -euo pipefail
           fingerprint="$(python3 scripts/build-fingerprint.py api-ci)"
@@ -377,6 +380,8 @@ jobs:
       - name: Restore native Rust dependencies
         if: steps.e2e-build-cache.outputs.cache-hit != 'true' && steps.e2e-api-cache.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
         with:
           shared-key: workspace-native-dev-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-dependency-environment.outputs.image }}
           workspaces: .
@@ -387,6 +392,7 @@ jobs:
       - name: Compile and validate E2E API binaries
         if: steps.e2e-build-cache.outputs.cache-hit != 'true' && steps.e2e-api-cache.outputs.cache-hit != 'true'
         env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
           EXPECTED_API_FINGERPRINT: ${{ steps.e2e-api-inputs.outputs.fingerprint }}
         run: |
           set -euo pipefail

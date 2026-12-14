@@ -3,13 +3,7 @@
  */
 
 import type { CreateSavedReportParams } from "@lumiere/stdb/types"
-import { formValue } from "./form-coercion"
-
-function optionalTrimmedString(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  return s === "" ? undefined : s
-}
+import { formValue, optionalTrimmedString } from "./form-coercion"
 
 export function toCreateSavedReportParams(
   formData: Record<string, unknown>,

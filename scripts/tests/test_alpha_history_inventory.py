@@ -19,24 +19,29 @@ spec.loader.exec_module(inventory)
 
 class ScopeTests(unittest.TestCase):
     def test_activity_covers_alpha_surfaces_using_general_history(self):
-        scope = inventory.profile_surfaces((ROOT / inventory.PROFILE).read_text())
+        scope = inventory.profile_surfaces((ROOT / inventory.PROFILE).read_text(), (ROOT / inventory.SURFACE_CATALOG).read_text())
         navigation = (ROOT / "frontend/web/lib/history-activity-navigation.ts").read_text()
         declaration = re.search(r"ALPHA_HISTORY_MODULES = \[([^]]*)\] as const", navigation, re.S)
         self.assertIsNotNone(declaration)
-        # Farm Batches reads its revisions through the dedicated farm history endpoint.
-        self.assertCountEqual(set(scope) - {"farm-batches"}, re.findall(r'"([^"]+)"', declaration[1]))
+        # These surfaces use their owning record, revision, or run reads. They
+        # are inventoried without enabling the generic Activity entry point.
+        without_generic_activity = {
+            "farm-batches", "ai-harness", "ai-skills",
+        }
+        self.assertCountEqual(set(scope) - without_generic_activity, re.findall(r'"([^"]+)"', declaration[1]))
 
     def test_unknown_alpha_surface_cannot_silently_omit_history(self):
         source = (ROOT / inventory.PROFILE).read_text()
         with self.assertRaisesRegex(ValueError, "unclassified alpha surfaces: payroll"):
-            inventory.profile_surfaces(source.replace('"fleet"', '"fleet", "payroll"'))
+            inventory.profile_surfaces(source.replace('"fleet"', '"fleet", "payroll"'), (ROOT / inventory.SURFACE_CATALOG).read_text())
 
     def test_changed_profile_shape_requires_owner_review(self):
         with self.assertRaisesRegex(ValueError, "cannot resolve alpha profile set"):
-            inventory.profile_surfaces("export const ALPHA_MODULES = new Map()")
+            inventory.profile_surfaces("export const ALPHA_MODULES = new Map()", "")
 
     def test_sales_visibility_never_admits_pos(self):
         self.assertEqual(inventory.modules_for("create_pos_config", "sales/pos_config.rs", ["sales"])[0], [])
+        self.assertEqual(inventory.modules_for("create_pos_config", "sales/pos_config.rs", ["sales", "pos"])[0], ["pos"])
 
     def test_bounded_inventory_does_not_admit_arbitrary_inventory_files(self):
         self.assertEqual(inventory.modules_for("create_cross_dock", "inventory/cross_dock.rs", ["warehouse"])[0], [])
@@ -189,8 +194,10 @@ class RepositoryTests(unittest.TestCase):
 
     def test_raw_reported_audit_is_not_a_business_history_producer(self):
         self.assertNotIn("log_audit_event", self.rows)
-        self.assertNotIn("create_pos_config", self.rows)
-        self.assertNotIn("create_manufacturing_order", self.rows)
+        self.assertEqual(self.rows["create_pos_config"]["modules"], ["pos"])
+        self.assertFalse(self.rows["create_pos_config"]["capture_observation"]["private_providers"])
+        self.assertEqual(self.rows["create_manufacturing_order"]["modules"], ["manufacturing"])
+        self.assertNotIn("run_manufacturing_actual_cost_valuation_test", self.rows)
         self.assertEqual(self.rows["create_calendar_event"]["modules"], ["calendar"])
 
     def test_service_paths_cover_non_native_onboarding_decisions(self):
@@ -216,25 +223,50 @@ class RepositoryTests(unittest.TestCase):
     def test_typed_import_capture_uses_actual_source_scope_without_duplicate_operations(self):
         producers = {row["operation"]: row for row in self.payload["typed_import_capture_producers"]}
         self.assertEqual(set(producers), {"import_product_csv", "import_contact_csv", "import_stock_location_csv",
-                                         "import_account_move_csv", "import_account_move_line_csv"})
+                                         "import_account_move_csv", "import_account_move_line_csv", "import_sale_order_csv"})
         self.assertEqual(producers["import_product_csv"]["private_provider_candidates"], ["organization_business_change"])
         self.assertEqual(producers["import_account_move_csv"]["private_provider_candidates"], ["business_change"])
         self.assertEqual(producers["import_contact_csv"]["private_provider_candidates"], inventory.PRIVATE_PROVIDERS)
-        for operation in producers:
+        self.assertEqual(producers["import_sale_order_csv"]["private_provider_candidates"], ["business_change"])
+        # The direct Sales CSV reducer rejects custom fields. Only the tracked
+        # entry point can stage their private history in the shared row helper.
+        direct_sales = self.rows["import_sale_order_csv"]
+        self.assertFalse(direct_sales["capture_observation"]["private_providers"])
+        self.assertFalse(direct_sales["capture_observation"]["import_receipt_signal"])
+        for operation in producers.keys() - {"import_sale_order_csv"}:
             row = self.rows[operation]
             self.assertFalse(row["capture_observation"]["private_providers"])
             self.assertTrue(row["capture_observation"]["import_receipt_signal"])
             self.assertEqual(row["history_status"], "capture-not-merged-no-private-history")
+
+    def test_expanded_activity_has_native_producers_and_complete_owner_merges(self):
+        for operation in ("create_leave_request", "approve_leave", "validate_timesheets",
+                          "open_pos_session", "close_pos_session", "update_proposal_status",
+                          "publish_workflow_version", "retire_workflow_version", "update_task_state"):
+            observation = self.rows[operation]["capture_observation"]
+            self.assertIn("business_change", observation["private_providers"], operation)
+        for operation in ("create_task", "convert_proposal_to_sale_order", "create_manufacturing_order",
+                          "confirm_manufacturing_order", "start_manufacturing_order", "consume_mo_materials",
+                          "produce_manufacturing_order", "finish_manufacturing_order",
+                          "finish_manufacturing_order_with_tracking"):
+            paths = self.rows[operation]["capture_observation"]["paths"]
+            self.assertTrue(any(path["owner_merged_capture_signal"] for path in paths), operation)
+        for operation in ("start_workorder", "scrap_finished_manufacturing_output"):
+            paths = self.rows[operation]["capture_observation"]["paths"]
+            self.assertFalse(any(path["owner_merged_capture_signal"] and
+                                 path["source_path"][-1].startswith("spacetimedb/src/manufacturing/effects.rs:")
+                                 for path in paths), operation)
 
     def test_tracked_import_scope_is_conditional_and_never_a_universal_provider_count(self):
         row = self.rows["import_csv_tracked"]
         self.assertEqual(row["history_status"], "conditional-typed-import-owner-not-universal-history")
         self.assertFalse(row["capture_observation"]["private_providers"])
         targets = row["capture_observation"]["conditional_provider_targets"]
-        self.assertEqual(set(targets), {"product", "contact", "stock_location", "account_move", "account_move_line"})
+        self.assertEqual(set(targets), {"product", "contact", "stock_location", "account_move", "account_move_line", "sale_order"})
         self.assertNotIn("budget", targets)
         self.assertEqual(targets["product"], ["organization_business_change"])
         self.assertEqual(targets["account_move"], ["business_change"])
+        self.assertEqual(targets["sale_order"], ["business_change"])
 
     def test_guarded_legacy_roots_do_not_enter_private_capture_counts(self):
         guarded = [row for row in self.rows.values() if row["history_status"] == "guarded-owner-fallback-no-private-capture"]

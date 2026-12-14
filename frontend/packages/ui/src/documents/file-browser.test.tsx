@@ -87,6 +87,8 @@ describe("FileBrowser", () => {
 
     fireEvent.click(screen.getByTestId("file-browser-folder-5"))
     expect(shownFolderIds()).toEqual(["7"])
+    expect(screen.getByTestId("file-browser-folder-7").textContent).toContain("1 loaded file ·")
+    expect(screen.getByRole("heading", { name: /^Files 2$/ })).toBeTruthy()
     expect(shownFileIds()).toEqual(["1", "2"])
     fireEvent.click(screen.getByTestId("file-browser-folder-7"))
     expect(shownFolderIds()).toEqual(["8"])

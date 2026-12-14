@@ -46,6 +46,9 @@ registerHooks({
     if (stubs.has(specifier)) {
       return { url: 'data:text/javascript,' + encodeURIComponent(stubs.get(specifier)), shortCircuit: true }
     }
+    if (specifier === '@lumiere/stdb/field-permission') {
+      return nextResolve(new URL('../packages/stdb/src/field-permission.ts', root).href, context)
+    }
     if (specifier === '@lumiere/erp-shared/u64') {
       return nextResolve(new URL('../packages/erp-shared/src/u64.ts', root).href, context)
     }

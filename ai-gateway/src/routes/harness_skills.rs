@@ -8,6 +8,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
+use super::validate_harness_scope;
 use crate::{
     error::{AppError, AppResult},
     harness::{
@@ -234,7 +235,7 @@ pub async fn post_import_mapping(
     State(state): State<AppState>,
     Json(req): Json<GatewayImportMappingRequest>,
 ) -> AppResult<Json<ImportMappingResult>> {
-    validate_scope(req.org_id, req.company_id, &req.stdb_token)?;
+    validate_harness_scope(req.org_id, req.company_id, &req.stdb_token)?;
     let identity_hex = req.identity_hex.unwrap_or_default();
     ActorSkillAccess::new(
         &state,
@@ -292,7 +293,7 @@ pub async fn post_insights_scan(
     State(state): State<AppState>,
     Json(req): Json<GatewayInsightsScanRequest>,
 ) -> AppResult<Json<InsightsScanHarnessResult>> {
-    validate_scope(req.org_id, req.company_id, &req.stdb_token)?;
+    validate_harness_scope(req.org_id, req.company_id, &req.stdb_token)?;
     let identity_hex = req.identity_hex.unwrap_or_default();
     ActorSkillAccess::new(
         &state,
@@ -349,7 +350,7 @@ pub async fn post_daily_briefing(
     State(state): State<AppState>,
     Json(req): Json<GatewayDailyBriefingRequest>,
 ) -> AppResult<Json<DailyBriefingResult>> {
-    validate_scope(req.org_id, req.company_id, &req.stdb_token)?;
+    validate_harness_scope(req.org_id, req.company_id, &req.stdb_token)?;
     let actor = ActorCredentials::new(req.stdb_token.clone(), req.identity_hex)
         .map_err(|error| AppError::Forbidden(error.to_string()))?;
     ActorSkillAccess::new(
@@ -495,7 +496,7 @@ async fn run_llm_route(
     req: GatewayGovernedLlmSkillRequest,
     skill_key: &str,
 ) -> AppResult<Json<GovernedLlmSkillResult>> {
-    validate_scope(req.org_id, req.company_id, &req.stdb_token)?;
+    validate_harness_scope(req.org_id, req.company_id, &req.stdb_token)?;
     let identity_hex = req.identity_hex.unwrap_or_default();
     run_llm_with_context(
         state,
@@ -596,19 +597,6 @@ async fn policy_for(
         PolicyEngine::new(SkillRegistry::exact(manifest), ResourceRegistry::built_in())
             .with_org_privacy(org_privacy_policy),
     )
-}
-
-fn validate_scope(org_id: u64, company_id: u64, stdb_token: &str) -> AppResult<()> {
-    if org_id == 0 {
-        return Err(AppError::BadRequest("org_id is required".into()));
-    }
-    if company_id == 0 {
-        return Err(AppError::BadRequest("company_id is required".into()));
-    }
-    if stdb_token.trim().is_empty() {
-        return Err(AppError::BadRequest("stdb_token is required".into()));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

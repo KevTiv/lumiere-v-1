@@ -1,4 +1,4 @@
-//! Fail-closed dispatch allowlists, webhook delivery and existing fingerprint mode.
+//! Only a confirmed response from an allowlisted webhook is a delivery proof.
 use crate::{config::Config, state::AppState};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -31,29 +31,16 @@ pub(super) fn dispatch_allowlisted(
     {
         return false;
     }
-    // Webhook mode is fail-closed on empty action allowlist.
-    if config.workflow_external_webhook_url.is_some() {
-        let Some(key) = action_key else {
-            return false;
-        };
-        return config
-            .workflow_external_dispatch_action_keys
-            .iter()
-            .any(|allowed| allowed == key);
-    }
-    // Fingerprint/dev mode: empty action allowlist means all actions.
-    if config.workflow_external_dispatch_action_keys.is_empty() {
-        return true;
-    }
-    action_key.is_some_and(|key| {
-        config
-            .workflow_external_dispatch_action_keys
-            .iter()
-            .any(|allowed| allowed == key)
-    })
+    config.workflow_external_dispatch_enabled
+        && config.workflow_external_webhook_url.is_some()
+        && action_key.is_some_and(|key| {
+            config
+                .workflow_external_dispatch_action_keys
+                .iter()
+                .any(|allowed| allowed == key)
+        })
 }
 
-/// Fake fingerprint when no webhook is set; HTTP POST when configured.
 pub(super) async fn run_external_adapter(
     state: &AppState,
     payload: &OutboxPayload,
@@ -61,51 +48,60 @@ pub(super) async fn run_external_adapter(
     let outbox_id = payload
         .outbox_id
         .ok_or_else(|| anyhow::anyhow!("outbox id required for adapter"))?;
-    let key = payload.action_key.as_deref().unwrap_or("workflow.external");
+    let key = payload
+        .action_key
+        .as_deref()
+        .ok_or_else(|| anyhow::anyhow!("missing action key"))?;
+    anyhow::ensure!(
+        dispatch_allowlisted(&state.config, payload.company_id, Some(key)),
+        "external action is not enabled for delivery"
+    );
     let effect = outbox_record_idempotency_key(payload);
 
-    if let Some(url) = state.config.workflow_external_webhook_url.as_deref() {
-        let body = json!({
-            "outboxId": outbox_id,
-            "companyId": payload.company_id,
-            "actionKey": key,
-            "effectKey": effect,
-            "payload": payload.payload.clone().unwrap_or(Value::Null),
-        });
-        let response = state
-            .http
-            .post(url)
-            .header("Idempotency-Key", &effect)
-            .timeout(Duration::from_millis(
-                state.config.workflow_external_webhook_timeout_ms,
-            ))
-            .json(&body)
-            .send()
-            .await
-            .map_err(|error| anyhow::anyhow!("webhook request failed: {error}"))?;
-        let status = response.status().as_u16();
-        let text = response.text().await.unwrap_or_default();
-        if !(200..300).contains(&status) {
-            return Err(anyhow::anyhow!(
-                "webhook returned HTTP {status}: {}",
-                text.chars().take(200).collect::<String>()
-            ));
-        }
-        let mut hasher = Sha256::new();
-        hasher.update(status.to_le_bytes());
-        hasher.update(
-            text.as_bytes()
-                .iter()
-                .take(512)
-                .copied()
-                .collect::<Vec<_>>(),
-        );
-        return Ok(format!("sha256:{:x}", hasher.finalize()));
-    }
-
+    let url = state
+        .config
+        .workflow_external_webhook_url
+        .as_deref()
+        .ok_or_else(|| anyhow::anyhow!("missing webhook endpoint"))?;
+    let body = json!({
+        "outboxId": outbox_id,
+        "companyId": payload.company_id,
+        "actionKey": key,
+        "effectKey": effect,
+        "payload": payload.payload.clone().unwrap_or(Value::Null),
+    });
+    let mut response = state
+        .http
+        .post(url)
+        .header("Idempotency-Key", &effect)
+        .timeout(Duration::from_millis(
+            state.config.workflow_external_webhook_timeout_ms,
+        ))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|_| anyhow::anyhow!("webhook delivery unconfirmed"))?;
+    let status = response.status().as_u16();
+    anyhow::ensure!(
+        (200..300).contains(&status),
+        "webhook returned HTTP {status}"
+    );
     let mut hasher = Sha256::new();
-    hasher.update(key.as_bytes());
-    hasher.update(outbox_id.to_le_bytes());
+    hasher.update(status.to_le_bytes());
+    // Bound response consumption and keep provider URLs and bodies out of logs.
+    let mut remaining = 512;
+    while remaining > 0 {
+        let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| anyhow::anyhow!("webhook response interrupted"))?
+        else {
+            break;
+        };
+        let len = remaining.min(chunk.len());
+        hasher.update(&chunk[..len]);
+        remaining -= len;
+    }
     Ok(format!("sha256:{:x}", hasher.finalize()))
 }
 

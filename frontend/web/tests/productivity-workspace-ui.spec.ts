@@ -13,9 +13,11 @@ test.afterEach(({ page }) => {
   expect(browserErrors.get(page) ?? []).toEqual([])
 })
 
-async function ready(page: Page, href: string) {
+async function ready(page: Page, href: string, fixtureId = "productivity-disclosure") {
   await page.goto(href, { waitUntil: "domcontentloaded" })
-  await expect(page.getByTestId("productivity-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: test.info().timeout })
+  const fixture = page.getByTestId(fixtureId)
+  await expect(fixture).toHaveAttribute("data-hydrated", "true", { timeout: test.info().timeout })
+  return fixture
 }
 async function contained(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
@@ -53,10 +55,37 @@ test("conversation selection and reply survive a narrow container at desktop wid
   await contained(page)
 })
 
+test("blanket line labels stay visible and hiding the draft preserves entered values", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await ready(page, "/blanket-layout", "blanket-layout-fixture")
+  const toggle = page.getByTestId("purchasing-blanket-create")
+  await toggle.click()
+  const form = page.getByTestId("purchasing-blanket-create-form")
+  const quantity = form.getByRole("spinbutton", { name: "Committed quantity for line 1" })
+  const price = form.getByRole("spinbutton", { name: "Unit price for line 1" })
+  await quantity.fill("24")
+  await price.fill("19.50")
+  await expect(form.locator("label", { hasText: /^Quantity$/ })).toBeVisible()
+  await expect(form.locator("label", { hasText: /^Unit price$/ })).toBeVisible()
+  expect((await price.boundingBox())!.y).toBeGreaterThan((await quantity.boundingBox())!.y)
+  await page.setViewportSize({ width: 1024, height: 900 })
+  expect((await price.boundingBox())!.y).toBeCloseTo((await quantity.boundingBox())!.y, 0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await toggle.click()
+  await expect(toggle).toHaveText("Resume draft")
+  await toggle.click()
+  await expect(quantity).toHaveValue("24")
+  await expect(price).toHaveValue("19.50")
+  await form.getByRole("button", { name: "Discard draft" }).click()
+  await expect(toggle).toHaveText("New blanket order")
+  await toggle.click()
+  await expect(quantity).toHaveValue("")
+  await contained(page)
+})
+
 test("blanket detail stacks in a narrow host without discarding release quantities", { tag: "@aside-fit" }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto("/blanket-layout", { waitUntil: "domcontentloaded" })
-  const fixture = page.getByTestId("blanket-layout-fixture")
+  const fixture = await ready(page, "/blanket-layout", "blanket-layout-fixture")
   await expect(fixture.getByRole("heading", { name: "Standard agreement", exact: true })).toBeVisible()
   const agreement = fixture.getByRole("button", { name: /Replacement agreement/ })
   await agreement.click()

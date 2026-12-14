@@ -1,3 +1,4 @@
+use crate::wire_decode::valid_sha256;
 use anyhow::{Context, Result};
 use stdb_config::{env_stdb_host_or_next_public, normalize_stdb_http_host, runtime_is_production};
 
@@ -423,15 +424,6 @@ fn validate_execution_envelope_key(value: Option<String>) -> Result<Option<Strin
         anyhow::bail!("AI_EXECUTION_ENVELOPE_KEY must contain at least 32 bytes");
     }
     Ok(Some(value))
-}
-
-fn valid_sha256(value: &str) -> bool {
-    value.strip_prefix("sha256:").is_some_and(|digest| {
-        digest.len() == 64
-            && digest
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    })
 }
 
 fn ensure_dedicated_certification_token(

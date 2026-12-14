@@ -12,13 +12,12 @@ import type {
   FieldWidth,
 } from "@lumiere/stdb/types"
 
-import { formValue, optionalBigIntU64 } from "./form-coercion"
-
-function optionalTrimmedString(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  return s === "" ? undefined : s
-}
+import {
+  formValue,
+  optionalBigIntU64,
+  optionalTrimmedString,
+  stringArrayFromForm,
+} from "./form-coercion"
 
 export function toCreateFormConfigParams(
   formData: Record<string, unknown>,
@@ -98,11 +97,6 @@ export function toCreateFormFieldParams(
   }
 }
 
-function stringArrayFromForm(raw: unknown): string[] {
-  if (Array.isArray(raw)) return raw.map((s) => String(s).trim()).filter(Boolean)
-  return []
-}
-
 export function toCreateRoleConfigParams(
   formData: Record<string, unknown>,
 ): CreateRoleConfigParams | null {
@@ -110,9 +104,9 @@ export function toCreateRoleConfigParams(
   if (!roleId) return null
   return {
     roleId,
-    enabledFields: stringArrayFromForm(formValue(formData, "enabledFields", "enabled_fields")),
-    requiredFields: stringArrayFromForm(formValue(formData, "requiredFields", "required_fields")),
-    defaultPrompts: stringArrayFromForm(formValue(formData, "defaultPrompts", "default_prompts")),
+    enabledFields: arrayOnlyStrings(formValue(formData, "enabledFields", "enabled_fields")),
+    requiredFields: arrayOnlyStrings(formValue(formData, "requiredFields", "required_fields")),
+    defaultPrompts: arrayOnlyStrings(formValue(formData, "defaultPrompts", "default_prompts")),
   }
 }
 
@@ -144,4 +138,8 @@ export function toCreateUserCustomFieldParams(
     order: base.order,
     width: base.width,
   }
+}
+
+function arrayOnlyStrings(raw: unknown): string[] {
+  return Array.isArray(raw) ? stringArrayFromForm(raw) : []
 }

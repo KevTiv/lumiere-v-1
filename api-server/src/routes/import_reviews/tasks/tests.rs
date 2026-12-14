@@ -21,11 +21,18 @@ fn exact_bytes_company_filename_and_conversation_bind_submission_identity() -> R
     let (sources, initial) = decode_submission(&body)?;
     ensure!(sources[0].bytes == b"name,sale_price,cost_price\nEggs,600,400\n");
     ensure!(decode_submission(&body)?.1 == initial);
-    body.initial_mode = Some(ProcessingMode::InspectOnly);
+    body.initial_mode = Some(InitialMode::InspectOnly);
     let inspection = decode_submission(&body)?.1;
     ensure!(inspection != initial);
-    body.initial_mode = Some(ProcessingMode::PrepareImport);
-    ensure!(decode_submission(&body)?.1 != inspection);
+    body.initial_mode = Some(InitialMode::PrepareImport);
+    let preparation = decode_submission(&body)?.1;
+    ensure!(preparation != inspection);
+    body.initial_mode = Some(InitialMode::AssessImport);
+    let assessment = decode_submission(&body)?.1;
+    ensure!(assessment != initial && assessment != inspection && assessment != preparation);
+    body.preparation = Some(json!({"managedSelection":true}));
+    ensure!(decode_submission(&body).is_err());
+    body.preparation = None;
     body.initial_mode = None;
     body.company_id = 9002;
     ensure!(decode_submission(&body)?.1 != initial);
@@ -157,7 +164,8 @@ async fn actual_preparation_worker_emits_valid_review_of_original_bytes() -> Res
         env!("CARGO_MANIFEST_DIR"),
         "/../scripts/import-task-prepare.py"
     );
-    let prepared = run_preparation_script(&body, script, ProcessingMode::PrepareImport).await?;
+    let prepared =
+        run_preparation_script(&body, script, ProcessingMode::PrepareImport, None).await?;
     validate_preparation(&prepared, &originals, ProcessingMode::PrepareImport)?;
     ensure!(prepared
         .datasets
@@ -168,7 +176,8 @@ async fn actual_preparation_worker_emits_valid_review_of_original_bytes() -> Res
         .iter()
         .flat_map(|d| &d.items)
         .all(|item| item.source.sha256 == originals[0].sha256));
-    let inspection = run_preparation_script(&body, script, ProcessingMode::InspectOnly).await?;
+    let inspection =
+        run_preparation_script(&body, script, ProcessingMode::InspectOnly, None).await?;
     validate_preparation(&inspection, &originals, ProcessingMode::InspectOnly)?;
     ensure!(inspection
         .datasets
@@ -183,6 +192,7 @@ async fn absent_worker_is_retryable_instead_of_a_terminal_source_failure() {
         &submission(),
         "/missing-import-worker.py",
         ProcessingMode::PrepareImport,
+        None,
     )
     .await;
     assert!(matches!(result, Err(ApiError::Unavailable(_))));
@@ -278,6 +288,16 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
                 "../../../cold_tier/import_task_handoff_expand.sql"
             ))
             .await?;
+        client
+            .batch_execute(include_str!(
+                "../../../cold_tier/import_assessment_expand.sql"
+            ))
+            .await?;
+        client
+            .batch_execute(include_str!(
+                "../../../cold_tier/import_product_vocabulary_expand.sql"
+            ))
+            .await?;
     }
     let scoped = StorageScope {
         organization: 8001,
@@ -286,8 +306,8 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
     };
     let body = submission();
     let (sources, hash) = decode_submission(&body)?;
-    accept(pool, scoped, &body, &sources, &hash).await?;
-    accept(pool, scoped, &body, &sources, &hash).await?;
+    accept(pool, scoped, &body, &sources, &hash, None, true).await?;
+    accept(pool, scoped, &body, &sources, &hash, None, true).await?;
     let task = read_task(pool, scoped, &body.request_id).await?;
     let initial_question = task["decision"].clone();
     ensure!(
@@ -338,7 +358,16 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
     changed.files[0].content_base64 = STANDARD.encode(b"different bytes");
     let (different_sources, different_hash) = decode_submission(&changed)?;
     ensure!(matches!(
-        accept(pool, scoped, &changed, &different_sources, &different_hash).await,
+        accept(
+            pool,
+            scoped,
+            &changed,
+            &different_sources,
+            &different_hash,
+            None,
+            true
+        )
+        .await,
         Err(ApiError::Conflict(_))
     ));
     let other_company = StorageScope {
@@ -346,7 +375,7 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
         ..scoped
     };
     ensure!(matches!(
-        accept(pool, other_company, &body, &sources, &hash).await,
+        accept(pool, other_company, &body, &sources, &hash, None, true).await,
         Err(ApiError::Conflict(_))
     ));
 
@@ -530,7 +559,7 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
     drop(client);
     let mut inspection_body = submission();
     inspection_body.request_id = "e".repeat(32);
-    inspection_body.initial_mode = Some(ProcessingMode::InspectOnly);
+    inspection_body.initial_mode = Some(InitialMode::InspectOnly);
     let (inspection_sources, inspection_hash) = decode_submission(&inspection_body)?;
     let (a, b) = tokio::join!(
         accept(
@@ -538,14 +567,18 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
             scoped,
             &inspection_body,
             &inspection_sources,
-            &inspection_hash
+            &inspection_hash,
+            None,
+            true
         ),
         accept(
             pool,
             scoped,
             &inspection_body,
             &inspection_sources,
-            &inspection_hash
+            &inspection_hash,
+            None,
+            true
         ),
     );
     a?;
@@ -565,7 +598,16 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
     ensure!(repeated["files"][0]["previousMatch"]["requestId"] == body.request_id);
 
     changed.request_id = "f".repeat(32);
-    accept(pool, scoped, &changed, &different_sources, &different_hash).await?;
+    accept(
+        pool,
+        scoped,
+        &changed,
+        &different_sources,
+        &different_hash,
+        None,
+        true,
+    )
+    .await?;
     let revision = read_task(pool, scoped, &changed.request_id).await?;
     ensure!(revision["files"][0]["previousMatch"]["kind"] == "same_name");
     ensure!(revision["files"][0]["previousMatch"]["sha256"] == sources[0].sha256);
@@ -580,6 +622,8 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
         &changed,
         &different_sources,
         &different_hash,
+        None,
+        true,
     )
     .await?;
     let unrelated = read_task(pool, unrelated_scope, &changed.request_id).await?;
@@ -661,7 +705,7 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
     pool.get().await?.execute("UPDATE lumiere_platform.import_review_item SET state='confirmed',confirmed_fields='[\"name\"]'::jsonb WHERE batch_id=$1",&[&original_batch]).await?;
     let mut fresh = submission();
     fresh.request_id = "9".repeat(32);
-    accept(pool, scoped, &fresh, &sources, &hash).await?;
+    accept(pool, scoped, &fresh, &sources, &hash, None, true).await?;
     save_decision(
         pool,
         scoped,
@@ -684,6 +728,80 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
     ensure!(read_task(pool, scoped, &body.request_id).await?["reviews"][0]["confirmed"] == 1);
     exercise_handoff(pool, scoped).await?;
     exercise_managed_document_lookup(pool, scoped).await?;
+    exercise_unattended_assessment(pool, scoped).await?;
+    exercise_product_vocabulary(pool, scoped).await?;
+    Ok(())
+}
+
+async fn exercise_unattended_assessment(
+    pool: &deadpool_postgres::Pool,
+    scoped: StorageScope<'_>,
+) -> Result<()> {
+    let generation = PlacementGeneration::INITIAL;
+    let placements = crate::organization_placement::ConfiguredPlacementResolver::new(
+        "assessment-test",
+        generation.get(),
+        "assessment-test-pg",
+    )?;
+    // Neither legacy work awaiting a reply nor explicitly inspected work is
+    // eligible for the unattended assessment worker.
+    ensure!(!assessment::advance(pool, &placements).await?);
+    let mut body = submission();
+    body.request_id = "7".repeat(32);
+    body.initial_mode = Some(InitialMode::AssessImport);
+    let (sources, hash) = decode_submission(&body)?;
+    for _ in 0..2 {
+        accept(pool, scoped, &body, &sources, &hash, Some(generation), true).await?;
+    }
+    let saved = read_task(pool, scoped, &body.request_id).await?;
+    ensure!(saved["status"] == "saved" && saved["backgroundPreparation"] == true);
+    ensure!(saved["initialMode"] == "assess_import");
+    ensure!(saved["decisionHistory"]
+        .as_array()
+        .is_some_and(|history| history.len() == 1));
+    ensure!(saved["decisionReceipt"]["optionId"] == "prepare_import");
+
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    tx.query_one(
+        "SELECT request_id FROM lumiere_platform.import_task
+         WHERE organization_id=$1::text::numeric AND actor_identity=$2 AND request_id=$3 FOR UPDATE",
+        &[&scoped.organization.to_string(), &scoped.actor, &body.request_id],
+    ).await?;
+    ensure!(!assessment::advance(pool, &placements).await?);
+    assessment::resume(pool, &placements, scoped, &body.request_id, generation).await?;
+    ensure!(read_task(pool, scoped, &body.request_id).await?["status"] == "saved");
+    tx.rollback().await?;
+    drop(client);
+
+    ensure!(assessment::advance(pool, &placements).await?);
+    ensure!(!assessment::advance(pool, &placements).await?);
+    let ready = read_task(pool, scoped, &body.request_id).await?;
+    ensure!(ready["status"] == "needs_review" && ready["backgroundPreparation"] == false);
+    ensure!(ready["preparationReceipt"].is_object());
+    ensure!(ready["reviews"][0]["targetEntity"] == "product");
+    ensure!(ready["reviews"][0]["pending"] == 1 && ready["reviews"][0]["confirmed"] == 0);
+    assessment::resume(pool, &placements, scoped, &body.request_id, generation).await?;
+    ensure!(read_task(pool, scoped, &body.request_id).await?["reviews"] == ready["reviews"]);
+
+    body.request_id = "8".repeat(32);
+    let (sources, hash) = decode_submission(&body)?;
+    accept(
+        pool,
+        scoped,
+        &body,
+        &sources,
+        &hash,
+        Some(PlacementGeneration::new(2)?),
+        true,
+    )
+    .await?;
+    ensure!(assessment::advance(pool, &placements).await?);
+    let fenced = read_task(pool, scoped, &body.request_id).await?;
+    ensure!(fenced["status"] == "saved" && fenced["backgroundPreparation"] == false);
+    ensure!(fenced["reviews"].as_array().is_some_and(Vec::is_empty));
+    assessment::resume(pool, &placements, scoped, &body.request_id, generation).await?;
+    ensure!(read_task(pool, scoped, &body.request_id).await?["status"] == "needs_review");
     Ok(())
 }
 
@@ -691,7 +809,7 @@ async fn exercise_handoff(pool: &deadpool_postgres::Pool, clerk: StorageScope<'_
     let mut body = submission();
     body.request_id = "4".repeat(32);
     let (originals, hash) = decode_submission(&body)?;
-    accept(pool, clerk, &body, &originals, &hash).await?;
+    accept(pool, clerk, &body, &originals, &hash, None, false).await?;
     let owner = StorageScope {
         actor: "owner",
         ..clerk
@@ -714,7 +832,7 @@ async fn exercise_handoff(pool: &deadpool_postgres::Pool, clerk: StorageScope<'_
     );
     let first = handoff::save(pool, clerk, request, grant(Some(owner.actor), 0)).await?;
     assert!(matches!(
-        accept(pool, owner, &body, &originals, &hash).await,
+        accept(pool, owner, &body, &originals, &hash, None, true).await,
         Err(ApiError::Conflict(_))
     ));
     assert_eq!(
@@ -799,7 +917,7 @@ async fn exercise_managed_document_lookup(
         }
     }]}));
     let (originals, hash) = decode_submission(&range_task)?;
-    accept(pool, scope, &range_task, &originals, &hash).await?;
+    accept(pool, scope, &range_task, &originals, &hash, None, true).await?;
     assert_eq!(
         managed_source::find_saved_document_task(pool, scope, &source, &conversation).await?,
         Some(range_task.request_id)
@@ -846,8 +964,8 @@ async fn exercise_managed_document_lookup(
     document_task.request_id = id.clone();
     document_task.conversation_key = conversation.clone();
     let (originals, hash) = decode_submission(&document_task)?;
-    accept(pool, scope, &document_task, &originals, &hash).await?;
-    accept(pool, scope, &document_task, &originals, &hash).await?;
+    accept(pool, scope, &document_task, &originals, &hash, None, true).await?;
+    accept(pool, scope, &document_task, &originals, &hash, None, true).await?;
     source.checksum = checksum;
     assert_eq!(
         managed_source::find_saved_document_task(pool, scope, &source, &conversation).await?,
@@ -901,4 +1019,77 @@ fn document_import_rejects_new_current_version_even_with_unchanged_bytes() {
     // Selecting the exact historical version remains distinct from accepting current.
     source.version_id = "7".into();
     assert!(managed_source::verify_document_version(&source, "60", "7", &checksum).is_ok());
+}
+
+async fn exercise_product_vocabulary(
+    pool: &deadpool_postgres::Pool,
+    scope: StorageScope<'_>,
+) -> Result<()> {
+    use super::super::product_vocabulary::{for_task, tests::publish_fixture};
+    let mut body = submission();
+    body.initial_mode = Some(InitialMode::PrepareImport);
+    body.files[0] = SourceFile {
+        file_name:"sales.csv".into(),
+        content_base64:STANDARD.encode(b"shop,sale_date,product_label,sold_quantity,sale_unit_price,sale_amount,currency_code,sale_line_issuer,sale_line_reference,source_unit,internal_reference,barcode\nKIMIRONKO,2024-04-12,Poulet entier,2,10,20,RWF,register-1,0001,piece,CHICKEN,\n"),
+    };
+    let (sources, hash) = decode_submission(&body)?;
+    let mut client = pool.get().await?;
+    publish_fixture(pool, scope, false).await?;
+    // Pre-vocabulary import retries and non-administrative tasks do not
+    // silently acquire access to later published terms.
+    ensure!(for_task(&**client, scope, &"a".repeat(32)).await?.is_none());
+    body.request_id = "1".repeat(32);
+    accept(pool, scope, &body, &sources, &hash, None, false).await?;
+    ensure!(for_task(&**client, scope, &body.request_id)
+        .await?
+        .is_none());
+    body.request_id = "2".repeat(32);
+    accept(pool, scope, &body, &sources, &hash, None, true).await?;
+    publish_fixture(pool, scope, true).await?;
+    accept(pool, scope, &body, &sources, &hash, None, true).await?;
+    let pinned = for_task(&**client, scope, &body.request_id).await?.unwrap();
+    ensure!(pinned["revision"] == 1 && pinned["entries"][0]["sku"] == "CHICKEN");
+    ensure!(for_task(
+        &**client,
+        StorageScope {
+            actor: "other-actor",
+            ..scope
+        },
+        &body.request_id
+    )
+    .await?
+    .is_none());
+    let task = resume_task(pool, scope, &body.request_id).await?.0;
+    ensure!(task["status"] == "needs_review", "{task}");
+    let batch = task["reviews"][0]["id"].as_str().unwrap().parse::<i64>()?;
+    let item: Value = client
+        .query_one(
+            "SELECT source_json FROM lumiere_platform.import_review_item WHERE batch_id=$1",
+            &[&batch],
+        )
+        .await?
+        .get(0);
+    ensure!(item["proposed"]["product_label"] == "Whole chicken");
+    ensure!(
+        item["productVocabulary"]
+            == json!({"revision":1,"productId":"41","terms":["Poulet entier"]})
+    );
+    let tx = client.transaction().await?;
+    super::super::module_backfill::exercise_revoked_product_term(
+        &tx,
+        scope,
+        batch,
+        super::super::product_vocabulary::tests::catalog(),
+    )
+    .await?;
+    tx.commit().await?;
+    ensure!(client.execute(
+        "UPDATE lumiere_platform.import_task SET product_vocabulary_revision=NULL WHERE request_id=$1",
+        &[&body.request_id],
+    ).await.is_err());
+    body.request_id = "3".repeat(32);
+    accept(pool, scope, &body, &sources, &hash, None, true).await?;
+    let active = for_task(&**client, scope, &body.request_id).await?.unwrap();
+    ensure!(active["revision"] == 2 && active["entries"] == json!([]));
+    Ok(())
 }

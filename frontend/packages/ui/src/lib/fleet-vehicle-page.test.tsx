@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { Button } from "../components/button";
 import { Badge } from "../components/badge";
-import { Skeleton } from "../components/skeleton";
+import { PageSkeleton } from "../components/skeleton";
 import * as empty from "../components/empty";
 import { MissingOrganization } from "../components/missing-organization";
 import { RecordPage } from "../entity-views/record-page";
@@ -21,6 +21,7 @@ import { SmartButtons } from "../entity-views/smart-buttons";
 import { ModuleDataNotice } from "../pages/module-data-notice";
 import * as moduleData from "./module-data-state";
 import * as fleetConfigs from "./fleet-entity-configs";
+import * as fleetState from "./fleet-state";
 import * as fleetForms from "./fleet-form-configs";
 import { mergeFieldDefaultValues } from "./form-config-merge";
 import { workspaceStyles } from "./workspace-styles";
@@ -215,7 +216,7 @@ const page = productionExports(
       RecordChatter: () => null,
     },
     "@lumiere/ui/components/badge": { Badge },
-    "@lumiere/ui/components/skeleton": { Skeleton },
+    "@lumiere/ui/components/skeleton": { PageSkeleton },
     "@lumiere/ui/lib/workflow-toast": { showWorkflowToast: vi.fn() },
     "@lumiere/ui/lib/workspace-styles": { workspaceStyles },
     "@lumiere/ui/pages/module-data-notice": { ModuleDataNotice },
@@ -254,6 +255,7 @@ const page = productionExports(
         recovery: null,
       }),
     },
+    "@lumiere/ui/lib/fleet-state": fleetState,
     "../../fleet-record": fleetRecord,
     "../../fleet-workspace": fleetWorkspace,
     "../../fleet-service-setup": fleetServiceSetup,
@@ -313,6 +315,31 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Fleet vehicle record read and action boundaries", () => {
+  it("opens the exact scoped maintenance record from the overview timeline", () => {
+    const time = "2026-11-04T10:00:00Z";
+    const owned = { organizationId: 7, companyId: 8, vehicleId: "41" };
+    query.service = ready([
+      { ...owned, id: "9007199254740993", servicedAt: time, notes: "Depot service" },
+      { ...owned, id: "52", companyId: 9, servicedAt: time, notes: "Other company" },
+    ]);
+    query.inspections = ready([
+      { ...owned, id: "53", inspectedAt: "2026-11-05T10:00:00Z" },
+    ]);
+    const { rerender } = render(view());
+    const timeline = screen.getByTestId("fleet-maintenance-timeline");
+    const entries = Array.from(timeline.querySelectorAll("a"), (link) => link.getAttribute("href"));
+    expect(entries).toEqual([
+      "/fleet/vehicles/41?tab=inspections&record=53",
+      "/fleet/vehicles/41?tab=service&record=9007199254740993",
+    ]);
+    search = "tab=service&record=9007199254740993";
+    rerender(view());
+    expect(screen.getByTestId("fleet-timeline-record").textContent).toContain("#9007199254740993");
+    search = "tab=service&record=52";
+    rerender(view());
+    expect(screen.queryByTestId("fleet-timeline-record")).toBeNull();
+  });
+
   it("keeps the exact vehicle and review tab in the Assistant handoff", () => {
     search = "tab=inspections";
     render(view());
@@ -326,7 +353,7 @@ describe("Fleet vehicle record read and action boundaries", () => {
   it("distinguishes loading, failed reads and a genuinely missing vehicle", () => {
     query.vehicles = { ...ready(), isLoading: true };
     const { rerender } = render(view());
-    expect(screen.getByTestId("vehicle-page-loading")).toBeTruthy();
+    expect(screen.getByTestId("vehicle-page-loading").getAttribute("aria-busy")).toBe("true");
     expect(screen.queryByTestId("vehicle-page-not-found")).toBeNull();
     query.vehicles = { ...ready(), isError: true, error: new Error("offline") };
     rerender(view());

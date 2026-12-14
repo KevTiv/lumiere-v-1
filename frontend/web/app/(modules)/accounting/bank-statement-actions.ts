@@ -1,16 +1,11 @@
 import { toCreateAccountBankStatementParams } from '@lumiere/erp-shared/accounting-create-params';
-import { optionalBigIntU64, unwrapSome } from '@lumiere/erp-shared/form-coercion';
+import { optionalBigIntU64, unwrapSome, trimmedCellText as text } from '@lumiere/erp-shared/form-coercion';
 import { stbTimestampFromDate } from '@lumiere/erp-shared/stb-timestamp';
 import { compatNumberToDate, isoToDate, stdbTimestampToDate } from '@lumiere/erp-shared/timestamp-values';
 import { variantTag } from '@lumiere/erp-workflows';
 import type { CreateAccountBankStatementParams, UpdateAccountBankStatementParams } from '@lumiere/stdb/types';
 
 type Row = Record<string, unknown>;
-
-function text(value: unknown): string {
-  const unwrapped = unwrapSome(value);
-  return unwrapped == null ? '' : String(unwrapped).trim();
-}
 
 /** `update_account_bank_statement` does not check the state, but a posted statement is final. */
 export function canEditBankStatement(statement: Row): boolean {

@@ -3,12 +3,12 @@ import { writeFile } from "node:fs/promises";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 
-test("Products opens scoped data quality findings from its toolbar and shared link", async ({ page }) => {
-  test.setTimeout(120_000);
+async function mockCatalog(page: Page, extraRows = 0) {
   const product = { organizationId: "7", type: "product", categId: "12", uomId: "13", active: true };
   const resources: Record<string, unknown[]> = {
     companies: [{ id: "11", organizationId: "7" }],
     products: [
+      ...Array.from({ length: extraRows }, (_, i) => ({ ...product, id: String(100 + i), name: `Product ${i + 1}`, defaultCode: `SKU-${i}` })),
       { ...product, id: "41", name: "Steak fillet", defaultCode: "STEAK-F" },
       { ...product, id: "42", name: "Steak fllet", defaultCode: "HIST-42", active: false },
       { ...product, id: "43", name: "Whole chicken", defaultCode: "CHICKEN" },
@@ -20,7 +20,82 @@ test("Products opens scoped data quality findings from its toolbar and shared li
     const resource = new URL(route.request().url()).pathname.split("/").at(-1)!;
     await route.fulfill({ json: { data: resources[resource] ?? [] } });
   });
+}
 
+for (const [width, height, hasTouch] of [[1280, 720, false], [390, 844, true], [768, 1024, true]] as const) {
+  test.describe(`Products density at ${width}px`, () => {
+    test.use({ hasTouch, viewport: { width, height } });
+
+    test("keeps records, filters and catalog actions reachable", async ({ page }) => {
+      test.setTimeout(120_000);
+      await mockCatalog(page, 22);
+      await page.goto("/products");
+      const products = page.getByTestId("module-view-products");
+      await expect(products.getByTestId("entity-row-42")).toBeVisible({ timeout: 60_000 });
+      await expect(products.getByRole("heading", { name: "Products", exact: true })).toHaveCount(1);
+      await expect(page.locator("html")).toHaveAttribute("data-density", hasTouch ? "comfortable" : "compact");
+      await page.evaluate(() => document.fonts.ready);
+      const positions = await products.evaluate((root) => {
+        const rows = [...root.querySelectorAll("tbody tr")].map((r) => r.getBoundingClientRect());
+        const bottom = Math.min(innerHeight, root.querySelector('[data-slot="table-container"]')!.getBoundingClientRect().bottom);
+        return {
+          first: rows[0]!.top - root.getBoundingClientRect().top,
+          visible: rows.filter((row) => row.bottom <= bottom).length,
+          overflow: document.documentElement.scrollWidth - innerWidth,
+          toolbar: root.querySelector('[data-testid="entity-table-toolbar"]')!.getBoundingClientRect().height,
+        };
+      });
+      await page.screenshot({ path: test.info().outputPath(`products-${width}.png`) });
+      await writeFile(test.info().outputPath(`products-${width}.json`), JSON.stringify(positions));
+      expect(positions.first).toBeLessThanOrEqual(hasTouch ? 250 : 190);
+      expect(positions.visible).toBeGreaterThanOrEqual(width === 390 ? 8 : width === 768 ? 12 : 11);
+      expect(positions.overflow).toBeLessThanOrEqual(1);
+      expect(positions.toolbar).toBe(hasTouch ? 44 : 32);
+
+      const unit = products.getByRole("button", { name: "Unit of measure (sales / stock)", exact: true });
+      await expect(unit).toHaveText("Unit");
+      if (!hasTouch) {
+        await unit.focus();
+        const tooltip = page.getByRole("tooltip");
+        await expect(tooltip).toHaveText("Unit of measure (sales / stock)");
+        await page.keyboard.press("Escape");
+        await expect(tooltip).toBeHidden();
+      }
+      const filters = products.getByTestId("list-filters-toggle");
+      const more = products.getByTestId("list-actions-toggle");
+      if (hasTouch) {
+        await expect(filters).toBeVisible();
+        await expect(more).toBeVisible();
+        await filters.tap();
+      }
+      const facet = products.getByTestId("entity-facet-active");
+      await facet.click();
+      await page.getByRole("listbox").getByRole("checkbox").first().check();
+      await page.keyboard.press("Escape");
+      if (hasTouch) {
+        await expect(filters).toContainText("1");
+        await filters.tap();
+        await expect(facet).toBeHidden();
+        await more.tap();
+      }
+      await products.getByTestId("entity-clear-filters").click();
+      await products.getByTestId("entity-action-group-imports").click();
+      await expect(page.getByTestId("entity-action-csv-product")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await products.getByTestId("entity-select-row-42").check();
+      const selection = products.getByTestId("entity-selection-actions");
+      await expect(selection.getByTestId("entity-action-edit-product")).toBeVisible();
+      if (hasTouch) await selection.getByTestId("selection-actions-toggle").tap();
+      await expect(selection.getByTestId("entity-action-delete-product")).toBeVisible();
+      await selection.getByTestId("entity-selection-clear").click();
+      await expect(selection).toHaveCount(0);
+    });
+  });
+}
+
+test("Products opens scoped data quality findings from its toolbar and shared link", async ({ page }) => {
+  test.setTimeout(120_000);
+  await mockCatalog(page);
   await page.goto("/products");
   await page.getByTestId("entity-row-42").getByRole("checkbox").check();
   await page.getByRole("button", { name: "Review data quality" }).click();
@@ -171,7 +246,15 @@ async function captureWorkspace(page: Page, module: string, width: number) {
   );
 }
 
+async function openFilters(page: Page) {
+  const toggle = page.getByTestId("list-filters-toggle").filter({ visible: true });
+  if (await toggle.count() && await toggle.getAttribute("aria-expanded") !== "true") {
+    await toggle.click();
+  }
+}
+
 async function chooseFacet(page: Page, label: string, option: string) {
+  await openFilters(page);
   await page
     .getByTestId("entity-table-toolbar")
     .getByRole("button", { name: label, exact: true })
@@ -304,6 +387,7 @@ for (const width of [390, 1440]) {
       "inventory",
       "&tab=stock&filter=warehouseLocationId:22",
     );
+    await openFilters(page);
     const location = stockPanel
       .getByTestId("entity-table-toolbar")
       .getByRole("button", { name: "Location", exact: true });
@@ -749,4 +833,398 @@ test("Fleet operators without setup rights can see the blocker without a setup a
   await expect(setup.getByRole("link")).toHaveCount(0);
   await expect(form.getByRole("button", { name: "Record service" })).toBeDisabled();
   expect(fixture.dispatches).toHaveLength(0);
+});
+
+async function operationalWarehouseFixture(page: Page, mainMinimum?: number, donor = { available: 6 }) {
+  await page.clock.setFixedTime(new Date("2026-12-12T10:00:00Z"));
+  const scope = { organizationId: "7", companyId: "11" };
+  const location = { ...scope, active: true, usage: "internal", scrapLocation: false };
+  const warehouse = {
+    ...scope,
+    active: true,
+    whQcStockLocId: null,
+    inTypeId: 1,
+    outTypeId: 2,
+    intTypeId: 3,
+    packTypeId: 4,
+    pickTypeId: 5,
+  };
+  const item = {
+    ...scope,
+    productId: "41",
+    productVariantId: null,
+    lotId: null,
+    ownerId: null,
+    isOutdated: false,
+  };
+  const offer = {
+    ...scope,
+    productTmplId: "41",
+    productId: null,
+    isActive: true,
+    currencyId: "2",
+    dateStart: null,
+    dateEnd: null,
+  };
+  const resources: Record<string, unknown[]> = {
+    companies: [{ id: "11", organizationId: "7" }],
+    products: [
+      {
+        id: "41",
+        organizationId: "7",
+        name: "Broiler feed",
+        defaultCode: "FD-50",
+        uomId: "13",
+        uomPoId: "13",
+        active: true,
+        purchaseOk: true,
+        type: "product",
+        tracking: "none",
+      },
+    ],
+    uoms: [{ id: "13", organizationId: "7", name: "bag", isActive: true }],
+    "stock-quants": [
+      { ...item, id: "111", locationId: "119", quantity: 12, reservedQuantity: 4, availableQuantity: 8 },
+      {
+        ...item,
+        id: "112",
+        locationId: "120",
+        get quantity() { return donor.available; },
+        reservedQuantity: 0,
+        get availableQuantity() { return donor.available; },
+      },
+    ],
+    "stock-locations": [
+      { ...location, id: "119", name: "Main store" },
+      { ...location, id: "120", name: "Remera" },
+    ],
+    warehouses: [
+      { ...warehouse, id: "1", lotStockId: "119", resupplyWhIds: ["2"] },
+      { ...warehouse, id: "2", lotStockId: "120", resupplyWhIds: [] },
+    ],
+    "stock-moves": [
+      {
+        ...item,
+        id: "5",
+        locationId: "99",
+        locationDestId: "119",
+        pickingId: null,
+        state: "confirmed",
+        isBlocked: false,
+        isDone: false,
+        scrapped: false,
+        productUom: "13",
+        productUomQty: 5,
+        quantityDone: 0,
+        purchaseLineId: "71",
+        dateExpected: "2026-12-17",
+      },
+    ],
+    "replenishment-rules": [
+      { ...scope, id: "7", productId: "41", locationId: "120", productMinQty: 2, active: true },
+      ...(mainMinimum === undefined
+        ? []
+        : [{ ...scope, id: "8", productId: "41", locationId: "119", productMinQty: mainMinimum, active: true }]),
+    ],
+    contacts: [
+      { ...scope, id: "81", name: "Valley Feeds", isVendor: true },
+      { ...scope, id: "82", name: "Hillside Mill", isVendor: true },
+    ],
+    "product-supplier-infos": [
+      { ...offer, id: "1", partnerId: "81", price: 28500, delay: 1, minQty: 2 },
+      { ...offer, id: "2", partnerId: "82", price: 26000, delay: 4, minQty: 10 },
+    ],
+  };
+
+  const order = {
+    ...scope,
+    id: "123",
+    name: "SO-123",
+    state: { tag: "Sale" },
+    currencyId: "2",
+    dateOrder: "2026-12-10",
+  };
+  const line = {
+    ...scope,
+    id: "1234",
+    orderId: "123",
+    productId: "41",
+    productVariantId: null,
+    productUom: "13",
+    productUomQty: 4,
+    currencyId: "2",
+    priceSubtotal: 320,
+    displayType: null,
+    isExpense: false,
+    isDownpayment: false,
+  };
+  resources["sale-orders"] = [order, { ...order, id: "124", name: "SO-124", dateOrder: "2026-10-25" }];
+  resources["sale-order-lines"] = [line, { ...line, id: "1235", orderId: "124", priceSubtotal: 360 }];
+
+  const writes: string[] = [];
+  await page.route("**/api/**", async (route) => {
+    const req = route.request();
+    if (req.method() !== "GET") writes.push(req.url());
+    const resource = new URL(req.url()).pathname.split("/").at(-1) ?? "";
+    const data =
+      resource === "currencies" ? [{ id: "2", code: "RWF", decimalPlaces: 0 }] : (resources[resource] ?? []);
+    await route.fulfill({ json: { data } });
+  });
+  return writes;
+}
+
+test("Check stock opens from Products with or without a selection and preserves the catalog", async ({ page }) => {
+  test.setTimeout(150_000);
+  const writes = await operationalWarehouseFixture(page);
+  await page.goto("/products");
+  const shortcut = page.getByRole("button", { name: "Check stock", exact: true });
+  const panel = page.getByTestId("stock-availability");
+  await expect(shortcut).toBeInViewport();
+  await expect(panel).toHaveCount(0);
+  await shortcut.click();
+  await expect(panel).toHaveCount(1);
+  const product = panel.getByRole("combobox", { name: /Product/ });
+  await expect(product).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(shortcut).toBeFocused();
+
+  const row = page.getByTestId("entity-row-41");
+  await row.getByRole("checkbox").check();
+  await shortcut.click();
+  await expect(product).toBeDisabled();
+  await expect(product).toContainText("Broiler feed");
+  await panel.getByRole("combobox", { name: /Location/ }).click();
+  await page.getByText("Main store").last().click();
+  await panel.getByLabel(/Additional demand/).fill("12");
+  await expect(panel).toContainText("4 bag short");
+  await expect(panel).not.toContainText("Below minimum");
+  await page.keyboard.press("Escape");
+  await expect(row).toHaveCount(1);
+  await expect(row.getByRole("checkbox")).toBeChecked();
+  await page.getByRole("button", { name: "More insights" }).click();
+  await page.getByTestId("insight-open-product-sales-history").click();
+  await expect(page.getByRole("region", { name: "Sales history" })).toContainText("SO-123");
+  await page.keyboard.press("Escape");
+  await row.getByRole("checkbox").uncheck();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(shortcut).toBeInViewport();
+  await shortcut.click();
+  await expect(product).toBeEnabled();
+  await expect(product).not.toContainText("Broiler feed");
+  expect(writes).toEqual([]);
+});
+
+test("Warehouse Check stock preselects the checked position and its location", async ({ page }) => {
+  test.setTimeout(150_000);
+  const writes = await operationalWarehouseFixture(page, 10);
+  await page.goto("/warehouse-company-scope");
+  await page.getByTestId("entity-row-111").getByRole("checkbox").check();
+  await page.getByTestId("insight-open-stock-availability").click();
+  const panel = page.getByTestId("stock-availability");
+  await expect(panel.getByRole("combobox", { name: /Location/ })).toContainText("Main store");
+  await expect(panel.getByRole("combobox", { name: /Location/ })).toBeDisabled();
+  await expect(panel).toContainText("Below minimum now · 8 bag available, 10 bag required");
+  await panel.getByLabel(/Additional demand/).fill("12");
+  await panel.getByRole("button", { name: "Compare sources" }).click();
+  await expect(panel.getByTestId("supply-options")).toContainText("114,000");
+  expect(writes).toEqual([]);
+});
+
+test("Warehouse shortage comparison protects donor stock and compares order totals without writes", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const writes = await operationalWarehouseFixture(page);
+  await page.goto("/warehouse-company-scope");
+  await page.getByTestId("entity-row-111").getByText("Main store").first().click();
+  await page.getByTestId("entity-record-sheet-tab-stock-availability").click();
+  const panel = page.getByTestId("stock-availability");
+  const demand = panel.getByLabel(/Additional demand/);
+  const needed = panel.getByLabel(/Needed by/);
+  await needed.fill("2026-12-15");
+  await needed.blur();
+  await demand.fill("12");
+  await expect(panel).toContainText("4 bag short on 2026-12-15");
+  await expect(panel).toContainText("After deadline");
+  await panel.getByRole("button", { name: "Compare sources" }).click();
+  const sources = panel.getByTestId("supply-options");
+  await expect(sources).toContainText("Remera · 4");
+  await expect(sources).toContainText("114,000");
+  await expect(sources).toContainText("260,000");
+  await expect(sources).toContainText("Estimated 2026-12-14");
+  await expect(sources).toContainText("After deadline · 2026-12-17");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  await demand.fill("13");
+  await sources.getByText("Remera · 4").click();
+  await expect(sources).toContainText("Still needed after transfer · 1");
+  await demand.fill("8");
+  await expect(sources).toHaveCount(0);
+  await needed.fill("2026-12-18");
+  await needed.blur();
+  await demand.fill("12");
+  await expect(panel).toContainText("Expected after request on 2026-12-18 · 1 bag");
+  await expect(sources).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test("Products links dated sales to the source and checks availability without writing", async ({ page }) => {
+  test.setTimeout(150_000);
+  const writes = await operationalWarehouseFixture(page);
+  await page.goto("/products");
+  await page.getByTestId("entity-row-41").getByText("Broiler feed").first().click();
+  const tab = page.getByTestId("entity-record-sheet-tab-product-sales-history");
+  await tab.click();
+  const pane = page.getByRole("region", { name: "Sales history" });
+  await expect(pane).toContainText("8 bag");
+  await expect(pane).toContainText("85 RWF/bag");
+  await expect(pane).toContainText("2026-12-10");
+  await expect(pane).toContainText("2026-10-25");
+  await expect(pane.getByRole("link", { name: /SO-123/ })).toHaveAttribute("href", "/sales/orders/123");
+  await pane.getByRole("button", { name: "30 days" }).click();
+  await expect(pane).not.toContainText("SO-124");
+  await expect(pane).toContainText("4 bag");
+  await expect(pane).toContainText("80 RWF/bag");
+  await page.getByTestId("entity-record-sheet-tab-stock-availability").click();
+  const stock = page.getByTestId("stock-availability");
+  await stock.getByRole("combobox", { name: /Location/ }).click();
+  await page.getByText("Main store").last().click();
+  await stock.getByLabel("Additional demand", { exact: false }).fill("12");
+  await expect(stock).toContainText("4 bag short");
+  expect(writes).toEqual([]);
+});
+
+async function openDraftSources(page: Page) {
+  await page.goto("/warehouse-company-scope");
+  await page.getByTestId("entity-row-111").getByRole("checkbox").check();
+  await page.getByTestId("insight-open-stock-availability").click();
+  const panel = page.getByTestId("stock-availability");
+  const needed = panel.getByLabel(/Needed by/);
+  await needed.fill("2026-12-15");
+  await needed.blur();
+  await panel.getByLabel(/Additional demand/).fill("12");
+  await panel.getByRole("button", { name: "Compare sources" }).click();
+  return panel;
+}
+
+test("A reviewed purchase survives a lost response and opens the exact saved order", async ({ page }) => {
+  test.setTimeout(150_000);
+  const writes = await operationalWarehouseFixture(page);
+  const requests: string[] = [];
+  let key = "";
+  await page.route("**/api/inventory/reviewed-stock-drafts/11/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    requests.push(req.method());
+    if (req.method() === "POST") {
+      key = url.pathname.split("/").at(-1)!;
+      expect(req.postDataJSON()).toEqual({
+        organizationId: "7",
+        review: {
+          productId: "41",
+          variantId: null,
+          uomId: "13",
+          locationId: "119",
+          today: "2026-12-12",
+          dueDate: "2026-12-15",
+          quantity: 12,
+          shortfall: 4,
+          draftQuantity: 4,
+          arrival: "2026-12-14",
+          source: {
+            kind: "purchase",
+            offerId: "1",
+            vendorId: "81",
+            currencyId: "2",
+            unitPrice: 28500,
+            minimum: 2,
+          },
+        },
+      });
+      return route.fulfill({ status: 504, json: { error: "timeout" } });
+    }
+    expect(url.searchParams.get("organizationId")).toBe("7");
+    expect(url.pathname.split("/").at(-1)).toBe(key);
+    return route.fulfill({
+      json: {
+        organizationId: "7",
+        companyId: "11",
+        idempotencyKey: key,
+        kind: "purchase",
+        id: "9007199254740993",
+      },
+    });
+  });
+  const panel = await openDraftSources(page);
+  await panel.getByText(/Hillside Mill ·/).click();
+  await expect(panel.getByRole("button", { name: "Review purchase draft" })).toHaveCount(0);
+  await panel.getByText(/Valley Feeds ·/).click();
+  const review = panel.getByRole("button", { name: "Review purchase draft" });
+  await review.click();
+  const preview = panel.getByTestId("stock-draft-review");
+  await expect(preview).toContainText("Freight has not been quoted");
+  await expect(preview).toContainText("114,000");
+  await preview.getByRole("button", { name: "Cancel" }).click();
+  await expect(review).toBeFocused();
+  expect([...writes, ...requests]).toEqual([]);
+  await review.click();
+  await preview.getByRole("button", { name: "Save draft" }).click();
+  await panel.getByRole("button", { name: "Check draft" }).click();
+  await expect(panel.getByRole("link", { name: /Open purchase order/ })).toHaveAttribute(
+    "href",
+    "/purchasing/orders/9007199254740993?companyId=11",
+  );
+  expect(requests).toEqual(["POST", "GET"]);
+  expect(writes).toEqual([]);
+});
+
+test("A changed donor balance requires a new transfer review and shows the remaining shortage", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const donor = { available: 6 };
+  const writes = await operationalWarehouseFixture(page, undefined, donor);
+  const keys: string[] = [];
+  await page.route("**/api/inventory/reviewed-stock-drafts/11/**", async (route) => {
+    const req = route.request();
+    expect(req.method()).toBe("POST");
+    const idempotencyKey = new URL(req.url()).pathname.split("/").at(-1)!;
+    keys.push(idempotencyKey);
+    const review = req.postDataJSON().review;
+    expect(review.source).toEqual({
+      kind: "transfer",
+      locationId: "120",
+      minimum: 2,
+      available: donor.available,
+      committed: 0,
+    });
+    expect(review.draftQuantity).toBe(donor.available - 2);
+    if (keys.length === 1) {
+      donor.available = 5;
+      return route.fulfill({ status: 409, json: { error: "stock_review_stale" } });
+    }
+    return route.fulfill({
+      json: { organizationId: "7", companyId: "11", idempotencyKey, kind: "transfer", id: "903" },
+    });
+  });
+  const panel = await openDraftSources(page);
+  const review = panel.getByRole("button", { name: "Review transfer draft" });
+  const save = panel.getByRole("button", { name: "Save draft" });
+  await panel.getByText("Remera · 4").click();
+  await review.click();
+  await save.click();
+  await expect(panel).toContainText("Review the refreshed stock");
+  await panel.getByRole("button", { name: "Compare sources" }).click();
+  await panel.getByText("Remera · 3").click();
+  await review.click();
+  await expect(panel.getByTestId("stock-draft-review")).toContainText("Still needed after transfer · 1 bag");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  await save.click();
+  await expect(panel.getByRole("link", { name: /Open transfer/ })).toHaveAttribute(
+    "href",
+    "/inventory/transfers/903?companyId=11",
+  );
+  expect(new Set(keys).size).toBe(2);
+  expect(writes).toEqual([]);
 });

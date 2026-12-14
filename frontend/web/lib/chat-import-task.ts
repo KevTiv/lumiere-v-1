@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { CHAT_IMPORT_INITIAL_MODES, type ChatImportInitialMode } from "@lumiere/ui/lib/chat-import-files"
+import { CHAT_IMPORT_DECISION_MODES, CHAT_IMPORT_INITIAL_MODES, type ChatImportInitialMode } from "@lumiere/ui/lib/chat-import-files"
 import { importCoverageSchema, importPreparationIdentity, importPreparationReceiptSchema, importPreparationSchema, type ImportPreparation } from "./import-preparation"
 
 export function asksToContinueSavedImport(question: string): boolean {
@@ -17,7 +17,9 @@ const sourceSchema = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
 })
 const initialModeSchema = z.enum(CHAT_IMPORT_INITIAL_MODES)
-const decisionOption = z.enum(["prepare_import", "inspect_only", "other"])
+const decisionMode = z.enum(CHAT_IMPORT_DECISION_MODES)
+const decisionOption = z.enum([...CHAT_IMPORT_DECISION_MODES, "other"])
+export const IMPORT_PREPARATION_REFRESH_MS = 2_000
 const decisionReceiptSchema = z.object({
   decisionId: requestId, optionId: decisionOption, otherText: z.string().nullable(),
   revision: z.number().int().positive(), createdAt: z.string(), actor: z.string().optional(),
@@ -35,9 +37,11 @@ const taskSchema = z.object({
     canReview: z.boolean(),
   }).optional(),
   status: z.enum(["awaiting_decision", "saved", "needs_review", "inspection_ready", "failed"]),
+  initialMode: z.literal("assess_import").optional(),
+  backgroundPreparation: z.boolean().optional(),
   decision: z.object({
     id: z.string().min(1).max(200), revision: z.number().int().positive(), status: z.enum(["pending", "approved"]),
-    question: z.string().min(1), options: z.array(z.object({ id: initialModeSchema, label: z.string().min(1) })).min(1).max(2),
+    question: z.string().min(1), options: z.array(z.object({ id: decisionMode, label: z.string().min(1) })).min(1).max(2),
     allowOther: z.literal(true), selectedOptionId: decisionOption.nullable(), otherText: z.string().nullable(), decisionId: requestId.nullable(),
   }),
   decisionReceipt: decisionReceiptSchema.nullable(),
@@ -201,12 +205,15 @@ async function preparationHash(preparation?: ImportPreparation | null): Promise<
 }
 
 export async function verifyImportSources(task: ChatImportTask, pointer: ChatImportPointer): Promise<void> {
+  const expectedOption = pointer.initialMode === "assess_import" ? "prepare_import" : pointer.initialMode
   if (task.requestId !== pointer.requestId || task.files.length !== pointer.files.length
     || task.files.some((source, i) => source.fileName !== pointer.files[i].fileName
       || source.size !== pointer.files[i].size || source.sha256 !== pointer.files[i].sha256)
     || await preparationHash(task.preparation) !== pointer.preparationSha256
-    || (pointer.initialMode && !task.decisionHistory.some(
-      receipt => receipt.revision === 2 && receipt.optionId === pointer.initialMode,
+    || (pointer.initialMode !== undefined
+      && (pointer.initialMode === "assess_import") !== (task.initialMode === "assess_import"))
+    || (expectedOption && !task.decisionHistory.some(
+      receipt => receipt.revision === 2 && receipt.optionId === expectedOption,
     ))) {
     throw new Error("The saved import does not match the original files. Your submission receipt is retained.")
   }
@@ -254,12 +261,18 @@ export async function submitChatImportFiles(args: {
   assertCurrent()
   const previous = readChatImportPointer(args.storage, args.scope)
   if (!previous) {
+    const sameMode = (task: ChatImportTask) => {
+      if (!args.initialMode) return true
+      if (args.initialMode === "assess_import") return task.initialMode === args.initialMode
+      return !task.initialMode && task.decision.selectedOptionId === args.initialMode
+    }
     const existing = args.knownTasks?.find(task => importPreparationIdentity(task.preparation) === importPreparationIdentity(preparation)
+      && sameMode(task)
       && JSON.stringify(task.files.map(({ fileName, size, sha256 }) => ({ fileName, size, sha256 }))) === JSON.stringify(fingerprints))
     if (existing) {
       const saved = await readChatImportTask(args.fetcher, args.scope, existing.requestId)
       assertCurrent()
-      if (!saved) throw new Error("The matching saved import is unavailable. Check saved imports before starting another submission.")
+      if (!saved || !sameMode(saved)) throw new Error("The matching saved import changed or is unavailable. Check saved imports before starting another submission.")
       await verifyImportSources(saved, { requestId: existing.requestId, files: fingerprints, preparationSha256 })
       assertCurrent()
       return saved

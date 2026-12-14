@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState, type ReactNode } from "react"
+import type { ListLocation } from "../lib/workspace-position"
 import type { TFunction } from "i18next"
 import { useTranslation } from "@lumiere/i18n"
 import { BarChart3, LayoutGrid, List } from "lucide-react"
@@ -20,7 +21,7 @@ import { EntityTable } from "./entity-table"
 import { EntityDetail } from "./entity-detail"
 import { EntityBoardView } from "./entity-board"
 import { EntityPivotView } from "./entity-pivot"
-import { ALL_FILTER_VALUE, matchesSearch, rowFilterValue } from "../lib/entity-table-engine"
+import { ALL_FILTER_VALUE, matchesSearch, prepareSearch, rowFilterValue } from "../lib/entity-table-engine"
 import { formatEntityFieldValue, getRowField } from "../lib/entity-row-utils"
 import { useCurrencyFormat } from "../lib/currency-context"
 import { useEntityLabels } from "../lib/entity-labels-context"
@@ -42,10 +43,13 @@ import {
 } from "../components/select"
 
 interface EntityViewProps {
+  listLocation?: ListLocation
   config: EntityViewConfig
   data?: Record<string, unknown>[]
   record?: Record<string, unknown>
   useCard?: boolean
+  /** Omit repeated heading copy when a module already identifies its embedded list. */
+  moduleHeading?: Pick<EntityViewConfig, "title" | "description">
   /** Rendered on the title row, right-aligned (e.g. the tab's create button). */
   headerAction?: ReactNode
   aiFocusRowKey?: string
@@ -298,6 +302,7 @@ export function EntityView({
   data = [],
   record = {},
   useCard = true,
+  moduleHeading,
   headerAction,
   aiFocusRowKey,
   onRowClick,
@@ -306,6 +311,7 @@ export function EntityView({
   onBoardMove,
   boardFilterItem,
   isLoading,
+  listLocation,
   initialFilters,
   onInitialFilterClear,
   externalFilter,
@@ -383,14 +389,28 @@ export function EntityView({
         ? boardColumns
         : deriveBoardColumns(hybrid.table, hybrid.board.groupKey)
       const searchKeys = tableConfig.searchKeys ?? []
+      const boardQuery = prepareSearch(tableConfig.columns, boardSearch.trim())
       const boardFilterDefs = (tableConfig.filters ?? []).filter(
         (filter) => filter.type === "select" && filter.options && filter.options.length > 0,
       )
+      // Honor linked single-select values when restoring a saved board layout.
+      const linkedKeys = new Set<string>()
+      const activeBoardFilters = { ...boardFilters }
+      for (const { key, normalizeValue, faceted } of boardFilterDefs) {
+        const value = initialFilters?.[key]
+        if (faceted || !value || value === ALL_FILTER_VALUE) continue
+        linkedKeys.add(key)
+        activeBoardFilters[key] = normalizeValue?.(value) ?? value
+      }
+      const activeKeys = Object.keys(activeBoardFilters).filter(
+        (key) => activeBoardFilters[key] && activeBoardFilters[key] !== ALL_FILTER_VALUE,
+      )
+      const canClearBoard = boardSearch.trim() !== "" || activeKeys.some((key) => !linkedKeys.has(key) || onInitialFilterClear)
       const boardRowFilter = (row: Record<string, unknown>) =>
         (boardFilterItem ? boardFilterItem(row) : true) &&
-        matchesSearch(row, searchKeys, boardSearch.trim()) &&
+        matchesSearch(row, searchKeys, boardQuery) &&
         boardFilterDefs.every((filter) => {
-          const chosen = boardFilters[filter.key]
+          const chosen = activeBoardFilters[filter.key]
           return (
             !chosen ||
             chosen === ALL_FILTER_VALUE ||
@@ -432,58 +452,92 @@ export function EntityView({
       }
       return (
         <div className="space-y-2">
-          {!onBoardMove && (searchKeys.length > 0 || boardFilterDefs.length > 0) ? (
-            <ListToolbar>
-              <ListToolbarFields
-                search={searchKeys.length > 0 && (
-                  <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
-                    <Input
-                      type="search"
-                      value={boardSearch}
-                      onChange={(event) => setBoardSearch(event.target.value)}
-                      placeholder={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder}
-                      aria-label={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder ?? "Search"}
-                      className="min-w-0 w-full"
-                      data-testid="entity-board-search"
-                    />
-                  </ListToolbarField>
-                )}
-              >
-                {boardFilterDefs.map((filter) => (
-                  <ListToolbarField key={filter.key} label={filter.label}>
-                  <Select value={boardFilters[filter.key] ?? ALL_FILTER_VALUE} onValueChange={(value) => setBoardFilters((prev) => ({ ...prev, [filter.key]: value }))}>
-                    <SelectTrigger
-                      aria-label={filter.label}
-                      data-testid={`entity-board-filter-${filter.key}`}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ALL_FILTER_VALUE}>{filter.label}</SelectItem>
-                      {filter.options!.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  </ListToolbarField>
-                ))}
-              </ListToolbarFields>
-              <ListToolbarActions><Button
-                variant="ghost"
-                size="sm"
-                disabled={!boardSearch.trim() && !Object.values(boardFilters).some((value) => value && value !== ALL_FILTER_VALUE)}
-                onClick={() => { setBoardSearch(""); setBoardFilters({}) }}
-              >{t("common.entityView.noResults.clear", { defaultValue: "Clear filters" })}</Button></ListToolbarActions>
-            </ListToolbar>
-          ) : null}
-          <EntityBoardView
-            config={boardConfig}
-            data={data}
-            columns={effectiveBoardColumns}
-            onMove={onBoardMove}
-            filterItem={onBoardMove ? boardFilterItem : boardRowFilter}
-            onCardClick={onRowClick}
-          />
+          {surfaceMode === "pivot" && pivotConfig ? (
+            <EntityPivotView
+              rows={data}
+              table={tableConfig}
+              pivot={pivotConfig}
+              initialColumnKey={pivotColumnKey}
+              onColumnKeyChange={changePivotColumn}
+            />
+          ) : effectiveBoardColumns.length ? (
+            <div className="space-y-3">
+              {!onBoardMove && (searchKeys.length > 0 || boardFilterDefs.length > 0) ? (
+                <ListToolbar>
+                  <ListToolbarFields
+                    activeFilterCount={activeKeys.length}
+                    actions={
+                      <ListToolbarActions>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={!canClearBoard}
+                          onClick={() => {
+                            setBoardSearch("")
+                            setBoardFilters({})
+                            for (const key of linkedKeys) onInitialFilterClear?.(key)
+                          }}
+                        >
+                          {t("common.entityView.noResults.clear", { defaultValue: "Clear filters" })}
+                        </Button>
+                      </ListToolbarActions>
+                    }
+                    search={searchKeys.length > 0 && (
+                      <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
+                        <Input
+                          type="search"
+                          value={boardSearch}
+                          onChange={(event) => setBoardSearch(event.target.value)}
+                          placeholder={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder}
+                          aria-label={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder ?? "Search"}
+                          className="min-w-0 w-full"
+                          data-testid="entity-board-search"
+                        />
+                      </ListToolbarField>
+                    )}
+                  >
+                    {boardFilterDefs.map((filter) => (
+                      <ListToolbarField key={filter.key} label={filter.label}>
+                      <Select
+                        value={activeBoardFilters[filter.key] ?? ALL_FILTER_VALUE}
+                        disabled={linkedKeys.has(filter.key) && !onInitialFilterClear}
+                        onValueChange={(value) => {
+                          if (linkedKeys.has(filter.key)) onInitialFilterClear?.(filter.key)
+                          setBoardFilters((prev) => ({ ...prev, [filter.key]: value }))
+                        }}
+                      >
+                        <SelectTrigger
+                          aria-label={filter.label}
+                          data-testid={`entity-board-filter-${filter.key}`}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={ALL_FILTER_VALUE}>{filter.label}</SelectItem>
+                          {filter.options!.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      </ListToolbarField>
+                    ))}
+                  </ListToolbarFields>
+                </ListToolbar>
+              ) : null}
+              <EntityBoardView
+                config={boardConfig}
+                data={data}
+                columns={effectiveBoardColumns}
+                onMove={onBoardMove}
+                filterItem={onBoardMove ? boardFilterItem : boardRowFilter}
+                onCardClick={onRowClick}
+              />
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Board view requires column definitions.
+            </p>
+          )}
         </div>
       )
     }
@@ -497,6 +551,7 @@ export function EntityView({
           aiFocusRowKey={aiFocusRowKey}
           onRowClick={onRowClick}
           isLoading={isLoading}
+          listLocation={listLocation}
           initialFilters={initialFilters}
           onInitialFilterClear={onInitialFilterClear}
           externalFilter={externalFilter}
@@ -525,17 +580,22 @@ export function EntityView({
     ) : null
 
   if (!useCard) {
+    const sameTitle = config.title === moduleHeading?.title
+    const title = sameTitle ? undefined : config.title
+    const description = sameTitle && config.description === moduleHeading?.description ? undefined : config.description
     return (
-      <div className={cn("space-y-3", className)}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 space-y-0.5">
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">{config.title}</h2>
-            {config.description ? (
-              <p className="text-sm text-muted-foreground">{config.description}</p>
+      <div className={cn("space-y-(--section-gap)", className)}>
+        {title || description || headerAction ? (
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            {title || description ? (
+              <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+                {title && <h2 className="text-base font-semibold leading-6 tracking-tight text-foreground">{title}</h2>}
+                {description && <p className="text-sm text-muted-foreground">{description}</p>}
+              </div>
             ) : null}
+            {headerAction ? <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">{headerAction}</div> : null}
           </div>
-          {headerControls}
-        </div>
+        ) : null}
         {content}
       </div>
     )

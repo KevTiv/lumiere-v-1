@@ -114,11 +114,16 @@ export async function coordinateAssistantTurn<A, D>(args: {
     try { return { kind: "ready", value: await run() } }
     catch (error) {
       const setup = assistantSetupFailure(error)
-      const retryMessage = error instanceof HttpResponseError
-        ? error.code === "ai_chat_input_too_large"
-          ? "Shorten your message before sending. You can attach a file separately."
-          : error.status === 429 ? "The assistant is busy. Try again in a moment." : undefined
-        : undefined
+      let retryMessage: string | undefined
+      if (error instanceof HttpResponseError) {
+        if (error.code === "ai_external_disclosure_denied" && error.status === 403) {
+          retryMessage = "Your organization's privacy policy blocks this request. Use a private action for your selected records."
+        } else if (error.code === "ai_chat_input_too_large") {
+          retryMessage = "Shorten your message before sending. You can attach a file separately."
+        } else if (error.status === 429) {
+          retryMessage = "The assistant is busy. Try again in a moment."
+        }
+      }
       return { kind: turnFailure(error), ...(setup && { setup }), ...(retryMessage && { retryMessage }) }
     }
   }
@@ -255,13 +260,16 @@ function assistantVerification(value: unknown): AssistantVerification | undefine
   return { outcome: raw.outcome as AssistantVerification["outcome"], methods: raw.methods, limitations, reason: raw.reason }
 }
 
+export function assistantOutputWithheld(verification?: AssistantVerification): boolean {
+  return verification?.outcome === "blocked" || verification?.outcome === "requires_review"
+}
+
 /** Persist the verdict rather than treating a successful transport as an admitted answer.
  * This browser-authored history metadata is not independent evidence or review authority.
  */
 export function assistantHistoryResult(verification: AssistantVerification | undefined, metadata: string | null) {
-  const withheld = verification?.outcome === "blocked" || verification?.outcome === "requires_review"
   return {
-    status: withheld ? "failed" : "completed",
+    status: assistantOutputWithheld(verification) ? "failed" : "completed",
     metadata: verification
       ? JSON.stringify({ ...(metadata ? JSON.parse(metadata) : {}), answerVerification: verification })
       : metadata,

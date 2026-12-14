@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use anyhow::{bail, ensure, Context, Result};
+use lumiere_policy_core::tenant_privacy::ProtectedOperation;
 use reqwest::{header::HeaderValue, Method, Url};
 use serde::{de::DeserializeOwned, Serialize};
 
@@ -13,6 +14,30 @@ use super::protocol::{
 };
 
 const CONTROLLER_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Retain this identity across an uncertain dispatch. Reads and cancellation
+/// verify the original operation, program digest, input handle and profile.
+pub(crate) struct ReviewedExecution(ExecutionRequest);
+
+impl ReviewedExecution {
+    pub(crate) fn new(
+        scope: SandboxScope,
+        operation: ProtectedOperation,
+        dataset: &DatasetHandle,
+        profile_ref: String,
+    ) -> Result<Self> {
+        Ok(Self(ExecutionRequest::reviewed(
+            scope,
+            operation,
+            dataset,
+            profile_ref,
+        )?))
+    }
+
+    pub(crate) fn request_key(&self) -> &str {
+        &self.0.request_key
+    }
+}
 
 /// The trusted controller endpoint is deployment configuration. This type is
 /// never deserialized from a model request and deliberately has no Debug impl
@@ -141,6 +166,45 @@ impl SandboxControllerClient {
         super::require_production_admission()?;
         let request = ExecutionRequest::new(scope, program, dataset_ids, profile_ref)?;
         self.submit(&request).await
+    }
+
+    pub(crate) async fn issue_reviewed_dataset(
+        &self,
+        scope: SandboxScope,
+        operation: ProtectedOperation,
+        rows: Vec<serde_json::Value>,
+    ) -> Result<DatasetHandle> {
+        super::require_production_admission()?;
+        self.issue_dataset(&DatasetIssueRequest::reviewed(scope, operation, rows)?)
+            .await
+    }
+
+    pub(crate) async fn execute_reviewed(
+        &self,
+        execution: &ReviewedExecution,
+    ) -> Result<ExecutionSnapshot> {
+        super::require_production_admission()?;
+        self.submit(&execution.0).await
+    }
+
+    pub(crate) async fn inspect_reviewed(
+        &self,
+        execution: &ReviewedExecution,
+    ) -> Result<ExecutionSnapshot> {
+        let request = &execution.0;
+        let snapshot = self.inspect(&request.scope, &request.request_key).await?;
+        snapshot.validate_against(request)?;
+        Ok(snapshot)
+    }
+
+    pub(crate) async fn cancel_reviewed(
+        &self,
+        execution: &ReviewedExecution,
+    ) -> Result<ExecutionSnapshot> {
+        let request = &execution.0;
+        let snapshot = self.cancel(&request.scope, &request.request_key).await?;
+        snapshot.validate_against(request)?;
+        Ok(snapshot)
     }
 
     async fn submit(&self, request: &ExecutionRequest) -> Result<ExecutionSnapshot> {
@@ -459,6 +523,97 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reviewed_transport_sends_only_selected_computation_and_checks_pinned_reply() {
+        let cases = [
+            (
+                ProtectedOperation::ProductDiscountComparisonV1,
+                r#"{"outcome":"winner","index":1}"#,
+            ),
+            (ProtectedOperation::ExpensePostingReviewV1, ""),
+        ];
+        for (operation, product_content) in cases {
+            let definition = super::super::reviewed::definition(operation).unwrap();
+            let fixture: Value = serde_json::from_str(include_str!(
+                "../../../sandbox-controller/test/fixtures/expense-posting-review-v1.json"
+            ))
+            .unwrap();
+            let rows = if operation == ProtectedOperation::ExpensePostingReviewV1 {
+                fixture["rows"].as_array().unwrap().clone()
+            } else {
+                [12, 8]
+                    .into_iter()
+                    .map(|cost| {
+                        json!({"active":true,"saleOk":true,"currencyId":"1",
+                    "uomId":"1","uomPoId":"1","listPrice":20,"standardPrice":cost})
+                    })
+                    .collect()
+            };
+            let content = if product_content.is_empty() {
+                fixture["report"].to_string()
+            } else {
+                product_content.to_owned()
+            };
+            let row_count = rows.len();
+            let app = Router::new()
+                .route("/v1/datasets", post(move |headers: HeaderMap, Json(body): Json<Value>| async move {
+                    assert_actor_headers(&headers);
+                    assert_eq!(body["disclosurePolicy"], json!(operation));
+                    assert_eq!(body["schema"], json!(definition.schema));
+                    assert_eq!(body["sourceCapabilities"], json!(definition.source_capabilities));
+                    Json(json!({"dataset":{"id":format!("ds_{}", "a".repeat(32)), "schemaRef":body["schema"]["ref"],
+                        "rowCount":row_count, "expiresAt":body["expiresAt"], "sourceCapabilities":body["sourceCapabilities"]}}))
+                }))
+                .route("/v1/executions", post(move |headers: HeaderMap, Json(body): Json<Value>| {
+                    let content = content.clone();
+                    async move {
+                        assert_actor_headers(&headers);
+                        assert_eq!(body.as_object().unwrap().len(), 5);
+                        assert_eq!(body["computationId"], json!(operation));
+                        assert!(body.get("program").is_none());
+                        let descriptor = json!({"name":definition.artifact_name,"mimeType":"application/json","content":content,
+                            "bytes":content.len(),"sha256":format!("{:x}",sha2::Sha256::digest(content.as_bytes())),"sourceDatasets":body["datasetIds"]});
+                        Json(json!({"execution":{"requestKey":body["requestKey"],"status":"completed","scope":body["scope"],"profileRef":body["profileRef"],
+                            "computationId":body["computationId"],"programHash":definition.program_hash,"datasetIds":body["datasetIds"],
+                            "createdAt":"2026-10-28T12:00:00Z","updatedAt":"2026-10-28T12:00:01Z","evidence":[],"artifacts":[descriptor]}}))
+                    }
+                }));
+            let (url, task) = server(app).await;
+            let client = SandboxControllerClient::connect(&url, &"s".repeat(32), &actor()).unwrap();
+            let issue = DatasetIssueRequest::reviewed(scope(), operation, rows).unwrap();
+            let dataset = client.issue_dataset(&issue).await.unwrap();
+            let profile = format!("sha256:{}", "a".repeat(64));
+            let request =
+                ExecutionRequest::reviewed(scope(), operation, &dataset, profile.clone()).unwrap();
+            let result = client.submit(&request).await.unwrap();
+            let mut changed = result.clone();
+            changed.program_hash = "b".repeat(64);
+            assert!(changed.validate_against(&request).is_err());
+            let mut changed = result.clone();
+            changed.computation_id = None;
+            assert!(changed.validate_against(&request).is_err());
+            let mut changed = result.clone();
+            let mut data: Value = serde_json::from_str(&changed.artifacts[0].content).unwrap();
+            data["buyingPrice"] = json!(999);
+            let extra = data.to_string();
+            changed.artifacts[0].bytes = extra.len();
+            changed.artifacts[0].sha256 = format!("{:x}", sha2::Sha256::digest(extra.as_bytes()));
+            changed.artifacts[0].content = extra;
+            assert!(changed.validate_against(&request).is_err());
+            assert!(client
+                .execute_reviewed(
+                    &ReviewedExecution::new(scope(), operation, &dataset, profile).unwrap()
+                )
+                .await
+                .is_err());
+            assert!(client
+                .issue_reviewed_dataset(scope(), operation, vec![])
+                .await
+                .is_err());
+            task.abort();
+        }
+    }
+
+    #[tokio::test]
     async fn foreign_scope_and_private_diagnostic_body_fail_closed() {
         let app = Router::new().route("/v1/executions", post(|Json(body): Json<Value>| async move {
             let mut scope = body["scope"].clone();
@@ -571,7 +726,7 @@ mod tests {
         let input = request();
         let snapshot = json!({"execution":{
             "requestKey":input.request_key,"status":"completed","scope":input.scope,"profileRef":input.profile_ref,
-            "programHash":format!("{:x}", sha2::Sha256::digest(input.program.as_bytes())),
+            "programHash":input.program_hash().unwrap(),
             "datasetIds":input.dataset_ids,"createdAt":"2026-10-28T12:00:00Z","updatedAt":"2026-10-28T12:00:01Z"
         }});
         let inspection = snapshot.clone();
@@ -610,6 +765,7 @@ mod tests {
                 }],
             },
             rows: vec![],
+            disclosure_policy: None,
             expires_at: (chrono::Utc::now() + chrono::Duration::seconds(60)).to_rfc3339(),
             source_capabilities: vec!["finance.read".into()],
             watermark: None,
@@ -636,7 +792,7 @@ mod tests {
             "sourceDatasets":input.dataset_ids, "sha256":artifact_hash, "bytes":content.len()});
         let execution: ExecutionSnapshot = serde_json::from_value(json!({
             "requestKey":input.request_key,"status":"completed","scope":input.scope,"profileRef":input.profile_ref,
-            "programHash":format!("{:x}", sha2::Sha256::digest(input.program.as_bytes())),
+            "programHash":input.program_hash().unwrap(),
             "datasetIds":input.dataset_ids,"createdAt":"2026-10-28T12:00:00Z","updatedAt":"2026-10-28T12:00:01Z",
             "artifacts":[artifact.clone()]
         })).unwrap();

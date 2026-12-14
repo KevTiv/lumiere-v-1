@@ -8,11 +8,7 @@
 
 use std::{collections::HashSet, net::IpAddr, sync::Arc};
 
-use axum::{
-    http::{header::AUTHORIZATION, HeaderMap},
-    routing::post,
-    Json, Router,
-};
+use axum::{http::HeaderMap, routing::post, Json, Router};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use lumiere_auth_context::ActorContext;
 use serde::{Deserialize, Serialize};
@@ -24,9 +20,10 @@ use crate::{
     document_blobs::{managed_blob_url, read_authorized_document_blob, record_indexing_receipt},
     error::ApiError,
     query_exec::resolve_membership_company_id,
+    sats::sats_option,
     state::AppState,
     trusted_context::TrustedOperationContext,
-    web_session::OrgSession,
+    web_session::{presented_api_token, OrgSession},
 };
 
 const MAX_EXTRACT_BYTES: usize = 10 * 1024 * 1024;
@@ -72,15 +69,6 @@ struct CurrentDocument {
     checksum: String,
     mimetype: String,
     is_deleted: bool,
-}
-
-// The HTTP transport encodes top-level options, while options nested in
-// reducer parameter objects must already be SATS sums.
-fn sats_option<T: Serialize>(value: Option<T>) -> Value {
-    match value {
-        Some(value) => json!({ "some": value }),
-        None => json!({ "none": [] }),
-    }
 }
 
 fn document_source_version_params(
@@ -325,29 +313,6 @@ pub(crate) fn extract_server_owned_text(
         return bounded_text(text);
     }
     Ok(None)
-}
-
-// Keep the presented API credential: WorkOS sessions resolve a different native
-// token internally, while the gateway rechecks current grants through the API.
-fn presented_api_token(
-    headers: &HeaderMap,
-    cookies: &tower_cookies::Cookies,
-) -> Result<String, ApiError> {
-    if let Some(value) = headers.get(AUTHORIZATION) {
-        return value
-            .to_str()
-            .ok()
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .map(str::trim)
-            .filter(|token| !token.is_empty())
-            .map(str::to_owned)
-            .ok_or(ApiError::Unauthorized);
-    }
-    cookies
-        .get("stdb_token")
-        .map(|cookie| cookie.value().trim().to_owned())
-        .filter(|token| !token.is_empty())
-        .ok_or(ApiError::Unauthorized)
 }
 
 #[derive(Deserialize)]
@@ -1205,6 +1170,7 @@ pub(crate) fn router() -> Router<Arc<AppState>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::http::header::AUTHORIZATION;
 
     #[test]
     fn document_version_params_encode_nested_sats_options() {

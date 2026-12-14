@@ -22,7 +22,9 @@ mod reconciliation;
 
 pub(super) use durable::{execute_chunk, validate_durable_group};
 #[cfg(test)]
-pub(super) use durable_postgres_tests::exercise_shop_sales_volume;
+pub(super) use durable_postgres_tests::{
+    exercise_revoked_product_term, exercise_shop_sales_volume,
+};
 
 #[cfg(test)]
 pub(super) use reconciliation::exercise_persistence;
@@ -41,8 +43,9 @@ use crate::{
     trusted_context::TrustedOperationContext,
     web_session::OrgSession,
 };
-use catalog::Catalog;
+pub(super) use catalog::Catalog;
 use duplicate_review::DuplicateApproval;
+pub(super) use reconciliation::lock_shop_sales;
 use reconciliation::{BackfillRow, Existing};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -756,6 +759,7 @@ async fn apply_reviewed_rows(
             "selected rows are outside this source review".into(),
         ));
     }
+    let mut vocabulary = None;
     let mut results = Vec::with_capacity(items.len());
     for item in items {
         let id: i64 = item.get("id");
@@ -814,6 +818,19 @@ async fn apply_reviewed_rows(
         let start = start.to_string();
         let end = end.to_string();
         let facts = serde_json::to_value(facts).map_err(ApiError::internal)?;
+        if let (Module::ShopSales, Some(evidence)) = (body.module, &original.product_vocabulary) {
+            let review = match &vocabulary {
+                Some(review) => review,
+                None => vocabulary
+                    .insert(super::product_vocabulary::Review::load(tx, scope, batch).await?),
+            };
+            if !review.matches(evidence, &lookups.catalog, &facts) {
+                catalog_hold = Some(catalog::Hold {
+                    reason: "The company wording or product changed. Prepare the source again before saving this sale.",
+                    candidates: Vec::new(),
+                });
+            }
+        }
         let digest = preview_digest(
             (id, revision, &start, &end, &facts),
             selection.duplicate_approval.as_ref(),
@@ -1459,6 +1476,158 @@ mod tests {
         assert!(catalog
             .resolve(&review, "Chicken", Some("1"), None)
             .is_err());
+    }
+
+    #[test]
+    fn similar_product_wording_requires_explicit_catalog_choice() {
+        let catalog = Catalog::from_rows(
+            497,
+            &[
+                json!({"id":10,"organizationId":497,"name":"Filet de poulet","active":true}),
+                json!({"id":20,"organizationId":497,"name":"Poulet fillet","active":true}),
+                json!({"id":30,"organizationId":497,"name":"Poulet filet"}),
+                json!({"id":40,"organizationId":498,"name":"Filet-Poulet","active":true}),
+            ],
+            &[
+                json!({"id":21,"organizationId":497,"productTmplId":20,"name":"Poulet fillet 2 kg","defaultCode":"0008"}),
+            ],
+        );
+        let row = source(&[]);
+        let review = ReviewedFacts {
+            original: &row,
+            values: &row.proposed,
+            confirmed: &[],
+            fully_confirmed: true,
+        };
+        let source_label = "Filet-Poulet";
+        let hold = catalog
+            .resolve(&review, source_label, None, None)
+            .unwrap_err();
+        assert_eq!(
+            serde_json::to_value(hold.candidates).unwrap(),
+            json!([
+                {"productId":"10","name":"Filet de poulet","reason":"similar_wording"},
+                {"productId":"20","name":"Poulet fillet","reason":"similar_wording"}
+            ])
+        );
+        let selected = catalog
+            .resolve(&review, source_label, Some("10"), None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(serde_json::to_value(selected).unwrap()["productId"], "10");
+        assert!(catalog
+            .resolve(&review, "Whole bird", None, None)
+            .unwrap()
+            .is_none());
+        assert!(catalog
+            .resolve(&review, "Poulet fillet 3 kg", None, None)
+            .unwrap()
+            .is_none());
+
+        let identified = source(&[("internal_reference", "SKU", "0008")]);
+        let review = ReviewedFacts {
+            original: &identified,
+            values: &identified.proposed,
+            ..review
+        };
+        let exact_sku = catalog
+            .resolve(&review, source_label, None, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(serde_json::to_value(exact_sku).unwrap()["variantId"], "21");
+        assert!(catalog
+            .resolve(&review, "Filet de poulet", None, None)
+            .is_err());
+    }
+
+    #[test]
+    fn contradictory_source_pack_size_holds_even_an_exact_catalog_identifier() {
+        let catalog = Catalog::from_rows(
+            497,
+            &[json!({"id":10,"organizationId":497,"name":"Poulet","active":true})],
+            &[
+                json!({"id":11,"organizationId":497,"productTmplId":10,"name":"Poulet (2kg)","defaultCode":"0008"}),
+            ],
+        );
+        let identified = source(&[
+            ("product_label", "Product", "Whole bird 3 kg"),
+            ("internal_reference", "SKU", "0008"),
+        ]);
+        let review = ReviewedFacts {
+            original: &identified,
+            values: &identified.proposed,
+            confirmed: &[],
+            fully_confirmed: true,
+        };
+        assert_eq!(
+            catalog
+                .resolve(&review, "Whole bird 3 kg", None, None)
+                .unwrap_err()
+                .reason,
+            "The source pack size conflicts with the catalog product or variant"
+        );
+        assert!(catalog
+            .resolve(&review, "Poulet (2kg)", Some("10"), Some("11"))
+            .is_err());
+
+        let unidentified = source(&[]);
+        let review = ReviewedFacts {
+            original: &unidentified,
+            values: &unidentified.proposed,
+            ..review
+        };
+        assert!(catalog
+            .resolve(&review, "Whole bird 3kg", Some("10"), Some("11"))
+            .is_err());
+        assert!(catalog
+            .resolve(&review, "Whole bird 2 l", Some("10"), Some("11"))
+            .is_err());
+        assert!(catalog
+            .resolve(&review, "Whole bird 2000 g", Some("10"), Some("11"))
+            .unwrap()
+            .is_some());
+
+        let missing_pack = source(&[("internal_reference", "SKU", "0008")]);
+        let review = ReviewedFacts {
+            original: &missing_pack,
+            values: &missing_pack.proposed,
+            ..review
+        };
+        assert!(catalog
+            .resolve(&review, "Whole bird", None, None)
+            .unwrap()
+            .is_some());
+        assert!(catalog
+            .resolve(&review, "Whole bird 2 kg / 3 kg", None, None)
+            .unwrap()
+            .is_some());
+    }
+
+    #[test]
+    fn wording_candidates_are_bounded_and_keep_stronger_matches_first() {
+        let mut products =
+            vec![json!({"id":2,"organizationId":497,"name":"Chicken-wings","active":true})];
+        products.extend(
+            (3..20).map(
+                |id| json!({"id":id,"organizationId":497,"name":"Chikcen wings","active":true}),
+            ),
+        );
+        let catalog = Catalog::from_rows(497, &products, &[]);
+        let row = source(&[]);
+        let review = ReviewedFacts {
+            original: &row,
+            values: &row.proposed,
+            confirmed: &[],
+            fully_confirmed: true,
+        };
+        let hold = catalog
+            .resolve(&review, "chicken wings", None, None)
+            .unwrap_err();
+        assert_eq!(hold.candidates.len(), 12);
+        assert_eq!(
+            serde_json::to_value(&hold.candidates[0]).unwrap()["productId"],
+            "2"
+        );
     }
 
     #[test]

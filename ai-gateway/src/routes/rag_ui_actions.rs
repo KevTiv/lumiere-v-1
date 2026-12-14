@@ -279,6 +279,52 @@ pub fn release_proposals(
     proposals
 }
 
+pub(super) fn supports_workspace_detail(entity: &str) -> bool {
+    lumiere_policy_core::assistant_records::by_entity(entity).is_some()
+        || matches!(entity, "sale_order" | "stock_move" | "mrp_production")
+}
+
+/// The deterministic path has no model proposal. Only offer a single native
+/// detail view for a freshly resolved record. Never infer a workflow or form.
+pub(super) fn exact_record_actions(
+    snapshots: &[LiveSnapshot],
+    offers: &[UiActionOffer],
+    module: &str,
+) -> Vec<UiActionProposal> {
+    let [snapshot] = snapshots else {
+        return Vec::new();
+    };
+    let entity = snapshot.entity_type.as_str();
+    if !supports_workspace_detail(entity) {
+        return Vec::new();
+    }
+    let mut choices = offers.iter().filter(|offer| {
+        matches!(offer.kind, UiActionKind::OpenRecord)
+            && offer.entity_type.as_deref() == Some(entity)
+            && offer.capability_key.ends_with(".open")
+            && (entity != "sale_order"
+                || offer.capability_key
+                    == if module == "distributor" {
+                        "distributor.exception.open"
+                    } else {
+                        "sales.order.open"
+                    })
+    });
+    let (Some(offer), None) = (choices.next(), choices.next()) else {
+        return Vec::new();
+    };
+    release_proposals(
+        vec![UiActionProposal {
+            capability_key: offer.capability_key.clone(),
+            record_id: Some(snapshot.entity_id.to_string()),
+            widget_key: None,
+        }],
+        offers,
+        snapshots,
+        true,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -326,6 +372,60 @@ mod tests {
             capability_key: key.into(),
             record_id: id.map(str::to_string),
             widget_key: None,
+        }
+    }
+
+    #[test]
+    fn exact_record_uses_one_offered_detail_view_for_the_verified_record() {
+        let mut records = snapshots();
+        let mut catalog = offers();
+        let id = Some("9007199254740993");
+        let distributor = "distributor.exception.open";
+        assert!(exact_record_actions(&records, &catalog, "distributor").is_empty());
+        catalog.push(UiActionOffer {
+            capability_key: distributor.into(),
+            ..catalog[0].clone()
+        });
+        assert_eq!(
+            exact_record_actions(&records, &catalog, "distributor"),
+            [proposal(distributor, id)]
+        );
+        assert_eq!(
+            exact_record_actions(&records, &catalog, "sales"),
+            [proposal("sales.order.open", id)]
+        );
+        assert!(exact_record_actions(&[], &catalog, "sales").is_empty());
+        for (entity, key) in [
+            ("project_project", "projects.project.open"),
+            ("project_timesheet", "projects.timesheet.open"),
+            ("hr_leave", "hr.leave.open"),
+            ("workflow_version", "workflows.version.open"),
+            ("proposal", "proposals.proposal.open"),
+            ("pos_session", "pos.session.open"),
+            ("stock_move", "inventory.move.open"),
+            ("mrp_production", "manufacturing.order.open"),
+        ] {
+            records[0].entity_type = entity.into();
+            assert!(exact_record_actions(&records, &catalog, "-").is_empty());
+            let detail = UiActionOffer {
+                capability_key: key.into(),
+                entity_type: Some(entity.into()),
+                ..catalog[0].clone()
+            };
+            assert_eq!(
+                exact_record_actions(&records, std::slice::from_ref(&detail), "-"),
+                [proposal(key, id)]
+            );
+            let other = UiActionOffer {
+                capability_key: "other.record.open".into(),
+                ..detail.clone()
+            };
+            assert!(exact_record_actions(&records, &[detail.clone(), other], "-").is_empty());
+            let form = UiActionOffer {
+                kind: UiActionKind::PrepareWorkflow,
+                ..detail
+            };
+            assert!(exact_record_actions(&records, &[form], "-").is_empty());
         }
     }
 

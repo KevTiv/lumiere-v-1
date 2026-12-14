@@ -1,4 +1,117 @@
 {
+  "productVocabulary": {
+    "history": "Amateka y’inkoranyamagambo",
+    "published": "Verisiyo {{revision}} · Ijambo ryemejwe",
+    "revoked": "Verisiyo {{revision}} · Ijambo ryakuweho",
+    "impact": "Imirongo yasuzumwe ikoresheje iri jambo n’iki gicuruzwa · {{reviews}}. Imirongo itarabikwa izagirwaho ingaruka no gukuraho iri jambo · {{drafts}}.",
+    "older": "Erekana impinduka zabanje",
+    "prepareRestore": "Garura mu mwandiko",
+    "restoreDraft": "Ugiye kugarura ijambo ryakuweho muri verisiyo {{revision}}. Genzura igicuruzwa wandike impamvu nshya mbere yo kubika. Ibyagenzuwe mbere ntibihinduka.",
+    "retryHistory": "Ongera urebe amateka",
+    "historyUnavailable": "Ntibyashobotse kugenzura amateka cyangwa imibare y’imikoreshereze. Ongera ufungure inkoranyamagambo urebe ibyahindutse.",
+    "title": "Inkoranyamagambo",
+    "description": "Huza amazina nyayo y’ibicuruzwa mu makuru y’ibyagurishijwe mu iduka uzinjiza ubutaha. Ibyagenzuwe n’ibyagurishijwe mbere ntibihinduka.",
+    "evidence": "Inkoranyamagambo ya {{revision}} yatanze igitekerezo cy’igicuruzwa #{{product}}.",
+    "remember": "Bika iri zina kuri iyi sosiyete",
+    "scope": "Sosiyete #{{company}} · Verisiyo {{revision}} · Amagambo {{used}}/100",
+    "term": "Izina uko ryanditse mu nkomoko",
+    "product": "Igicuruzwa kiri ku rutonde",
+    "choose": "Hitamo igicuruzwa kigikoreshwa",
+    "reason": "Impamvu y’iri hinduka",
+    "publish": "Bika ijambo rya sosiyete",
+    "revoke": "Kuraho ijambo rya sosiyete",
+    "search": "Shakisha ijambo cyangwa igicuruzwa",
+    "saved": "Inkoranyamagambo yavuguruwe.",
+    "conflict": "Ijambo cyangwa igicuruzwa ntibihuye n’amakuru ariho. Banza ugenzure ibibitswe wongere ugerageze.",
+    "unverified": "Ntibyashobotse kwemeza ihinduka. Reba inkoranyamagambo iriho wongere ugerageze.",
+    "unavailable": "Inkoranyamagambo cyangwa ibicuruzwa bya sosiyete ntibiboneka.",
+    "refresh": "Ongera ufungure inkoranyamagambo"
+  },
+  "workbookDrive": {
+    "automation": {
+      "title": "Gutegura impinduka zo gusuzuma mu buryo bwikora",
+      "hint": "Dosiye ihujwe ikomeza kugenzurwa na nyuma yo gufunga uru rupapuro. Suzuma buri mpinduka mbere yo kuyemeza mu igurisha.",
+      "enable": "Tangiza gutegura impinduka mu buryo bwikora",
+      "now": "Tegura impinduka zo gusuzuma ubu",
+      "disable": "Hagarika gutegura impinduka mu buryo bwikora",
+      "refresh": "Ongera urebe uko isuzuma rihagaze",
+      "next": "Igenzura rikurikira ni {{date}}",
+      "last": "Igenzura riheruka ryakozwe {{date}}",
+      "unchanged": "Dosiye y’umwimerere ihuye na verisiyo yemejwe.",
+      "prepared": "Impinduka ziteguye gusuzumwa.",
+      "needsReview": "Zana dosiye iheruka kugira ngo usuzume inkomoko yayo cyangwa uko inkingi zahujwe.",
+      "retry": "Igenzura riheruka ryanze. Hateganyijwe irindi gerageza.",
+      "accessDenied": "Gutegura impinduka byahagaze kuko ihuriro cyangwa uburenganzira byahindutse.",
+      "open": "Suzuma impinduka ziteganyijwe",
+      "failed": "Ntibishobotse kubona uko gutegura impinduka mu buryo bwikora bihagaze.",
+      "approveSaved": "Nasuzumye urupapuro rwatoranyijwe n’indangagaciro zarubitswemo."
+    },
+    "watch": {
+      "title": "Amakuru y’impinduka muri dosiye y’umwimerere",
+      "failed": "Amakuru y’imiterere y’impinduka kuri Drive ntiyabonetse.",
+      "localStop": "Lumiere yahagaritse gukurikirana impinduka. Umuyoboro wa Drive ushobora gukomeza kugeza igihe uzarangirira.",
+      "unavailable": "Ubu buryo bwa Lumiere ntibwakira amakuru y’impinduka kuri Drive.",
+      "active": "Gukurikirana impinduka birakora kugeza {{date}}.",
+      "off": "Gukurikirana impinduka birahagaze.",
+      "expired": "Igihe cyo gukurikirana impinduka cyarangiye. Ongera ubikoreshe kugira ngo ubone amakuru mashya.",
+      "starting": "Drive iri kwandikisha umuyoboro w’amakuru.",
+      "lastChange": "Impinduka ya nyuma yamenyeshejwe {{date}}.",
+      "check": "Reba uko gukurikirana impinduka bihagaze",
+      "renew": "Ongera igihe cyo gukurikirana impinduka",
+      "start": "Tangira gukurikirana impinduka",
+      "stop": "Hagarika gukurikirana impinduka"
+    },
+    "replayed": "Izi mpinduka zasuzumwe zamaze kubikwa kuri Google Drive.",
+    "title": "Igitabo cy’umwimerere cyo muri Google Drive",
+    "check": "Genzura ihuzanzira",
+    "documentId": "Nimero y’inyandiko ihujwe",
+    "connect": "Huza igitabo cy’umwimerere",
+    "connected": "Igitabo cy’umwimerere cyahujwe.",
+    "document": "Inyandiko {{id}}",
+    "pull": "Zana verisiyo iheruka kugira ngo isuzumwe",
+    "writeValue": "Ibyandikwa mu mwimerere",
+    "orderId": "Nimero y’itumiza ry’umukiriya",
+    "importStatus": "Igisubizo cyo kwinjiza amakuru",
+    "column": "Inkingi yo mu gitabo",
+    "preview": "Reba impinduka",
+    "caption": "Utuzu twasuzumwe mu idosiye y’umwimerere",
+    "cell": "Akazu",
+    "key": "Ikiranga umurongo",
+    "current": "Agaciro kariho",
+    "proposed": "Agaciro kateganyijwe",
+    "blank": "Nta gaciro",
+    "confirm": "Emeza kwandika mu idosiye y’umwimerere",
+    "saved": "Impinduka zasuzumwe zabitswe mu gitabo cy’umwimerere cyo muri Drive.",
+    "failed": "Gusaba amakuru muri Google Drive byanze.",
+    "pullMismatch": "Igipimo cyemeza idosiye yazanywe ntigihuye.",
+    "publishMismatch": "Igipimo cyemeza idosiye yabitswe ntigihuye."
+  },
+  "workbookActivity": {
+    "search": "Shakisha igitabo cya Excel ukoresheje izina",
+    "find": "Shakisha",
+    "noMatches": "Nta gitabo cya Excel cyemejwe gihuye n’ibyo ushakisha.",
+    "versions": "Amateka y’inyandiko ({{revision}})",
+    "firstPage": "Urupapuro rwa mbere",
+    "older": "Inyandiko za kera",
+    "more": "Ibindi bitabo bya Excel",
+    "activity": "Ibikorwa biheruka",
+    "remote_change_reported": "Impinduka kuri dosiye y’umwimerere yamenyeshejwe",
+    "title": "Ibitabo bya Excel by’igurisha bihujwe",
+    "documents": "Inyandiko",
+    "company": "Hitamo sosiyete y’igitabo cya Excel kugira ngo urebe ibyagikorewe.",
+    "error": "Ntibishobotse kubona ibyakozwe ku bitabo bya Excel by’iyi sosiyete.",
+    "loading": "Turimo gushaka ibyakozwe ku bitabo bya Excel…",
+    "openImport": "Fungura uburyo buyobowe bwo kwinjiza amakuru",
+    "empty": "Nta gikorwa ku gitabo cya Excel cy’igurisha kirandikwa kuri iyi sosiyete.",
+    "revision": "Inyandiko ya {{revision}}",
+    "latest": "Impinduka 50 ziheruka.",
+    "connected": "Igitabo cya Excel cyahujwe",
+    "review_prepared": "Inyandiko nshya yiteguye kugenzurwa",
+    "revision_applied": "Impinduka zashyizwe mu igurisha",
+    "remote_linked": "Dosiye y’umwimerere yahujwe",
+    "remote_pulled": "Dosiye y’umwimerere yabonetse",
+    "remote_published": "Dosiye y’umwimerere yavuguruwe yatangajwe"
+  },
   "farmOperations": {
     "settingTitle": "Ibikorwa by’ubworozi",
     "checking": "Ibikorwa by’ubworozi biri kugenzurwa…",
@@ -37,6 +150,9 @@
     }
   },
   "aiChat": {
+    "workspace": {
+      "resize": "Hindura ubugari bw’umufasha"
+    },
     "recovery": {
       "attachSource": "Ongeraho inkomoko",
       "retryQuestion": "Ongera ubaze ikibazo",
@@ -52,12 +168,88 @@
       "filesTitle": "Amadosiye yo kwinjiza",
       "noFiles": "Nta dosiye yo kwinjiza yongewemo."
     },
+    "history": {
+      "sort": "Tondeka ibiganiro",
+      "newest": "Ubutumwa bwa nyuma",
+      "created": "Itariki byatangiriyeho",
+      "byModule": "Hakurikijwe igice",
+      "byTitle": "Umutwe A–Z",
+      "general": "Rusange",
+      "pinned": "Byashyizwe hejuru",
+      "pin": "Shyira {{title}} hejuru kuri iki gikoresho",
+      "unpin": "Kura {{title}} hejuru",
+      "pinLimit": "Ushobora gushyira hejuru ibiganiro bigera kuri {{limit}} kuri iki gikoresho.",
+      "title": "Amateka",
+      "back": "Subira mu kiganiro",
+      "newChat": "Ikiganiro gishya",
+      "search": "Shakisha ibiganiro",
+      "status": "Imiterere y’ikiganiro",
+      "recent": "Biheruka",
+      "archived": "Byabitswe",
+      "module": "Igice",
+      "allModules": "Ibice byose",
+      "loading": "Ibiganiro birimo gufungurwa…",
+      "loadMore": "Fungura ibindi biganiro",
+      "loadFailed": "Gufungura ibiganiro ntibyakunze.",
+      "empty": "Nta biganiro bihuye n’ubushakashatsi.",
+      "untitled": "Ikiganiro kitagira umutwe"
+    },
     "followUp": {
       "using": "Hakoreshejwe: {{label}} biturutse ku kibazo cyawe cya nyuma",
       "usingMore": "Hakoreshejwe: {{label}} n’ibindi {{more}} biturutse ku kibazo cyawe cya nyuma",
       "clear": "Reka kubikoresha",
       "clearLabel": "Reka gukoresha inyandiko zibanza ku kibazo gikurikira",
       "cleared": "Ntibizakoreshwa"
+    },
+    "output": {
+      "format": "Imiterere y’igisubizo",
+      "answer": "Igisubizo",
+      "document": "Inyandiko",
+      "html": "Raporo ya HTML",
+      "missing": "Igisubizo ntikirimo inyandiko yuzuye mu buryo wasabye. Ongera ugerageze cyangwa uhindure icyifuzo.",
+      "downloadHtml": "Kuramo HTML idahinduka",
+      "archive": "Bika Markdown mu nyandiko",
+      "openFile": "Fungura dosiye yabitswe",
+      "exportFailed": "Kohereza umushinga byanze. Ibyo wahinduye biracyahari.",
+      "refine": "Kosora",
+      "compare": "Gereranya inyandiko",
+      "current": "Umwandiko uriho",
+      "previous": "Inyandiko ibanza",
+      "proposed": "Inyandiko yatanzwe",
+      "apply": "Koresha iyi nyandiko",
+      "back": "Subira ku mwandiko wanjye",
+      "undo": "Subiza inyandiko uko yari",
+      "tooLarge": "Gabanya icyifuzo cyangwa umushinga kugira ngo umufasha abashe gukosora umwandiko wose."
+    },
+    "deck": {
+      "workflow": "Tegura uko akazi gakorwa",
+      "stock": "Ibicuruzwa biri kuba bike",
+      "stockDescription": "Reba ibicuruzwa iyi sosiyete ifite ubu. Iri genzura ntirikoresha AI kandi nta makuru rihindura.",
+      "stockThreshold": "Ingano itarenze",
+      "stockQuestion": "Shakisha ibicuruzwa bifite ingano itarenze {{threshold}}.",
+      "stockStandalone": "Kora iri genzura ryonyine. Banza ukureho ubundi buhanga, inyandiko n’amadosiye.",
+      "stockAccess": "Fungura sosiyete ufitiye uburenganzira bwo kureba ibicuruzwa byayo.",
+      "stockContext": "Koresha umufasha ucungwa maze ukureho amakuru wahisemo, ayo winjije n’ibiganiro wavuze.",
+      "stockDenied": "Igenzura ry’ibicuruzwa ntiryashoboye kwemezwa. Reba sosiyete n’uburenganzira bwawe mbere yo kongera kugerageza.",
+      "stockResult": "Ibicuruzwa bifite ingano itarenze {{threshold}} · {{total}}",
+      "stockLimited": "Haragaragara ibicuruzwa 10 bya mbere.",
+      "add": "Ongeraho ku butumwa",
+      "reference": "Vuga ingingo ya ERP",
+      "search": "Shakisha ubuhanga",
+      "close": "Funga ubuhanga",
+      "new": "Bishya",
+      "personal": "Amabwiriza yanjye",
+      "name": "Izina ry’ubuhanga",
+      "instructions": "Ni iki umufasha agomba gukora?",
+      "storage": "Bibikwa muri iyi mushakisha kuri iyi sosiyete. Ibyo wahisemo byoherezwa hamwe n’ubutumwa bwawe. Ntushyiremo amabanga cyangwa ibiranga inyandiko.",
+      "storageError": "Reba ububiko bwa mushakisha n’umubare ntarengwa w’ubuhanga 32 bwite.",
+      "changed": "Ubuhanga wahisemo bwarahindutse cyangwa ntibukiboneka. Bukureho maze urebe ibihari.",
+      "confirmDelete": "Emeza gusiba",
+      "cards": "Ubuhanga",
+      "noMatches": "Nta buhanga bubonetse. Gerageza irindi zina.",
+      "selected": "Ubuhanga bwatoranyijwe",
+      "remove": "Kuraho {{label}}",
+      "skills": "ubuhanga"
     },
     "draft": {
       "applied": "Byashyizwe mu bikorwa",
@@ -66,9 +258,76 @@
       "proposedAt": "Byasabwe",
       "reviewedAt": "Byasuzumwe",
       "appliedAt": "Byashyizwe mu bikorwa"
+    },
+    "native": {
+      "openWorkspace": "Fungura {{workspace}}",
+      "actions": {
+        "inventory": {
+          "move": {
+            "open": "Fungura ihererekanya ry’ibicuruzwa #{{id}}",
+            "list": "Reba ihererekanya ry’ibicuruzwa"
+          }
+        },
+        "manufacturing": {
+          "order": {
+            "open": "Fungura itegeko ry’umusaruro #{{id}}",
+            "list": "Reba amategeko y’umusaruro"
+          }
+        },
+        "workflows": {
+          "version": {
+            "open": "Fungura verisiyo y’uruhererekane rw’imirimo #{{id}}",
+            "list": "Reba verisiyo z’uruhererekane rw’imirimo"
+          }
+        },
+        "distributor": {
+          "exception": {
+            "open": "Suzuma itumiza #{{id}} mu Ikwirakwiza",
+            "list": "Reba ibibazo byo kugeza ibicuruzwa ku bakiriya"
+          }
+        },
+        "pos": {
+          "session": {
+            "open": "Fungura igihe cy’akazi ku isanduku #{{id}}",
+            "list": "Reba ibihe by’akazi ku isanduku"
+          }
+        },
+        "proposals": {
+          "proposal": {
+            "open": "Fungura icyifuzo #{{id}}",
+            "list": "Reba ibyifuzo"
+          },
+          "review": {
+            "navigate": "Suzuma ibyifuzo bitegereje"
+          }
+        },
+        "projects": {
+          "project": {
+            "open": "Fungura umushinga #{{id}}",
+            "list": "Reba imishinga"
+          },
+          "timesheet": {
+            "open": "Fungura urupapuro rw’amasaha y’akazi #{{id}}",
+            "list": "Reba impapuro z’amasaha y’akazi"
+          },
+          "timesheet_review": {
+            "navigate": "Suzuma impapuro z’amasaha y’akazi"
+          }
+        },
+        "hr": {
+          "leave": {
+            "open": "Fungura ubusabe bw’ikiruhuko #{{id}}",
+            "list": "Reba ubusabe bw’ibiruhuko"
+          },
+          "leave_review": {
+            "navigate": "Suzuma ubusabe bw’ibiruhuko bwatanzwe"
+          }
+        }
+      }
     }
   },
   "moduleRecords": {
+    "companyCatalogProductWording": "Imvugo ya sosiyete · {{product}} · Ivugurura rya {{revision}}",
     "shopSales": "Ibyagurishijwe mu maduka",
     "saleDate": "Itariki y’igurisha",
     "savedShopSale": "Igurisha ryo mu iduka ryabitswe",
@@ -90,6 +349,8 @@
     "catalogVariantId": "Ikiranga ubwoko bw’igicuruzwa ku rutonde",
     "sku": "Kode y’igicuruzwa (SKU)",
     "chooseCatalogProduct": "Hitamo igicuruzwa ku rutonde gihuye na {{source}}",
+    "chooseCatalogMatch": "Hitamo igicuruzwa gihuye ku rutonde",
+    "similarCatalogProductWording": "Izina risa · {{product}}",
     "matchBySource": "Koresha amakuru yo mu nkomoko",
     "compareProductMapping": "Gereranya uko ibicuruzwa byahujwe",
     "savedProductMapping": "Uko byahujwe kwabitswe",
@@ -129,6 +390,13 @@
     "sourceRevision": "Ivugurura {{revision}}"
   },
   "aiHarness": {
+    "runLineage": {
+      "title": "Ibikorwa n’amashami y’ikorwa",
+      "description": "Reba aho igikorwa cyagarukiye, aho cyasubukuriwe, ibibazo bitegereje ibisubizo n’ibikorwa byaturutse ku byifuzo byo gukomeza.",
+      "promotedFollowUp": "Igikorwa gikurikiraho",
+      "openFollowUp": "Fungura igikorwa gikurikiraho",
+      "partial": "Haboneka igice gusa cy’amakuru y’iki gikorwa."
+    },
     "platformProfile": {
       "tab": "Igenamiterere rya AI",
       "title": "Igenamiterere rya AI rya sisitemu",
@@ -167,6 +435,14 @@
         "rate_limit_per_minute": "Ibyifuzo ku munota",
         "max_enrolled_organizations": "Amashyirahamwe menshi ashobora guterwa inkunga"
       }
+    },
+    "groups": {
+      "reviews": "Isuzuma",
+      "inspection": "Ibikorwa n’ibimenyetso",
+      "tools": "Ibikoresho"
+    },
+    "runHistory": {
+      "viewEvidence": "Reba ibimenyetso"
     }
   },
   "aiSkills": {
@@ -310,7 +586,7 @@
     "expanded": "Byagutse",
     "compact": "Bicucitse",
     "comfortable": "Bisanzuye",
-    "density": "Ubucucike bw’imbonerahamwe",
+    "density": "Ubucucike bw’ahakorerwa",
     "light": "Urumuri",
     "dark": "Umwijima",
     "system": "Sisitemu",
@@ -323,7 +599,137 @@
     "previousRecord": "Inyandiko ibanza",
     "recordPager": "Guhinduranya impapuro z’inyandiko"
   },
+  "recordGraph": {
+    "view": "Uburyo bwo kureba igishushanyo",
+    "diagram": "Igishushanyo",
+    "list": "Urutonde",
+    "relationships": "Aho amakuru ahurira",
+    "relationship": "Kuva kuri {{source}} kugera kuri {{target}}",
+    "zoomIn": "Kwegera",
+    "zoomOut": "Kwigiza kure",
+    "fit": "Kwerekana igishushanyo cyose"
+  },
+  "workflows": {
+    "builder": {
+      "fromChat": "Tegura uruhererekane rw’imirimo",
+      "choose": "Hitamo…",
+      "path": "Inzira",
+      "openBuilder": "Suzuma mu mwanditsi",
+      "preview": {
+        "signal": "Tangira ubwawe, utange ikimenyetso kuri buri ntambwe.",
+        "wait": "Tangira ubwawe, utegereze rimwe hanyuma usoze.",
+        "state": "Iyo imimerere ihuye, menyesha uwatangije. Niba idahuye, soza."
+      },
+      "Action": "Menyesha uwatangije",
+      "title": "Kubaka urujya n’uruza",
+      "Start": "Tangira",
+      "Decision": "Icyemezo",
+      "Timer": "Tegereza",
+      "End": "Soza",
+      "signal": "Inzira y’intoki",
+      "wait": "Tegereza hanyuma usoze",
+      "state": "Hitamo inzira ukurikije imiterere",
+      "subject": "Ubwoko bw’inyandiko",
+      "sale_order": "Komande yo kugurisha",
+      "purchase_order": "Komande yo kugura",
+      "account_move": "Inyandiko y’ibaruramari",
+      "account_payment": "Ubwishyu",
+      "stock_picking": "Kwimura ibicuruzwa",
+      "add": "Shaka intambwe",
+      "layout": "Tunganya",
+      "fallback": "Bitabaye ibyo",
+      "guard": "Imiterere ingana na",
+      "connect": "Huza na…",
+      "disconnect": "Kuraho ihuriro",
+      "delay": "Igihe cyo gutegereza mu masegonda",
+      "open": "Fungura umushinga wabitswe",
+      "save": "Bika umushinga",
+      "review": "Gerageza usuzume",
+      "unsaved": "Umushinga utarabikwa",
+      "saved": "Verisiyo ya {{revision}} yabitswe",
+      "undo": "Subiza inyuma",
+      "redo": "Subiramo",
+      "copy": "Koporora intambwe",
+      "remove": "Kuraho intambwe",
+      "up": "Zamura",
+      "down": "Manura",
+      "discard": "Ureke impinduka utarabika?",
+      "replace": "Reka impinduka",
+      "signalHint": "Buri huriro ritegereza ikimenyetso. Gutangaza bikorwa ukwabyo.",
+      "autoHint": "Intambwe zikomeza ubwazo umaze gutangiza. Suzuma mbere yo gutangaza.",
+      "conflict": "Umushinga wahindutse. Ongera ufungure verisiyo iheruka.",
+      "unavailable": "Iyi verisiyo ntihindurirwa hano. Yisuzume mu gice cya verisiyo.",
+      "saveError": "Kubika ntibyemejwe. Impinduka zawe ziracyari hano.",
+      "errors": {
+        "title": "Andika izina ry’umushinga.",
+        "limit": "Koresha intambwe zitarenze 64 n’amahuriro 128.",
+        "step": "Ita buri ntambwe izina, ugire intangiriro imwe n’impera nibura imwe.",
+        "delay": "Hitamo igihe kuva ku isegonda 1 kugeza ku minsi 365.",
+        "connection": "Huza ugana imbere gusa. Intangiriro n’igihe cyo gutegereza bifite inzira imwe yikora.",
+        "signal": "Koresha ikimenyetso gitandukanye kuri buri nzira isohoka.",
+        "branch": "Siga inzira imwe irimo ubusa, izindi uzihe imiterere itandukanye.",
+        "missing": "Huza iyi ntambwe kuva ku ntangiriro kugera ku mpera.",
+        "state": "Hitamo kode y’imiterere yemewe."
+      }
+    },
+    "diagram": {
+      "title": "Igishushanyo",
+      "label": "Igishushanyo cya verisiyo y’imigendekere y’akazi",
+      "loading": "Igishushanyo kirimo gufungurwa…",
+      "unavailable": "Igishushanyo cy’imigendekere y’akazi ntikiboneka.",
+      "empty": "Iyi verisiyo nta ntambwe ifite.",
+      "traceLoading": "Inzira y’igerageza irimo gufungurwa…",
+      "traceUnavailable": "Inzira y’igerageza ntiboneka.",
+      "traceReady": "Igerageza ryerekanye intambwe {{steps}} n’inzira {{transitions}}.",
+      "key": "Urufunguzo",
+      "step": "Intambwe",
+      "kind": "Ubwoko",
+      "split": "Gutandukanya",
+      "join": "Guhuza",
+      "from": "Kuva",
+      "to": "Kugera",
+      "signal": "Ikimenyetso",
+      "condition": "Ibisabwa",
+      "conditional": "Bishingiye ku bisabwa",
+      "conditionConfigured": "Byateguwe",
+      "outdatedTrace": "Iri gerageza ryakozwe ku nyandiko ya mbere. Ongera ugerageze urebe inzira igezweho."
+    }
+  },
+  "workflowRun": {
+    "inspect": "Reba ibyemezo, inyemezabwishyu n’imirimo itegereje.",
+    "inspectDelivery": "Banza urebe ibimenyetso by’uko byageze aho byoherejwe.",
+    "started": "Byatangiye",
+    "ended": "Byarangiye",
+    "seconds": "Amasegonda {{seconds}}",
+    "history": "Amateka y’ibyemezo",
+    "empty": "Nta byemezo biboneka kuri iki gikorwa.",
+    "revision": "Verisiyo {{version}} · ihinduka {{revision}}",
+    "receipt": "Inyemezabwishyu yabitswe ku gikorwa #{{id}}",
+    "denied": "Uburenganzira bwanzwe",
+    "more": "Reba ibyemezo bya mbere",
+    "unavailable": "Amakuru amwe ntaboneka.",
+    "loading": "Amakuru arimo gufungurwa…",
+    "reason": "Impamvu yo guhagarika",
+    "uncertain": "Impinduka ntiyemejwe. Ongera ufungure urebe uko bimeze mbere yo kongera kugerageza.",
+    "back": "Subira inyuma",
+    "confirm": "Emeza",
+    "timer": "Igipima igihe #{{id}} · Igikorwa #{{run}}",
+    "due": "Igihe ntarengwa",
+    "fire": "Tangiza igipima igihe",
+    "firePreview": "Tangiza igipima igihe #{{id}} rimwe. Intambwe ikurikira ishobora guhita itangira.",
+    "cancelTimer": "Hagarika igipima igihe",
+    "cancelTimerPreview": "Hagarika igipima igihe #{{id}} gusa. Igikorwa gishobora gukomeza gutegereza.",
+    "cancelRun": "Hagarika igikorwa",
+    "cancelRunPreview": "Hagarika intambwe zikora z’igikorwa #{{id}}. Impinduka za ERP n’ibyoherejwe biragumaho.",
+    "deliveryRef": "Igikorwa #{{run}} · Iyohereza #{{id}} · Umurimo #{{job}}",
+    "reconcile": "Iyohereza rikeneye kugenzurwa",
+    "exhausted": "Kugerageza kohereza byarangiye bitageze aho bijya",
+    "verify": "Utanga serivisi ashobora kuba yarakoze iki gikorwa. Gereranya inyemezabwishyu n’inomero y’iyohereza mbere yo kongera kohereza.",
+    "checkProvider": "Fatanya n’umuyobozi kugenzura utanga serivisi n’umurimo utegereje. Kongera kugerageza byarahagaze."
+  },
   "common": {
+    "continue": "Komeza",
+    "importMenu": "Injiza",
     "clearSearch": "Siba ibyo washakishije",
     "name": "Izina",
     "importSource": {
@@ -467,6 +873,15 @@
       "fileLabel": "Dosiye ya CSV"
     },
     "importAssistant": {
+      "mappingChoice": {
+        "choose": "Hitamo umwanya cyangwa usimbuke",
+        "required": "Banza usobanure inkingi zagaragajwe mbere yo gukomeza.",
+        "ambiguous_alias": "Uyu mutwe uhuye n’imyanya myinshi.",
+        "stale_target": "Umwanya wabitswe ntukiboneka.",
+        "read_only_state": "Iki cyiciro kigenwa n’inzira y’akazi. Simbuka iyi nkingi.",
+        "duplicate_target": "Inkingi imwe gusa ni yo yakoresha uyu mwanya.",
+        "duplicate_header": "Simbuka inkingi zose zisa cyangwa uhe buri nkingi umutwe wihariye mu nyandiko."
+      },
       "description": "Ohereza dosiye ya CSV, ugenzure ihuzwa ry’inkingi ryatanzwe na AI, urebe imirongo yahinduwe, hanyuma uyinjize muri ERP.",
       "stepUpload": "Ohereza dosiye",
       "stepMap": "Huza inkingi",
@@ -533,6 +948,8 @@
     "overview": "Incamake",
     "remove": "Kuraho",
     "entityView": {
+      "recordLeftList": "Inyandiko wabonaga ntikiri kuri uru rutonde.",
+      "loadedRecordCount": "Inyandiko {{shown}} kuri {{total}} zafunguwe",
       "mixedCurrencies": "Iri tsinda ririmo amafaranga atandukanye, ni yo mpamvu nta giteranyo kimwe kigaragazwa.",
       "inlineEdit": {
         "edit": "Hindura {{label}}",
@@ -718,14 +1135,15 @@
       "apply": "Koresha ibyifuzo"
     },
     "listToolbar": {
-      "viewSettings": "Igenamiterere ry’uko bigaragara",
-      "scrollLeft": "Hindurira muyunguruzi ibumoso",
-      "scrollRight": "Hindurira muyunguruzi iburyo"
+      "filters": "Muyunguruzi",
+      "more": "Ibindi",
+      "clearSelection": "Kuraho ibyo wahisemo",
+      "selected": "Byatoranyijwe · {{count}}",
+      "viewSettings": "Igenamiterere ry’uko bigaragara"
     },
     "restore": "Garura",
     "previous": "Ibanje",
-    "all": "Byose",
-    "related": "Ibifitanye isano",
+    "permissionDenied": "Nta burenganzira ufite",
     "currency": "Ifaranga",
     "open": "Fungura",
     "status": "Imimerere",
@@ -1439,18 +1857,14 @@
         },
         "filters": {
           "state": {
-            "label": "Uko bihagaze",
-            "options": {
-              "Draft": "Umushinga",
-              "Open": "Birimo gukorwa",
-              "Close": "Byafunzwe"
-            }
+            "label": "Uko bihagaze"
           }
         },
         "states": {
           "Draft": "Umushinga",
-          "Open": "Birimo gukorwa",
-          "Close": "Byafunzwe"
+          "Running": "Birimo gukorwa",
+          "Close": "Byafunzwe",
+          "Removed": "Cyakuweho"
         },
         "actions": {
           "deleteSelected": "Siba ibyatoranyijwe"
@@ -1625,13 +2039,7 @@
         },
         "filters": {
           "state": {
-            "label": "Uko bihagaze",
-            "options": {
-              "Draft": "Umushinga",
-              "Running": "Birimo gukorwa",
-              "Closed": "Byafunzwe",
-              "Locked": "Byafunzwe"
-            }
+            "label": "Uko bihagaze"
           }
         },
         "states": {
@@ -1639,6 +2047,10 @@
           "Running": "Birimo gukorwa",
           "Closed": "Byafunzwe",
           "Locked": "Byafunzwe"
+        },
+        "stateChoices": {
+          "Closed": "Umwaka w’ibaruramari warafunzwe",
+          "Locked": "Nta mpinduka zemewe"
         }
       },
       "accountPeriods": {
@@ -1653,12 +2065,7 @@
         },
         "filters": {
           "state": {
-            "label": "Uko bihagaze",
-            "options": {
-              "Draft": "Umushinga",
-              "Open": "Birafunguye",
-              "Closed": "Byafunzwe"
-            }
+            "label": "Uko bihagaze"
           }
         },
         "states": {
@@ -1667,7 +2074,9 @@
           "Closed": "Byafunzwe"
         },
         "actions": {
-          "closeSelected": "Funga igihe"
+          "closeSelected": "Funga igihe",
+          "reopen": "Ongera ufungure igihe",
+          "confirmReopen": "Niwongera gufungura igihe cya {{period}}, inyandiko nshya z’ibaruramari zizemerwa. Icyemezo cyawe kizabikwa."
         }
       }
     },
@@ -1675,7 +2084,9 @@
       "operationalPaymentAccount": {
         "provider": "Utanga serivisi",
         "currency": "Ifaranga",
-        "bank": "Banki"
+        "providers": {
+          "Bank": "Banki"
+        }
       },
       "operationalPaymentTransaction": {
         "customer": "Umukiriya",
@@ -2646,6 +3057,65 @@
     }
   },
   "purchasing": {
+    "checks": {
+      "title": "Isuzuma ry’ibitumizwa hanze",
+      "allocations": "Imizigo yo kuri uyu murongo",
+      "remaining": "Ingano itaragabanywa",
+      "initialPort": "Itariki ya mbere ku cyambu",
+      "removeSplit": "Kura mu igerageza",
+      "overAllocated": "Iyi mizigo irenze ingano itaragerayo. Gabanya ingano cyangwa uhindure amakuru y’umuzigo wari wanditse.",
+      "note": "Isuzuma rikozwe n’umuntu ku gihe cya UTC. Ibisubizo bigumaho iyi paji igifunguye. Nta suzuma ryikora cyangwa impinduka muri ERP.",
+      "fx": "Ihinduka ry’ivunjisha",
+      "shipment": "Ukuza k’umuzigo",
+      "source": "Izina ry’inkomoko",
+      "published": "Igihe amakuru yavugururiwe (UTC)",
+      "age": "Amasaha ntarengwa amakuru amaze",
+      "baseline": "Igipimo fatizo",
+      "rate": "Igipimo giheruka",
+      "amount": "Amafaranga asigaye",
+      "direction": "Icyerekezo",
+      "up": "Kwiyongera",
+      "down": "Kugabanuka",
+      "either": "Impande zombi",
+      "threshold": "Urubibi",
+      "cooldownHours": "Amasaha make ashoboka hagati y’imenyesha",
+      "line": "Umurongo wa komande",
+      "booking": "Kontineri cyangwa nimero yo kubika umwanya",
+      "vessel": "Ubwato (ntibitegetswe)",
+      "quantity": "Ingano y’uyu muzigo",
+      "promised": "Igihe cyasezeranyijwe (UTC)",
+      "eta": "Igihe giteganyijwe",
+      "customs": "Amasaha kuri gasutamo",
+      "inland": "Amasaha yo gutwara ku butaka",
+      "cover": "Igihe ububiko buzashirira (ntibitegetswe, UTC)",
+      "evaluate": "Suzuma ubu",
+      "impact": "Ihinduka ry’ikiguzi",
+      "ready": "Igihe bizabonekera mu bubiko kigereranywa",
+      "delay": "Ubukererwe",
+      "shortage": "Ibyago byo kubura ibicuruzwa",
+      "crossed": "Urubibi rwarenganyijwe",
+      "ongoing": "Biracyarenze urubibi",
+      "clear": "Biri mu mbibi",
+      "resolved": "Byakemutse kandi byongeye gukora",
+      "cooldown": "Urubibi rugezeho igihe kitarashira",
+      "scope": "Suzuma komande, sosiyete n’inkomoko.",
+      "invalid": "Suzuma amakuru, amatariki n’igipimo (imibare itandatu inyuma y’akitso).",
+      "stale": "Amakuru arashaje. Andika amakuru mashya.",
+      "duplicate": "Icyo gihe cyarasuzumwe. Shyiramo amakuru mashya.",
+      "older": "Hari amakuru mashya kurushaho.",
+      "pair": "Suzuma amadevize n’icyerekezo cy’ivunjisha.",
+      "vesselOnly": "Aho ubwato bugeze ntihagaragaza uko umuzigo umeze.",
+      "milestone": "Icyiciro ku cyambu",
+      "actual": "Igihe cy’ukuri",
+      "time": "Igihe ku cyambu (UTC)"
+    },
+    "relatedRecords": {
+      "title": "Inyandiko zijyanye",
+      "requisition": "Amasezerano y’ubuguzi",
+      "payment": "Ubwishyu",
+      "partial": "Amasezerano amwe cyangwa ubwishyu bumwe ntibiboneka.",
+      "paymentUnavailable": "Aho ubwishyu bumwe buhuriye n’inyandiko ntihagenzuwe neza."
+    },
     "handoffs": {
       "title": "Ibyakiriwe na fagitire z’abatanga ibicuruzwa",
       "receipt": "Inyemezabwishyu",
@@ -2664,25 +3134,16 @@
       },
       "filters": {
         "state": {
-          "label": "Uko bihagaze",
-          "options": {
-            "Draft": "Umushinga",
-            "Sent": "Byoherejwe",
-            "ToApprove": "Bitegereje kwemezwa",
-            "Approved": "Komande y’amasoko",
-            "Done": "Byarangiye",
-            "Cancelled": "Byahagaritswe"
-          }
+          "label": "Uko bihagaze"
         }
       },
       "states": {
         "Draft": "Umushinga",
         "Sent": "Byoherejwe",
         "ToApprove": "Bitegereje kwemezwa",
-        "Approved": "Komande y’amasoko",
+        "Purchase": "Komande y’amasoko",
         "Done": "Byarangiye",
-        "Cancelled": "Byahagaritswe",
-        "Purchase": "Komande y’amasoko"
+        "Cancelled": "Byahagaritswe"
       },
       "fulfillment": {
         "standard": "Bisanzwe"
@@ -2738,15 +3199,7 @@
       },
       "filters": {
         "state": {
-          "label": "Uko bihagaze",
-          "options": {
-            "Draft": "Umushinga",
-            "Sent": "Byoherejwe",
-            "InProgress": "Birimo gukorwa",
-            "Approved": "Byemejwe",
-            "Cancelled": "Byahagaritswe",
-            "Closed": "Byafunzwe"
-          }
+          "label": "Uko bihagaze"
         }
       },
       "states": {
@@ -3062,7 +3515,10 @@
       "actions": {
         "addLine": "Ongeraho umurongo",
         "cancel": "Reka",
-        "remove": "Kuraho"
+        "remove": "Kuraho",
+        "hideDraft": "Hisha inyandiko y’ibanze",
+        "resumeDraft": "Komeza inyandiko y’ibanze",
+        "discardDraft": "Siba inyandiko y’ibanze"
       },
       "states": {
         "draft": "Umushinga"
@@ -3078,7 +3534,10 @@
         "quantity": "Ingano",
         "start": "Intangiriro",
         "unitPrice": "Igiciro kuri kimwe",
-        "vendor": "Utanga ibicuruzwa"
+        "vendor": "Utanga ibicuruzwa",
+        "product": "Igicuruzwa",
+        "unitOfMeasure": "Igipimo",
+        "uomForLine": "Igipimo cy’umurongo {{line}}"
       },
       "release": {
         "title": "Hindura amasezerano rusange mo komande y’amasoko"
@@ -3124,6 +3583,21 @@
     }
   },
   "sales": {
+    "relatedRecords": {
+      "title": "Inyandiko zijyanye",
+      "order": "Komande y’umukiriya",
+      "delivery": "Ibyagejejwe ku mukiriya",
+      "backorder": "Ibisigaye koherezwa",
+      "return": "Ibicuruzwa byagaruwe",
+      "returnPicking": "Iyimurwa ry’ibicuruzwa byagaruwe",
+      "invoice": "Fagitire",
+      "creditNote": "Inyandiko ikosora fagitire",
+      "payment": "Ubwishyu",
+      "loading": "Inyandiko zijyanye zirimo gufungurwa…",
+      "partial": "Inyandiko zimwe zijyanye ntiziboneka.",
+      "paymentUnavailable": "Aho ubwishyu bumwe buhuriye n’inyandiko ntihagenzuwe neza.",
+      "openBalance": "Amafaranga asigaye kwishyurwa"
+    },
     "workspace": {
       "deliveryDestination": {
         "setup": "Nta hantu hagenewe umukiriya hari ku rutonde rw’iyi sosiyete. Niba hakenewe aho kohereza ibicuruzwa kugira ngo wemeze, shyiraho ahantu ho mu bwoko bw’Umukiriya mu Bubiko. Garuka hano wongere ugenzure.",
@@ -3201,15 +3675,7 @@
       },
       "filters": {
         "state": {
-          "label": "Uko bihagaze",
-          "options": {
-            "Draft": "Umushinga",
-            "Sent": "Byoherejwe",
-            "ToApprove": "Bitegereje kwemezwa",
-            "Sale": "Byemejwe",
-            "Done": "Byarangiye",
-            "Cancel": "Byahagaritswe"
-          }
+          "label": "Uko bihagaze"
         }
       },
       "states": {
@@ -3792,7 +4258,12 @@
       "newFolder": "Ububiko bushya",
       "upload": "Ohereza dosiye",
       "name": "Izina",
-      "viewTable": "Imbonerahamwe"
+      "viewTable": "Imbonerahamwe",
+      "files": "Amadosiye",
+      "filesLoaded_one": "Dosiye {{count}} yafunguwe",
+      "uploadHint": "Kohereza amadosiye bitangira ako kanya uhisemo cyangwa uyashyizemo.",
+      "uploadLimitsLabel": "Ubwoko bw’amadosiye n’imipaka",
+      "uploadLimits": "PDF kugeza kuri 16 MiB. PNG, JPEG cyangwa WebP kugeza kuri 20 MiB. XLSX kugeza kuri 5 MB. CSV, inyandiko cyangwa JSON kugeza kuri 2 MB."
     },
     "studio": {
       "undo": "Subiza uko byari biri",
@@ -4257,15 +4728,7 @@
       },
       "filters": {
         "state": {
-          "label": "Uko bihagaze",
-          "options": {
-            "Draft": "Umushinga",
-            "Submitted": "Byoherejwe",
-            "Approved": "Byemejwe",
-            "Posted": "Byanditswe mu ibaruramari",
-            "Done": "Byarangiye",
-            "Refused": "Byanzwe"
-          }
+          "label": "Uko bihagaze"
         }
       },
       "states": {
@@ -4289,15 +4752,7 @@
       },
       "filters": {
         "state": {
-          "label": "Uko bihagaze",
-          "options": {
-            "Draft": "Umushinga",
-            "Submitted": "Byoherejwe",
-            "Approved": "Byemejwe",
-            "Posted": "Byanditswe mu ibaruramari",
-            "Done": "Byarangiye",
-            "Refused": "Byanzwe"
-          }
+          "label": "Uko bihagaze"
         }
       },
       "states": {
@@ -4642,6 +5097,21 @@
     }
   },
   "settings": {
+    "workbookWriteback": {
+      "title": "Andika indangamuntu z’amakomande muri dosiye y’imbonerahamwe",
+      "description": "Andika umutwe w’inkingi yagenewe ibisubizo muri {{file}}. Banza usuzume utuzu duhujwe na {{reference}} mbere yo kumanura kopi ivuguruye.",
+      "limit": "Kopi yasuzumwe ishobora kuvugurura indangamuntu z’amakomande zigera ku 1.000.",
+      "savedOriginal": "Koresha dosiye y’umwimerere yabitswe",
+      "savedSourceUnavailable": "Dosiye y’umwimerere yemejwe ntiyashoboye gusomwa.",
+      "originalFile": "Dosiye y’umwimerere",
+      "outputHeading": "Umutwe w’inkingi yagenewe ibisubizo",
+      "checking": "Dosiye iri kugenzurwa…",
+      "review": "Suzuma impinduka mu tuzu",
+      "cell": "Akazu",
+      "current": "Agaciro kariho",
+      "blank": "Nta gaciro",
+      "download": "Manura dosiye yasuzumwe"
+    },
     "importOperator": {
       "needsMe": "Bikeneye ko mbikora",
       "withReviewer": "Biri ku musuzumyi",
@@ -4780,7 +5250,115 @@
       "description": "Gena konti yawe n’imikorere ya sisitemu"
     },
     "import": {
+      "vocabularyUnavailable": "Inkoranyamagambo ya sosiyete ntiboneka. Ongera ugenzure mbere yo kwinjiza amakuru.",
+      "duplicatesUnavailable": "Turategereje amakuru yo kugenzura niba hari ayisubiramo.",
+      "duplicatesPending": "Hitamo igikorwa kuri buri murongo ushobora kuba wisubiramo. Hasigaye imirongo {{total}}.",
+      "duplicatesChanged": "Ibyahujwe byahindutse. Bigenzure mbere yo kwinjiza amakuru.",
+      "duplicatesRetry": "Ongera ugenzure",
+      "duplicateReview": "Genzura",
+      "duplicateRowAction": "Igikorwa ku murongo {{row}}",
+      "duplicateReason": {
+        "repeated_sku": "Kode y’igicuruzwa isubirwamo muri iyi dosiye",
+        "vocabulary": "Inkoranyamagambo ya sosiyete",
+        "sku": "SKU",
+        "barcode": "Kode y’imirongo",
+        "email": "Aderesi ya elegitoroniki",
+        "external_ref": "Indangamibare yo hanze",
+        "name_phone": "Izina na telefoni",
+        "name": "Izina gusa ni ryo rihuye",
+        "conflict": "Amakuru atandukanye",
+        "unverified": "Amakuru atagenzuwe",
+        "multiple": "Hari byinshi bishobora guhura",
+        "missing_id": "Indangamibare ibuze cyangwa itari yo"
+      },
+      "duplicateField": {
+        "record": "Inyandiko",
+        "organization": "Ikigo",
+        "company": "Sosiyete",
+        "name": "Izina",
+        "phone": "Telefoni",
+        "variant": "Ubwoko bw’igicuruzwa",
+        "variantId": "Indangamibare y’ubwoko",
+        "pack": "Ingano y’ipaki",
+        "cut": "Igice",
+        "unit": "Igipimo"
+      },
+      "formulaReview": {
+        "title": "Genzura ibisubizo byabitswe muri Excel",
+        "explanation": "Aya makuru yabazwe na Excel igihe dosiye yabikwaga. Yagereranye n’amaforimile mbere yo kuyinjiza.",
+        "range": "Ibisubizo by’amaforimile {{first}}–{{last}} muri {{total}}",
+        "cell": "Akazu",
+        "formula": "Iforimile",
+        "value": "Igisubizo cyabitswe",
+        "vba": "Iyi dosiye irimo VBA. Ushobora kugenzura amakuru yayo. Bika kopi itarimo amakoro kugira ngo uyinjize.",
+        "confirm": "Koresha aya makuru yabitswe",
+        "fileHint": "Hitamo CSV, .xlsx cyangwa .xlsm. Niba dosiye ifite impapuro nyinshi zigaragara, hitamo urwo winjiza. Dosiye zirimo VBA ushobora kuzigenzura.",
+        "chooseSheet": "Hitamo urupapuro muri {{file}}",
+        "sheetPlaceholder": "Hitamo urupapuro",
+        "sharedFrom": "Iforimile ihuriweho iva mu kazu {{cell}}",
+        "rows": "Reba amakuru yo ku rupapuro"
+      },
       "file": "Dosiye ya CSV cyangwa Excel",
+      "workbook": {
+        "fieldChanges": "Impinduka z’imyanya",
+        "currentErp": "Agaciro kari muri ERP ubu {{value}}",
+        "downloadSource": "Manura inkomoko yemejwe",
+        "openReceipt": "Fungura icyemezo cyo kwinjiza",
+        "connection": "Ihuza rya dosiye y’imbonerahamwe",
+        "oneTime": "Kwinjiza rimwe",
+        "connectNew": "Huza dosiye nshya y’imbonerahamwe",
+        "savedOption": "{{name}} · verisiyo {{revision}}",
+        "unavailable": "Kugarura amahuza yabitswe ntibyakunze.",
+        "refresh": "Ongera usome amahuza",
+        "connectionHint": "Ohereza dosiye y’umwimerere cyangwa verisiyo nshya. Suzuma impinduka mbere yo kuzemeza mu byagurishijwe.",
+        "name": "Izina rya dosiye",
+        "rowKey": "Ikiranga umurongo gihoraho",
+        "chooseKey": "Hitamo inkingi y’inkomoko",
+        "keyHint": "Koresha ikiranga buri komande gikomeza kuba kimwe nubwo imirongo ihindura umwanya.",
+        "missingKey": "Inkomoko igomba kuba ifite inkingi imwe yitwa {{column}}.",
+        "blankKeys": "Imirongo {{count}} nta kiranga ifite. Imirongo ya mbere: {{rows}}.",
+        "duplicateKeys": "Ibiranga bisubiwemo mu mirongo {{count}}. Imirongo ya mbere: {{rows}}.",
+        "longKeys": "Ibiranga birenze inyuguti 128 mu mirongo {{count}}. Imirongo ya mbere: {{rows}}.",
+        "usingKey": "Iyi dosiye ikoresha {{column}} kugira ngo ihuze amakomande.",
+        "preview": "Gereranya verisiyo ya dosiye",
+        "previewTitle": "Isuzuma rya verisiyo ya dosiye",
+        "missingHint": "Amakomande adafite imirongo mu nkomoko aguma mu byagurishijwe.",
+        "change": "Impinduka",
+        "previewRange": "Imirongo {{first}}–{{last}} muri {{total}}",
+        "conflictHint": "Kosoza ibitandukanye mu nkomoko cyangwa mu byagurishijwe, hanyuma wongere ugereranye mbere yo kwemeza.",
+        "approve": "Emeza impinduka ku makomande ahujwe, kandi ukore imishinga y’amakomande ku mirongo mishya.",
+        "apply": "Emeza verisiyo ya dosiye",
+        "reviewAgain": "Reka iri suzuma",
+        "pendingProposal": "Hari isuzuma rya dosiye ryabitswe. Ongera ufungure aha kugira ngo urisuzume.",
+        "partnerRequired": "Huza inkingi iranga umukiriya mbere yo kugereranya verisiyo.",
+        "sourceChanged": "Verisiyo yasabwe itandukanye na dosiye yasuzumwe.",
+        "applied": "Verisiyo {{revision}} yabitswe. Icyemezo kirimo amahuza {{count}} y’amakomande.",
+        "recoveryUnavailable": "Isuzuma ryabitswe ntiryafungutse. Ushobora kurireka ukongera ugereranya inkomoko nshya.",
+        "states": {
+          "new": "Umushinga mushya",
+          "changed": "Impinduka",
+          "unchanged": "Nta mpinduka",
+          "missing": "Ntabwo iri mu nkomoko",
+          "conflict": "Amakuru aratandukanye"
+        },
+        "allRows": "Imirongo yose",
+        "filterRows": "Yungurura imirongo y’igitabo",
+        "nextConflict": "Ukudahuza gukurikira",
+        "previous": "Agaciro gaheruka kwemezwa",
+        "salesNow": "Agaciro kari mu byagurishijwe",
+        "incoming": "Urupapuro rw’imibare"
+      },
+      "customFieldOption": "Umwanya wihariye · {{label}} ({{fieldKey}})",
+      "keepWithSource": "Bika hamwe n’inkomoko",
+      "customFieldSourceRequired": "Ohereza dosiye y’umwimerere ya komande z’abakiriya mbere yo guhuza imyanya yihariye.",
+      "customFieldDuplicate": "Huza inkingi imwe y’inkomoko na buri mwanya wihariye.",
+      "customFieldUnavailable": "Imyanya imwe yihariye ntiboneka. Genzura uburenganzira bwawe n’uko inkingi zahujwe.",
+      "customFieldSetup": "Tangaza umwanya usangiwe ku ifishi ya komande y’umukiriya mu igenamiterere ry’amafishi kugira ngo winjize inkingi y’inyongera.",
+      "customFieldValues": "Amakuru yo mu myanya yihariye",
+      "customFieldValuesHint": "Imirongo 25 ya mbere yo mu nkomoko ni yo igaragara. Lumiere igenzura amakuru mu gihe cyo kuyinjiza.",
+      "editMapping": "Hindura uko inkingi zahujwe",
+      "savedOrders": "Komande z’abakiriya zabitswe",
+      "savedOrderLink": "Umurongo watanzwe {{row}} · Komande y’umukiriya #{{id}}",
       "analyzing": "Birimo gusesengurwa…",
       "preview": "Reba ibizinjizwa mbere",
       "previewErrors": "Amakosa",
@@ -4791,9 +5369,19 @@
       "deleteTemplate": "Siba icyitegererezo",
       "status": "Uko bihagaze",
       "importedRows": "Byinjijwe",
-      "errorRows": "Amakosa"
+      "errorRows": "Amakosa",
+      "savedRecords": "Inyandiko zabitswe",
+      "savedRecordLink": "Umurongo watanzwe {{row}} · Fungura inyandiko #{{id}}",
+      "savedRecordsUnavailable": "Ahuza n’inyandiko z’aya makuru yinjijwe ntabonetse."
     },
     "importPreparation": {
+      "matchingSourceSku": "Kode y’igicuruzwa (SKU) ihuye mu nkomoko {{value}}",
+      "matchingSourceBarcode": "Kode y’imirongo ihuye mu nkomoko {{value}}",
+      "reviewedProductAlias": "Irindi zina ry’igicuruzwa ryagenzuwe · {{value}}",
+      "unconfirmedProductLabel": "Kugira ngo aya mazina ahuzwe, hakenewe kode y’igicuruzwa, kode y’imirongo cyangwa irindi zina ry’igicuruzwa ryagenzuwe.",
+      "conflictingProductIdentifiers": "Reba ibiranga igicuruzwa bitandukanye mu mirongo y’inkomoko.",
+      "conflictingProductVariant": "Reba ubwoko bw’igicuruzwa cyagurishijwe. Imirongo y’inkomoko igaragaza ubwoko butandukanye.",
+      "originalProductLabels": "Amazina y’ibicuruzwa yo mu nkomoko",
       "computedTotal": "Igiteranyo cy’imirongo ifite imibare",
       "controlCurrency": "Ifaranga",
       "controlRow": "Umurongo {{row}}",
@@ -5156,7 +5744,11 @@
       "aggregation": "Guteranya",
       "groupBy": "Shyira mu matsinda ukurikije",
       "filters": "Ibiyungurura",
-      "sortNone": "Nta na kimwe"
+      "sortNone": "Nta na kimwe",
+      "filterField": "Umwanya",
+      "filterOperator": "Ikigereranyo",
+      "filterValue": "Agaciro",
+      "sortDirection": "Icyerekezo cy’itondekanya"
     },
     "ownerReports": {
       "title": "Raporo za nyir’ubucuruzi",
@@ -5201,13 +5793,7 @@
       },
       "filters": {
         "state": {
-          "label": "Uko bihagaze",
-          "options": {
-            "draft": "Umushinga",
-            "generated": "Byakozwe",
-            "exported": "Byasohowe",
-            "archived": "Byabitswe mu bubiko"
-          }
+          "label": "Uko bihagaze"
         }
       },
       "states": {
@@ -5268,6 +5854,13 @@
         "width": "Ubugari",
         "isActive": "Birakora"
       }
+    },
+    "insightLibrary": {
+      "whereUsed": "Aho iri sesengura rikoreshwa",
+      "noDashboards": "Nta kibaho cy’amakuru kiboneka muri iyi sosiyete gikoresha iri sesengura.",
+      "selectDashboard": "Hitamo ikibaho cy’amakuru…",
+      "duplicate": "Koporora isesengura",
+      "copyName": "{{name}} (kopi)"
     },
     "actions": {
       "exportCsv": "Sohora CSV",
@@ -5419,6 +6012,12 @@
       "payments": "Ubwishyu",
       "preview": "Reba mbere",
       "status": "Uko bihagaze"
+    },
+    "chartRecords": {
+      "title": "Inyandiko fatizo",
+      "choose": "Hitamo itsinda",
+      "range": "{{first}}–{{last}} muri {{total}}",
+      "daily": "Ibyacurujwe mu iduka buri munsi kuri buri gicuruzwa (RWF)"
     }
   },
   "auth": {
@@ -5526,9 +6125,21 @@
     "myWork": "Akazi kanjye",
     "widgets": {
       "calendar": "Kalendari"
+    },
+    "queues": {
+      "proposalReview": "Suzuma ibyifuzo",
+      "timesheetReview": "Suzuma amasaha y’akazi",
+      "leaveReview": "Suzuma ubusabe bw’ikiruhuko",
+      "deliveryExceptions": "Ibibazo byo kugeza ibicuruzwa",
+      "manufacturingOrders": "Amabwiriza y’umusaruro",
+      "posSessions": "Ibihe by’igurisha kuri POS",
+      "workflowVersions": "Verisiyo z’uruhererekane rw’imirimo",
+      "title": "Imirimo itegereje",
+      "loaded": "Ibyagaragajwe {{total}}"
     }
   },
   "financeReview": {
+    "workspaceDensity": "Koresha imiterere y’ahakorerwa",
     "compare": "Gereranya",
     "currency": "Ifaranga",
     "receipt": "Inyemezabwishyu",
@@ -5611,13 +6222,64 @@
     "openSourceReview": "Fungura isuzuma ry’inkomoko",
     "pinnedReview": "Urimo kureba verisiyo yabitswe {{revision}}. Amakuru y’ubu ashobora kuba atandukanye n’iyi verisiyo.",
     "savedReviewLoading": "Verisiyo yabitswe irimo gufungurwa…",
-    "savedReviewUnavailable": "Iyi verisiyo yabitswe ntiboneka. Nta makuru y’ubu yasimbujwe ayayo."
+    "savedReviewUnavailable": "Iyi verisiyo yabitswe ntiboneka. Nta makuru y’ubu yasimbujwe ayayo.",
+    "coverageDistributor": "Reba impinduka zanditswe ku byo abakiriya batumije. Ibibazo byo kubigeza ku bakiriya ubisanga mu gice cy’ikwirakwiza.",
+    "coverageHr": "Reba impinduka ku miterere y’ubusabe bw’ikiruhuko. Ibisobanuro by’ikiruhuko n’imishahara ntibigaragara hano.",
+    "coverageManufacturing": "Reba impinduka ku miterere y’amabwiriza y’umusaruro, ku bicuruzwa no ku ngano yabyo.",
+    "coveragePos": "Reba igihe kashiye yafunguriwe n’igihe yafungiwe. Ubwishyu n’amafaranga asigaye muri kashiye ntibigaragara hano.",
+    "coverageProjects": "Reba amazina y’imishinga, imirimo yashyizweho n’uko imiterere yayo yahindutse, ndetse n’imyanzuro ku masaha y’akazi.",
+    "coverageProposals": "Reba impinduka ku byifuzo, ibyemejwe n’amahuza y’ibyo abakiriya batumije.",
+    "coverageWorkflows": "Reba igihe buri verisiyo y’inzira y’akazi yatangarijwe cyangwa yahagarikiwe n’impinduka zanditswe mu gihe cyo kuyikoresha."
   },
   "pageComposition": {
     "addBelow": "Ongeraho widget hasi",
     "addBelowNamed": "Ongeraho widget munsi ya {{title}}"
   },
   "inventory": {
+    "countPlan": {
+      "automate": "Teganya inyibutsa n’ibarura risubirwamo",
+      "policy": "Ushinzwe ibarura ahabwa inyibutsa muri porogaramu ku isaha yatoranyijwe. Niba ibarura rigifunguye nyuma y’amasaha 24, nawe uributswa. Iyo ibarura ryemejwe burundu, hategurwa irikurikira. Impinduka ku bubiko zigomba kubanza gusuzumwa.",
+      "at": "Isaha yo kwibutsa",
+      "zone": "Akarere k’isaha (IANA)",
+      "occurrences": "Umubare w’amabarura kuri buri tsinda, harimo irya mbere (1–12)",
+      "requirements": "Hitamo umuntu, ibarura rya buri munsi, buri cyumweru cyangwa buri kwezi, isaha n’akarere k’isaha bikwiye, n’amabarura 1 kugeza kuri 12.",
+      "rotations": "Amabarura ateganyijwe",
+      "pause": "Hagarika by’agateganyo",
+      "resume": "Komeza",
+      "localDate": "Itariki y’ibarura rya mbere (isaha y’aho uri)",
+      "location": "Ibicuruzwa byose aho bibikwa hamwe",
+      "product": "Ibicuruzwa byatoranyijwe",
+      "category": "Ibyiciro by’ibicuruzwa",
+      "rotation": "Ibarura mu byiciro",
+      "manual": "Rimwe",
+      "daily": "Buri munsi",
+      "weekly": "Buri cyumweru",
+      "monthly": "Buri kwezi",
+      "quarterly": "Buri mezi atatu",
+      "yearly": "Buri mwaka",
+      "owner": "Ushinzwe ibarura cyangwa itsinda ry’ubuziranenge",
+      "unassigned": "Ntawe uragenerwa",
+      "due": "Itariki ya mbere y’ibarura (UTC)",
+      "capacity": "Ibicuruzwa kuri buri hantu ku munsi (1–100)",
+      "window": "Iminsi y’igenamigambi (1–31)",
+      "weekdays": "Kuva ku wa mbere kugeza ku wa gatanu gusa",
+      "preview": "Hitamo itariki, ahantu hatarenze 20 n’ibicuruzwa bitarenze 500. Buri gicuruzwa kibarurwa ahantu hose wahisemo. Bika imishinga itarenze 50. Ibarura rikurikira risaba gahunda nshya.",
+      "history": "Urutonde rw’ibarura rwose rurakenewe ngo werekwe gahunda.",
+      "coverage": "Imishinga {{count}} · {{blocked}} ziri gukorwa · {{overflow}} zirenze ubushobozi · {{upcoming}} zizakurikiraho",
+      "create": "Kora imishinga ({{count}})",
+      "saving": "Turimo kubika imishinga ({{count}} yoherejwe)…",
+      "saved": "Imishinga yemejwe · {{ids}}",
+      "interrupted": "Byahagaze nyuma yo kohereza {{count}}. Reba imishinga ibitswe mbere yo kongera kugerageza.",
+      "unverified": "Ntibyashobotse kugenzura imishinga yose yabitswe.",
+      "invalid": "Genzura itariki, ibyo wahisemo n’ikinyuranyo cyemewe.",
+      "noOptions": "Nta byabonetse",
+      "lot": "Icyiciro",
+      "addLine": "Ongeraho undi murongo"
+    },
+    "products": {
+      "searchPlaceholder": "Izina cyangwa SKU",
+      "unitLabel": "Igipimo"
+    },
     "warehouseSetup": {
       "title": "Igenamiterere ry’ububiko",
       "denied": "Nta burenganzira ufite bwo kureba ububiko cyangwa ahantu ibicuruzwa bibikwa bikenewe mu igenamiterere.",
@@ -5747,6 +6409,8 @@
     "someLinkedCostsAreOutsideThisSubtotal": "Hari ikiguzi cyahujwe kitari muri iki giteranyo. Reba inkomoko yacyo mu gice cy’ikiguzi.",
     "metricsAreUnavailableForThisBatch": "Ibipimo by’iri tsinda ntibiboneka.",
     "growthAndSurvival": "Imikurire n’uko amatungo akomeza kubaho",
+    "recordedMeasurements": "Ibipimo byanditswe",
+    "meanWeightChart": "Impuzandengo y’uburemere bw’amatungo yapimwe (kg ku itungo)",
     "recordedDeaths": "Amatungo yapfuye yanditswe",
     "mortalityRate": "Igipimo cy’impfu",
     "averageDailyGain": "Impuzandengo y’uburemere bwiyongera ku munsi",
@@ -5841,9 +6505,11 @@
     "lotIdLabel": "Itsinda nimero {{id}}",
     "unverifiedJournalLine": "Umurongo w’ibaruramari nimero {{id}} ntiwashoboye kugenzurwa.",
     "loadBatchListFailed": "Amatsinda y’amatungo ntiyashoboye gufunguka.",
-    "loadRevisionsFailed": "Verisiyo z’icyabaye ntizashoboye gufunguka."
+    "loadRevisionsFailed": "Verisiyo z’icyabaye ntizashoboye gufunguka.",
+    "backToProcessing": "Subira ku gikorwa cyo gutunganya #{{id}}"
   },
   "fleet": {
+    "maintenanceTimeline": "Imirimo yo kubungabunga ibinyabiziga iheruka",
     "workspace": {
       "loadingSetup": "Amahitamo ya serivisi n’ibaruramari arimo gufunguka…",
       "setupTitle": "Tegura uburyo bwo kwandika ikiguzi cya serivisi",
@@ -5879,17 +6545,19 @@
     }
   },
   "manufacturing": {
-    "manufacturingOrders": {
-      "columns": {
-        "product": "Igicuruzwa"
-      }
-    },
     "page": {
-      "deadline": "Igihe ntarengwa",
-      "origin": "Inkomoko",
-      "plannedQty": "Ingano iteganyijwe",
-      "remainingQty": "Ibisigaye",
-      "scheduledStart": "Intangiriro iteganyijwe"
+      "materialStock": {
+        "title": "Ibikoresho bihari mbere yo kubikoresha",
+        "hint": "Ahakurwa ibikoresho #{{id}}. Ingano ni igereranya. Ibisigaye byongera kugenzurwa igihe cyo gukoresha ibikoresho.",
+        "unavailable": "Ibisabwa ntibyashoboye kugenzurwa. Reba urutonde rw’ibikoresho, ingero n’uko ibyiciro by’ibicuruzwa bikurikiranwa.",
+        "required": "Ibikenewe",
+        "available": "Ibihari",
+        "shortage": "Ibibura",
+        "unknown": "Ibihari ntibiragenzurwa",
+        "reserve": "Bika ibikoresho",
+        "reserved": "Ibikoresho byabikiwe iri tegeko. Iyo rihagaritswe, ibitarakoreshejwe byongera kuboneka.",
+        "recheck": "Kubika ibikoresho ntibiragenzurwa. Ongera ufungure iri tegeko mbere yo gukomeza."
+      }
     }
   },
   "projects": {
@@ -5909,5 +6577,114 @@
         "pricelist": "Urutonde rw’ibiciro"
       }
     }
+  },
+  "approvals": {
+    "review": {
+      "rejectReasonRequired": "Impamvu yo kwanga (birakenewe)",
+      "rejectReasonOptional": "Impamvu yo kwanga (si itegeko)"
+    }
+  },
+  "pos": {
+    "register": {
+      "getStarted": "Tegura aho wakirira ubwishyu mbere yo kwishyuza.",
+      "configChanged": "Iyi kashe ntikiboneka. Banza urebe ibihe by’akazi byawe.",
+      "readFailed": "Ntibishobotse kubona aho kwishyurira cyangwa ibihe by’akazi. Reba uburenganzira bwawe wongere ufungure urupapuro.",
+      "askManager": "Saba umuyobozi kugufasha gutegura aho kwishyurira cyangwa gutangira igihe cy’akazi.",
+      "reviewSetup": "Banza urebe ibihe by’akazi biri mu buyobozi mbere yo gutangira ikindi."
+    },
+    "payment": {
+      "additionalMethods": "Ubundi buryo bwo kwishyura",
+      "split": "Kwishyura mu buryo butandukanye",
+      "remaining": "Asigaye kwishyurwa",
+      "invalid": "Genzura imibare ikurikira akitso. Amafaranga arenzeho atangwa gusa mu ntoki.",
+      "confirmExternal": "Namaze kwakira ubwishyu bwose butatanzwe mu ntoki.",
+      "pendingOrder": "Genzura igurisha rya {{amount}} mbere yo kwakira ubundi bwishyu.",
+      "checkReceipt": "Genzura inyemezabwishyu",
+      "retry": "Ongera ugerageze iri gurisha",
+      "postReceipts": "Andika ibyagurishijwe n’ibyasubijwe mu ibaruramari no mu bubiko",
+      "integrated": "Kwandika ubwishyu bihindura ibaruramari n’ibiri mu bubiko.",
+      "standalone": "Iyi kashi yandika inyemezabwishyu gusa. Ibaruramari n’ububiko bicungwa ukwabyo."
+    },
+    "refund": {
+      "title": "Andika ibyasubijwe",
+      "changed": "Ibyasubijwe byahindutse. Ongera ufungure inyemezabwishyu ubigenzure.",
+      "unverified": "Nta nyemezabwishyu ihuye n’isubizwa ry’amafaranga iraboneka. Banza ugenzure kashi.",
+      "explain": "Inyemezabwishyu #{{id}}. Hitamo ibicuruzwa byuzuye. Ibyasubijwe birasubira mu bubiko. Nta mafaranga yoherezwa hano.",
+      "saved": "Gusubiza amafaranga byanditswe ku nyemezabwishyu {{ticket}}.",
+      "storage": "Ntibishoboka kubika amakuru yo kugarura inyandiko. Banza ugenzure igihe cy’akazi.",
+      "unavailable": "Nta bicuruzwa byemejwe bishobora gusubizwa mu minsi 30 nyuma yo kugurishwa.",
+      "session": "Fungura igihe kimwe cy’akazi kuri kashi yagurishije.",
+      "remaining": "Hasigaye {{left}} bishobora gusubizwa",
+      "total": "Amafaranga yose yasubijwe",
+      "confirm": "Nagenzuye ibyasubijwe n’amafaranga yamaze gusubizwa kuri buri buryo bwo kwishyura.",
+      "pending": "Banza ugenzure inyemezabwishyu yabitswe. Ntusubize umukiriya amafaranga ubwa kabiri.",
+      "retry": "Ongera ugerageze kwandika ibyasubijwe",
+      "record": "Andika amafaranga yasubijwe"
+    }
+  },
+  "proposals": {
+    "review": {
+      "loaded": "Suzuma ibyifuzo ({{total}})",
+      "description": "Suzuma icyifuzo mbere yo kukohereza cyangwa kucyanga.",
+      "empty": "Nta byifuzo bitegereje gusuzumwa."
+    }
+  },
+  "distributor": {
+    "title": "Ikwirakwiza",
+    "description": "Reba ibibazo kuva ku itumiza kugeza ku bwishyu mu kigo cyatoranyijwe.",
+    "disableFailed": "Guhagarika iyi serivisi byanze",
+    "enableFailed": "Gufungura iyi serivisi byanze",
+    "loading": "Harafungurwa ahakorerwa ikwirakwiza",
+    "select": "Hitamo ikigo",
+    "selectHint": "Hitamo ikigo ukoreramo kugira ngo ufungure ikwirakwiza.",
+    "workspace": "Ahakorerwa ikwirakwiza",
+    "enabled": "Birakora",
+    "disabled": "Ntibirafungurwa",
+    "scope": "Kurikirana ibyagurishijwe, ibyatanzwe, inyemezabuguzi n’imyenda by’ikigo.",
+    "disable": "Hagarika serivisi",
+    "enable": "Fungura serivisi",
+    "packDisabled": "Serivisi y’ikwirakwiza irafunze",
+    "enableHint": "Fungurira iki kigo serivisi kugira ngo ubone urutonde rw’ikwirakwiza.",
+    "adminHint": "Umuyobozi w’ikigo ashobora gufungura urutonde rw’ikwirakwiza.",
+    "deliver": "Ibigomba gutangwa",
+    "invoice": "Ibikeneye inyemezabuguzi",
+    "collect": "Ibitegereje kwishyurwa",
+    "settled": "Byishyuwe",
+    "noDelivery": "Nta byatanzwe",
+    "incomplete": "Ibyatanzwe ntibyuzuye",
+    "unbilled": "Nta nyemezabuguzi",
+    "overdue": "Byarengeje igihe",
+    "hold": "Inguzanyo yahagaritswe",
+    "unavailable": "Ntibiboneka",
+    "order": "Itumiza",
+    "customer": "Umukiriya",
+    "stage": "Icyiciro",
+    "exceptions": "Ibibazo",
+    "balance": "Asigaye kwishyurwa",
+    "metrics": "Ibipimo by’ikwirakwiza",
+    "ordersWithIssues": "Ibyatumijwe bifite ibibazo",
+    "openOrders": "Ibyatumijwe bitararangira",
+    "openBalances": "Amafaranga abakiriya batarishyura",
+    "payments": "Ubwishyu bwanditswe mu ibaruramari",
+    "lowStock": "Imbuzi ku bicuruzwa biri gushira",
+    "worklist": "Ibibazo kuva ku itumiza kugeza ku bwishyu",
+    "worklistHint": "Reba ibibazo by’itangwa, inyemezabuguzi, ubwishyu cyangwa inguzanyo.",
+    "denied": "Gusuzuma ibibazo bisaba uburenganzira bwo kureba ibyagurishijwe, ibyatanzwe n’ibitabo by’ibaruramari.",
+    "loadingIssues": "Harashakishwa ibibazo",
+    "issue": "Ikibazo ku itumiza",
+    "search": "Shakisha ibyatumijwe",
+    "searchHint": "Itumiza cyangwa umukiriya",
+    "allStages": "Ibyiciro byose",
+    "sort": "Tondeka ukurikije",
+    "ascending": "Nomero y’itumiza kuva ku nto",
+    "descending": "Nomero y’itumiza kuva ku nini",
+    "noMatches": "Nta bibazo bihuye n’ibi byatoranyijwe.",
+    "empty": "Nta bibazo by’itumiza n’ubwishyu.",
+    "openOrder": "Fungura itumiza",
+    "expired": "Iki kibazo ntikikiri ku rutonde ruriho.",
+    "dismiss": "Funga",
+    "partnerLabel": "Umufatanyabikorwa {{id}}",
+    "orderLabel": "Itumiza #{{id}}",
+    "unknownCurrency": "{{amount}} (ifaranga #{{id}})"
   }
 }

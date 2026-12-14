@@ -8,34 +8,34 @@ import base64
 import binascii
 import csv
 from collections import Counter, defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal, DecimalException
 from fractions import Fraction
+import gzip
 import hashlib
 import importlib.util
 import io
 import json
 import os
 from pathlib import Path
-import posixpath
 import re
 import subprocess
 import sys
-import zipfile
-import zlib
-import xml.etree.ElementTree as ET
 
 MAX_FILES = 20
 MAX_FILE_BYTES = 5_000_000
 MAX_TOTAL_BYTES = 20_000_000
 MAX_INPUT_BYTES = 28_000_000
+# The API negotiates gzip for large reviews. Keep both the pipe and the
+# metadata served by task reads bounded independently of expanded datasets.
 MAX_OUTPUT_BYTES = 7_500_000
+MAX_DECODED_BYTES = 48_000_000
+MAX_DATASET_BYTES = 4_000_000
+MAX_DATASETS = 100
 MAX_ROWS = 25_000
 MAX_CELLS = 100_000
 MAX_COLUMNS = 200
-MAX_XML_BYTES = 10_000_000
-MAX_ZIP_BYTES = 25_000_000
 MAX_VALUE = 2000
 
 _spec = importlib.util.spec_from_file_location(
@@ -52,10 +52,6 @@ sys.modules[_rule_spec.name] = rules
 _rule_spec.loader.exec_module(rules)
 
 PreparationError = rules.PreparationError
-
-
-class WorksheetSelectionRequired(PreparationError):
-    """A saved workbook needs an explicit worksheet selection."""
 
 
 class SelectedWorksheetMissing(PreparationError):
@@ -193,121 +189,12 @@ def csv_rows(data, delimiter=None, selected_encoding=None):
         fail(f"CSV record starting at line {start} is malformed. Check its quoting and save it again.")
 
 
-def xml_document(archive, name):
-    try:
-        info = archive.getinfo(name)
-    except KeyError:
-        fail("The workbook is missing a required XML part.")
-    if info.file_size > MAX_XML_BYTES:
-        fail("A workbook part exceeds the 10 MB expansion limit.")
-    content = archive.read(info)
-    if b"\x00" in content or b"<!DOCTYPE" in content.upper() or b"<!ENTITY" in content.upper():
-        fail("Workbook XML entity declarations are unsupported.")
-    try:
-        return ET.fromstring(content)
-    except ET.ParseError:
-        fail("The workbook contains malformed XML.")
-
-
-def local_tag(element):
-    return element.tag.rsplit("}", 1)[-1]
-
-
-def xlsx_rows(data, selection=None):
-    try:
-        archive = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile:
-        fail("The XLSX file is not a valid workbook.")
-    with archive:
-        entries = archive.infolist()
-        if (len(entries) > 1000 or len({entry.filename for entry in entries}) != len(entries)
-                or sum(entry.file_size for entry in entries) > MAX_ZIP_BYTES
-                or any(entry.flag_bits & 1 for entry in entries)):
-            fail("The workbook exceeds safe expansion limits or is encrypted.")
-        workbook = xml_document(archive, "xl/workbook.xml")
-        sheets = [node for node in workbook.iter() if local_tag(node) == "sheet"]
-        multiple_worksheets = len(sheets) > 1
-        if selection:
-            sheets = [sheet for sheet in sheets if sheet.attrib.get("name") == selection.sheet_name]
-        if len(sheets) != 1:
-            if not selection and len(sheets) > 1:
-                raise WorksheetSelectionRequired("Choose which visible worksheets to prepare.")
-            fail("The selected worksheet is missing or ambiguous." if selection else
-                 "The workbook needs an importable worksheet.")
-        sheet = sheets[0]
-        relationship = next((value for key, value in sheet.attrib.items() if key.endswith("}id")), None)
-        relationships = xml_document(archive, "xl/_rels/workbook.xml.rels")
-        target = next((node.attrib.get("Target") for node in relationships
-                       if node.attrib.get("Id") == relationship and node.attrib.get("TargetMode") != "External"), None)
-        if not target:
-            fail("The workbook worksheet relationship is invalid.")
-        sheet_path = posixpath.normpath(target.lstrip("/") if target.startswith("/") else "xl/" + target)
-        if not sheet_path.startswith("xl/worksheets/"):
-            fail("The workbook worksheet path is unsupported.")
-        shared = []
-        if "xl/sharedStrings.xml" in archive.namelist():
-            shared = ["".join(node.itertext()) for node in xml_document(archive, "xl/sharedStrings.xml")
-                      if local_tag(node) == "si"]
-        document = xml_document(archive, sheet_path)
-        rows = []
-        previous_row = 0
-        max_column = 0
-        for row in document.iter():
-            if local_tag(row) != "row":
-                continue
-            row_number = row.attrib.get("r", str(previous_row + 1))
-            if not row_number.isdigit() or not previous_row < int(row_number) <= 1_048_576:
-                fail("The workbook has invalid or repeated worksheet row numbers.")
-            previous_row = int(row_number)
-            selected_row = not selection or selection.includes_row(previous_row)
-            cells = []
-            previous_column = 0
-            for cell in row:
-                if local_tag(cell) != "c":
-                    continue
-                reference = cell.attrib.get("r", "")
-                match = re.fullmatch(r"([A-Z]+)([1-9][0-9]*)", reference)
-                if not match or int(match[2]) != previous_row:
-                    fail("The workbook has an invalid cell reference.")
-                index = 0
-                for letter in match[1]:
-                    index = index * 26 + ord(letter) - 64
-                if not previous_column < index <= (16_384 if selection else MAX_COLUMNS):
-                    fail("Workbook cells must be ordered within the column limit.")
-                previous_column = index
-                max_column = max(max_column, index)
-                if selection and (not selected_row or not selection.first_column <= index <= selection.last_column):
-                    continue
-                cells.extend([""] * (index - len(cells)))
-                if any(local_tag(node) == "f" for node in cell):
-                    fail("Workbook formulas require review. Export calculated values as CSV and retry.")
-                value = next((node.text or "" for node in cell if local_tag(node) == "v"), "")
-                kind = cell.attrib.get("t", "n")
-                if kind == "s":
-                    if not value.isdigit() or int(value) >= len(shared):
-                        fail("The workbook has an invalid shared-string reference.")
-                    value = shared[int(value)]
-                elif kind == "inlineStr":
-                    value = "".join(node.text or "" for node in cell.iter() if local_tag(node) == "t")
-                elif kind in {"e", "b"}:
-                    # Preserve errors and booleans as literal source text, never numbers.
-                    value = ("TRUE" if value == "1" else "FALSE") if kind == "b" else value
-                cells[-1] = value
-            if selected_row:
-                rows.append((previous_row, cells))
-            if len(rows) > MAX_ROWS:
-                fail("The workbook exceeds the 25,000-row preparation limit.")
-        if selection and (previous_row < selection.last_row or max_column < selection.last_column):
-            fail("The selected cell range is outside the worksheet.")
-        return rows, checked_value(sheet.attrib.get("name", "Worksheet")), multiple_worksheets
-
-
-def import_workbook(data, worksheets=()):
+def import_workbook(data, *arguments):
     """Inspect original bytes in the same isolated worker used for workbook admission."""
     worker = os.environ.get("LUMIERE_WORKBOOK_EXTRACT_SCRIPT") or str(Path(__file__).resolve().with_name("workbook-extract.py"))
     try:
         result = subprocess.run(
-            ["/usr/bin/python3", "-I", "-S", worker, "--import-worksheets", *worksheets],
+            ["/usr/bin/python3", "-I", "-S", worker, *arguments],
             input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             env={}, cwd="/", timeout=8, check=False,
         )
@@ -321,10 +208,12 @@ def import_workbook(data, worksheets=()):
         if error == "workbook_formula_requires_values_only_copy":
             fail("Workbook formulas require a values-only copy. Save calculated values as XLSX or CSV and retry.")
         if error == "workbook_import_worksheet_selection":
-            raise SelectedWorksheetMissing("A selected worksheet is missing. Review the worksheets in this workbook and choose again.")
+            raise SelectedWorksheetMissing("The selected worksheet is missing or ambiguous. Review the workbook and choose again.")
+        if error == "workbook_import_range_bounds":
+            fail("The selected cell range is outside the worksheet.")
         fail("The workbook exceeds supported worksheet limits or contains unsupported content. Upload a visible values-only XLSX or CSV.")
     if (extraction.get("sourceSha256") != hashlib.sha256(data).hexdigest()
-            or extraction.get("policyVersion") != "xlsx-static-seccomp-v1"):
+            or extraction.get("policyVersion") != "xlsx-static-seccomp-v2"):
         fail("Workbook inspection did not match the saved original file.")
     return extraction
 
@@ -343,6 +232,15 @@ def proposed_value(value, kind, options=None):
 
 
 TARGET_FIELDS = {
+    "mrp_workcenter": {*rules.SUBMITTED_REQUIRED["mrp_workcenter"], "code", "time_efficiency", "oee_target"},
+    "mrp_bom": {*rules.SUBMITTED_REQUIRED["mrp_bom"], "type_", "warehouse_id", "location_src_id", "location_dest_id", "picking_type_id"},
+    "mrp_production": {*rules.SUBMITTED_REQUIRED["mrp_production"], "origin", "bom_id", "date_deadline"},
+    "project_project": {*rules.SUBMITTED_REQUIRED["project_project"], "description", "partner_id", "date_start", "date_end"},
+    "project_task": {*rules.SUBMITTED_REQUIRED["project_task"], "description", "parent_id", "stage_id", "planned_hours", "date_start", "date_deadline"},
+    "project_timesheet": {*rules.SUBMITTED_REQUIRED["project_timesheet"], "task_id", "name", "validation_status"},
+    "hr_contract": {*rules.SUBMITTED_REQUIRED["hr_contract"], "company_id", "state", "department_id", "job_id", "date_end", "notes"},
+    "hr_leave": {*rules.SUBMITTED_REQUIRED["hr_leave"], "company_id", "name", "notes", "state"},
+    "hr_payslip": {*rules.SUBMITTED_REQUIRED["hr_payslip"], "company_id", "name", "number", "contract_id", "notes", "state"},
     "product": {"name", "internal_reference", "barcode", "sale_price", "cost_price", "uom_id", "uom_po_id", "category_id", "description", "active", "can_be_sold", "can_be_purchased", "type_field", "weight", "volume"},
     "contact": {"name", "first_name", "last_name", "title", "email", "email_secondary", "phone", "mobile", "fax", "website", "street", "street2", "city", "state_code", "zip", "country_code", "tax_id", "company_registry", "industry", "employees_count", "annual_revenue", "notes", "color", "is_customer", "is_vendor", "is_employee", "is_prospect", "is_partner", "type_", "company_id"},
     "stock_location": {"name", "usage", "complete_name", "barcode", "active", "is_scrap"},
@@ -404,7 +302,9 @@ FARM_COST_KIND_ALIASES = {
     "expense_report": "expense_report", "note_de_frais": "expense_report",
     "journal": "journal", "journal_entry": "journal", "écriture_comptable": "journal",
 }
-DECIMALS = {"sale_price", "cost_price", "weight", "volume"}
+DECIMALS = {"sale_price", "cost_price", "weight", "volume", "capacity", "time_efficiency",
+            "oee_target", "product_qty", "planned_hours", "unit_amount", "wage", "number_of_days",
+            "basic_wage", "gross_wage", "net_wage"}
 CHOICES = {"active": ["true", "false"], "is_scrap": ["true", "false"],
            "can_be_sold": ["true", "false"], "can_be_purchased": ["true", "false"],
            "is_customer": ["true", "false"], "is_vendor": ["true", "false"],
@@ -484,10 +384,29 @@ def source_ref(file, row):
     return source
 
 
+def submitted_proposal(value, options):
+    """Keep original cells in evidence. Native reducers take microseconds, not ISO strings."""
+    key = value["key"]
+    raw = (value["sourceValue"] or "").strip()
+    if not raw:
+        return None
+    if key.endswith("_id"):
+        return raw if re.fullmatch(r"[1-9][0-9]{0,19}", raw) and int(raw) < 2**64 else None
+    if key == "date" or key.startswith("date_"):
+        if re.fullmatch(r"[0-9]{15,16}", raw):
+            return raw
+        parsed = rules.parse_date(raw, options.date_order if options else "iso")
+        if parsed["precision"] != "day":
+            return None
+        return str((date.fromisoformat(parsed["from"]) - date(1970, 1, 1)).days * 86_400_000_000)
+    return field_proposal(value, options)
+
+
 def standard_items(file, headers, target, data_rows, section=None):
     if target == "farm_event":
         return farm_items(file, farm_header_keys(headers), data_rows, section)
     items = []
+    required = rules.SUBMITTED_REQUIRED.get(target)
     for row_number, cells in data_rows:
         fields = []
         issues = ["Review the detected mapping and values before creating records."]
@@ -496,10 +415,22 @@ def standard_items(file, headers, target, data_rows, section=None):
             known = key in TARGET_FIELDS[target]
             safe_key = key if known else f"source_column_{index + 1}"
             if known:
-                fields.append(mapped_field(key, value, required=key == "name" or key in DECIMALS or key in CHOICES))
+                mandatory = key in required if required else key == "name" or key in DECIMALS or key in CHOICES
+                mapped = mapped_field(key, value, required=mandatory)
+                if target == "mrp_bom" and key == "type_":
+                    mapped["options"] = ["manufacture", "kit", "subcontract"]
+                if target == "hr_contract" and key == "state":
+                    mapped.update({"kind": "choice", "options": ["new", "open", "expired", "cancelled"]})
+                fields.append(mapped)
             else:
                 fields.append(field(safe_key, value, label=clipped(key, 200) or f"Column {index + 1}"))
                 issues.append(f"Source column {index + 1} is evidence only and is not mapped to a record field.")
+        if required:
+            for key in required:
+                if key not in headers:
+                    fields.append(mapped_field(key, None, required=True))
+            if any(key == "date" or key.startswith("date_") for key in headers):
+                issues.append("Dates are proposed as UTC microseconds. Check the original date and time before confirming.")
         if target == "product":
             for key in ["sale_price", "cost_price", "uom_id", "uom_po_id", "category_id", "active", "can_be_sold", "can_be_purchased"]:
                 if not any(value["key"] == key for value in fields):
@@ -518,7 +449,12 @@ def standard_items(file, headers, target, data_rows, section=None):
             fields.append(field("source_worksheet", file["sheet"]))
         if len(fields) > 32:
             fail("A structured table exceeds the 32-field review limit. Split its columns and retry.")
-        proposed = {value["key"]: field_proposal(value, file.get("options")) for value in fields}
+        propose = submitted_proposal if required else field_proposal
+        proposed = {value["key"]: propose(value, file.get("options")) for value in fields}
+        if required:
+            for value in fields:
+                if value["export"] and value["sourceValue"] and proposed[value["key"]] is None:
+                    value["required"] = True
         if section is not None:
             proposed = {key: rules.apply_text_rules(value, key, section) for key, value in proposed.items()}
             issues.append("The selected preparation recipe proposes these changes; original source values are retained.")
@@ -531,7 +467,7 @@ def standard_items(file, headers, target, data_rows, section=None):
                 issues.append("Multiline source text needs a single-line correction for this importer.")
         if any(value["sourceValue"] and proposed[value["key"]] is None for value in fields):
             issues.append("An invalid or unsupported value remains unresolved; the original cell is preserved.")
-        label_index = headers.index("name")
+        label_index = headers.index("name") if "name" in headers else 0
         label = cells[label_index] if label_index < len(cells) else ""
         items.append({"key": f"row-{row_number}", "label": clipped(label, 300) or f"Row {row_number}",
                       "source": source_ref(file, row_number), "issue": clipped(" ".join(issues), 2000),
@@ -720,6 +656,233 @@ def is_sale_control(cells, product_column):
                for index in {0, product_column})
 
 
+def identity_source(file, section, item):
+    record = file["record_numbers"][item["source"]["row"]]
+    start, end = file["coordinates"][record - 1]
+    return {"fileName": file["name"], "sourceSha256": file["sha256"],
+            "record": record, "rowStart": start, "rowEnd": end,
+            "sectionKey": section.key, "itemKey": item["key"],
+            **({"worksheet": file["sheet"]} if file["sheet"] else {})}
+
+
+def is_stable_sale_reference(value):
+    return (bool(value) and value.lower() != "unknown" and len(value.encode("utf-8")) <= 160
+            and not any(ord(character) < 32 or 127 <= ord(character) <= 159 for character in value))
+
+
+PRODUCT_CODES = ("internal_reference", "barcode")
+PRODUCT_LABELS = {
+    "poulet entier": "whole chicken",
+    "inkoko yose": "whole chicken",
+    "demi poulet": "half chicken",
+    "poitrine de poulet": "chicken breast",
+}
+PRODUCT_CUTS = {
+    "whole": "whole", "entier": "whole", "yose": "whole",
+    "half": "half", "demi": "half", "igice": "portion",
+    "breast": "breast", "poitrine": "breast",
+    "thigh": "thigh", "cuisse": "thigh",
+    "wing": "wing", "wings": "wing", "aile": "wing", "ailes": "wing",
+}
+PACK_NUMBER = re.compile(r"[0-9]+(?:[.,][0-9]+)?(?:\s*(kg|g|lb|oz|ml|l|cl)\b)?", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class SaleLineEvidence:
+    identity: str
+    facts: dict
+    source: dict
+    original_label: str
+    proposed_label: str
+    original_codes: dict
+    alias_applied: bool
+    complete: bool
+    vocabulary_target: rules.ProductTarget | None
+    item: dict
+
+
+def sale_line_evidence(file, section, item):
+    originals = {field["key"]: field["sourceValue"] or "" for field in item["fields"]}
+    original_label = originals["product_label"]
+    _, alias_applied = rules.text_rule_result(original_label, "product_label", section)
+    target = None
+    # A configured business key must retain its source-bound interpretation.
+    if "product_label" not in section.identity_fields:
+        target = apply_product_vocabulary(file, item, originals, alias_applied)
+    values = {key: (value or "").strip() for key, value in item["proposed"].items()}
+    issuer, reference = (values.get(key, "") for key in rules.SALE_LINE_IDENTITY)
+    shop = values["shop"]
+    if not shop or not all(map(is_stable_sale_reference, (issuer, reference))):
+        return
+    identity = rules.fingerprint({"shop": shop.lower(), "issuer": issuer, "reference": reference})
+    # Compare business values, independently of worksheet coordinates or display precision.
+    facts = {key: values.get(key, "") for key in (
+        "sale_date", "source_unit", "currency_code", *rules.SHOP_SALE_AMOUNTS,
+    )}
+    original_codes = {key: originals.get(key, "").strip() for key in PRODUCT_CODES}
+    complete = prepared_sale_amount(item) is not None and all(
+        values.get(key, "") == originals.get(key, "").strip()
+        for key in (*PRODUCT_CODES, *rules.SALE_LINE_IDENTITY)
+    )
+    file["sale_lines"].append(SaleLineEvidence(
+        identity, facts, identity_source(file, section, item), original_label,
+        values["product_label"], original_codes, alias_applied, complete, target, item,
+    ))
+
+
+def pack_signature(label):
+    return tuple(re.sub(r"\s+", "", match[0].lower()).replace(",", ".")
+                 for match in PACK_NUMBER.finditer(label))
+
+
+def known_product_cuts(label):
+    return frozenset(PRODUCT_CUTS[word] for word in label.split() if word in PRODUCT_CUTS)
+
+
+def comparable_source_code(value):
+    return value if is_stable_sale_reference(value) and not re.match(r"^hist(?:$|[-_:])", value, re.I) else ""
+
+
+def product_codes_agree(target: rules.ProductTarget, source: dict) -> bool:
+    for key, expected in (("internal_reference", target.sku), ("barcode", target.barcode)):
+        code = (source.get(key) or "").strip()
+        if code and (not comparable_source_code(code) or code != expected):
+            return False
+    return True
+
+
+def bind_product(item, target: rules.ProductTarget, revision: int, terms: list[str]):
+    if "productVocabulary" not in item:
+        item["issue"] = clipped(f"Confirm the product suggested by company dictionary revision {revision}. "
+                                + item["issue"], MAX_VALUE)
+    item["productVocabulary"] = {"productId": target.product_id, "revision": revision, "terms": terms}
+    item["proposed"]["product_label"] = target.label
+
+
+def apply_product_vocabulary(file, item, originals, recipe_alias=False) -> rules.ProductTarget | None:
+    """Propose one approved product for a classified sale, never a transaction identity."""
+    snapshot = file.get("product_vocabulary")
+    if not snapshot:
+        return None
+    original = originals["product_label"]
+    key = rules.product_term(original)
+    if key not in snapshot.terms:
+        return None
+    match = snapshot.terms[key]
+    proposed = item["proposed"]
+
+    def hold(reason):
+        proposed["product_label"] = None
+        item["issue"] = clipped(f"Review the product. {reason} " + item["issue"], MAX_VALUE)
+
+    if match is None:
+        return hold("The company dictionary matches multiple products.")
+    term, target = match
+    if recipe_alias and rules.product_term(proposed["product_label"]) != rules.product_term(target.label):
+        return hold("The source rule and company dictionary disagree.")
+    if not product_codes_agree(target, originals) or not product_codes_agree(target, proposed):
+        return hold("The source SKU or barcode does not agree with the dictionary product.")
+    cuts = known_product_cuts(rules.normalized_header(original))
+    target_cuts = known_product_cuts(rules.normalized_header(target.label))
+    if (cuts and cuts != target_cuts) or pack_signature(original) != pack_signature(target.label):
+        return hold("The source cut or pack size does not agree with the dictionary product.")
+    bind_product(item, target, snapshot.revision, [term])
+    return target
+
+
+def compare_sale_products(matches):
+    labels = list(dict.fromkeys(match.original_label for match in matches))
+    samples = list(dict.fromkeys(clipped(label, 300) for label in labels[:10]))
+    normalized = [rules.normalized_header(label) for label in labels]
+    cuts = {known for label in normalized if (known := known_product_cuts(label))}
+    if len(cuts) > 1 or len({pack_signature(label) for label in labels}) > 1:
+        return False, {"productConflict": {"kind": "conflicting_variant", "labels": samples}}
+    codes = {key: {match.original_codes[key] for match in matches} for key in PRODUCT_CODES}
+    if any(len({value for value in values if value}) > 1 for values in codes.values()):
+        return False, {"productConflict": {"kind": "conflicting_identifiers", "labels": samples}}
+    targets = {match.vocabulary_target for match in matches if match.vocabulary_target}
+    if targets:
+        target = next(iter(targets))
+        if len(targets) > 1 or not all(product_codes_agree(target, match.original_codes) for match in matches):
+            return False, {"productConflict": {"kind": "conflicting_identifiers", "labels": samples}}
+        label = rules.product_term(target.label)
+        if any(rules.product_term(match.proposed_label) != label for match in matches):
+            return False, {"productConflict": {"kind": "unconfirmed_label", "labels": samples}}
+        return True, {"productEvidence": {"kind": "reviewed_alias", "value": target.label, "labels": samples}}
+    proposed = {match.proposed_label for match in matches}
+    if any(match.alias_applied for match in matches):
+        if len(proposed) == 1:
+            return True, {"productEvidence": {"kind": "reviewed_alias", "value": next(iter(proposed)), "labels": samples}}
+        return False, {"productConflict": {"kind": "unconfirmed_label", "labels": samples}}
+    if len({label.strip() for label in labels}) == len(proposed) == 1 and all(
+        len(values) == 1 for values in codes.values()
+    ):
+        return True, {}
+    if len({PRODUCT_LABELS.get(label, label) for label in normalized}) == 1:
+        for key, kind in (("barcode", "source_barcode"), ("internal_reference", "source_sku")):
+            if len(codes[key]) == 1 and (value := comparable_source_code(next(iter(codes[key])))):
+                return True, {"productEvidence": {"kind": kind, "value": value, "labels": samples}}
+    return False, {"productConflict": {"kind": "unconfirmed_label", "labels": samples}}
+
+
+def reconcile_sale_lines(files, uncertain_identities):
+    groups = defaultdict(list)
+    for file in files:
+        for match in file["sale_lines"]:
+            groups[match.identity].append(match)
+    for identity, matches in sorted(groups.items()):
+        if len(matches) < 2:
+            continue
+        facts = matches[0].facts
+        eligible = all(match.complete and match.facts == facts
+                       and reconciliation_item_key(match.source) not in uncertain_identities for match in matches)
+        same, details = compare_sale_products(matches) if eligible else (False, {})
+        result = {"status": "same_record" if same else "conflicting_version",
+                  "identitySha256": identity, "sources": [match.source for match in matches], **details}
+        if same:
+            retained = max(
+                matches, key=lambda match: sum(bool(comparable_source_code(code)) for code in match.original_codes.values())
+            )
+            result["retainedSource"] = retained.source
+            # The retained source may be the canonical label without an alias.
+            # Bind every rule used in this decision so revocation can invalidate it.
+            matched = [match for match in matches if match.vocabulary_target]
+            if matched:
+                terms = sorted({term for match in matched for term in match.item["productVocabulary"]["terms"]})
+                bind_product(retained.item, matched[0].vocabulary_target,
+                             matched[0].item["productVocabulary"]["revision"], terms)
+        yield result
+
+
+def reconciliation_item_key(source):
+    return source["fileName"], source.get("worksheet"), source["itemKey"]
+
+
+def prepared_sale_amount(item):
+    facts = item["proposed"]
+    if facts.get("observation_kind") != "historical_shop_sale":
+        return None
+    if any((facts.get(key) or "").strip().lower() in {"", "unknown"} for key in rules.SHOP_SALE_REQUIRED):
+        return None
+    date = item.get("businessDate", {})
+    if date.get("precision") != "day" or date.get("from") != facts["sale_date"]:
+        return None
+    issuer, reference = ((facts.get(key) or "").strip() for key in rules.SALE_LINE_IDENTITY)
+    if (issuer or reference) and not all(map(is_stable_sale_reference, (issuer, reference))):
+        return None
+    return facts["currency_code"], Decimal(facts["sale_amount"])
+
+
+def retain_sale_source_evidence(item, issue):
+    item.pop("productVocabulary", None)
+    fields = [field for field in item["fields"] if field["key"] in {
+        "source_cells", "source_worksheet", *rules.SALE_LINE_IDENTITY,
+    }]
+    item["fields"] = fields
+    item["proposed"] = {field["key"]: item["proposed"][field["key"]] for field in fields}
+    item["issue"] = issue
+
+
 def prepare_sections(file, mode, duplicate, *, detected_sales=None):
     """Apply only exact, source-bound sections; unselected cells stay in review."""
     batches = []
@@ -748,7 +911,9 @@ def prepare_sections(file, mode, duplicate, *, detected_sales=None):
             fail("Business identity fields must be explicitly mapped in the source section.")
         if section.target_entity == "farm_event" and not FARM_IDENTITY_FIELDS <= set(farm_header_keys(headers)):
             fail("A farm section requires a flock reference, event reference, event type and business date.")
-        if section.target_entity not in {"source_observation", "farm_event"} and "name" not in headers:
+        if section.target_entity in rules.SUBMITTED_REQUIRED and not set(headers) & known_fields:
+            fail("Map at least one source column to the selected destination.")
+        if section.target_entity in {"product", "contact", "stock_location"} and "name" not in headers:
             fail("The selected master-data section needs an explicit name column.")
         if ((section.target_entity == "stock_location" and set(headers) & {"parent_id", "location_id", "warehouse_id"})
                 or (section.target_entity == "contact" and "parent_id" in headers)):
@@ -759,6 +924,8 @@ def prepare_sections(file, mode, duplicate, *, detected_sales=None):
         rows = []
         control_rows = []
         sales = section.target_entity == "source_observation" and rules.SHOP_SALE_REQUIRED <= set(headers)
+        classified_sales = (sales and "observation_kind" not in headers
+                            and len(headers) + (3 if file["sheet"] else 2) <= 32)
         product_column = headers.index("product_label") if sales else None
         for record in range(section.first_record, section.last_record + 1):
             number, full_cells = file["rows"][record - 1]
@@ -777,29 +944,29 @@ def prepare_sections(file, mode, duplicate, *, detected_sales=None):
                 continue
             claimed[record].update(range(section.first_column, section.last_column + 1))
             rows.append((number, cells))
-        if mode == "inspect_only" or duplicate:
+        # A renamed sales export still supplies facts for comparison with revisions.
+        # Unmatched rows from exact copies are held after cross-file reconciliation.
+        evidence_only = mode == "inspect_only" or (duplicate and not classified_sales)
+        if evidence_only:
             items = [raw_observation(file, number, cells) for number, cells in rows]
         elif target == "source_observation":
-            items = mapped_observation_items(file, headers, rows, section, classified_sales=detected_sales is not None)
+            items = mapped_observation_items(file, headers, rows, section, classified_sales=classified_sales)
         else:
             items = standard_items(file, headers, target, rows, section)
         if sales:
             add_mapped_sales_controls(file, section, headers, rows, control_rows)
         for item in items:
             item["key"] = f"{section.key}-{item['key']}"
-            if section.identity_fields and mode != "inspect_only" and not duplicate:
-                record = file["record_numbers"][item["source"]["row"]]
-                start, end = file["coordinates"][record - 1]
+            if classified_sales and not evidence_only:
+                sale_line_evidence(file, section, item)
+            if section.identity_fields and not evidence_only:
                 file["identities"].append({
                     "namespace": section.identity_namespace, "targetEntity": target,
                     "identityFields": list(section.identity_fields),
                     "identityValues": [item["proposed"].get(key) for key in section.identity_fields],
                     "facts": {key: value for key, value in item["proposed"].items()
                               if key not in {"source_cells", "source_worksheet"}},
-                    "source": {"fileName": file["name"], "sourceSha256": file["sha256"],
-                               "record": record, "rowStart": start, "rowEnd": end,
-                               "sectionKey": section.key, "itemKey": item["key"],
-                               **({"worksheet": file["sheet"]} if file["sheet"] else {})},
+                    "source": identity_source(file, section, item),
                 })
         if items:
             batches.append((target, items))
@@ -982,7 +1149,7 @@ def prepare_file(file, mode, duplicate):
     visible = [(number, cells) for number, cells in file["rows"] if any(value.strip() for value in cells)]
     if not visible:
         fail("A selected source has no nonempty rows to review.")
-    if mode == "prepare_import" and not file["blocks"] and not duplicate:
+    if mode == "prepare_import" and not file["blocks"]:
         sales = detect_flat_sales_section(file, visible)
         if sales:
             return prepare_sections(file, mode, duplicate, detected_sales=sales)
@@ -1353,47 +1520,32 @@ def observation_items(file, blocks, *, inspection_only=False, duplicate=False):
             fields.append(field("source_worksheet", file["sheet"]))
             proposed["source_worksheet"] = file["sheet"]
         item.update({"label": clipped(label, 300), "issue": clipped(" ".join(issues), 2000), "fields": fields, "proposed": proposed})
+        if proposed.get("observation_kind") == "historical_shop_sale" and file.get("product_vocabulary"):
+            apply_product_vocabulary(file, item, {entry["key"]: entry["sourceValue"] or "" for entry in fields})
         add_control_evidence(file, item)
         items.append(item)
     return items
 
 
-def source_rows(name, data, options=None):
-    suffix = Path(name).suffix.lower()
-    sheet = None
-    multiple_worksheets = False
-    selection = options.managed_selection if options else None
+def prepare_csv_source(name, data, digest, options, selection):
+    if selection and (selection.encoding is None or options.delimiter is None):
+        fail("An exact CSV selection requires the viewer encoding and delimiter.")
+    rows, coordinates = csv_rows(data, options.delimiter if options else None,
+                                 selection.encoding if selection else None)
     selection_header = None
-    if suffix == ".csv":
-        if selection and (selection.encoding is None or options.delimiter is None):
-            fail("An exact CSV selection requires the viewer encoding and delimiter.")
-        rows, coordinates = csv_rows(data, options.delimiter if options else None,
-                                     selection.encoding if selection else None)
-        if selection:
-            if (selection.last_row > len(rows)
-                    or selection.last_column > max((len(cells) for _, cells in rows), default=0)):
-                fail("The selected cell range is outside the CSV.")
-            indices = [index for index in range(len(rows)) if selection.includes_row(index + 1)]
-            selection_header = rows[selection.header_row - 1][0] if selection.header_row else None
-            rows = [rows[index] for index in indices]
-            coordinates = [coordinates[index] for index in indices]
-    elif suffix == ".xlsx":
-        try:
-            if selection and (selection.encoding or options.delimiter):
-                fail("CSV parsing options cannot be applied to a worksheet.")
-            rows, sheet, multiple_worksheets = xlsx_rows(data, selection)
-            coordinates = [(number, number) for number, _ in rows]
-            selection_header = selection.header_row if selection else None
-        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OverflowError, EOFError, zlib.error):
-            fail("The XLSX workbook could not be read safely. Save it as CSV and retry.")
-    else:
-        fail("Only CSV and XLSX sources are supported.")
     if selection:
+        if (selection.last_row > len(rows)
+                or selection.last_column > max((len(cells) for _, cells in rows), default=0)):
+            fail("The selected cell range is outside the CSV.")
+        indices = [index for index in range(len(rows)) if selection.includes_row(index + 1)]
+        selection_header = rows[selection.header_row - 1][0] if selection.header_row else None
+        coordinates = [coordinates[index] for index in indices]
         start, end = selection.first_column - 1, selection.last_column
+        rows = [rows[index] for index in indices]
         rows = [(number, (cells[start:end] + [""] * (end - start))[:end - start])
                 for number, cells in rows]
     validate_source_rows(rows)
-    return rows, sheet, coordinates, selection_header, multiple_worksheets
+    return prepared_source(name, digest, len(data), rows, None, coordinates, options, selection_header)
 
 
 def validate_source_rows(rows):
@@ -1409,43 +1561,108 @@ def prepared_source(name, digest, byte_count, rows, sheet, coordinates, options,
             "sheet": sheet, "coordinates": coordinates, "options": options,
             "selection_header": selection_header,
             "record_numbers": {number: index for index, (number, _) in enumerate(rows, 1)},
-            "sections": [], "identities": [], "controls": defaultdict(list)}
+            "sections": [], "identities": [], "sale_lines": [], "controls": defaultdict(list)}
 
 
-def read_original_sources(name, data, digest, options, available_worksheets):
-    if options and options.worksheet_names:
+def read_original_sources(name, data, digest, options, available_worksheets, *, auto_select_worksheets=False):
+    suffix = Path(name).suffix.lower()
+    selection = options.managed_selection if options else None
+    if suffix == ".csv":
+        return [prepare_csv_source(name, data, digest, options, selection)]
+    if suffix != ".xlsx":
+        fail("Only CSV and XLSX sources are supported.")
+
+    worksheet_names = options.worksheet_names if options else ()
+    if selection:
+        if selection.encoding or options.delimiter:
+            fail("CSV parsing options cannot be applied to a worksheet.")
+        bounds = (
+            selection.first_row, selection.last_row, selection.first_column, selection.last_column,
+            selection.header_row or 0,
+        )
+        workbook = import_workbook(data, "--import-range", selection.sheet_name, *map(str, bounds))
+    elif worksheet_names:
         try:
-            workbook = import_workbook(data, options.worksheet_names)
+            workbook = import_workbook(data, "--import-worksheets", *worksheet_names)
         except SelectedWorksheetMissing:
-            available_worksheets[name] = import_workbook(data)["worksheetNames"]
+            available_worksheets[name] = import_workbook(data, "--import-worksheets")["worksheetNames"]
             raise
+    else:
+        mode = "--import-visible" if auto_select_worksheets else "--import-single-sheet"
+        workbook = import_workbook(data, mode)
+
+    if not selection and (worksheet_names or workbook["multiWorksheet"]):
         available_worksheets[name] = workbook["worksheetNames"]
-        sources = []
-        for sheet in workbook["worksheets"]:
-            rows = sheet["rows"]
-            validate_source_rows(rows)
+    if not workbook["worksheets"]:
+        fail("Choose which visible worksheets to prepare.")
+    sources = []
+    for sheet in workbook["worksheets"]:
+        rows = sheet["rows"]
+        validate_source_rows(rows)
+        selected_options = options
+        if options and not selection:
             selected_options = replace(options, sections=tuple(
                 section for section in options.sections if section.worksheet_name in {None, sheet["name"]}
             ))
-            source = prepared_source(name, digest, len(data), rows, sheet["name"],
-                                     [(number, number) for number, _ in rows], selected_options)
-            source["multi_worksheet"] = workbook["multiWorksheet"]
-            sources.append(source)
-        return sources
-    try:
-        rows, sheet, coordinates, selection_header, multiple_worksheets = source_rows(name, data, options)
-    except WorksheetSelectionRequired:
-        available_worksheets[name] = import_workbook(data)["worksheetNames"]
-        raise
-    source = prepared_source(name, digest, len(data), rows, sheet, coordinates, options, selection_header)
-    source["multi_worksheet"] = multiple_worksheets
-    return [source]
+        source = prepared_source(name, digest, len(data), rows, sheet["name"],
+                                 [(number, number) for number, _ in rows], selected_options,
+                                 selection.header_row if selection else None)
+        source["multi_worksheet"] = workbook["multiWorksheet"]
+        sources.append(source)
+    return sources
 
 
 def coverage_held(original, message, worksheet=None):
     return {**original, "status": "held", "worksheet": worksheet, "recordCount": None,
             "reviewRecords": 0, "blankRecords": 0, "headerRecords": 0,
             "records": [], "sections": [], "layoutSha256": None, "error": message}
+
+
+def compact_json(value, *, canonical=False):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=canonical,
+                      allow_nan=False).encode("utf-8")
+
+
+def review_fingerprint(datasets, coverage):
+    """Hash the existing sorted JSON representation one bounded dataset at a time."""
+    if len(datasets) > MAX_DATASETS:
+        fail("The preparation exceeds the 100-review limit. Split the selection and retry.")
+    digest = hashlib.sha256()
+    size = 0
+
+    def append(chunk):
+        nonlocal size
+        size += len(chunk)
+        if size > MAX_DECODED_BYTES:
+            fail("Prepared review exceeds the expanded size limit. Split the selection and retry.")
+        digest.update(chunk)
+
+    append(b'{"coverage":')
+    append(compact_json(coverage, canonical=True))
+    append(b',"datasets":[')
+    for index, dataset in enumerate(datasets):
+        if index:
+            append(b',')
+        chunk = compact_json(dataset, canonical=True)
+        if len(chunk) > MAX_DATASET_BYTES:
+            fail("A prepared review exceeds the supported size. Split the selection and retry.")
+        append(chunk)
+    append(b']}')
+    return digest.hexdigest()
+
+
+def encode_reply(result, *, accept_gzip):
+    """Only negotiated successful replies can use a single gzip member."""
+    data = compact_json(result)
+    if len(data) > MAX_DECODED_BYTES:
+        fail("Prepared review exceeds the expanded size limit. Split the selection and retry.")
+    if len(data) > MAX_OUTPUT_BYTES and accept_gzip:
+        data = gzip.compress(data, compresslevel=1, mtime=0)
+        if len(data) <= MAX_OUTPUT_BYTES:
+            return data
+    if len(data) > MAX_OUTPUT_BYTES:
+        fail("Prepared review exceeds the response limit. Import a smaller selection of files.")
+    return data + b"\n"
 
 
 def prepare(payload):
@@ -1455,7 +1672,16 @@ def prepare(payload):
     files = payload.get("files") if isinstance(payload, dict) else None
     if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
         fail("Choose between 1 and 20 source files.")
-    rules.object_keys(payload, {"mode", "files", "preparation"}, {"mode", "files"}, "Preparation request")
+    rules.object_keys(payload, {"mode", "files", "preparation", "autoSelectWorksheets", "productVocabulary"}, {"mode", "files"},
+                      "Preparation request")
+    vocabulary = None
+    if "productVocabulary" in payload:
+        if mode != "prepare_import":
+            fail("Product vocabulary is unavailable during source inspection.")
+        vocabulary = rules.parse_product_vocabulary(payload["productVocabulary"])
+    auto_select_worksheets = payload.get("autoSelectWorksheets", False)
+    if type(auto_select_worksheets) is not bool or (auto_select_worksheets and mode != "prepare_import"):
+        fail("Automatic worksheet selection requires import assessment.")
     preparation = payload.get("preparation")
     file_options = rules.parse_preparation(preparation)
     decoded, names, errors, available_worksheets = [], set(), {}, {}
@@ -1486,7 +1712,8 @@ def prepare(payload):
             fail("Preparation options refer to different source bytes. Review this version before continuing.")
         originals.append({"fileName": name, "sourceSha256": digest, "byteCount": len(data)})
         try:
-            sources = read_original_sources(name, data, digest, options, available_worksheets)
+            sources = read_original_sources(name, data, digest, options, available_worksheets,
+                                            auto_select_worksheets=auto_select_worksheets)
         except PreparationError as error:
             errors[(name, None)] = str(error)
             continue
@@ -1526,6 +1753,7 @@ def prepare(payload):
     hashes = Counter(original["sourceSha256"] for original in originals)
     for file in decoded:
         try:
+            file["product_vocabulary"] = vocabulary
             batches, notes, blanks, headers = prepare_file(file, mode, hashes[file["sha256"]] > 1)
             options = file["options"]
             expected_layout = options.expected_layout_sha256 if options else None
@@ -1558,25 +1786,57 @@ def prepare(payload):
     reconciliation = rules.reconcile_identities([record for file, _ in prepared_files for record in file["identities"]])
     if mode != "inspect_only":
         reconciliation.extend(reconcile_report_periods([file for file, _ in prepared_files if not (file.get("options") and file["options"].sections)]))
-    uncertain_identities = {(source["fileName"], source.get("worksheet"), source["itemKey"])
+    uncertain_identities = {reconciliation_item_key(source)
                             for decision in reconciliation for source in decision["sources"]}
     if reconciliation:
         counts = Counter(decision["status"] for decision in reconciliation)
         for status, count in sorted(counts.items()):
             warnings.add(f"Business identity review: {count} {status.replace('_', ' ')} group(s). Affected rows remain evidence until their identity is resolved.")
+    sales_reconciliation = list(reconcile_sale_lines(
+        (file for file, _ in prepared_files), uncertain_identities,
+    ))
+    reconciled_sales = {}
+    for group in sales_reconciliation:
+        retained = group.get("retainedSource")
+        issue = (
+            "This sale line matches another source row with the same stable reference and sale facts. "
+            "The matching source row is listed in the reconciliation coverage."
+            if retained else
+            "This sale line reference has conflicting or incomplete facts across source rows. "
+            "Use the reconciliation coverage to review the alternatives and prepare a corrected selection."
+        )
+        for source in group["sources"]:
+            reconciled_sales[reconciliation_item_key(source)] = None if source == retained else issue
+    reconciliation.extend(sales_reconciliation)
     datasets, coverage_files = [], {}
+    sale_counts, sale_totals = Counter(), defaultdict(Decimal)
     for file, prepared_batches in prepared_files:
+        duplicate = hashes[file["sha256"]] > 1
         batches = []
         for target, items in prepared_batches:
             ready, held = [], []
             for item in items:
-                if (file["name"], file["sheet"], item["key"]) in uncertain_identities:
+                source_key = (file["name"], file["sheet"], item["key"])
+                duplicate_issue = None
+                if duplicate and item["proposed"].get("observation_kind") == "historical_shop_sale":
+                    duplicate_issue = ("Another selected file contains the same bytes. "
+                                       "Confirm the source sale-line identity before preparing this row.")
+                sale_issue = reconciled_sales.get(source_key, duplicate_issue)
+                if sale_issue:
+                    retain_sale_source_evidence(item, sale_issue)
+                    ready.append(item)
+                elif source_key in uncertain_identities:
                     item["issue"] = clipped("Resolve the repeated, conflicting or missing business identity before creating records. " + item["issue"], 2000)
                     for value in item["fields"]:
                         value["export"] = False
                     (ready if target == "source_observation" else held).append(item)
                 else:
                     ready.append(item)
+                    sale = prepared_sale_amount(item)
+                    if sale is not None:
+                        currency, amount = sale
+                        sale_counts[currency] += 1
+                        sale_totals[currency] += amount
             if ready:
                 batches.append((target, ready))
             if held:
@@ -1598,6 +1858,10 @@ def prepare(payload):
     warnings.update(f"{name}{f' · {sheet}' if sheet else ''} — held. {error}"
                     for (name, sheet), error in errors.items())
     coverage = {"version": 1, "complete": not errors, "files": [], "reconciliation": reconciliation}
+    if sale_counts:
+        coverage["shopSalesTotals"] = [{"currency": currency, "rows": sale_counts[currency],
+                                        "amount": format(sale_totals[currency], "f")}
+                                       for currency in sorted(sale_counts)]
     for original in originals:
         name = original["fileName"]
         worksheets = available_worksheets.get(name)
@@ -1616,16 +1880,18 @@ def prepare(payload):
             if name in workbook_layouts:
                 entry["workbookLayoutSha256"] = workbook_layouts[name]
         coverage["files"].extend(entries)
+    receipt_options = ({"preparation": preparation, "productVocabulary": payload["productVocabulary"]}
+                       if vocabulary else preparation)
     receipt = {"version": 1, "engineVersion": "lumiere-import-preparation/2",
                "sourceFingerprint": rules.fingerprint([{key: source[key] for key in ("fileName", "sourceSha256")} for source in originals]),
-               "optionsSha256": rules.fingerprint(preparation),
-               "outputSha256": rules.fingerprint({"datasets": datasets, "coverage": coverage}),
+               "optionsSha256": rules.fingerprint(receipt_options),
+               "outputSha256": review_fingerprint(datasets, coverage),
                "recipe": preparation.get("recipe") if preparation else None,
                "semantics": "deterministic_review_proposals"}
-    result = {"datasets": datasets, "warnings": sorted(warnings), "coverage": coverage, "preparationReceipt": receipt}
-    if len(json.dumps(result, ensure_ascii=False).encode("utf-8")) > MAX_OUTPUT_BYTES:
-        fail("Prepared review exceeds the response limit. Import a smaller selection of files.")
-    return result
+    summary = {"warnings": sorted(warnings), "coverage": coverage, "preparationReceipt": receipt}
+    if len(compact_json(summary)) > MAX_OUTPUT_BYTES:
+        fail("Prepared review coverage exceeds the response limit. Split the selection and retry.")
+    return {"datasets": datasets, **summary}
 
 
 def main():
@@ -1633,7 +1899,7 @@ def main():
         raw = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
         if len(raw) > MAX_INPUT_BYTES:
             fail("The preparation request exceeds the source-selection limit.")
-        result = prepare(json.loads(raw))
+        output = encode_reply(prepare(json.loads(raw)), accept_gzip="--accept-gzip" in sys.argv[1:])
     except (ValueError, DecimalException) as error:
         message = (str(error) if isinstance(error, PreparationError) else
                    "A source number exceeds supported decimal limits." if isinstance(error, DecimalException) else
@@ -1641,7 +1907,7 @@ def main():
                    "The source contains an invalid or unsupported encoded value.")
         print(json.dumps({"error": message}))
         return 1
-    print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+    sys.stdout.buffer.write(output)
     return 0
 
 

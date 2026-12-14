@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { modelNativeChatActions } from "./assistant-native-actions"
 import { HttpResponseError, httpResponseError } from "@lumiere/api-client/response-error"
 import { assistantAnswer, assistantAnswerMetadata, assistantHistoryResult, assistantRagPath, coordinateAssistantTurn, parseStoredAssistantRecovery, parseStoredContextRecovery, readAssistantReply, readAssistantStream, turnFailure, withAssistantRecoveryMetadata } from "./assistant-turn"
 
@@ -97,6 +98,28 @@ test("chat preserves setup recovery in both streaming and JSON failures", async 
       assert.equal(answers, 1)
       assert.equal(drafts, 1)
     }
+  }
+})
+
+test("chat gives a private action recovery message when disclosure is denied", async () => {
+  for (const stream of [false, true]) {
+    const response = Response.json({
+      code: "ai_external_disclosure_denied", error: "Internal reason",
+    }, { status: 403 })
+    const result = await coordinateAssistantTurn({
+      answer: async () => {
+        if (stream) return readAssistantStream(response, metadata)
+        throw await httpResponseError(response)
+      },
+      isCurrent: () => true,
+    })
+    assert.deepEqual(result, {
+      answer: {
+        kind: "denied",
+        retryMessage: "Your organization's privacy policy blocks this request. Use a private action for your selected records.",
+      },
+      drafts: { kind: "not_requested" },
+    })
   }
 })
 
@@ -352,6 +375,28 @@ test("JSON and completed SSE preserve validated native proposals without model a
   assert.equal(reply.ui_actions?.[0]?.record_id, "9007199254740993")
 })
 
+test("direct JSON lookups and streamed answers bind an exact workspace action only to disclosed evidence", async () => {
+  const record_id = "18446744073709551615"
+  const raw = {
+    answer: "Review this timesheet.",
+    ui_actions: [{ capability_key: "projects.timesheet.open", record_id }],
+    sources: [{
+      kind: "live", trust: "authoritative", text_snippet: "Timesheet",
+      entity_type: "project_timesheet", entity_id: record_id,
+    }],
+  }
+  const streamed = await readAssistantStream(
+    sse(complete.replace('{"sources":["source"],"run_id":7}', JSON.stringify(raw))),
+    data => assistantAnswerMetadata(JSON.parse(data)),
+  )
+  const scope = { actorId: "alice", organizationId: "7", companyId: "12" }
+  for (const answer of [assistantAnswer(raw), streamed]) {
+    const cards = modelNativeChatActions(answer.ui_actions, scope, "", undefined, { sources: answer.sources })
+    assert.equal(cards[0]?.nativeAction?.recordId, record_id)
+    assert.deepEqual(modelNativeChatActions(answer.ui_actions, scope, "", undefined, { sources: [] }), [])
+  }
+})
+
 test("invalid optional UI proposals cannot hide a verified answer or grant execution", () => {
   for (const ui_actions of [[null], [{ capability_key: "call_reducer", params: {} }], [{ capability_key: "sales.order.open", record_id: 9007199254740992 }], [{ capability_key: "accounting.invoice.create", href: "/projects" }]]) {
     const reply = assistantAnswer({ answer: "Admitted answer", sources: [], ui_actions })
@@ -364,4 +409,39 @@ test("follow-up anchor flag survives stream metadata and rejects non-boolean val
   const source = { kind: "live", trust: "authoritative", text_snippet: "x", entity_type: "account_move", entity_id: "123", from_anchor: true }
   assert.equal(assistantAnswerMetadata({ sources: [source] }).sources[0].from_anchor, true)
   assert.throws(() => assistantAnswerMetadata({ sources: [{ ...source, from_anchor: "yes" }] }), /anchor flag/)
+})
+
+test("low-stock chat renders scoped protected rows and rejects mismatched or denied results", async () => {
+  const { lowStockReply } = await import("./assistant-low-stock")
+  const scope = { identity: "0xABC", organizationId: 7, companyId: 8 }
+  const turn = { skillKey: "low_stock", version: 1, inputs: { threshold: 5 }, question: "Check stock" } as const
+  const correlation = { correlationId: "scan", actorId: "abc", organizationId: 7, companyId: 8 }
+  const decision = {
+    outcome: "allow" as const, skill: { skillKey: "low_stock", version: 1 }, correlation,
+    hashes: { requestHash: "request", inputHash: "inputs" }, reasons: [],
+  }
+  const item = { organizationId: 7, companyId: 8, productId: 91, sku: "A", name: "[Link](test)\nSilage", quantityOnHand: 4, reorderLevel: 5 }
+  const scan = {
+    decision: { decision, resultHash: "result" }, summary: "Do not forward provider text", items: [item],
+    audit: { correlationId: "scan", events: [] },
+  }
+  const reply = lowStockReply(scan, turn, scope)
+  assert.match(reply.content, /Silage/)
+  assert.doesNotMatch(reply.content, /\[Link\]\(test\)|Do not forward/)
+  assert.equal(reply.sources[0]?.entity_id, "91")
+  assert.equal(reply.sources[0]?.instruction_trust, "untrusted")
+  assert.match(reply.sources[0]?.href ?? "", /^\/products\?/)
+  for (const invalid of [
+    { ...scan, items: [{ ...item, companyId: 9 }] },
+    { ...scan, items: [{ ...item, quantityOnHand: 6 }] },
+    { ...scan, items: [{ ...item, quantityOnHand: NaN }] },
+    { ...scan, items: [{ ...item, productId: Number.MAX_SAFE_INTEGER + 1 }] },
+  ]) assert.throws(() => lowStockReply(invalid, turn, scope))
+  for (const invalid of [
+    { ...decision, outcome: "deny" as const },
+    { ...decision, skill: { skillKey: "low_stock", version: 2 } },
+    { ...decision, correlation: { ...correlation, actorId: "other" } },
+    { ...decision, correlation: { ...correlation, organizationId: 9 } },
+  ]) assert.throws(() => lowStockReply({ ...scan, decision: { ...scan.decision, decision: invalid }, items: [] }, turn, scope))
+  assert.equal(lowStockReply({ ...scan, items: [] }, turn, scope).sources.length, 0)
 })

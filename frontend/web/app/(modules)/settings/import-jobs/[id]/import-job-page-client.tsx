@@ -11,6 +11,7 @@ import {
 import { Button } from "@lumiere/ui/components/button"
 import { useErpSession } from "@lumiere/erp-session"
 import { importTaskHref } from "../../../../../lib/import-task-navigation"
+import { SubmittedImportLinks } from "../../../../../lib/submitted-import-links"
 import {
   useExactImportJobErrors,
   useExactImportJob,
@@ -134,13 +135,13 @@ function ImportJobPageLoaded({
   }
 
   return (
-    <main className="mx-auto w-full min-w-0 max-w-4xl space-y-6 p-4 sm:p-6">
+    <main className="mx-auto w-full min-w-0 max-w-4xl space-y-(--group-gap) p-(--panel-padding) sm:p-(--group-gap)">
       <header className={workspaceStyles.pageHeader}>
-        <div className="min-w-0 space-y-0.5">
-          <h1 className={workspaceStyles.pageTitle}>{title}</h1>
-          <p className="text-[13px] tabular-nums text-muted-foreground">#{jobId}</p>
+        <div className="min-w-0" data-ui="page-header-copy">
+          <h1 className="ui-page-title">{title}</h1>
+          <p className="text-sm text-muted-foreground">#{jobId}</p>
         </div>
-        <div className={workspaceStyles.actions}>
+        <div className={workspaceStyles.actions} data-ui="page-header-actions">
           <Button
             variant="outline"
             size="sm"
@@ -172,7 +173,8 @@ function ImportJobPageLoaded({
         isLoading={false}
         fileName={String(job?.fileName ?? job?.file_name ?? "") || undefined}
       />
-      </> : jobsState.status === "loading" ? <p role="status" className="text-sm text-muted-foreground">{t("common.importAssistant.jobPending")}</p> : null}
+      {job ? <SubmittedImportLinks job={job} organizationId={organizationId} companyId={companyId} /> : null}
+      </> : jobsState.status === "loading" ? <p role="status">{t("common.importAssistant.jobPending")}</p> : null}
       {dialog}
     </main>
   )

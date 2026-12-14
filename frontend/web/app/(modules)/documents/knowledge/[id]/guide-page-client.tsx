@@ -93,15 +93,11 @@ export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
     router.replace(`/documents/knowledge/${guideId}?${query}`)
   }
 
-  return <div className="flex min-h-[calc(100dvh-5rem)] min-w-0 flex-col p-4 sm:p-6">
+  return <div className="flex min-h-[calc(100dvh-5rem)] min-w-0 flex-col p-(--panel-padding) sm:p-(--group-gap)">
     {navigationGuard}
-    <nav className="mb-4 flex flex-wrap items-center gap-2 border-b border-divider pb-3" aria-label={t("aiChat.guide.navigation", { defaultValue: "Guide navigation" })}>
-      <Button variant="outline" size="sm" render={<Link href={backHref} />} nativeButton={false}>
-        {t("aiChat.guide.backToTask", { defaultValue: "Back to task" })}
-      </Button>
-      <Button variant="outline" size="sm" render={<Link href={companyId ? guideLibraryHref(String(companyId), guide?.module) : "/documents"} />} nativeButton={false}>
-        {t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}
-      </Button>
+    <nav className="mb-(--section-gap) flex flex-wrap items-center gap-(--section-gap) text-sm" aria-label={t("aiChat.guide.navigation", { defaultValue: "Guide navigation" })}>
+      <Link href={backHref} className="text-primary underline underline-offset-4">{t("aiChat.guide.backToTask", { defaultValue: "Back to task" })}</Link>
+      <Link href={companyId ? guideLibraryHref(String(companyId), guide?.module) : "/documents"} className="text-muted-foreground underline underline-offset-4">{t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}</Link>
     </nav>
     {!inCompany ? <p role="alert" className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-foreground">{t("aiChat.guide.chooseCompany", { defaultValue: "Select the company this guide belongs to before opening it." })}</p>
       : !parseGuideId(guideId) || revision === null ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{t("aiChat.guide.invalidReference", { defaultValue: "This guide link is invalid." })}</p>

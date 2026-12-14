@@ -1,4 +1,4 @@
-import type { JsonObject } from '@lumiere/api-client/json-object'
+import { record } from "./harness-values"
 
 /** Seven-day chat answer withhold counts, as the screen may trust them: bounded and closed-vocabulary. */
 
@@ -44,12 +44,6 @@ export interface RagOutcomesView {
 }
 
 const MAX_ROWS = 200
-
-function record(value: unknown): JsonObject | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as JsonObject)
-    : null
-}
 
 function count(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null

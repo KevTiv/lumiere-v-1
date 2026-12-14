@@ -57,6 +57,7 @@ import {
   type PageWidgetWidth,
 } from "../lib/page-composition"
 import type { ModuleDataState } from "../lib/module-data-state"
+import { InsightLayoutContext } from "./module-insight-actions"
 import { PageCompositionGallery } from "./page-composition-gallery"
 import {
   PageCompositionSortableWidget,
@@ -618,10 +619,10 @@ export function PageComposition({
     scopeNote &&
     (editing || widgets.some((widget) => widget.source === "saved"))
 
-  return (
+  const page = (
     <div
       ref={rootRef}
-      className={cn("space-y-4", className)}
+      className={cn("space-y-(--section-gap)", className)}
       data-testid={testId}
       data-editing={editing || undefined}
       tabIndex={editing ? -1 : undefined}
@@ -648,7 +649,7 @@ export function PageComposition({
         <div
           className={cn(
             "flex flex-wrap items-center justify-between gap-3",
-            editing && "rounded-xl border bg-muted/20 p-3",
+            editing && "rounded-(--panel-radius) border bg-muted/20 p-3",
           )}
         >
           {editing ? (
@@ -797,7 +798,7 @@ export function PageComposition({
               strategy={rectSortingStrategy}
             >
               <div
-                className="grid grid-cols-12 items-stretch gap-4"
+                className="grid grid-cols-12 items-stretch gap-(--section-gap)"
                 data-testid={`${testId}-grid`}
               >
                 {widgets.map((placement, index) => {
@@ -851,7 +852,7 @@ export function PageComposition({
           </DndContext>
         ) : (
           <div
-            className="grid grid-cols-12 items-stretch gap-4"
+            className="grid grid-cols-12 items-stretch gap-(--section-gap)"
             data-testid={`${testId}-grid`}
           >
             {widgets.map((placement) => (
@@ -862,8 +863,9 @@ export function PageComposition({
                   pageWidgetWidthClasses[placement.width],
                 )}
                 data-placement-id={placement.id}
+                data-builtin-widget-id={placement.source === "builtin" ? placement.widgetId : undefined}
                 data-saved-widget-id={placement.source === "saved" ? placement.widgetId : undefined}
-                tabIndex={focusPlacement?.id === placement.id ? -1 : undefined}
+                tabIndex={placement.source === "builtin" || focusPlacement?.id === placement.id ? -1 : undefined}
               >
                 <PageCompositionWidgetBody
                   item={itemsByKey.get(pageWidgetKey(placement))}
@@ -875,7 +877,7 @@ export function PageComposition({
           </div>
         )
       ) : editing ? (
-        <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center">
+        <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-(--panel-radius) border border-dashed p-6 text-center">
           <p className="text-sm text-muted-foreground">
             {t("pageComposition.empty", {
               defaultValue:
@@ -918,5 +920,10 @@ export function PageComposition({
       </span>
       {guard}
     </div>
+  )
+  return (
+    <InsightLayoutContext.Provider value={editing || isLoading ? null : rootRef}>
+      {page}
+    </InsightLayoutContext.Provider>
   )
 }

@@ -2,6 +2,7 @@
 import { resolveRuntimeFormRoleId } from "@lumiere/ui/lib/runtime-form-role"
 
 import { useMemo, useState } from 'react';
+import { purchaseOrderLineState } from '@lumiere/erp-shared/state-registry';
 import { useTranslation } from '@lumiere/i18n';
 import {
   RuntimeFormModal,
@@ -287,7 +288,7 @@ export function PurchaseOrderFormDialog({
     }
     if (kind === 'editLine') {
       const lineOptions = lines
-        .filter((row) => enumTag(row.state) === 'Draft')
+        .filter((row) => purchaseOrderLineState.id(row.state) === 'Draft')
         .map((row) => ({ value: String(row.id), label: `${label(String(row.productId ?? ''))} (#${String(row.id)})` }));
       return mergeFieldDefaultValues(
         purchaseOrderFormConfigs.editLine(t, { lineOptions, productOptions: products_, uomOptions: uoms_ }),

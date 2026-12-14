@@ -1,4 +1,414 @@
 {
+  "productVocabulary": {
+    "history": "Historique du vocabulaire",
+    "published": "Version {{revision}} · Terme publié",
+    "revoked": "Version {{revision}} · Terme retiré",
+    "impact": "Lignes examinées avec ce terme et ce produit · {{reviews}}. Lignes non enregistrées concernées par le retrait · {{drafts}}.",
+    "older": "Voir les modifications précédentes",
+    "prepareRestore": "Restaurer dans l’éditeur",
+    "restoreDraft": "Restauration du terme retiré dans la version {{revision}}. Vérifiez le produit et indiquez un nouveau motif avant d’enregistrer. Les vérifications précédentes restent inchangées.",
+    "retryHistory": "Réessayer de charger l’historique",
+    "historyUnavailable": "Impossible de vérifier l’historique ou les chiffres d’utilisation. Rechargez le vocabulaire pour consulter les changements.",
+    "title": "Vocabulaire",
+    "description": "Associez les noms exacts des produits lors des prochains imports de ventes en boutique. Les vérifications et ventes existantes restent inchangées.",
+    "evidence": "Produit nº {{product}} suggéré par la version {{revision}} du vocabulaire.",
+    "remember": "Mémoriser pour cette société",
+    "scope": "Société nº {{company}} · Version {{revision}} · {{used}}/100 termes",
+    "term": "Libellé exact dans la source",
+    "product": "Produit du catalogue",
+    "choose": "Sélectionner un produit actif",
+    "reason": "Motif de la modification",
+    "publish": "Enregistrer pour la société",
+    "revoke": "Retirer le terme de la société",
+    "search": "Rechercher un terme ou un produit",
+    "saved": "Vocabulaire mis à jour.",
+    "conflict": "Le terme ou le produit est en conflit avec les données actuelles. Vérifiez la dernière version avant de réessayer.",
+    "unverified": "Modification non vérifiée. Consultez le vocabulaire actuel avant de réessayer.",
+    "unavailable": "Vocabulaire ou produits de la société indisponibles.",
+    "refresh": "Recharger le vocabulaire"
+  },
+  "operationalWorkspaces": {
+    "availability": {
+      "salesTitle": "Historique des ventes",
+      "title": "Disponibilité du stock",
+      "search": "Rechercher…",
+      "noMatches": "Aucun résultat",
+      "refresh": "Actualiser",
+      "clear": "Effacer la sélection",
+      "noSources": "Sélectionnez un produit stocké actif avec une unité vérifiée et un emplacement interne admissible.",
+      "product": "Produit",
+      "chooseProduct": "Choisir un produit",
+      "location": "Emplacement",
+      "chooseLocation": "Choisir un emplacement",
+      "variant": "Variante",
+      "base": "Sans variante",
+      "chooseVariant": "Choisir une variante",
+      "request": "Demande supplémentaire",
+      "due": "Date de besoin (UTC)",
+      "asOf": "Données lues le {{time}} UTC · Simulation uniquement",
+      "reset": "Réinitialiser",
+      "invalid": "Saisissez une quantité positive et une date à partir d’aujourd’hui.",
+      "incomplete": "Impossible de vérifier le stock ou les mouvements prévus. Vérifiez les unités, les réservations, les lots et les dates.",
+      "onHand": "En stock",
+      "reserved": "Réservé",
+      "free": "Disponible maintenant",
+      "projected": "Prévision avant la demande",
+      "eligible": "Sur le stock actuel, {{amount}} restent utilisables au {{date}}",
+      "firstShort": "Premier manque le {{date}}",
+      "missing": "Quantité manquante le {{date}} · {{amount}}",
+      "covered": "Prévision après la demande au {{date}} · {{amount}}",
+      "delayed": "Réceptions tardives",
+      "transfer": "Transfert n° {{id}}",
+      "move": "Mouvement n° {{id}}",
+      "held": "Déjà réservé",
+      "late": "Après l’échéance",
+      "overdue": "En retard · Hors calcul",
+      "stockRecords": "Fiches de stock",
+      "noProduct": "Aucun produit correspondant dans ce catalogue.",
+      "currency": "Devise n° {{id}}",
+      "unit": "Unité n° {{id}}",
+      "month": "30 jours",
+      "quarter": "90 jours",
+      "all": "Toutes les dates",
+      "dated": "Commandes confirmées par date de commande · Données lues le {{time}} UTC",
+      "salesPartial": "Certaines lignes n’ont pas pu être vérifiées. Seules les lignes vérifiées sont affichées. Les totaux sont indisponibles.",
+      "noSales": "Aucune vente confirmée sur cette période.",
+      "salesTotal": "Volume commandé et prix unitaire net moyen pondéré",
+      "line": "Ligne n° {{id}}",
+      "margin": "Les prix sont hors taxes et tiennent compte des remises. La marge exige un coût unitaire historique et une devise vérifiés.",
+      "checkStock": "Vérifier le stock",
+      "belowMinimum": "Sous le seuil minimal · {{available}} disponibles, {{minimum}} requis"
+    },
+    "warehouse": {
+      "partial": "Les données sont incomplètes. Actualisez la page pour vérifier tous les enregistrements.",
+      "inbound": "Réception",
+      "outbound": "Expédition",
+      "internal": "Interne",
+      "undated": "Date à confirmer",
+      "scheduleHint": "Transferts ouverts par jour prévu ({{zone}}). Sélectionnez un nombre pour consulter les transferts.",
+      "missingRoutes": "Des transferts peuvent manquer si leur trajet, leur statut ou leur date reste à vérifier.",
+      "emptySchedule": "Aucun transfert ouvert ne correspond à la sélection.",
+      "daySite": "Jour et emplacement",
+      "ready": "Prêt",
+      "waiting": "En attente",
+      "idle": "Inactif ≥ {{days}} jours",
+      "all": "Tous",
+      "coverHint": "Au {{today}} UTC. La couverture se base sur le stock disponible et les sorties quotidiennes moyennes vers les clients et la production des {{days}} derniers jours complets. Les mouvements internes comptent uniquement pour l’activité.",
+      "incompleteCoverage": "Certains stocks ou mouvements restent à vérifier. Seuls les chiffres confirmés sont affichés.",
+      "emptyStock": "Aucun stock ne correspond à la sélection.",
+      "position": "Produit et emplacement",
+      "available": "Disponible",
+      "issued": "Sorties",
+      "days": "Jours de couverture",
+      "last": "Dernier mouvement",
+      "noRate": "La couverture nécessite 30 jours complets d’historique et une consommation positive. Aucune estimation si la consommation est inconnue ou nulle.",
+      "schedule": "Charge de préparation",
+      "coverage": "Couverture et inactivité des stocks"
+    },
+    "purchasing": {
+      "title": "Performance des fournisseurs",
+      "choose": "Choisir un fournisseur",
+      "vendor": "Fournisseur",
+      "scope": "Bons de commande confirmés de cette société · Dates en UTC",
+      "empty": "Aucune ligne d’achat admissible.",
+      "prices": "Variation du prix unitaire",
+      "pricesHint": "Prix unitaires pondérés par les quantités aux deux dernières dates de commande comparables, dans la même devise et la même unité.",
+      "noPrices": "Deux dates de commande comparables sont nécessaires.",
+      "delivery": "Délais de livraison",
+      "explain": "Seules les lignes entièrement reçues avec des réceptions correspondantes et une date prévue sont retenues. Une livraison fractionnée compte une fois, à la date de la dernière réception.",
+      "counts": "{{onTime}} sur {{eligible}} lignes admissibles reçues à temps · {{total}} lignes examinées",
+      "noReceipts": "Aucune ligne terminée avec des dates de livraison vérifiables.",
+      "onTime": "À temps",
+      "late": "En retard",
+      "timing": "Prévue le {{planned}} · Reçue le {{received}}",
+      "orderLine": "{{order}} · Ligne {{line}}",
+      "variant": "Variante {{id}}",
+      "unit": "Unité {{id}}",
+      "item": "Produit {{id}}",
+      "currency": "Devise {{id}}",
+      "delta": "Variation de {{amount}}",
+      "receipt": "Réception {{name}} · {{day}}",
+      "shortcut": "Performance des fournisseurs"
+    },
+    "p1": {
+      "compareAge": "Comparer les lots par âge",
+      "weighInMean": "Poids moyen au jour sélectionné",
+      "loggedFeed": "Aliments enregistrés jusqu’à cet âge",
+      "sameSpecies": "Choisissez une page contenant deux lots de la même espèce.",
+      "compareWith": "Comparer avec",
+      "day": "Jour {{age}}",
+      "tooYoung": "Les deux lots doivent avoir au moins sept jours.",
+      "compareBasis": "Le jour de démarrage correspond au jour zéro. Les quantités d’aliments ne comprennent que les données saisies. Ouvrez un lot pour voir ses sources. Un tiret indique des données manquantes ou ambiguës.",
+      "output": "Production vendable (kg)",
+      "pricePerKg": "Prix au kg",
+      "costPerKg": "Coût au kg",
+      "scenario": "Estimer la marge selon le prix ou la production",
+      "scenarioBasis": "Simulation uniquement. Utilisez la même devise pour les deux prix. Le coût unitaire reste constant si la production varie.",
+      "estimatedMargin": "Chiffre d’affaires estimé {{revenue}} · Marge estimée {{margin}}",
+      "enterScenario": "Saisissez une quantité positive, le prix et le coût pour comparer.",
+      "reset": "Réinitialiser",
+      "repeats": "Clients réguliers",
+      "overdue": "Livraisons en retard",
+      "deliveryBasis": "Commandes confirmées chargées pour cette période avec des articles à livrer après la date promise. Les dates indiquent les échéances de livraison.",
+      "repeatBasis": "Deux dernières commandes confirmées de chaque client et nombre de jours entre elles. Calcul basé sur les commandes chargées pour cette période.",
+      "interval": "{{days}} jours",
+      "salesActivity": "Commandes clients et risques de livraison",
+      "expenseReview": "Examiner les tendances de dépenses",
+      "departments": "Par service actuel",
+      "deptBasis": "Lignes positives comptabilisées et chargées, regroupées par service actuel des employés. Sous-totaux séparés par devise.",
+      "expenseBasis": "Lignes positives comptabilisées et chargées pour le même employé, le même article, la même devise et le même commerçant ou libellé. Vérifiez les justificatifs avant d’agir.",
+      "noPatterns": "Aucune correspondance parmi les données disponibles.",
+      "duplicate": "Doublon possible · date et montant identiques",
+      "recurring": "Même montant sur au moins trois mois",
+      "increase": "Au moins deux fois la médiane précédente de {{amount}}",
+      "department": "Service n° {{department}}",
+      "paymentTiming": "Trésorerie à 30 jours · Et si les clients payaient en retard ?",
+      "timingBasis": "Factures clients et fournisseurs ouvertes arrivant à échéance dans les 30 jours à compter du {{date}}. Les factures échues ou sans date sont exclues. Seuls les règlements clients sont décalés.",
+      "onTime": "À l’échéance",
+      "delay": "{{days}} jours de retard",
+      "receiptsDue": "Factures clients à encaisser",
+      "paymentsDue": "Factures fournisseurs à payer",
+      "onTimeNet": "Solde net à l’échéance",
+      "scenarioNet": "Solde net estimé",
+      "scenarioBalance": "Solde bancaire de {{opening}} au {{date}} plus solde net estimé = {{closing}}",
+      "deferred": "Au-delà de 30 jours",
+      "customerActivity": "Activité des clients",
+      "expenseShortcut": "Examiner les dépenses",
+      "agingShortcut": "Balance âgée et trésorerie prévisionnelle",
+      "reviewWeights": "Vérifier les pesées"
+    },
+    "p2": {
+      "pos": {
+        "hourly": "Tickets payés par heure (UTC)",
+        "unknown": "Impossible de vérifier certains tickets pour le calcul des ventes horaires.",
+        "partial": "Pages chargées uniquement",
+        "hour": "Heure",
+        "tickets": "Tickets",
+        "sales": "Ventes",
+        "average": "Panier moyen",
+        "clear": "Effacer le filtre horaire",
+        "lines": "Lignes par ticket",
+        "reviewSales": "Ventes par heure",
+        "noSales": "Aucun ticket payé parmi les commandes chargées."
+      },
+      "fleet": {
+        "title": "Inspections et frais d’entretien",
+        "explanation": "Coût du dernier entretien divisé par la distance parcourue depuis le précédent. Un tiret indique une donnée manquante.",
+        "inspection": "Dernière inspection",
+        "failed": "Échec",
+        "attention": "À vérifier",
+        "passed": "Conforme",
+        "interval": "Intervalle entre entretiens",
+        "rate": "Coût d’entretien / km",
+        "review": "Vérifier les inspections"
+      },
+      "delivery": {
+        "schedule": "Livraison prévue",
+        "done": "Livraison effectuée",
+        "due": "Échéance de paiement",
+        "confirmed": "Commande confirmée",
+        "assignee": "Responsable de la livraison",
+        "invoiceOwner": "Responsable de la facture",
+        "orderOwner": "Responsable de la commande",
+        "openInvoice": "Consulter la facture à régler",
+        "openDelivery": "Consulter la livraison en attente",
+        "proof": "Vérifier la livraison effectuée",
+        "overdue": "Expéditions en retard",
+        "late": "Expédition en retard · {{date}} UTC"
+      },
+      "manufacturing": {
+        "title": "Besoins communs en composants",
+        "scope": "Ordres ouverts avant consommation, regroupés par emplacement source. Chaque stock de composant est compté une seule fois.",
+        "review": "Ordres exclus des totaux. Vérifiez la nomenclature, les unités, le suivi et les mouvements de ces ordres.",
+        "source": "Emplacement source",
+        "orders": "Ordres concernés",
+        "empty": "Aucun ordre ouvert en attente de consommation de composants.",
+        "backlog": "Charge des postes de travail",
+        "backlogHint": "Les minutes prévues couvrent les opérations en attente et prêtes des ordres lancés. Les opérations en cours sont comptées séparément.",
+        "incomplete": "Impossible de rattacher les opérations au plan de production actuel.",
+        "noWork": "Aucune opération à terminer sur les ordres lancés.",
+        "checkMaterials": "Vérifier les composants"
+      }
+    },
+    "p3": {
+      "empty": "Aucun résultat vérifiable parmi les données chargées.",
+      "contact": "Suivi du contact",
+      "overdue": "En retard",
+      "planned": "Planifiées",
+      "history": "Chronologie",
+      "contactOrders": "Activités du contact et commandes confirmées chargées · UTC",
+      "contactOnly": "Activités du contact chargées uniquement · UTC",
+      "sale": "Commande client",
+      "done": "Terminée",
+      "absences": "Absences approuvées",
+      "capacity": "Capacité de l’équipe",
+      "today": "Aujourd’hui",
+      "fortnight": "Début dans les 14 prochains jours",
+      "absenceBasis": "Demandes de congé approuvées chargées · Dates en UTC",
+      "over": "En surcharge",
+      "free": "Disponible",
+      "booked": "Capacité atteinte",
+      "remaining": "Heures restantes par relevé chargé après déduction des congés, des réservations et des heures saisies.",
+      "noPeriod": "Période indisponible",
+      "bookings": "Voir les réservations sur cette période",
+      "proposals": "Suivi des propositions",
+      "needsOrder": "En attente de commande",
+      "approval": "En attente d’approbation",
+      "deadlines": "En retard ou à échéance sous 14 jours",
+      "orderCohort": "Parmi les {{awards}} propositions retenues visibles créées du {{from}} au {{to}}, {{linked}} sont liées à une commande.",
+      "visible": "D’après les données chargées dont les champs sont vérifiables.",
+      "calendar": "Calendrier de facturation",
+      "past": "Date de facturation dépassée",
+      "upcoming": "30 prochains jours",
+      "risk": "À risque",
+      "basis": "Contrats actifs chargés · Prochaine facturation en UTC · Montants contractuels avant encaissement"
+    },
+    "supply": {
+      "late": "Après la date limite · {{day}}",
+      "expected": "Arrivée prévue le {{day}}",
+      "transfer": "Transfert interne",
+      "noTransfer": "Aucun excédent vérifié sur un trajet configuré.",
+      "reserves": "Éligible {{available}} · Engagé {{committed}} · À conserver {{minimum}}",
+      "remaining": "Besoin après transfert · {{quantity}}",
+      "inspect": "Examiner le stock à la source",
+      "vendor": "Offres des fournisseurs",
+      "noVendor": "Aucune offre vérifiée dans l’unité de stock à cette date de commande.",
+      "minimum": "Minimum {{quantity}}",
+      "offer": "Offre nº {{id}} · Transport exclu",
+      "reviewVendor": "Voir le fournisseur",
+      "compare": "Comparer les sources",
+      "estimate": "Simulation uniquement. Les dates prévues tiennent compte des jours de semaine, sans exclure les jours fériés."
+    },
+    "reviewDraft": {
+      "estimate": "Les dates estimées comptent les jours de semaine sans ajustement pour les jours fériés. Seules les options respectant l’échéance peuvent être enregistrées.",
+      "reviewPurchase": "Vérifier le brouillon d’achat",
+      "reviewTransfer": "Vérifier le brouillon de transfert",
+      "demand": "Demande supplémentaire de {{demand}} · Il manque {{shortfall}} pour le {{date}}",
+      "route": "{{from}} (n° {{source}}) → {{destination}} (n° {{location}})",
+      "variant": "Variante n° {{id}}",
+      "amount": "{{amount}} · Arrivée estimée le {{date}}",
+      "offer": "Offre n° {{id}} · Minimum {{minimum}} · {{price}} par unité · Sous-total {{total}}",
+      "freight": "Le transport n’a pas été chiffré et est exclu du sous-total.",
+      "extra": "Le minimum de commande dépasse le besoin de {{quantity}}.",
+      "lots": "Seul le stock utilisable jusqu’à l’échéance est compté. Les lots restent à attribuer.",
+      "notice": "L’enregistrement crée un brouillon. Aucune commande n’est confirmée et aucun stock n’est déplacé.",
+      "save": "Enregistrer le brouillon",
+      "saving": "Enregistrement du brouillon…",
+      "checking": "Vérification du brouillon…",
+      "saved": "Brouillon enregistré.",
+      "openPurchase": "Ouvrir la commande fournisseur n° {{id}}",
+      "openTransfer": "Ouvrir le transfert n° {{id}}",
+      "stale": "Le serveur n’a pas pu vérifier ces conditions. Vérifiez le stock et les sources actualisés avant de réessayer.",
+      "denied": "Vous n’avez pas l’autorisation d’enregistrer ou de vérifier ce brouillon.",
+      "offline": "Vous êtes hors ligne. Reconnectez-vous et vérifiez les conditions avant d’enregistrer.",
+      "unavailable": "Ce navigateur ne peut pas conserver la référence nécessaire à la vérification du brouillon. Vérifiez l’accès au stockage sécurisé avant d’enregistrer.",
+      "unknown": "Un brouillon existe peut-être déjà. Vérifiez la demande initiale avant de réessayer.",
+      "check": "Vérifier le brouillon",
+      "missing": "Aucun brouillon trouvé pour cette demande. Réessayez avec les mêmes conditions ou lancez une nouvelle vérification pour les modifier.",
+      "retry": "Réessayer avec le même brouillon",
+      "another": "Lancer une nouvelle vérification",
+      "materials": "Vérifier le stock du composant",
+      "materialsHint": "Vérifiez la demande et la date des ordres concernés. Excluez les besoins déjà pris en compte dans les mouvements de stock.",
+      "capacity": "Simuler une réaffectation",
+      "capacityChange": "Réaffecter {{hours}} h à {{employee}} laisserait {{remaining}} h disponibles sur cette période.",
+      "capacityHint": "Estimation d’après les heures restantes après congés et engagements. Vérifiez les horaires et les affectations du projet avant toute modification.",
+      "capacityNone": "Aucune période correspondante avec une capacité vérifiée suffisante.",
+      "previous": "Vérification précédente · {{amount}} prévus le {{date}}"
+    }
+  },
+  "workbookDrive": {
+    "automation": {
+      "title": "Préparation automatique des révisions",
+      "hint": "Le fichier lié est vérifié même après la fermeture de cette page. Examinez chaque proposition avant de l’appliquer aux ventes.",
+      "enable": "Activer les révisions automatiques",
+      "now": "Préparer une révision maintenant",
+      "disable": "Désactiver les révisions automatiques",
+      "refresh": "Actualiser l’état des révisions",
+      "next": "Prochaine vérification le {{date}}",
+      "last": "Dernière vérification le {{date}}",
+      "unchanged": "Le fichier original correspond à la révision approuvée.",
+      "prepared": "Une proposition est prête à être examinée.",
+      "needsReview": "Récupérez le fichier le plus récent pour vérifier sa source ou la correspondance des colonnes.",
+      "retry": "La dernière vérification a échoué. Une nouvelle tentative est prévue.",
+      "accessDenied": "Les révisions automatiques se sont arrêtées à la suite d’un changement de connexion ou de droits d’accès.",
+      "open": "Examiner les modifications proposées",
+      "failed": "L’état des révisions automatiques est indisponible.",
+      "approveSaved": "J’ai vérifié la feuille sélectionnée et les valeurs enregistrées."
+    },
+    "watch": {
+      "title": "Notifications du fichier original",
+      "failed": "L’état des notifications Drive est indisponible.",
+      "localStop": "La surveillance est arrêtée dans Lumiere. Le canal Drive peut rester ouvert jusqu’à son expiration.",
+      "unavailable": "Les notifications Drive sont indisponibles sur ce déploiement.",
+      "active": "La surveillance est active jusqu’au {{date}}.",
+      "off": "La surveillance est désactivée.",
+      "expired": "La surveillance a expiré. Réactivez-la pour recevoir les nouvelles notifications.",
+      "starting": "Drive est en train d’enregistrer le canal de notification.",
+      "lastChange": "Dernière modification signalée le {{date}}.",
+      "check": "Vérifier l’état des notifications",
+      "renew": "Renouveler la surveillance",
+      "start": "Activer la surveillance",
+      "stop": "Arrêter la surveillance"
+    },
+    "replayed": "Cette révision a déjà été publiée dans Google Drive.",
+    "title": "Classeur d’origine dans Google Drive",
+    "check": "Vérifier la connexion",
+    "documentId": "Identifiant du document lié",
+    "connect": "Lier le classeur d’origine",
+    "connected": "Classeur d’origine lié.",
+    "document": "Document {{id}}",
+    "pull": "Récupérer la dernière version pour révision",
+    "writeValue": "Valeur à écrire dans l’original",
+    "orderId": "Identifiant de commande client",
+    "importStatus": "Résultat de l’importation",
+    "column": "Colonne du classeur",
+    "preview": "Aperçu des modifications",
+    "caption": "Cellules vérifiées dans le fichier d’origine",
+    "cell": "Cellule",
+    "key": "Clé de ligne",
+    "current": "Valeur actuelle",
+    "proposed": "Valeur proposée",
+    "blank": "Vide",
+    "confirm": "Confirmer l’écriture dans le fichier d’origine",
+    "saved": "Modifications vérifiées enregistrées dans le classeur Drive d’origine.",
+    "failed": "La requête Google Drive a échoué.",
+    "pullMismatch": "L’empreinte du fichier récupéré ne correspond pas.",
+    "publishMismatch": "L’empreinte du fichier publié ne correspond pas."
+  },
+  "workbookActivity": {
+    "search": "Rechercher un classeur par nom",
+    "find": "Rechercher",
+    "noMatches": "Aucun classeur approuvé ne correspond.",
+    "versions": "Historique des versions ({{revision}})",
+    "firstPage": "Première page",
+    "older": "Versions précédentes",
+    "more": "Autres classeurs",
+    "activity": "Activité récente",
+    "remote_change_reported": "Modification du fichier original signalée",
+    "title": "Classeurs de ventes connectés",
+    "documents": "Documents",
+    "company": "Sélectionnez la société du classeur pour consulter son activité.",
+    "error": "Impossible de lire l’activité des classeurs de cette société.",
+    "loading": "Chargement de l’activité des classeurs…",
+    "openImport": "Ouvrir l’import guidé",
+    "empty": "Aucune activité de classeur de ventes enregistrée pour cette société.",
+    "revision": "Révision {{revision}}",
+    "latest": "Les 50 modifications les plus récentes sont affichées.",
+    "connected": "Classeur connecté",
+    "review_prepared": "Révision prête à être vérifiée",
+    "revision_applied": "Révision appliquée aux ventes",
+    "remote_linked": "Fichier original lié",
+    "remote_pulled": "Fichier original récupéré",
+    "remote_published": "Fichier original mis à jour publié",
+    "chooseForReview": "Vérifier un classeur de ventes",
+    "reviewOnly": "Choisissez un fichier par son nom et son identifiant. La préparation ne modifie aucune vente.",
+    "reviewFailed": "Impossible de vérifier cette version. Actualisez la liste et sélectionnez à nouveau le fichier.",
+    "preparing": "Vérification de la version sélectionnée…",
+    "unchanged": "Ce fichier correspond à la version approuvée.",
+    "reviewProposal": "Examiner les modifications proposées",
+    "backToFiles": "Retour aux fichiers",
+    "prepareReview": "Préparer la vérification"
+  },
   "farmOperations": {
     "settingTitle": "Opérations d’élevage",
     "checking": "Vérification des opérations d’élevage…",
@@ -37,6 +447,9 @@
     }
   },
   "aiChat": {
+    "workspace": {
+      "resize": "Redimensionner l’assistant"
+    },
     "recovery": {
       "attachSource": "Joindre une source",
       "retryQuestion": "Relancer la question",
@@ -52,12 +465,88 @@
       "filesTitle": "Fichiers à importer",
       "noFiles": "Aucun fichier à importer n’a été ajouté."
     },
+    "history": {
+      "sort": "Trier les conversations",
+      "newest": "Dernier message",
+      "created": "Date de création",
+      "byModule": "Par module",
+      "byTitle": "Titre A–Z",
+      "general": "Général",
+      "pinned": "Épinglées",
+      "pin": "Épingler {{title}} sur cet appareil",
+      "unpin": "Détacher {{title}}",
+      "pinLimit": "Vous pouvez épingler jusqu’à {{limit}} conversations sur cet appareil.",
+      "title": "Historique",
+      "back": "Retour au chat",
+      "newChat": "Nouvelle conversation",
+      "search": "Rechercher une conversation",
+      "status": "État de la conversation",
+      "recent": "Récentes",
+      "archived": "Archivées",
+      "module": "Module",
+      "allModules": "Tous les modules",
+      "loading": "Chargement des conversations…",
+      "loadMore": "Afficher plus de conversations",
+      "loadFailed": "Impossible de charger les conversations.",
+      "empty": "Aucune conversation correspondante.",
+      "untitled": "Conversation sans titre"
+    },
     "followUp": {
       "using": "Utilise : {{label}} de votre dernière question",
       "usingMore": "Utilise : {{label}} et {{more}} autre(s) de votre dernière question",
       "clear": "Ne plus utiliser",
       "clearLabel": "Ne plus utiliser les enregistrements précédents pour ma prochaine question",
       "cleared": "Ne sera pas utilisé ensuite"
+    },
+    "output": {
+      "format": "Format de réponse",
+      "answer": "Réponse",
+      "document": "Document",
+      "html": "Rapport HTML",
+      "missing": "La réponse ne contient pas de document complet au format demandé. Réessayez ou modifiez votre demande.",
+      "downloadHtml": "Télécharger le HTML statique",
+      "archive": "Enregistrer le Markdown dans Documents",
+      "openFile": "Ouvrir le fichier enregistré",
+      "exportFailed": "Échec de l’export du brouillon. Vos modifications sont conservées.",
+      "refine": "Réviser",
+      "compare": "Comparer les versions",
+      "current": "Texte actuel",
+      "previous": "Version précédente",
+      "proposed": "Version proposée",
+      "apply": "Utiliser cette version",
+      "back": "Revenir à mon texte",
+      "undo": "Annuler la révision",
+      "tooLarge": "Raccourcissez la demande ou le brouillon pour que l’assistant puisse réviser le texte en entier."
+    },
+    "deck": {
+      "workflow": "Préparer un processus",
+      "stock": "Stock faible",
+      "stockDescription": "Consulter le stock actuel de cette société. Cette vérification n’utilise aucun modèle d’IA et ne modifie aucune fiche.",
+      "stockThreshold": "Quantité au plus égale à",
+      "stockQuestion": "Rechercher les produits dont le stock est inférieur ou égal à {{threshold}} unités.",
+      "stockStandalone": "Lancez cette vérification seule. Retirez les autres compétences, le texte et les fichiers.",
+      "stockAccess": "Ouvrez une société dont vous pouvez consulter le stock.",
+      "stockContext": "Choisissez un agent géré et retirez les fiches, imports et conversations de référence.",
+      "stockDenied": "Le contrôle du stock n’a pas pu être vérifié. Vérifiez la société et vos droits avant de réessayer.",
+      "stockResult": "Produits dont le stock ne dépasse pas {{threshold}} unités · {{total}}",
+      "stockLimited": "Les 10 premiers produits sont affichés.",
+      "add": "Ajouter au message",
+      "reference": "Mentionner un sujet ERP",
+      "search": "Rechercher une compétence",
+      "close": "Fermer les compétences",
+      "new": "Créer",
+      "personal": "Instruction personnelle",
+      "name": "Nom de la compétence",
+      "instructions": "Que doit faire l’assistant ?",
+      "storage": "Enregistrée dans ce navigateur pour cette société. Le texte sélectionné sera envoyé avec votre message. Évitez les secrets et les identifiants des fiches.",
+      "storageError": "Vérifiez le stockage du navigateur et la limite de 32 compétences personnelles.",
+      "changed": "Une compétence a changé ou n’est plus disponible. Retirez-la et vérifiez les options actuelles.",
+      "confirmDelete": "Confirmer la suppression",
+      "cards": "Compétences",
+      "noMatches": "Aucun résultat. Essayez un autre nom.",
+      "selected": "Compétences sélectionnées",
+      "remove": "Retirer {{label}}",
+      "skills": "compétences"
     },
     "draft": {
       "applied": "Appliqué",
@@ -66,9 +555,76 @@
       "proposedAt": "Proposé",
       "reviewedAt": "Examiné",
       "appliedAt": "Appliqué"
+    },
+    "native": {
+      "openWorkspace": "Ouvrir {{workspace}}",
+      "actions": {
+        "inventory": {
+          "move": {
+            "open": "Ouvrir le mouvement de stock #{{id}}",
+            "list": "Voir les mouvements de stock"
+          }
+        },
+        "manufacturing": {
+          "order": {
+            "open": "Ouvrir l’ordre de fabrication #{{id}}",
+            "list": "Voir les ordres de fabrication"
+          }
+        },
+        "workflows": {
+          "version": {
+            "open": "Ouvrir la version du processus #{{id}}",
+            "list": "Voir les versions des processus"
+          }
+        },
+        "distributor": {
+          "exception": {
+            "open": "Examiner la commande #{{id}} dans Distribution",
+            "list": "Voir les problèmes de livraison"
+          }
+        },
+        "pos": {
+          "session": {
+            "open": "Ouvrir la session de caisse #{{id}}",
+            "list": "Voir les sessions de caisse"
+          }
+        },
+        "proposals": {
+          "proposal": {
+            "open": "Ouvrir la proposition #{{id}}",
+            "list": "Voir les propositions"
+          },
+          "review": {
+            "navigate": "Examiner les propositions en attente"
+          }
+        },
+        "projects": {
+          "project": {
+            "open": "Ouvrir le projet #{{id}}",
+            "list": "Voir les projets"
+          },
+          "timesheet": {
+            "open": "Ouvrir la feuille de temps #{{id}}",
+            "list": "Voir les feuilles de temps"
+          },
+          "timesheet_review": {
+            "navigate": "Examiner les feuilles de temps"
+          }
+        },
+        "hr": {
+          "leave": {
+            "open": "Ouvrir la demande de congé #{{id}}",
+            "list": "Voir les demandes de congé"
+          },
+          "leave_review": {
+            "navigate": "Examiner les demandes de congé soumises"
+          }
+        }
+      }
     }
   },
   "moduleRecords": {
+    "companyCatalogProductWording": "Terme de la société · {{product}} · Révision {{revision}}",
     "shopSales": "Ventes en boutique",
     "saleDate": "Date de vente",
     "savedShopSale": "Vente en boutique enregistrée",
@@ -90,6 +646,8 @@
     "catalogVariantId": "ID de la variante du catalogue",
     "sku": "Référence (SKU)",
     "chooseCatalogProduct": "Choisir un produit du catalogue pour {{source}}",
+    "chooseCatalogMatch": "Choisir une correspondance dans le catalogue",
+    "similarCatalogProductWording": "Libellé similaire · {{product}}",
     "matchBySource": "Utiliser les valeurs sources",
     "compareProductMapping": "Comparer les correspondances du produit",
     "savedProductMapping": "Correspondance enregistrée",
@@ -129,6 +687,14 @@
     "sourceRevision": "Révision {{revision}}"
   },
   "aiHarness": {
+    "runLineage": {
+      "title": "Activité et branches de l’exécution",
+      "description": "Consultez les points de reprise, les reprises, les questions en attente et les exécutions créées à partir de demandes de suivi.",
+      "promotedFollowUp": "Exécution de suivi",
+      "openFollowUp": "Ouvrir l’exécution de suivi",
+      "partial": "Seule une partie de l’activité de cette exécution est disponible.",
+      "activity": "Activité de l’exécution"
+    },
     "platformProfile": {
       "tab": "Profil IA",
       "title": "Profil IA de la plateforme",
@@ -167,6 +733,14 @@
         "rate_limit_per_minute": "Requêtes par minute",
         "max_enrolled_organizations": "Nombre maximal d’organisations financées"
       }
+    },
+    "groups": {
+      "reviews": "Revues",
+      "inspection": "Exécutions et preuves",
+      "tools": "Outils"
+    },
+    "runHistory": {
+      "viewEvidence": "Voir les preuves"
     }
   },
   "aiSkills": {
@@ -219,6 +793,11 @@
         "profile_required": "Aucun profil IA éligible n’est disponible. Demandez à l’administrateur de publier un profil par défaut, puis réessayez.",
         "preserved": "Paramètres IA existants conservés. Les réglages personnalisés ou désactivés déterminent toujours la disponibilité."
       }
+    },
+    "catalog": {
+      "empty": "Aucune compétence enregistrée",
+      "noResults": "Aucune compétence ne correspond à la recherche",
+      "search": "Rechercher une compétence"
     }
   },
   "recordChanges": {
@@ -310,7 +889,7 @@
     "expanded": "Développé",
     "compact": "Compact",
     "comfortable": "Aéré",
-    "density": "Densité du tableau",
+    "density": "Densité de l’espace de travail",
     "light": "Clair",
     "dark": "Sombre",
     "system": "Système",
@@ -323,7 +902,143 @@
     "previousRecord": "Enregistrement précédent",
     "recordPager": "Pagination des enregistrements"
   },
+  "recordGraph": {
+    "view": "Vue du graphique",
+    "diagram": "Diagramme",
+    "list": "Liste",
+    "relationships": "Relations",
+    "relationship": "De {{source}} à {{target}}",
+    "zoomIn": "Agrandir",
+    "zoomOut": "Réduire",
+    "fit": "Ajuster le diagramme à la fenêtre",
+    "branch": "Liens directs de {{title}}. Ouvrez la liste pour voir tous les enregistrements.",
+    "viewFlow": "Voir le flux"
+  },
+  "workflows": {
+    "builder": {
+      "fromChat": "Préparer un processus",
+      "choose": "Choisir…",
+      "path": "Parcours",
+      "openBuilder": "Vérifier dans l’éditeur",
+      "preview": {
+        "signal": "Démarrage manuel, puis un signal par étape.",
+        "wait": "Démarrage manuel, une attente, puis fin.",
+        "state": "Si le statut correspond, avertir la personne qui a démarré le processus. Sinon, terminer."
+      },
+      "Action": "Avertir la personne à l’origine du processus",
+      "title": "Éditeur",
+      "Start": "Début",
+      "Decision": "Décision",
+      "Timer": "Délai",
+      "End": "Fin",
+      "signal": "Parcours manuel",
+      "wait": "Attendre puis terminer",
+      "state": "Selon le statut",
+      "subject": "Type de fiche",
+      "sale_order": "Commande client",
+      "purchase_order": "Bon de commande",
+      "account_move": "Écriture comptable",
+      "account_payment": "Paiement",
+      "stock_picking": "Transfert de stock",
+      "add": "Chercher une étape",
+      "layout": "Réorganiser",
+      "fallback": "Sinon",
+      "guard": "Statut égal à",
+      "connect": "Relier à…",
+      "disconnect": "Supprimer le lien",
+      "delay": "Attente en secondes",
+      "open": "Ouvrir un brouillon",
+      "save": "Enregistrer le brouillon",
+      "review": "Tester et vérifier",
+      "unsaved": "Brouillon non enregistré",
+      "saved": "Révision {{revision}} enregistrée",
+      "undo": "Annuler",
+      "redo": "Rétablir",
+      "copy": "Dupliquer cette étape",
+      "remove": "Supprimer cette étape",
+      "up": "Monter",
+      "down": "Descendre",
+      "discard": "Abandonner les modifications non enregistrées ?",
+      "replace": "Abandonner",
+      "signalHint": "Chaque lien attend un signal. La publication se fait séparément.",
+      "autoHint": "Les étapes avancent automatiquement après un démarrage manuel. Vérifiez avant de publier.",
+      "conflict": "Le brouillon a changé. Rouvrez la dernière révision pour continuer.",
+      "unavailable": "Cette révision ne peut pas être modifiée ici. Consultez les versions.",
+      "saveError": "Enregistrement non vérifié. Vos modifications restent ici.",
+      "errors": {
+        "title": "Donnez un nom au processus.",
+        "limit": "Limite de 64 étapes et 128 liens.",
+        "step": "Nommez chaque étape et gardez un début et au moins une fin.",
+        "delay": "Saisissez un délai de 1 seconde à 365 jours.",
+        "connection": "Reliez vers l’avant uniquement. Débuts et délais ont une seule sortie automatique.",
+        "signal": "Utilisez un signal différent pour chaque sortie.",
+        "branch": "Laissez une seule sortie vide et donnez un statut distinct aux autres.",
+        "missing": "Reliez cette étape à un parcours du début à la fin.",
+        "state": "Choisissez un code de statut valide."
+      }
+    },
+    "diagram": {
+      "title": "Diagramme",
+      "label": "Diagramme de la version du processus",
+      "loading": "Chargement du diagramme…",
+      "unavailable": "Le diagramme du processus est indisponible.",
+      "empty": "Cette version ne contient aucune étape.",
+      "traceLoading": "Chargement du chemin de simulation…",
+      "traceUnavailable": "Le chemin de simulation est indisponible.",
+      "traceReady": "La simulation a mis en évidence {{steps}} étapes et {{transitions}} transitions.",
+      "key": "Clé",
+      "step": "Étape",
+      "kind": "Type",
+      "split": "Branchement",
+      "join": "Jonction",
+      "from": "De",
+      "to": "À",
+      "signal": "Signal",
+      "condition": "Condition",
+      "conditional": "Conditionnelle",
+      "conditionConfigured": "Configurée",
+      "outdatedTrace": "Cette simulation porte sur une révision antérieure. Relancez-la pour examiner le parcours actuel.",
+      "view": "Voir le diagramme",
+      "hide": "Masquer le diagramme",
+      "lastStep": "Dernière étape simulée · {{name}}",
+      "visited": "Étape visitée"
+    }
+  },
+  "workflowRun": {
+    "inspect": "Vérifiez les décisions, les justificatifs et les tâches en attente.",
+    "inspectDelivery": "Vérifiez les preuves de livraison avant toute action.",
+    "started": "Début",
+    "ended": "Fin",
+    "seconds": "{{seconds}} s",
+    "history": "Historique des décisions",
+    "empty": "Aucune décision disponible pour cette exécution.",
+    "revision": "Version {{version}} · rév. {{revision}}",
+    "receipt": "Justificatif enregistré pour l’événement nº {{id}}",
+    "denied": "Autorisation refusée",
+    "more": "Afficher les décisions précédentes",
+    "unavailable": "Certains détails sont indisponibles.",
+    "loading": "Chargement des détails…",
+    "reason": "Motif de l’annulation",
+    "uncertain": "Modification non confirmée. Actualisez et vérifiez son état avant de réessayer.",
+    "back": "Retour",
+    "confirm": "Confirmer",
+    "timer": "Minuteur nº {{id}} · Exécution nº {{run}}",
+    "due": "Échéance",
+    "fire": "Déclencher",
+    "firePreview": "Déclencher le minuteur nº {{id}} une fois. L’étape suivante peut démarrer immédiatement.",
+    "cancelTimer": "Annuler le minuteur",
+    "cancelTimerPreview": "Arrêter uniquement le minuteur nº {{id}}. L’exécution peut rester en attente.",
+    "cancelRun": "Annuler l’exécution",
+    "cancelRunPreview": "Arrêter les étapes actives de l’exécution nº {{id}}. Les modifications ERP et les livraisons déjà effectuées restent en vigueur.",
+    "deliveryRef": "Exécution nº {{run}} · Livraison nº {{id}} · Tâche nº {{job}}",
+    "reconcile": "Livraison à rapprocher",
+    "exhausted": "Échec de toutes les tentatives de livraison",
+    "verify": "Le prestataire a peut-être traité cette action. Vérifiez le justificatif avec l’identifiant de livraison avant tout renvoi.",
+    "checkProvider": "Vérifiez le prestataire et la tâche avec un administrateur. Les tentatives automatiques sont terminées."
+  },
   "common": {
+    "continue": "Continuer",
+    "importMenu": "Importer",
     "clearSearch": "Effacer la recherche",
     "name": "Nom",
     "importSource": {
@@ -467,6 +1182,15 @@
       "fileLabel": "Fichier CSV"
     },
     "importAssistant": {
+      "mappingChoice": {
+        "choose": "Choisir un champ ou ignorer",
+        "required": "Traitez les colonnes signalées avant de continuer.",
+        "ambiguous_alias": "Plusieurs champs correspondent à cet en-tête.",
+        "stale_target": "Le champ enregistré n’est plus disponible.",
+        "read_only_state": "Le processus définit cet état. Ignorez cette colonne.",
+        "duplicate_target": "Une seule colonne peut utiliser ce champ.",
+        "duplicate_header": "Ignorez toutes les occurrences ou donnez un en-tête unique à chaque colonne du fichier."
+      },
       "description": "Téléversez un CSV, vérifiez les associations de colonnes proposées par l’IA, prévisualisez les lignes transformées, puis importez-les dans l’ERP.",
       "stepUpload": "Téléverser",
       "stepMap": "Associer les colonnes",
@@ -579,6 +1303,8 @@
       "groupBy": "Regrouper par",
       "records": "Enregistrements",
       "showFullValue": "Afficher la valeur complète",
+      "recordLeftList": "L’enregistrement précédent ne figure plus dans cette liste.",
+      "loadedRecordCount": "{{shown}} sur {{total}} enregistrements chargés",
       "bulkActions": "Actions groupées",
       "clearAll": "Tout effacer"
     },
@@ -718,14 +1444,15 @@
       "apply": "Appliquer les suggestions"
     },
     "listToolbar": {
-      "viewSettings": "Paramètres d’affichage",
-      "scrollLeft": "Faire défiler les filtres vers la gauche",
-      "scrollRight": "Faire défiler les filtres vers la droite"
+      "filters": "Filtres",
+      "more": "Plus",
+      "clearSelection": "Effacer la sélection",
+      "selected": "Sélection · {{count}}",
+      "viewSettings": "Paramètres d’affichage"
     },
     "restore": "Restaurer",
     "previous": "Précédent",
-    "all": "Tous",
-    "related": "Éléments liés",
+    "permissionDenied": "Accès refusé",
     "currency": "Devise",
     "open": "Ouvrir",
     "status": "Statut",
@@ -1439,18 +2166,14 @@
         },
         "filters": {
           "state": {
-            "label": "Statut",
-            "options": {
-              "Draft": "Brouillon",
-              "Open": "En cours",
-              "Close": "Clôturé"
-            }
+            "label": "Statut"
           }
         },
         "states": {
           "Draft": "Brouillon",
-          "Open": "En cours",
-          "Close": "Clôturé"
+          "Running": "En cours",
+          "Close": "Clôturé",
+          "Removed": "Retiré"
         },
         "actions": {
           "deleteSelected": "Supprimer la sélection"
@@ -1625,13 +2348,7 @@
         },
         "filters": {
           "state": {
-            "label": "Statut",
-            "options": {
-              "Draft": "Brouillon",
-              "Running": "En cours",
-              "Closed": "Clôturé",
-              "Locked": "Verrouillé"
-            }
+            "label": "Statut"
           }
         },
         "states": {
@@ -1639,6 +2356,10 @@
           "Running": "En cours",
           "Closed": "Clôturé",
           "Locked": "Verrouillé"
+        },
+        "stateChoices": {
+          "Closed": "Exercice clôturé",
+          "Locked": "Modifications verrouillées"
         }
       },
       "accountPeriods": {
@@ -1653,12 +2374,7 @@
         },
         "filters": {
           "state": {
-            "label": "Statut",
-            "options": {
-              "Draft": "Brouillon",
-              "Open": "Ouvert",
-              "Closed": "Clôturé"
-            }
+            "label": "Statut"
           }
         },
         "states": {
@@ -1667,7 +2383,9 @@
           "Closed": "Clôturé"
         },
         "actions": {
-          "closeSelected": "Clôturer la période"
+          "closeSelected": "Clôturer la période",
+          "reopen": "Rouvrir la période",
+          "confirmReopen": "La réouverture de la période {{period}} autorise de nouvelles écritures. Votre décision sera enregistrée."
         }
       }
     },
@@ -1675,7 +2393,9 @@
       "operationalPaymentAccount": {
         "provider": "Prestataire",
         "currency": "Devise",
-        "bank": "Banque"
+        "providers": {
+          "Bank": "Banque"
+        }
       },
       "operationalPaymentTransaction": {
         "customer": "Client",
@@ -2696,6 +3416,65 @@
     }
   },
   "purchasing": {
+    "checks": {
+      "title": "Suivi des importations",
+      "allocations": "Expéditions de cette ligne",
+      "remaining": "Quantité non affectée",
+      "initialPort": "Date initiale au port",
+      "removeSplit": "Retirer du scénario",
+      "overAllocated": "Le total des expéditions dépasse le solde de la ligne. Réduisez la quantité ou modifiez la réservation existante.",
+      "note": "Scénarios manuels en UTC. Les résultats restent visibles tant que cette vue est ouverte. Aucun contrôle automatique ni modification de l’ERP.",
+      "fx": "Risque de change",
+      "shipment": "Arrivée du chargement",
+      "source": "Nom de la source",
+      "published": "Mise à jour de la source (UTC)",
+      "age": "Ancienneté maximale (h)",
+      "baseline": "Taux de référence",
+      "rate": "Dernier taux",
+      "amount": "Montant restant engagé",
+      "direction": "Sens",
+      "up": "Hausse",
+      "down": "Baisse",
+      "either": "Les deux sens",
+      "threshold": "Seuil",
+      "cooldownHours": "Intervalle minimal (h)",
+      "line": "Ligne de commande",
+      "booking": "Conteneur ou réservation",
+      "vessel": "Navire (facultatif)",
+      "quantity": "Quantité expédiée",
+      "promised": "Livraison prévue (UTC)",
+      "eta": "Arrivée estimée",
+      "customs": "Douane (h)",
+      "inland": "Transport terrestre (h)",
+      "cover": "Stock suffisant jusqu’au (facultatif, UTC)",
+      "evaluate": "Vérifier",
+      "impact": "Variation du coût estimé",
+      "ready": "Disponibilité estimée en entrepôt",
+      "delay": "Retard",
+      "shortage": "Risque de rupture",
+      "crossed": "Nouveau dépassement",
+      "ongoing": "Toujours hors limites",
+      "clear": "Dans les limites",
+      "resolved": "Résolu et réactivé",
+      "cooldown": "Seuil atteint pendant l’intervalle minimal",
+      "scope": "Vérifiez la commande, la société et la source.",
+      "invalid": "Vérifiez les valeurs, les dates et le taux (six décimales au maximum).",
+      "stale": "Source trop ancienne. Saisissez des données récentes.",
+      "duplicate": "Déjà vérifié à cette heure. Saisissez une mise à jour plus récente.",
+      "older": "Une mise à jour plus récente existe déjà.",
+      "pair": "Vérifiez les devises et le sens du taux.",
+      "vesselOnly": "La position du navire ne confirme pas le statut de la marchandise.",
+      "milestone": "Étape portuaire",
+      "actual": "Arrivée réelle",
+      "time": "Heure au port (UTC)"
+    },
+    "relatedRecords": {
+      "title": "Enregistrements associés",
+      "requisition": "Accord d’achat",
+      "payment": "Paiement",
+      "partial": "Certains accords ou paiements sont indisponibles.",
+      "paymentUnavailable": "Certains liens vers les paiements n’ont pas pu être vérifiés."
+    },
     "handoffs": {
       "title": "Réceptions et factures fournisseurs",
       "receipt": "Reçu",
@@ -2714,25 +3493,16 @@
       },
       "filters": {
         "state": {
-          "label": "Statut",
-          "options": {
-            "Draft": "Brouillon",
-            "Sent": "Envoyé",
-            "ToApprove": "À approuver",
-            "Approved": "Commande fournisseur",
-            "Done": "Terminé",
-            "Cancelled": "Annulé"
-          }
+          "label": "Statut"
         }
       },
       "states": {
         "Draft": "Brouillon",
         "Sent": "Envoyé",
         "ToApprove": "À approuver",
-        "Approved": "Commande fournisseur",
+        "Purchase": "Commande fournisseur",
         "Done": "Terminé",
-        "Cancelled": "Annulé",
-        "Purchase": "Commande fournisseur"
+        "Cancelled": "Annulé"
       },
       "fulfillment": {
         "standard": "Standard"
@@ -2788,15 +3558,7 @@
       },
       "filters": {
         "state": {
-          "label": "Statut",
-          "options": {
-            "Draft": "Brouillon",
-            "Sent": "Envoyé",
-            "InProgress": "En cours",
-            "Approved": "Approuvé",
-            "Cancelled": "Annulé",
-            "Closed": "Clôturé"
-          }
+          "label": "Statut"
         }
       },
       "states": {
@@ -3114,7 +3876,10 @@
       "actions": {
         "addLine": "Ajouter une ligne",
         "cancel": "Annuler",
-        "remove": "Retirer"
+        "remove": "Retirer",
+        "hideDraft": "Masquer le brouillon",
+        "resumeDraft": "Reprendre le brouillon",
+        "discardDraft": "Supprimer le brouillon"
       },
       "states": {
         "draft": "Brouillon"
@@ -3130,7 +3895,10 @@
         "quantity": "Quantité",
         "start": "Début",
         "unitPrice": "Prix unitaire",
-        "vendor": "Fournisseur"
+        "vendor": "Fournisseur",
+        "product": "Produit",
+        "unitOfMeasure": "Unité de mesure",
+        "uomForLine": "Unité de mesure pour la ligne {{line}}"
       },
       "release": {
         "title": "Émettre une commande depuis l’accord-cadre"
@@ -3176,6 +3944,29 @@
     }
   },
   "sales": {
+    "relatedRecords": {
+      "title": "Enregistrements associés",
+      "order": "Commande client",
+      "delivery": "Livraison",
+      "backorder": "Reliquat",
+      "return": "Retour",
+      "returnPicking": "Transfert de retour",
+      "invoice": "Facture",
+      "creditNote": "Avoir",
+      "payment": "Paiement",
+      "loading": "Chargement des enregistrements associés…",
+      "partial": "Certains enregistrements associés sont indisponibles.",
+      "paymentUnavailable": "Certains liens vers les paiements n’ont pas pu être vérifiés.",
+      "openBalance": "Solde restant dû",
+      "pendingBackorder": "reliquat en attente",
+      "pendingBackorders": "reliquats en attente",
+      "outstanding": "à encaisser",
+      "deliveryPending": "livraison en attente",
+      "deliveriesPending": "livraisons en attente",
+      "delivered": "livré(s)",
+      "paidInvoice": "facture réglée",
+      "paidInvoices": "factures réglées"
+    },
     "workspace": {
       "deliveryDestination": {
         "setup": "Aucun emplacement client ne figure dans la liste de cette société. Si la confirmation en exige un, créez un emplacement de type Client dans Entrepôt. Revenez ici pour vérifier.",
@@ -3253,15 +4044,7 @@
       },
       "filters": {
         "state": {
-          "label": "Statut",
-          "options": {
-            "Draft": "Brouillon",
-            "Sent": "Envoyé",
-            "ToApprove": "À approuver",
-            "Sale": "Confirmé",
-            "Done": "Terminé",
-            "Cancel": "Annulé"
-          }
+          "label": "Statut"
         }
       },
       "states": {
@@ -3609,6 +4392,10 @@
       "title": "Document de devis",
       "download": "Télécharger le PDF",
       "close": "Fermer"
+    },
+    "kpi": {
+      "deliveryRisk": "Livraisons à risque",
+      "deliveryRiskHint": "Commandes chargées avec des articles restant à livrer après la date prévue"
     }
   },
   "calendar": {
@@ -3844,7 +4631,12 @@
       "newFolder": "Nouveau dossier",
       "upload": "Téléverser",
       "name": "Nom",
-      "viewTable": "Tableau de données"
+      "viewTable": "Tableau de données",
+      "files": "Fichiers",
+      "filesLoaded_one": "{{count}} fichier chargé",
+      "uploadHint": "Les téléversements démarrent dès que vous choisissez ou déposez des fichiers.",
+      "uploadLimitsLabel": "Types de fichiers et limites",
+      "uploadLimits": "PDF jusqu’à 16 Mio. PNG, JPEG ou WebP jusqu’à 20 Mio. XLSX jusqu’à 5 Mo. CSV, texte ou JSON jusqu’à 2 Mo."
     },
     "studio": {
       "undo": "Annuler la modification",
@@ -4309,15 +5101,7 @@
       },
       "filters": {
         "state": {
-          "label": "Statut",
-          "options": {
-            "Draft": "Brouillon",
-            "Submitted": "Envoyé",
-            "Approved": "Approuvé",
-            "Posted": "Comptabilisé",
-            "Done": "Terminé",
-            "Refused": "Refusé"
-          }
+          "label": "Statut"
         }
       },
       "states": {
@@ -4341,15 +5125,7 @@
       },
       "filters": {
         "state": {
-          "label": "Statut",
-          "options": {
-            "Draft": "Brouillon",
-            "Submitted": "Envoyé",
-            "Approved": "Approuvé",
-            "Posted": "Comptabilisé",
-            "Done": "Terminé",
-            "Refused": "Refusé"
-          }
+          "label": "Statut"
         }
       },
       "states": {
@@ -4694,6 +5470,21 @@
     }
   },
   "settings": {
+    "workbookWriteback": {
+      "title": "Reporter les identifiants de commande dans le classeur",
+      "description": "Saisissez un en-tête de colonne réservée dans {{file}}. Vérifiez les cellules liées par {{reference}} avant de télécharger la copie révisée.",
+      "limit": "Une copie vérifiée peut mettre à jour jusqu’à 1 000 identifiants de commande.",
+      "savedOriginal": "Utiliser le fichier original enregistré",
+      "savedSourceUnavailable": "Impossible de lire le fichier original approuvé.",
+      "originalFile": "Fichier original",
+      "outputHeading": "En-tête de la colonne de destination",
+      "checking": "Vérification du classeur…",
+      "review": "Vérifier les modifications des cellules",
+      "cell": "Cellule",
+      "current": "Valeur actuelle",
+      "blank": "Vide",
+      "download": "Télécharger le classeur vérifié"
+    },
     "importOperator": {
       "needsMe": "À traiter",
       "withReviewer": "Chez le réviseur",
@@ -4772,7 +5563,19 @@
       "shortcuts": "Raccourcis d’import de données",
       "startShortcut": "Démarrer un import",
       "continueShortcut": "Reprendre un import enregistré",
-      "guidedShortcut": "Import guidé et révision"
+      "guidedShortcut": "Import guidé et révision",
+      "nativeEntity": {
+        "mrp_workcenter": "Postes de travail",
+        "mrp_bom": "Nomenclatures",
+        "mrp_production": "Ordres de fabrication",
+        "project_project": "Projets",
+        "project_task": "Tâches de projet",
+        "project_timesheet": "Feuilles de temps",
+        "hr_contract": "Contrats de travail",
+        "hr_leave": "Demandes de congé",
+        "hr_payslip": "Bulletins de paie"
+      },
+      "cardNativeBoundary": "Ces totaux proviennent de l’import. Ouvrez la tâche enregistrée pour vérifier chaque enregistrement."
     },
     "importWorkflow": {
       "pendingSourceTitle": "Lignes sources à réviser",
@@ -4825,14 +5628,123 @@
         "failed": "Impossible de vérifier la position de révision.",
         "conflict": "La révision ou la position enregistrée a changé. Vérifiez la dernière position avant de réessayer.",
         "boundary": "Votre position de révision est enregistrée. Les corrections non enregistrées restent dans cet onglet."
-      }
+      },
+      "unavailableDestination": "Cette destination n’est pas disponible dans votre espace de travail."
     },
     "page": {
       "title": "Paramètres",
       "description": "Gérez votre compte et la configuration du système"
     },
     "import": {
+      "vocabularyUnavailable": "Le vocabulaire de la société est indisponible. Réessayez avant l’import.",
+      "duplicatesUnavailable": "En attente des données pour vérifier les doublons.",
+      "duplicatesPending": "Choisissez une action pour chaque doublon potentiel. Lignes restantes {{total}}.",
+      "duplicatesChanged": "Les correspondances ont changé. Vérifiez-les avant l’import.",
+      "duplicatesRetry": "Vérifier à nouveau",
+      "duplicateReview": "Vérifier",
+      "duplicateRowAction": "Action pour la ligne {{row}}",
+      "duplicateReason": {
+        "repeated_sku": "Référence produit répétée dans ce fichier",
+        "vocabulary": "Vocabulaire de la société",
+        "sku": "SKU",
+        "barcode": "Code-barres",
+        "email": "Courriel",
+        "external_ref": "Référence externe",
+        "name_phone": "Nom et téléphone",
+        "name": "Nom identique uniquement",
+        "conflict": "Données contradictoires",
+        "unverified": "Données non vérifiées",
+        "multiple": "Plusieurs correspondances possibles",
+        "missing_id": "Identifiant absent ou invalide"
+      },
+      "duplicateField": {
+        "record": "Enregistrement",
+        "organization": "Organisation",
+        "company": "Société",
+        "name": "Nom",
+        "phone": "Téléphone",
+        "variant": "Variante du produit",
+        "variantId": "Identifiant de variante",
+        "pack": "Conditionnement",
+        "cut": "Découpe",
+        "unit": "Unité"
+      },
+      "formulaReview": {
+        "title": "Vérifier les résultats enregistrés",
+        "explanation": "Ces valeurs proviennent du dernier calcul enregistré dans Excel. Vérifiez-les avec les formules avant l’importation.",
+        "range": "Résultats de formules {{first}} à {{last}} sur {{total}}",
+        "cell": "Cellule",
+        "formula": "Formule",
+        "value": "Résultat enregistré",
+        "vba": "Ce classeur contient du VBA. Vous pouvez examiner ses cellules. Enregistrez une copie sans macros pour les importer.",
+        "confirm": "Utiliser ces valeurs enregistrées",
+        "fileHint": "Choisissez un CSV, un .xlsx ou un .xlsm. Pour un classeur à plusieurs feuilles visibles, sélectionnez celle à importer. Les classeurs contenant du VBA sont disponibles pour consultation.",
+        "chooseSheet": "Choisir une feuille de {{file}}",
+        "sheetPlaceholder": "Sélectionner une feuille",
+        "sharedFrom": "Formule partagée depuis {{cell}}",
+        "rows": "Afficher les valeurs de la feuille"
+      },
       "file": "Fichier CSV ou Excel",
+      "workbook": {
+        "fieldChanges": "Changements de champs",
+        "currentErp": "Valeur actuelle dans l’ERP {{value}}",
+        "downloadSource": "Télécharger la source approuvée",
+        "openReceipt": "Ouvrir le reçu d’import",
+        "connection": "Connexion du classeur",
+        "oneTime": "Import ponctuel",
+        "connectNew": "Connecter un nouveau classeur",
+        "savedOption": "{{name}} · révision {{revision}}",
+        "unavailable": "Impossible de charger les connexions aux classeurs.",
+        "refresh": "Actualiser les connexions",
+        "connectionHint": "Téléversez le fichier original ou sa dernière révision. Examinez les changements avant de les appliquer aux ventes.",
+        "name": "Nom du classeur",
+        "rowKey": "Clé stable de la ligne",
+        "chooseKey": "Choisir une colonne source",
+        "keyHint": "Utilisez une référence unique qui reste associée à la même commande quand les lignes sont réorganisées.",
+        "missingKey": "La source doit contenir exactement une colonne nommée {{column}}.",
+        "blankKeys": "Clés vides dans {{count}} lignes. Premières lignes concernées : {{rows}}.",
+        "duplicateKeys": "Clés répétées dans {{count}} lignes. Premières lignes concernées : {{rows}}.",
+        "longKeys": "Clés de plus de 128 caractères dans {{count}} lignes. Premières lignes concernées : {{rows}}.",
+        "usingKey": "Ce classeur utilise {{column}} pour retrouver les commandes.",
+        "preview": "Comparer la révision du classeur",
+        "previewTitle": "Aperçu de la révision du classeur",
+        "missingHint": "Les commandes dont les lignes source manquent restent dans Ventes.",
+        "change": "Changement",
+        "previewRange": "Lignes {{first}} à {{last}} sur {{total}}",
+        "conflictHint": "Résolvez les conflits dans la source ou dans Ventes, puis relancez la comparaison avant d’appliquer la révision.",
+        "approve": "Appliquer cette révision vérifiée aux commandes liées et créer des brouillons pour les nouvelles lignes.",
+        "apply": "Appliquer la révision du classeur",
+        "reviewAgain": "Abandonner l’aperçu",
+        "pendingProposal": "Une proposition de classeur est déjà conservée. Rouvrez cet espace pour l’examiner.",
+        "partnerRequired": "Associez une colonne d’identifiants clients avant de comparer une révision du classeur.",
+        "sourceChanged": "La révision proposée ne correspond pas au fichier inspecté.",
+        "applied": "Révision {{revision}} du classeur enregistrée. Le reçu contient {{count}} liens vers des commandes.",
+        "recoveryUnavailable": "La proposition de classeur conservée n’a pas pu être ouverte. Vous pouvez abandonner cet aperçu et comparer à nouveau la source.",
+        "states": {
+          "new": "Nouveau brouillon",
+          "changed": "Mise à jour",
+          "unchanged": "Inchangé",
+          "missing": "Absent de la source",
+          "conflict": "Conflit"
+        },
+        "allRows": "Toutes les lignes",
+        "filterRows": "Filtrer les lignes du classeur",
+        "nextConflict": "Conflit suivant",
+        "previous": "Dernière valeur approuvée",
+        "salesNow": "Valeur dans Ventes",
+        "incoming": "Feuille de calcul"
+      },
+      "customFieldOption": "Champ personnalisé · {{label}} ({{fieldKey}})",
+      "keepWithSource": "Conserver avec la source",
+      "customFieldSourceRequired": "Téléversez le fichier de commandes d’origine avant d’associer les champs personnalisés.",
+      "customFieldDuplicate": "Associez une seule colonne source à chaque champ personnalisé.",
+      "customFieldUnavailable": "Certains champs personnalisés sont indisponibles. Vérifiez vos accès et les associations.",
+      "customFieldSetup": "Publiez un champ partagé du formulaire de commande dans la configuration des formulaires pour importer une colonne supplémentaire.",
+      "customFieldValues": "Valeurs des champs personnalisés",
+      "customFieldValuesHint": "Les 25 premières lignes source sont affichées. Lumiere contrôle les valeurs lors de l’importation.",
+      "editMapping": "Modifier les associations",
+      "savedOrders": "Commandes enregistrées",
+      "savedOrderLink": "Ligne envoyée {{row}} · Commande n° {{id}}",
       "analyzing": "Analyse…",
       "preview": "Aperçu de l’importation",
       "previewErrors": "Erreurs",
@@ -4843,9 +5755,19 @@
       "deleteTemplate": "Supprimer le modèle",
       "status": "Statut",
       "importedRows": "Importé",
-      "errorRows": "Erreurs"
+      "errorRows": "Erreurs",
+      "savedRecords": "Enregistrements créés",
+      "savedRecordLink": "Ligne envoyée {{row}} · Ouvrir la fiche n° {{id}}",
+      "savedRecordsUnavailable": "Les liens vers les fiches sont indisponibles pour cet import."
     },
     "importPreparation": {
+      "matchingSourceSku": "Même référence source (SKU) {{value}}",
+      "matchingSourceBarcode": "Même code-barres source {{value}}",
+      "reviewedProductAlias": "Alias produit validé · {{value}}",
+      "unconfirmedProductLabel": "Pour relier ces libellés, vérifiez une référence ou un code-barres commun, ou utilisez un alias produit validé.",
+      "conflictingProductIdentifiers": "Vérifiez les identifiants produit qui diffèrent dans les lignes sources.",
+      "conflictingProductVariant": "Vérifiez la variante vendue. Les lignes sources décrivent des variantes différentes.",
+      "originalProductLabels": "Libellés produit d’origine",
       "computedTotal": "Somme des lignes chiffrées",
       "controlCurrency": "Devise",
       "controlRow": "Ligne {{row}}",
@@ -4863,7 +5785,49 @@
         "sale_unit_price": "Prix unitaire historique",
         "shop": "Boutique",
         "sold_quantity": "Quantité vendue",
-        "source_unit": "Unité de quantité déclarée"
+        "source_unit": "Unité de quantité déclarée",
+        "capacity": "Capacité",
+        "code": "Code",
+        "time_efficiency": "Efficacité horaire",
+        "oee_target": "Objectif de TRS",
+        "product_id": "ID du produit",
+        "product_qty": "Quantité de produit",
+        "product_uom_id": "ID de l’unité",
+        "location_src_id": "ID de l’emplacement source",
+        "location_dest_id": "ID de l’emplacement de destination",
+        "picking_type_id": "ID du type d’opération",
+        "warehouse_id": "ID de l’entrepôt",
+        "date_planned_start": "Début prévu",
+        "date_planned_finished": "Fin prévue",
+        "origin": "Origine",
+        "bom_id": "ID de la nomenclature",
+        "date_deadline": "Échéance",
+        "currency_id": "ID de la devise",
+        "partner_id": "ID du contact",
+        "date_start": "Date de début",
+        "date_end": "Date de fin",
+        "project_id": "ID du projet",
+        "parent_id": "ID de la tâche parente",
+        "stage_id": "ID de l’étape",
+        "planned_hours": "Heures prévues",
+        "employee_id": "ID du salarié",
+        "unit_amount": "Heures travaillées",
+        "task_id": "ID de la tâche",
+        "validation_status": "État de validation",
+        "wage": "Salaire",
+        "department_id": "ID du service",
+        "job_id": "ID du poste",
+        "leave_type_id": "ID du type de congé",
+        "date_from": "Du",
+        "date_to": "Au",
+        "number_of_days": "Nombre de jours",
+        "state": "État",
+        "struct_id": "ID de la structure salariale",
+        "basic_wage": "Salaire de base",
+        "gross_wage": "Salaire brut",
+        "net_wage": "Salaire net",
+        "number": "Numéro de bulletin",
+        "contract_id": "ID du contrat"
       },
       "worksheet": "Feuille de calcul",
       "worksheetHint": "Sélectionnez les feuilles à inclure. Chaque feuille conserve ses lignes d’origine et peut avoir sa propre correspondance de colonnes.",
@@ -5159,6 +6123,11 @@
         "title": "Mon profil",
         "description": "Votre nom, votre langue et votre fuseau horaire."
       }
+    },
+    "importTrace": {
+      "traceHeld": "Retracer les lignes en attente",
+      "held": "Lignes en attente · {{count}}",
+      "conflicts": "Conflits · {{count}}"
     }
   },
   "reports": {
@@ -5208,7 +6177,11 @@
       "aggregation": "Agrégation",
       "groupBy": "Regrouper par",
       "filters": "Filtres",
-      "sortNone": "Aucun"
+      "sortNone": "Aucun",
+      "filterField": "Champ",
+      "filterOperator": "Opérateur",
+      "filterValue": "Valeur",
+      "sortDirection": "Sens du tri"
     },
     "ownerReports": {
       "title": "Rapports de direction",
@@ -5253,13 +6226,7 @@
       },
       "filters": {
         "state": {
-          "label": "État",
-          "options": {
-            "draft": "Brouillon",
-            "generated": "Généré",
-            "exported": "Exporté",
-            "archived": "Archivé"
-          }
+          "label": "État"
         }
       },
       "states": {
@@ -5320,6 +6287,13 @@
         "width": "Largeur",
         "isActive": "Actif"
       }
+    },
+    "insightLibrary": {
+      "whereUsed": "Où cette analyse est utilisée",
+      "noDashboards": "Aucun tableau de bord visible dans cette société n’utilise cette analyse.",
+      "selectDashboard": "Choisir un tableau de bord…",
+      "duplicate": "Dupliquer l’analyse",
+      "copyName": "{{name}} (copie)"
     },
     "actions": {
       "exportCsv": "Exporter en CSV",
@@ -5471,6 +6445,50 @@
       "payments": "Paiements",
       "preview": "Aperçu",
       "status": "Statut"
+    },
+    "chartRecords": {
+      "title": "Données sources",
+      "choose": "Choisir un groupe",
+      "range": "{{first}}–{{last}} sur {{total}}",
+      "daily": "Ventes quotidiennes en boutique par produit (RWF)"
+    },
+    "placement": {
+      "filters": "Filtres des ventes en boutique",
+      "shop": "Boutique",
+      "allShops": "Toutes les boutiques",
+      "product": "Produit",
+      "allProducts": "Tous les produits",
+      "reset": "Effacer les filtres",
+      "filtersNote": "Ces filtres s’appliquent aux ventes en boutique de cette vue. La période sélectionnée et les filtres enregistrés pour chaque indicateur restent actifs.",
+      "unavailable": "Sélection indisponible",
+      "total": "Total des ventes correspondantes : {{total}} RWF.",
+      "groups": "Le graphique affiche {{visible}} groupes sur {{total}}. Tous les groupes sont disponibles ci-dessous.",
+      "version": "Disposition du tableau de bord · version {{revision}}",
+      "arrange": "Modifier la disposition de l’équipe",
+      "impact": "La publication modifie l’ordre et la largeur des éléments de ce tableau de bord, partagé avec {{users}} utilisateurs et {{groups}} rôles. Les pages personnelles et les droits d’accès aux sources restent inchangés.",
+      "history": "Dispositions précédentes",
+      "restore": "Vérifier la version {{revision}} avant restauration",
+      "width": "Largeur de {{name}}",
+      "moveUp": "Déplacer {{name}} vers le haut",
+      "up": "Monter",
+      "change": "Position {{before}} → {{after}} · largeur {{from}}/12 → {{to}}/12",
+      "edit": "Modifier la disposition",
+      "review": "Vérifier les modifications",
+      "publish": "Publier la disposition",
+      "saved": "Disposition publiée",
+      "reload": "Charger la dernière disposition",
+      "reviewLatest": "La mise à jour n’a pas pu être confirmée. Rechargez la page et vérifiez la disposition et les destinataires actuels.",
+      "shareHint": "Saisissez les codes d’identité des utilisateurs et les identifiants de rôle, séparés par des virgules. Cette liste remplace les destinataires actuels. Laissez les deux champs vides pour arrêter le partage.",
+      "replace": "Remplacer les destinataires",
+      "invalidAudience": "Utilisez des identités hexadécimales de 64 caractères et des identifiants de rôle numériques positifs.",
+      "replaceImpact": "Utilisateurs {{oldUsers}} → {{users}}. Rôles {{oldGroups}} → {{groups}}. Chaque destinataire doit avoir accès à chaque source.",
+      "incomplete": "Certains indicateurs n’ont pas pu être vérifiés. La publication et l’export sont suspendus.",
+      "personal": "Disposition personnelle active",
+      "arrangeMine": "Organiser ma vue",
+      "saveMine": "Enregistrer ma vue",
+      "privateHint": "Cette disposition est personnelle. Les nouveaux indicateurs de l’équipe apparaîtront après vos cartes enregistrées.",
+      "useTeam": "Utiliser la disposition de l’équipe",
+      "roleIds": "Identifiants des rôles (facultatif)"
     }
   },
   "auth": {
@@ -5578,9 +6596,21 @@
     "myWork": "Mon travail",
     "widgets": {
       "calendar": "Calendrier"
+    },
+    "queues": {
+      "proposalReview": "Examiner les propositions",
+      "timesheetReview": "Valider les feuilles de temps",
+      "leaveReview": "Examiner les congés",
+      "deliveryExceptions": "Anomalies de livraison",
+      "manufacturingOrders": "Ordres de fabrication",
+      "posSessions": "Sessions de caisse",
+      "workflowVersions": "Versions des processus",
+      "title": "Files de travail",
+      "loaded": "{{total}} éléments chargés"
     }
   },
   "financeReview": {
+    "workspaceDensity": "Suivre l’espace de travail",
     "compare": "Comparer",
     "currency": "Devise",
     "receipt": "Reçu",
@@ -5663,13 +6693,65 @@
     "openSourceReview": "Ouvrir la validation des sources",
     "pinnedReview": "Consultation de la révision enregistrée {{revision}}. Les valeurs actuelles peuvent être différentes de cette révision.",
     "savedReviewLoading": "Chargement de la révision enregistrée…",
-    "savedReviewUnavailable": "Cette révision enregistrée est indisponible. Les valeurs actuelles ne sont pas utilisées à sa place."
+    "savedReviewUnavailable": "Cette révision enregistrée est indisponible. Les valeurs actuelles ne sont pas utilisées à sa place.",
+    "coverageDistributor": "Consultez les modifications enregistrées sur les commandes clients. Les anomalies de livraison sont accessibles dans l’espace de distribution.",
+    "coverageHr": "Consultez les changements de statut des demandes de congé. Les détails des congés et la paie sont exclus.",
+    "coverageManufacturing": "Consultez les changements de statut, de produit et de quantité des ordres de fabrication.",
+    "coveragePos": "Consultez les ouvertures et fermetures de caisse. Les paiements et les soldes de caisse sont exclus.",
+    "coverageProjects": "Consultez les noms des projets, la création et les changements de statut des tâches ainsi que les décisions sur les feuilles de temps.",
+    "coverageProposals": "Consultez les modifications et les approbations des propositions ainsi que les liens vers les commandes clients.",
+    "coverageWorkflows": "Consultez la publication et le retrait des versions de processus ainsi que les changements enregistrés pendant leur exécution."
   },
   "pageComposition": {
     "addBelow": "Ajouter un widget en dessous",
-    "addBelowNamed": "Ajouter un widget sous {{title}}"
+    "addBelowNamed": "Ajouter un widget sous {{title}}",
+    "moreInsights": "Autres analyses"
   },
   "inventory": {
+    "countPlan": {
+      "automate": "Planifier les rappels et les comptages récurrents",
+      "policy": "La personne désignée reçoit un rappel dans l’application à l’heure locale choisie. Si le comptage reste ouvert après 24 h, vous recevez un rappel. La comptabilisation du comptage crée le prochain brouillon. Toute modification du stock nécessite une vérification.",
+      "at": "Heure du rappel",
+      "zone": "Fuseau horaire (IANA)",
+      "occurrences": "Comptages par lot, premier inclus (1 à 12)",
+      "requirements": "Choisissez une personne, une fréquence quotidienne, hebdomadaire ou mensuelle, une heure locale et un fuseau valides et 1 à 12 comptages.",
+      "rotations": "Comptages planifiés",
+      "pause": "Suspendre",
+      "resume": "Reprendre",
+      "localDate": "Date du premier comptage (heure locale)",
+      "location": "Tous les produits d’un emplacement",
+      "product": "Produits sélectionnés",
+      "category": "Catégories de produits",
+      "rotation": "Comptages échelonnés",
+      "manual": "Une fois",
+      "daily": "Chaque jour",
+      "weekly": "Chaque semaine",
+      "monthly": "Chaque mois",
+      "quarterly": "Chaque trimestre",
+      "yearly": "Chaque année",
+      "owner": "Responsable ou équipe qualité",
+      "unassigned": "Non attribué",
+      "due": "Date du premier comptage (UTC)",
+      "capacity": "Produits par emplacement et par jour (1–100)",
+      "window": "Période en jours (1–31)",
+      "weekdays": "Du lundi au vendredi uniquement",
+      "preview": "Choisissez une date, 20 emplacements et 500 produits au maximum. Chaque produit est compté à chaque emplacement. Enregistrez jusqu’à 50 brouillons. Les comptages suivants nécessitent un nouveau plan.",
+      "history": "La liste complète des comptages est nécessaire pour l’aperçu.",
+      "coverage": "{{count}} brouillons · {{blocked}} déjà en cours · {{overflow}} en excédent · {{upcoming}} à venir",
+      "create": "Créer les brouillons ({{count}})",
+      "saving": "Enregistrement des brouillons ({{count}} envoyés)…",
+      "saved": "Brouillons vérifiés · {{ids}}",
+      "interrupted": "Arrêt après {{count}} envois. Vérifiez les brouillons avant de réessayer.",
+      "unverified": "Impossible de vérifier tous les brouillons enregistrés.",
+      "invalid": "Vérifiez la date, la sélection et les tolérances.",
+      "noOptions": "Aucun résultat",
+      "lot": "Lot",
+      "addLine": "Ajouter une ligne"
+    },
+    "products": {
+      "searchPlaceholder": "Nom ou référence",
+      "unitLabel": "Unité"
+    },
     "warehouseSetup": {
       "title": "Configuration des entrepôts",
       "denied": "Vous ne pouvez pas consulter les entrepôts ou les emplacements nécessaires à la configuration.",
@@ -5799,6 +6881,8 @@
     "someLinkedCostsAreOutsideThisSubtotal": "Certains coûts associés sont exclus de ce sous-total. Consultez leurs sources dans l’onglet Coûts.",
     "metricsAreUnavailableForThisBatch": "Les indicateurs sont indisponibles pour ce lot.",
     "growthAndSurvival": "Croissance et survie",
+    "recordedMeasurements": "Mesures relevées",
+    "meanWeightChart": "Poids moyen de l’échantillon (kg par animal)",
     "recordedDeaths": "Décès enregistrés",
     "mortalityRate": "Taux de mortalité",
     "averageDailyGain": "Gain moyen quotidien",
@@ -5893,9 +6977,11 @@
     "lotIdLabel": "Lot n° {{id}}",
     "unverifiedJournalLine": "La ligne de journal n° {{id}} n’a pas pu être vérifiée.",
     "loadBatchListFailed": "Les lots d’élevage n’ont pas pu être chargés.",
-    "loadRevisionsFailed": "Les versions de l’événement n’ont pas pu être chargées."
+    "loadRevisionsFailed": "Les versions de l’événement n’ont pas pu être chargées.",
+    "backToProcessing": "Retour à la transformation n° {{id}}"
   },
   "fleet": {
+    "maintenanceTimeline": "Entretien récent",
     "workspace": {
       "loadingSetup": "Chargement des choix de service et de comptabilité…",
       "setupTitle": "Configurer l’enregistrement des coûts de service",
@@ -5931,35 +7017,237 @@
     }
   },
   "manufacturing": {
-    "manufacturingOrders": {
-      "columns": {
-        "product": "Produit"
-      }
+    "dashboard": {
+      "completions": "Ordres terminés par semaine (UTC)"
     },
     "page": {
-      "deadline": "Échéance",
-      "origin": "Origine",
-      "plannedQty": "Quantité prévue",
-      "remainingQty": "Reste",
-      "scheduledStart": "Début prévu"
+      "materials": "Matières et production",
+      "plannedStartDateFilter": "Début prévu (UTC)",
+      "stockMoves": {
+        "empty": "Aucun mouvement de matières ou de produits finis n’a été enregistré pour cet ordre.",
+        "kind": "Mouvement",
+        "material": "Matières consommées",
+        "move": "Mouvement de stock",
+        "output": "Produits reçus",
+        "quantity": "Quantité enregistrée",
+        "title": "Mouvements de stock enregistrés",
+        "unavailable": "Certains mouvements enregistrés n’ont pas pu être vérifiés pour cet ordre.",
+        "unit": "Unité"
+      },
+      "materialStock": {
+        "title": "Stock des composants avant consommation",
+        "hint": "Emplacement source n° {{id}}. Les quantités sont estimées. Le stock est vérifié à nouveau lors de la consommation.",
+        "unavailable": "Impossible de vérifier les besoins. Vérifiez la nomenclature, les unités et le suivi des lots.",
+        "required": "Besoin",
+        "available": "Disponible",
+        "shortage": "Manquant",
+        "unknown": "Stock non vérifié",
+        "reserve": "Réserver les composants",
+        "reserved": "Composants réservés pour cet ordre. Son annulation libère le stock inutilisé.",
+        "recheck": "Réservation non vérifiée. Actualisez cet ordre avant de continuer."
+      }
     }
   },
   "projects": {
-    "page": {
-      "allocatedHours": "Heures allouées",
-      "allProjects": "Tous les projets",
-      "archivedBadge": "Archivé",
-      "billType": "Facturation",
-      "endDate": "Date de fin",
-      "hoursLogged": "Heures saisies",
-      "startDate": "Date de début",
-      "state": "État"
+    "resources": {
+      "title": "Ressources"
     },
-    "projects": {
-      "columns": {
-        "partner": "Client",
-        "pricelist": "Liste de prix"
-      }
+    "timesheets": {
+      "awaitingReview": "À valider",
+      "rejected": "Rejetées",
+      "reviewDescription": "Feuilles de temps en brouillon en attente de validation par un responsable.",
+      "reviewEmpty": "Aucune feuille de temps en attente de validation.",
+      "reviewTab": "Examiner les feuilles de temps",
+      "validated": "Validées"
+    },
+    "title": "Projets"
+  },
+  "approvals": {
+    "review": {
+      "rejectReasonRequired": "Motif du refus (requis)",
+      "rejectReasonOptional": "Motif du refus (facultatif)"
     }
+  },
+  "forensics": {
+    "page": {
+      "activityDescription": "Consultez les modifications enregistrées et ouvrez les fiches concernées.",
+      "sources": "Sources de l’audit"
+    }
+  },
+  "hr": {
+    "leaveRequests": {
+      "reviewDescription": "Demandes de congé soumises en attente d’une décision.",
+      "reviewEmpty": "Aucune demande de congé en attente d’approbation.",
+      "reviewTab": "Examiner les congés"
+    }
+  },
+  "map": {
+    "accessDenied": "Vous n’avez pas accès à la carte.",
+    "emptyRecords": "Aucun enregistrement à cartographier dans la société active.",
+    "invalidCoordinates": "Saisissez une latitude et une longitude valides.",
+    "layersDenied": "Certaines couches sont indisponibles pour votre rôle.",
+    "layersUnavailable": "Certaines données cartographiques n’ont pas pu être chargées.",
+    "loadingResources": "Chargement des données cartographiques…",
+    "noCoordinates": "Coordonnées indisponibles",
+    "noVisibleRecords": "Sélectionnez une couche pour afficher ses données.",
+    "recordList": "Enregistrements de la carte"
+  },
+  "pos": {
+    "payment": {
+      "method": "Moyen de paiement",
+      "externalPayment": "Encaissez avec le moyen de paiement sélectionné avant d’enregistrer la vente.",
+      "record": "Enregistrer le paiement",
+      "additionalMethods": "Moyens de paiement supplémentaires",
+      "split": "Paiement fractionné",
+      "remaining": "Reste à payer",
+      "invalid": "Vérifiez les décimales de la devise. Seules les espèces permettent de rendre la monnaie.",
+      "confirmExternal": "J’ai déjà encaissé les paiements hors espèces.",
+      "pendingOrder": "Vérifiez la vente de {{amount}} avant tout nouvel encaissement.",
+      "checkReceipt": "Vérifier le reçu",
+      "retry": "Réessayer la même vente",
+      "postReceipts": "Comptabiliser les ventes et les retours et mettre à jour le stock à la caisse",
+      "integrated": "La validation du paiement met à jour le stock et le journal.",
+      "standalone": "Cette caisse enregistre uniquement les reçus. Le stock et la comptabilité sont gérés séparément."
+    },
+    "register": {
+      "allTerminals": "Afficher tous les terminaux",
+      "checkoutUnavailable": "Encaissement indisponible. Vérifiez vos droits ainsi que la devise et les moyens de paiement de la session.",
+      "chooseSession": "Sélectionner une session ouverte",
+      "noProducts": "Aucun produit ne correspond à cette vue.",
+      "openSessionFirst": "Ouvrez une session dans Administration avant d’encaisser.",
+      "openSessions": "Sessions ouvertes",
+      "reviewSession": "Consulter les commandes de la session",
+      "session": "Session",
+      "terminalUnavailable": "Le terminal lié est indisponible dans cette société.",
+      "getStarted": "Préparez votre caisse avant d’encaisser.",
+      "configChanged": "Cette caisse n’est plus disponible. Vérifiez vos sessions avant de continuer.",
+      "readFailed": "Impossible de charger les caisses ou les sessions. Vérifiez vos accès et actualisez la page.",
+      "askManager": "Demandez à votre responsable de vous aider à configurer une caisse ou à ouvrir une session.",
+      "reviewSetup": "Vérifiez les sessions existantes dans Administration avant d’en ouvrir une autre."
+    },
+    "admin": {
+      "forms": {
+        "fields": {
+          "journal": "Journal des ventes",
+          "paymentMethod": "Moyen de paiement",
+          "pricelist": "Liste de prix",
+          "warehouse": "Entrepôt"
+        }
+      }
+    },
+    "refund": {
+      "title": "Enregistrer un retour",
+      "changed": "Le retour a changé. Rouvrez le reçu pour le vérifier.",
+      "unverified": "Aucun remboursement correspondant n’a été vérifié. Contrôlez la caisse avant de réessayer.",
+      "explain": "Reçu nº {{id}}. Choisissez des unités entières. Les articles retournés réintègrent le stock disponible. Aucun virement ne sera effectué.",
+      "saved": "Remboursement enregistré sur le reçu {{ticket}}.",
+      "storage": "Le stockage de récupération est indisponible. Vérifiez la session avant de continuer.",
+      "unavailable": "Aucune unité vérifiée ne peut être retournée dans les 30 jours suivant la vente.",
+      "session": "Ouvrez une seule session sur la caisse d’origine pour ce retour.",
+      "remaining": "{{left}} à retourner au maximum",
+      "total": "Total remboursé",
+      "confirm": "J’ai vérifié les articles retournés et les montants déjà remboursés par chaque moyen de paiement.",
+      "pending": "Vérifiez d’abord le reçu enregistré. Ne remboursez pas une seconde fois.",
+      "retry": "Réessayer le même retour",
+      "record": "Enregistrer le remboursement"
+    },
+    "orders": {
+      "hourlySales": "Ventes par heure",
+      "details": "Détail des commandes"
+    }
+  },
+  "proposals": {
+    "actions": {
+      "approveForAward": "Approuver avant attribution",
+      "openSaleOrder": "Ouvrir la commande client",
+      "saleOrderCreated": "Commande client créée"
+    },
+    "review": {
+      "loaded": "Examiner les propositions ({{total}})",
+      "description": "Vérifiez la proposition avant de la soumettre ou de la rejeter.",
+      "empty": "Aucune proposition à examiner."
+    }
+  },
+  "trackers": {
+    "page": {
+      "emptyHint": "Modifiez cette page pour ajouter un indicateur, un graphique ou un tableau enregistré pour la société active.",
+      "emptyTitle": "Aucun suivi sur cette page"
+    }
+  },
+  "distributor": {
+    "title": "Distribution",
+    "description": "Vérifiez les anomalies entre commande et encaissement de la société active.",
+    "disableFailed": "Échec de la désactivation du module",
+    "enableFailed": "Échec de l’activation du module",
+    "loading": "Chargement de l’espace de distribution",
+    "select": "Sélectionnez une société",
+    "selectHint": "Sélectionnez une société pour ouvrir la distribution.",
+    "workspace": "Espace de distribution",
+    "enabled": "Activé",
+    "disabled": "Non activé",
+    "scope": "Suivi des ventes, livraisons, factures et crédits de la société.",
+    "disable": "Désactiver le module",
+    "enable": "Activer le module",
+    "packDisabled": "Le module de distribution est désactivé",
+    "enableHint": "Activez ce module pour accéder à la liste de suivi de cette société.",
+    "adminHint": "Un administrateur de la société peut activer le suivi de la distribution.",
+    "deliver": "À livrer",
+    "invoice": "À facturer",
+    "collect": "À encaisser",
+    "settled": "Soldé",
+    "noDelivery": "Aucune livraison",
+    "incomplete": "Livraison incomplète",
+    "unbilled": "Non facturé",
+    "overdue": "En retard",
+    "hold": "Crédit bloqué",
+    "unavailable": "Indisponible",
+    "order": "Commande",
+    "customer": "Client",
+    "stage": "Étape",
+    "exceptions": "Anomalies",
+    "balance": "Solde restant",
+    "metrics": "Indicateurs de distribution",
+    "ordersWithIssues": "Commandes avec anomalies",
+    "openOrders": "Commandes en cours",
+    "openBalances": "Soldes clients à recouvrer",
+    "payments": "Paiements comptabilisés",
+    "lowStock": "Alertes de stock faible",
+    "worklist": "Anomalies de commande et d’encaissement",
+    "worklistHint": "Vérifiez les problèmes de livraison, de facturation, de paiement ou de crédit.",
+    "denied": "Pour vérifier les anomalies, vous devez pouvoir consulter les ventes, livraisons et écritures comptables concernées.",
+    "loadingIssues": "Chargement des anomalies",
+    "issue": "Anomalie de commande",
+    "search": "Rechercher des commandes",
+    "searchHint": "Commande ou client",
+    "allStages": "Toutes les étapes",
+    "sort": "Trier par",
+    "ascending": "Numéro de commande croissant",
+    "descending": "Numéro de commande décroissant",
+    "noMatches": "Aucune anomalie ne correspond à ces filtres.",
+    "empty": "Aucune anomalie de commande ou d’encaissement.",
+    "openOrder": "Ouvrir la commande",
+    "expired": "Cette anomalie ne figure plus dans la liste actuelle.",
+    "dismiss": "Fermer",
+    "partnerLabel": "Partenaire {{id}}",
+    "orderLabel": "Commande n° {{id}}",
+    "unknownCurrency": "{{amount}} (devise n° {{id}})"
+  },
+  "specialistTools": {
+    "ai-action-drafts": "Examiner les brouillons de l’IA",
+    "map": "Voir sur la carte",
+    "trackers": "Ouvrir les indicateurs",
+    "forensics": "Retracer l’activité",
+    "presentation-preview": "Aperçu des écritures",
+    "return": "Revenir à la vue précédente",
+    "requester": "Demande de {{actor}}",
+    "you": "vous",
+    "originalRequest": "Demande initiale",
+    "independentReviewer": "Cette action sensible nécessite un approbateur vérifié autre que le demandeur.",
+    "elevated": "Vérifiez les paramètres avant d’approuver cette action sensible.",
+    "previewMismatch": "Cet aperçu correspond à une autre révision. Relancez l’aperçu du brouillon.",
+    "revision": "D’après la révision {{revision}}",
+    "newDraft": "Nouveau brouillon",
+    "unsaved": "Modifications non enregistrées",
+    "backToEditor": "Revenir à l’éditeur"
   }
 }

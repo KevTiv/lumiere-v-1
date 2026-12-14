@@ -3,6 +3,7 @@ export const ALPHA_HISTORY_MODULES = [
   "accounting", "sales", "crm", "purchasing", "reports", "subscriptions", "expenses",
   "products", "inventory", "warehouse", "fleet", "documents", "calendar", "tasks", "approvals",
   "settings", "overview", "ai-assistant",
+  "workflows", "manufacturing", "distributor", "pos", "proposals", "projects", "hr",
 ] as const
 
 export type AlphaHistoryModule = typeof ALPHA_HISTORY_MODULES[number]

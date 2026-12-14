@@ -25,9 +25,10 @@ import { stockCategoryColor, isLowStockItem, type StockCategory } from './types'
 
 interface ItemDetailsPanelProps {
   className?: string
+  getLotAction?: (itemId: string) => (() => void) | undefined
 }
 
-export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
+export function ItemDetailsPanel({ className, getLotAction }: ItemDetailsPanelProps) {
   const { t, i18n } = useTranslation()
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
   const [isEditing, setIsEditing] = useState(false)
@@ -61,6 +62,7 @@ export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
   if (!item || !selectedItemId) return null
 
   const isLowStock = isLowStockItem(item)
+  const openLot = getLotAction?.(item.id)
 
   const handleSaveQuantity = () => {
     const newQuantity = parseInt(editQuantity)
@@ -225,7 +227,12 @@ export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
           {/* Actions */}
           <div className="space-y-2">
             <Label className="text-xs text-muted-foreground">{t('ui.stock3d.details.actions')}</Label>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {openLot && (
+                <Button type="button" variant="outline" size="sm" onClick={openLot}>
+                  {t('ui.stock3d.details.openLot')}
+                </Button>
+              )}
               {onMoveItem && (item.availableQuantity ?? item.quantity) > 0 && (
                 <Button
                   size="sm"

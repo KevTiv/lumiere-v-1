@@ -213,3 +213,11 @@ test("finish preserves productivity relation and duration while closing the exac
     null,
   )
 })
+
+test("workorder progress requires an unambiguous workorder state", () => {
+  const resolve = (state: unknown) =>
+    resolveWorkorderStateEffect([{ ...workorder, state }], [production], [workcenter], 5n, 7n, "progress")
+  assert.ok(resolve({ progress: [] }))
+  assert.equal(resolve({ tag: "Progress", Cancel: [] }), null)
+  assert.equal(resolve({ Progress: [1] }), null)
+})

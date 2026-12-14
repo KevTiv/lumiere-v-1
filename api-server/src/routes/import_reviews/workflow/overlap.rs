@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::json;
 use tokio_postgres::Transaction;
 
-use super::super::StorageScope;
+use super::super::{model::json_digest, StorageScope};
 use super::model::*;
 use crate::error::ApiError;
 
@@ -143,10 +143,10 @@ fn candidate_digest(
     entry: &Entry,
     candidates: &[OverlapCandidate],
 ) -> Result<String, ApiError> {
-    Ok(hash(&serde_json::to_vec(&json!({
+    json_digest(&json!({
         "version":1,"effectKind":KIND,"organizationId":scope.organization.to_string(),
         "companyId":scope.company.to_string(),"actor":scope.actor,"source":entry,"candidates":candidates,
-    })).map_err(ApiError::internal)?))
+    }))
 }
 
 /// Applies the complete currently observed candidate set. Approved reasons are

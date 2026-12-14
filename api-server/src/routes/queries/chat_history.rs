@@ -12,7 +12,9 @@ use serde_json::{json, Value};
 use stdb_auth::{
     has_resource_field_read_permission, has_resource_read_permission, FieldAccessContext,
 };
-use stdb_client::{chat_row_id, valid_chat_key, StdbClient};
+use stdb_client::{
+    chat_row_id, valid_chat_key, valid_chat_pins, ChatSessionCursor, ChatSessionFilter, StdbClient,
+};
 
 const DEFAULT_LIMIT: u32 = 30;
 const MAX_SEARCH_BYTES: usize = 256;
@@ -50,6 +52,7 @@ const MESSAGE_FIELDS: &[&str] = &[
 #[derive(Clone, Copy)]
 enum Cursor {
     Before(u64),
+    Ordered(ChatSessionCursor),
     SearchMessage { session: u64, before: u64 },
 }
 
@@ -57,6 +60,17 @@ impl Cursor {
     fn parse(value: &str) -> Result<Self, ApiError> {
         let invalid = || ApiError::BadRequest("Invalid AI chat history cursor".into());
         let positive = |value: &str| value.parse::<u64>().ok().filter(|id| *id > 0);
+        if let Some(ordered) = value.strip_prefix("s.") {
+            let (id, micros) = ordered.split_once('.').ok_or_else(invalid)?;
+            return Ok(Self::Ordered(ChatSessionCursor {
+                id: positive(id).ok_or_else(invalid)?,
+                micros: micros
+                    .parse::<i64>()
+                    .ok()
+                    .filter(|v| *v >= 0)
+                    .ok_or_else(invalid)?,
+            }));
+        }
         if let Some((session, before)) = value.split_once(':') {
             Ok(Self::SearchMessage {
                 session: positive(session).ok_or_else(invalid)?,
@@ -70,13 +84,14 @@ impl Cursor {
     fn before(self) -> Option<u64> {
         match self {
             Self::Before(id) => Some(id),
-            Self::SearchMessage { .. } => None,
+            Self::Ordered(_) | Self::SearchMessage { .. } => None,
         }
     }
 
     fn encode(self) -> String {
         match self {
             Self::Before(id) => id.to_string(),
+            Self::Ordered(cursor) => format!("s.{}.{}", cursor.id, cursor.micros),
             Self::SearchMessage { session, before } => format!("{session}:{before}"),
         }
     }
@@ -140,7 +155,12 @@ pub(super) async fn read(
     let cursor = query.cursor.as_deref().map(Cursor::parse).transpose()?;
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, DEFAULT_LIMIT) as usize;
     let message = query.chat_message_id;
+    let order = query.chat_sort;
+    let pins = query.chat_pins.as_deref();
     if message == Some(0)
+        || (pins.is_some() && (order.is_none() || pins.is_some_and(|keys| !valid_chat_pins(keys))))
+        || (order.is_some() && (!sessions || key.is_some() || search.is_some()))
+        || cursor.is_some_and(|value| matches!(value, Cursor::Ordered(_)) != order.is_some())
         || (sessions && message.is_some())
         || (!sessions
             && (key.is_none()
@@ -156,6 +176,13 @@ pub(super) async fn read(
     }
     let requires_messages = !sessions || search.is_some();
     require_read(context.field_access(), "ai_chat_session", SESSION_FIELDS)?;
+    if order.is_some() {
+        require_read(
+            context.field_access(),
+            "ai_chat_session",
+            &["last_message_micros"],
+        )?;
+    }
     if requires_messages {
         require_read(context.field_access(), "ai_chat_message", MESSAGE_FIELDS)?;
     }
@@ -175,6 +202,28 @@ pub(super) async fn read(
             if let Some(search) = search {
                 search_sessions(owner, org, company, actor, archived, module, search, cursor)
                     .await?
+            } else if let Some(order) = order {
+                let after = match cursor {
+                    Some(Cursor::Ordered(cursor)) => Some(cursor),
+                    _ => None,
+                };
+                let page = owner
+                    .ordered_chat_sessions(
+                        org,
+                        company,
+                        actor,
+                        ChatSessionFilter {
+                            archived,
+                            module,
+                            order,
+                            pins,
+                        },
+                        after,
+                        limit,
+                    )
+                    .await
+                    .map_err(ApiError::internal)?;
+                (page.rows, page.next_cursor.map(Cursor::Ordered))
             } else {
                 let before = cursor.and_then(Cursor::before);
                 let page = owner
@@ -220,6 +269,9 @@ pub(super) async fn read(
         .map_err(ApiError::Internal)?
         .ok_or(ApiError::Unauthorized)?;
     require_read(&current, "ai_chat_session", SESSION_FIELDS)?;
+    if order.is_some() {
+        require_read(&current, "ai_chat_session", &["last_message_micros"])?;
+    }
     if requires_messages {
         require_read(&current, "ai_chat_message", MESSAGE_FIELDS)?;
     }
@@ -250,6 +302,9 @@ async fn search_sessions(
     // SQL has no substring operator. Keep a bounded continuation while
     // checking one session at a time so old messages remain searchable.
     let before_session = match cursor {
+        Some(Cursor::Ordered(_)) => {
+            return Err(ApiError::BadRequest("Invalid AI chat search cursor".into()))
+        }
         Some(Cursor::Before(id)) => Some(id),
         Some(Cursor::SearchMessage { session, .. }) => session.checked_add(1),
         None => None,
@@ -347,10 +402,20 @@ mod tests {
 
     #[test]
     fn cursors_round_trip_and_reject_untrusted_strings() {
-        for raw in ["14", "14:12"] {
+        for raw in ["14", "14:12", "s.17.1750000000000000", "s.9.0"] {
             assert_eq!(Cursor::parse(raw).expect("valid cursor").encode(), raw);
         }
-        for raw in ["", "0", "14:0", "14:2:3", "14' OR true", "-1"] {
+        for raw in [
+            "",
+            "0",
+            "14:0",
+            "14:2:3",
+            "14' OR true",
+            "-1",
+            "s.0.4",
+            "s.5.-1",
+            "s.4.3.2",
+        ] {
             assert!(Cursor::parse(raw).is_err(), "{raw}");
         }
     }

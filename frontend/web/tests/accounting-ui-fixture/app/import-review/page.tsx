@@ -8,6 +8,7 @@ import { ThemeProvider } from "@lumiere/ui/components/theme-provider"
 import { RBACProvider } from "@lumiere/ui/lib/rbac-context"
 import { ImportReviewPanel } from "../../../../lib/import-review-workspace"
 import { DataImportWorkspace } from "../../../../lib/data-import-workspace"
+import { WorkbookDirectory } from "../../../../app/(modules)/documents/workbooks/workbook-directory"
 import { webApi } from "../../../../lib/lumiere-web-http"
 
 export default function Page() {
@@ -16,6 +17,7 @@ export default function Page() {
   )
   const [result, setResult] = useState("")
   const [workspace, setWorkspace] = useState(false)
+  const [directory, setDirectory] = useState(false)
   const [checkpoint, setCheckpoint] = useState(false)
   const [actor, setActor] = useState("ab".repeat(32))
   const [companyId, setCompanyId] = useState(9001)
@@ -51,8 +53,9 @@ export default function Page() {
                     Open import handoff fixture
                   </button>
                   <button type="button" onClick={() => setCheckpoint(true)}>Open review checkpoint fixture</button>
-                  {workspace ? (
-                    <DataImportWorkspace organizationId={8001} />
+                  <button type="button" onClick={() => setDirectory(true)}>Open workbook library fixture</button>
+                  {directory ? <WorkbookDirectory context={{ identity: actor, organizationId: 8001, companyId }} /> : workspace ? (
+                    <DataImportWorkspace organizationId={8001} urlSearch={window.location.search} />
                   ) : (
                     <ImportReviewPanel
                       organizationId={8001}

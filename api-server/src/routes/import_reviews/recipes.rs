@@ -8,7 +8,6 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -160,13 +159,6 @@ struct Source {
     sha256: String,
 }
 
-fn valid_request(value: &str) -> bool {
-    value.len() == 32
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
 fn valid_key(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 100
@@ -189,12 +181,6 @@ fn source_format(name: &str) -> Result<SourceFormat, ApiError> {
             "recipe slots support original CSV or XLSX files".into(),
         )),
     }
-}
-
-fn digest(value: &impl Serialize) -> Result<String, ApiError> {
-    Ok(hex::encode(Sha256::digest(
-        serde_json::to_vec(value).map_err(ApiError::internal)?,
-    )))
 }
 
 fn snapshot(row: &Row) -> Value {
@@ -426,8 +412,8 @@ async fn save_recipe(
     scoped: StorageScope<'_>,
     body: &SaveBody,
 ) -> Result<Value, ApiError> {
-    if !valid_request(&body.request_id)
-        || !valid_request(&body.source_request_id)
+    if !model::valid_request_id(&body.request_id)
+        || !model::valid_request_id(&body.source_request_id)
         || !valid_key(&body.key)
         || body.expected_version < 0
         || body.expected_version == i32::MAX
@@ -440,7 +426,7 @@ async fn save_recipe(
             "choose a recipe key, bounded name, current version and unique request identity".into(),
         ));
     }
-    let request_sha256 = digest(body)?;
+    let request_sha256 = model::json_digest(body)?;
     let org = scoped.organization.to_string();
     let company = scoped.company.to_string();
     let mut client = pool.get().await.map_err(ApiError::internal)?;
@@ -473,7 +459,7 @@ async fn save_recipe(
         &sources,
     )?;
     let document_json = serde_json::to_value(&document).map_err(ApiError::internal)?;
-    let document_sha256 = digest(&document_json)?;
+    let document_sha256 = model::json_digest(&document_json)?;
     tx.execute("INSERT INTO lumiere_platform.import_recipe (organization_id,company_id,actor_identity,recipe_key) VALUES ($1::text::numeric,$2::text::numeric,$3,$4) ON CONFLICT DO NOTHING", &[&org,&company,&scoped.actor,&body.key]).await.map_err(ApiError::internal)?;
     let head = tx.query_one("SELECT latest_version FROM lumiere_platform.import_recipe WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND actor_identity=$3 AND recipe_key=$4 FOR UPDATE", &[&org,&company,&scoped.actor,&body.key]).await.map_err(ApiError::internal)?;
     // A concurrent identical request can finish while this transaction waits.
@@ -542,7 +528,7 @@ async fn read_receipt(
     Query(query): Query<ScopeQuery>,
 ) -> Result<Json<Value>, ApiError> {
     let context = scope(&state, &session, query.company_id).await?;
-    if !valid_request(&request) {
+    if !model::valid_request_id(&request) {
         return Err(ApiError::BadRequest("invalid recipe save identity".into()));
     }
     let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
@@ -560,8 +546,8 @@ async fn apply(
 ) -> Result<Json<Value>, ApiError> {
     let context = scope(&state, &session, body.company_id).await?;
     if !valid_key(&key)
-        || !valid_request(&body.request_id)
-        || !valid_request(&body.source_request_id)
+        || !model::valid_request_id(&body.request_id)
+        || !model::valid_request_id(&body.source_request_id)
         || body.version <= 0
     {
         return Err(ApiError::BadRequest(

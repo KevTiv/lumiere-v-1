@@ -65,7 +65,7 @@ export function SegmentedShareBar({
   const multiRow = rows.length > 1
 
   return (
-    <div className={cn("w-full space-y-4", className)}>
+    <div className={cn("w-full space-y-(--section-gap)", className)}>
       <ChartContainer
         config={config}
         className="aspect-auto w-full"

@@ -93,6 +93,12 @@ describe("COV-15 fleet history exact effects", () => {
     ]) assert.equal(readService({ ...service, ...changed }), null, JSON.stringify(changed))
   })
 
+  it("rejects malformed or translated posting evidence even for an otherwise exact charge", () => {
+    for (const state of ["Post.ed", "Comptabilisé", { Posted: [true] }, { tag: "Posted", Draft: [] }]) {
+      assert.equal(readService(service, { ...expectedService, accountMoves: [{ ...postedMove, state }] }), null)
+    }
+  })
+
   it("uses projected create date when available and accepts its omission for an exact request id", () => {
     assert.ok(readService(service))
     assert.ok(readService({ ...service, createDate: undefined }))
@@ -141,7 +147,9 @@ describe("COV-15 fleet history exact effects", () => {
     for (const changed of [
       { inspector_id: "55" }, { inspector_id: undefined }, { notes: "changed" },
       { odometer_km: 0 }, { inspected_at: "2026-01-02T00:00:00Z" },
-      { outcome: "passed" },
+      { outcome: "passed" }, { outcome: "attention required" },
+      { outcome: { AttentionRequired: [42] } },
+      { outcome: { tag: "AttentionRequired", Passed: [] } },
     ]) assert.equal(read([{ ...inspection, ...changed }]), null)
     assert.ok(read([{ ...inspection, create_date: undefined }]))
     assert.throws(() => read([inspection, { ...inspection, notes: "different" }]), AmbiguousOperationEffectError)

@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { Loader2 } from "lucide-react"
 import { Badge } from "../components/badge"
 import { cn } from "../lib/utils"
+import { workspaceStyles } from "../lib/workspace-styles"
 
 const statusVariants = {
   neutral: "outline",
@@ -44,11 +45,11 @@ export function AssistantActionCard({
       aria-label={ariaLabel}
       data-testid={testId}
       className={cn(
-        "w-full min-w-0 space-y-3 rounded-xl border border-border bg-card p-3 text-sm [overflow-wrap:anywhere]",
+        "w-full min-w-0 space-y-(--item-padding) rounded-(--panel-radius) border border-border bg-card p-(--item-padding) text-sm [overflow-wrap:anywhere]",
         className,
       )}
     >
-      <header className="space-y-1.5">
+      <header className="space-y-(--control-padding-y)">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <h3 className="min-w-0 flex-1 text-sm font-medium leading-5">
             {title}
@@ -79,7 +80,7 @@ export function AssistantActionCard({
       {primaryAction ? (
         <div
           aria-busy={busy}
-          className="flex min-w-0 flex-wrap items-center gap-2"
+          className={workspaceStyles.actions}
         >
           {primaryAction}
         </div>

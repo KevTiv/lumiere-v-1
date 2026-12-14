@@ -11,39 +11,15 @@ import type {
 } from "@lumiere/stdb/types"
 import type { Timestamp } from "spacetimedb"
 
-import { formValue, optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
-import { stbTimestampFromDate } from "@/lib/stb-timestamp"
-
-function optionalString(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  return s === "" ? undefined : s
-}
-
-function requiredTimestamp(v: unknown): Timestamp | null {
-  if (v == null || String(v).trim() === "") return null
-  const d = new Date(String(v))
-  return Number.isNaN(d.getTime()) ? null : stbTimestampFromDate(d)
-}
-
-function optionalTimestamp(v: unknown): Timestamp | undefined {
-  if (v == null || String(v).trim() === "") return undefined
-  const d = new Date(String(v))
-  return Number.isNaN(d.getTime()) ? undefined : stbTimestampFromDate(d)
-}
-
-function employmentTypeFromForm(v: unknown): CreateEmployeeParams["employmentType"] {
-  const tag = String(v ?? "FullTime")
-  if (tag === "PartTime" || tag === "Contract" || tag === "Intern") return { tag }
-  return { tag: "FullTime" }
-}
-
-function currencyIdFromLookup(v: unknown): unknown {
-  if (typeof v === "object" && v !== null && "currencyId" in v) {
-    return (v as { currencyId: unknown }).currencyId
-  }
-  return v
-}
+import {
+  formValue,
+  optionalBigIntU64,
+  optionalTimestampFromForm,
+  optionalTrimmedString,
+  requiredTimestampFromForm,
+} from "@lumiere/erp-shared/form-coercion"
+import { employmentTypeFromForm } from "./hr-form-values"
+import { currencyIdFromLookup } from "./operating-company-currency"
 
 export function toCreateEmployeeParams(
   formData: Record<string, unknown>,
@@ -53,15 +29,15 @@ export function toCreateEmployeeParams(
     jobId: undefined,
     departmentId: optionalBigIntU64(formData.departmentId),
     employmentType: employmentTypeFromForm(formData.employmentType),
-    workEmail: optionalString(formData.workEmail),
+    workEmail: optionalTrimmedString(formData.workEmail),
     employeeNumber: undefined,
-    jobTitle: optionalString(formData.jobTitle),
+    jobTitle: optionalTrimmedString(formData.jobTitle),
     parentId: undefined,
     coachId: undefined,
-    workPhone: optionalString(formData.workPhone),
+    workPhone: optionalTrimmedString(formData.workPhone),
     mobilePhone: undefined,
-    workLocation: optionalString(formData.workLocation),
-    dateHired: optionalTimestamp(formData.dateHired),
+    workLocation: optionalTrimmedString(formData.workLocation),
+    dateHired: optionalTimestampFromForm(formData.dateHired),
     gender: undefined,
     birthday: undefined,
     marital: undefined,
@@ -81,8 +57,8 @@ export function toCreateLeaveRequestParams(
 ): Partial<CreateLeaveRequestParams> | null {
   const employeeId = optionalBigIntU64(formData.employeeId)
   const leaveTypeId = optionalBigIntU64(formData.leaveTypeId)
-  const dateFrom = requiredTimestamp(formData.dateFrom)
-  const dateTo = requiredTimestamp(formData.dateTo)
+  const dateFrom = requiredTimestampFromForm(formData.dateFrom)
+  const dateTo = requiredTimestampFromForm(formData.dateTo)
   if (employeeId === undefined || leaveTypeId === undefined || dateFrom === null || dateTo === null) {
     return null
   }
@@ -93,7 +69,7 @@ export function toCreateLeaveRequestParams(
     dateFrom,
     dateTo,
     numberOfDays: Number(formData.numberOfDays ?? 0),
-    notes: optionalString(formData.notes),
+    notes: optionalTrimmedString(formData.notes),
     name: undefined,
     managerId: undefined,
   }
@@ -105,7 +81,7 @@ export function toCreateContractParams(
 ): Partial<CreateContractParams> | null {
   const employeeId = optionalBigIntU64(formData.employeeId)
   const parsedCurrencyId = optionalBigIntU64(currencyIdFromLookup(currencyId))
-  const dateStart = requiredTimestamp(formData.dateStart)
+  const dateStart = requiredTimestampFromForm(formData.dateStart)
   if (employeeId === undefined || parsedCurrencyId === undefined || dateStart === null) return null
 
   return {
@@ -116,7 +92,7 @@ export function toCreateContractParams(
     currencyId: parsedCurrencyId,
     jobId: undefined,
     departmentId: undefined,
-    dateEnd: optionalTimestamp(formData.dateEnd),
+    dateEnd: optionalTimestampFromForm(formData.dateEnd),
     notes: undefined,
   }
 }
@@ -126,8 +102,8 @@ export function toCreatePayslipParams(
 ): Partial<CreatePayslipParams> | null {
   const employeeId = optionalBigIntU64(formData.employeeId)
   const structId = optionalBigIntU64(formData.structId)
-  const dateFrom = requiredTimestamp(formData.dateFrom)
-  const dateTo = requiredTimestamp(formData.dateTo)
+  const dateFrom = requiredTimestampFromForm(formData.dateFrom)
+  const dateTo = requiredTimestampFromForm(formData.dateTo)
   if (employeeId === undefined || structId === undefined || dateFrom === null || dateTo === null) {
     return null
   }
@@ -165,7 +141,7 @@ export function toCreateDepartmentParams(
     parentId: optionalBigIntU64(formData.parentId),
     completeName: undefined,
     managerId: optionalBigIntU64(formData.managerId),
-    note: optionalString(formData.note),
+    note: optionalTrimmedString(formData.note),
     isActive: true,
     color: undefined,
   }
@@ -178,13 +154,13 @@ export function toCreateLeaveTypeParams(
     name: String(formData.name ?? "").trim(),
     allocationType: String(formValue(formData, "allocationType", "allocation_type") ?? "fixed"),
     maxLeaves: Number(formValue(formData, "maxLeaves", "max_leaves") ?? 0),
-    code: optionalString(formData.code),
+    code: optionalTrimmedString(formData.code),
     color:
       formData.color != null && String(formData.color).trim() !== ""
         ? Math.trunc(Number(formData.color))
         : undefined,
-    validityStart: optionalTimestamp(formValue(formData, "validityStart", "validity_start")),
-    validityStop: optionalTimestamp(formValue(formData, "validityStop", "validity_stop")),
+    validityStart: optionalTimestampFromForm(formValue(formData, "validityStart", "validity_start")),
+    validityStop: optionalTimestampFromForm(formValue(formData, "validityStop", "validity_stop")),
     isActive: formData.isActive !== false && formData.is_active !== false,
   }
 }
@@ -227,10 +203,10 @@ export function toCreateAttendancePunchParams(
   source: string
 } | null {
   const employeeId = optionalBigIntU64(formData.employeeId)
-  const checkIn = requiredTimestamp(formData.checkIn)
+  const checkIn = requiredTimestampFromForm(formData.checkIn)
   if (employeeId === undefined || checkIn === null) return null
-  const source = optionalString(formData.source) ?? "manual"
-  const checkOut = optionalTimestamp(formData.checkOut)
+  const source = optionalTrimmedString(formData.source) ?? "manual"
+  const checkOut = optionalTimestampFromForm(formData.checkOut)
   return {
     employeeId,
     checkIn,

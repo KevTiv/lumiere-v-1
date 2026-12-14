@@ -22,6 +22,7 @@ pub mod calendar;
 pub mod cancellation_repair;
 pub mod definitions;
 pub mod delivery;
+mod encoding;
 pub mod evaluator;
 mod finance_effects;
 mod finance_persistence;
